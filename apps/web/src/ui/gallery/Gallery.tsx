@@ -19,7 +19,6 @@ import { Person, type PersonRecord } from "../Person";
 import { Region } from "../Region";
 import { EmptyState } from "../states/EmptyState";
 import { FullPageState } from "../states/FullPageState";
-import { useActionToast } from "../feedback";
 import { Notice } from "../states/Notice";
 import { PageFailure } from "../states/PageFailure";
 import { Pager } from "../states/Pager";
@@ -87,33 +86,6 @@ function Group({ id, title, children }: { id: string; title: string; children: R
       <Heading level={2} id={id}>{title}</Heading>
       <VStack gap={2}>{children}</VStack>
     </section>
-  );
-}
-
-/** PREVIEW (shadcn catalog 07): every toast form, raised for real through `useActionToast`. */
-function ToastSpecimens() {
-  const toast = useActionToast();
-  const wait = (ms: number, fail = false) => new Promise<void>((resolve, reject) => {
-    window.setTimeout(() => (fail ? reject(new Error("preview")) : resolve()), ms);
-  });
-  return (
-    <Specimen id="toasts" label="Done, failed and progress toasts">
-      <div className="gallery-toast-buttons">
-        <Button label="Done" variant="secondary" onClick={() => toast.done("Control saved")} />
-        <Button label="Done with Undo" variant="secondary" onClick={() => toast.done("Owner changed", { undo: () => undefined })} />
-        <Button label="Failed" variant="secondary" onClick={() => toast.failed("Could not archive the policy", { retry: () => undefined })} />
-        <Button
-          label="Progress, then done"
-          variant="secondary"
-          onClick={() => void toast.progress("Exporting evidence…", wait(2000), { done: "Evidence exported", failed: "Could not export evidence" })}
-        />
-        <Button
-          label="Progress, then failed"
-          variant="secondary"
-          onClick={() => void toast.progress("Sending reminders…", wait(2000, true), { done: "Reminders sent", failed: "Could not send reminders", retry: () => undefined }).catch(() => undefined)}
-        />
-      </div>
-    </Specimen>
   );
 }
 
@@ -355,10 +327,6 @@ export default function Gallery() {
           <Specimen id="full-page-no-access" label="No access">
             <FullPageState kind="no-access" headingLevel={2} home={{ href: "#", label: "Go to My work" }} />
           </Specimen>
-        </Group>
-
-        <Group id="gallery-toasts" title="Toasts (preview)">
-          <ToastSpecimens />
         </Group>
 
         <Group id="gallery-page-skeletons" title="Page skeletons">

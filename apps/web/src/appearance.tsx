@@ -484,20 +484,9 @@ export function useAppearance() {
 const modeCommandLabels = { light: "Light theme", dark: "Dark theme", system: "Match system theme" } as const;
 const modeCommandIcons = { light: "oc:themeLight", dark: "oc:themeDark", system: "oc:themeSystem" } as const;
 
-/** The mode the page shows now: the chosen one, or the system's for `system`. */
-function resolvedMode(mode: Mode): "light" | "dark" {
-  if (mode !== "system") return mode;
-  return typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-/**
- * The command menu's theme commands (`ui/CommandMenu.tsx`): the three modes of the Appearance menu, current one noted.
- * `Mod+D` switches between light and dark with the same reveal: it is bound to whichever of the two is not showing, and
- * that row carries the key hint.
- */
+/** The command menu's theme commands (`ui/CommandMenu.tsx`): the three modes of the Appearance menu, current one noted. */
 export function useAppearanceCommands(): readonly ShellCommand[] {
   const { appearance, setAppearance } = useAppearance();
-  const toggleTarget = resolvedMode(appearance.mode) === "dark" ? "light" : "dark";
   return useMemo(
     () => (Object.keys(modeLabels) as Mode[]).map((mode) => ({
       id: `theme:${mode}`,
@@ -506,10 +495,9 @@ export function useAppearanceCommands(): readonly ShellCommand[] {
       icon: modeCommandIcons[mode],
       keywords: ["appearance", "mode", modeLabels[mode]],
       hint: appearance.mode === mode ? "Current" : undefined,
-      shortcut: mode === toggleTarget ? "d" : undefined,
       run: () => setAppearance((current) => ({ ...current, mode })),
     })),
-    [appearance.mode, setAppearance, toggleTarget],
+    [appearance.mode, setAppearance],
   );
 }
 

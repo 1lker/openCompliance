@@ -4,17 +4,15 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { BoardView, type BoardColumn } from "../ui/layout/BoardView";
 import {
   ContentStack,
   Facts,
@@ -50,7 +48,6 @@ import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
 import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
-import { PREVIEW_CORRECTIVE_ACTIONS } from "./previewFixtures";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
 
@@ -58,13 +55,6 @@ const STATUS_OPTIONS = (Object.keys(NONCONFORMITY_STATUS_LABELS) as Nonconformit
   value,
   label: NONCONFORMITY_STATUS_LABELS[value],
 }));
-
-const BOARD_ORDER: readonly NonconformityStatus[] = ["open", "action_completed", "closed"];
-const BOARD_HINTS: Record<NonconformityStatus, string> = {
-  open: "Correction and root cause under way",
-  action_completed: "Waiting for an effectiveness review",
-  closed: "Reviewed as effective",
-};
 
 const SOURCE_OPTIONS = (Object.keys(NONCONFORMITY_SOURCE_LABELS) as NonconformitySourceKind[]).map((value) => ({
   value,
@@ -359,26 +349,6 @@ export default function NonconformitiesSection({
     ),
   }];
 
-  const isBoard = route.layout === "board";
-  // PREVIEW (catalog 16): a dragged card only moves on screen; nothing is saved.
-  const [movedTo, setMovedTo] = useState<Record<string, NonconformityStatus>>({});
-  const boardColumns = useMemo<BoardColumn<Nonconformity>[]>(() => {
-    const records = [...list.items, ...PREVIEW_CORRECTIVE_ACTIONS.filter(filterByFacets)]
-      .map((nc): Nonconformity => {
-        const moved = movedTo[nc.id];
-        return moved ? { ...nc, status: moved } : nc;
-      });
-    return BOARD_ORDER
-      .filter((status) => route.status.length === 0 || route.status.includes(status))
-      .map((status) => ({
-        key: status,
-        label: NONCONFORMITY_STATUS_LABELS[status],
-        title: <NonconformityStatusText status={status} />,
-        hint: BOARD_HINTS[status],
-        items: records.filter((nc) => nc.status === status),
-      }));
-  }, [filterByFacets, list.items, movedTo, route.status]);
-
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
     ? "Loading corrective actions"
@@ -386,8 +356,7 @@ export default function NonconformitiesSection({
       ? (list.isSearching ? "Searching corrective actions" : "Loading corrective action page")
       : list.totalCount > list.items.length && list.rangeStart > 0
         ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions`
-        : `${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"}${
-          route.layout === "board" ? ` · ${PREVIEW_CORRECTIVE_ACTIONS.length} sample cards` : ""}`;
+        : `${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"}`;
 
   const filterBar = (
     <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
@@ -417,14 +386,6 @@ export default function NonconformitiesSection({
         value={route.source}
         onChange={(values) => onNavigate({ source: values, page: 1, before: null }, true)}
       />
-      <SegmentedControl
-        label="Layout"
-        value={route.layout}
-        onChange={(value) => onNavigate({ layout: value === "board" ? "board" : "list", page: 1 }, true)}
-      >
-        <SegmentedControlItem value="list" label="List" />
-        <SegmentedControlItem value="board" label="Board" />
-      </SegmentedControl>
     </FilterBar>
   );
 
@@ -459,28 +420,6 @@ export default function NonconformitiesSection({
 
             {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
               <RegionSkeleton label="Loading corrective actions" rows={3} />
-            ) : isBoard ? (
-              <BoardView
-                aria-label="Corrective actions by status"
-                columns={boardColumns}
-                getKey={(nc) => nc.id}
-                onMove={(id, to) => setMovedTo((current) => ({ ...current, [id]: to as NonconformityStatus }))}
-                renderCard={(nc) => ({
-                  title: titleLink(nc),
-                  isCurrent: peekId === nc.id,
-                  meta: (
-                    <InlineFacts
-                      items={[`NC-${nc.id}`, <SeverityFact key="severity" severity={nc.severity} />, NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]]}
-                    />
-                  ),
-                  footer: (
-                    <>
-                      <Text type="supporting" color="secondary">{ownerFact(nc)}</Text>
-                      <Text type="supporting" color="secondary">{correctiveDueFact(nc)}</Text>
-                    </>
-                  ),
-                })}
-              />
             ) : list.items.length > 0 ? (
               <RegisterTable
                 kind="records"

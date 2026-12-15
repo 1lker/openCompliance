@@ -57,22 +57,8 @@ export function parseControlSort(value: string | null | undefined): Exclude<Cont
     : undefined;
 }
 
-/**
- * Preview (facet filter): a framework or owner filter may hold several values, joined by commas in the URL
- * (`framework=1,2`). The API takes one value per filter today; `previewMultiFacet.ts` reads each value and
- * joins the results.
- */
-export function joinFacetValues(values: readonly string[]): string | undefined {
-  const unique = [...new Set(values)];
-  return unique.length > 0 ? unique.join(",") : undefined;
-}
-
-export function splitFacetValues(value: string | null | undefined): string[] {
-  return value ? value.split(",").filter(Boolean) : [];
-}
-
 export function parseFrameworkFilter(value: string | null | undefined): string | undefined {
-  return joinFacetValues(splitFacetValues(value).filter((item) => isProgramRecordId(item)));
+  return value && isProgramRecordId(value) ? value : undefined;
 }
 
 export function parseEvidenceTypeValue(value: string | null | undefined): EvidenceTypeFilter | undefined {
@@ -109,7 +95,7 @@ export function parseControlsRegisterRoute(search: string): ControlsRegisterRout
   const rawOwner = params.get("owner");
   const rawReview = params.get("review");
   // An owner the server cannot name is never sent; when paired with a review filter in a malformed link, ignore both.
-  const invalidOwner = rawOwner !== null && !splitFacetValues(rawOwner).every((item) => isValidMemberId(item));
+  const invalidOwner = rawOwner !== null && !isValidMemberId(rawOwner);
   const owner = !invalidOwner && rawOwner !== null ? rawOwner : undefined;
   const review = !invalidOwner && isReviewState(rawReview) ? rawReview : undefined;
   const rawApplicability = params.get("applicability");

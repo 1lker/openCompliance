@@ -26,13 +26,7 @@ export type ShellCommand = {
   keywords?: readonly string[];
   /** A short passive note at the end of the row, such as `Current`. */
   hint?: string;
-  /**
-   * A letter pressed with Mod (⌘ on Apple platforms, Ctrl elsewhere) that runs the command from anywhere in the shell,
-   * shown as a key hint at the end of its row. Only `b` (sidebar) and `d` (light or dark) are in use (see "Command menu").
-   */
-  shortcut?: string;
-  /** `via` says whether the menu or the shortcut ran it, so a command can move focus only when the menu took it. */
-  run: (via?: "menu" | "shortcut") => void;
+  run: () => void;
 };
 
 /** A record the menu found for the typed words (preview): it opens like a click on its row in the register. */
@@ -61,7 +55,7 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; shortcut?: string; keywords: readonly string[] }>;
+type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; keywords: readonly string[] }>;
 
 /**
  * Follows an in-app link exactly as a click on a rail link does: the shell's one document click listener turns it into
@@ -93,7 +87,7 @@ function isModalOpen(): boolean {
   });
 }
 
-export function isApplePlatform(): boolean {
+function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;
   const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
     ?? navigator.platform;
@@ -121,44 +115,6 @@ export function useCommandMenuShortcut(enabled: boolean, onOpen: () => void) {
   }, [enabled, onOpen]);
 }
 
-const EDITABLE_TARGET = '[contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]';
-
-/**
- * Runs a command whose `shortcut` letter is pressed with Mod (⌘ on Apple platforms, Ctrl elsewhere), while `enabled`.
- * Like `Mod+K` it leaves the key alone while a modal (the menu itself, a form drawer, a dialog) holds focus, and in rich
- * text, where `Mod+B` is bold. A handled key is kept from the browser (`Ctrl+D` / `⌘D` would bookmark the page).
- */
-export function useCommandShortcuts(commands: readonly ShellCommand[], enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-    const bound = commands.filter((command) => command.shortcut);
-    if (bound.length === 0) return;
-    const apple = isApplePlatform();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey) return;
-      if (apple ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
-      const key = event.key.toLowerCase();
-      const command = bound.find((candidate) => candidate.shortcut === key || event.code === `Key${candidate.shortcut!.toUpperCase()}`);
-      if (!command) return;
-      if (isModalOpen()) return;
-      if (event.target instanceof Element && event.target.closest(EDITABLE_TARGET)) return;
-      event.preventDefault();
-      command.run("shortcut");
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [commands, enabled]);
-}
-
-/** `Ctrl B` / `⌘B` for a tooltip; `Control+B` / `Meta+B` for `aria-keyshortcuts`. */
-export function modShortcutText(letter: string): string {
-  return isApplePlatform() ? `⌘${letter.toUpperCase()}` : `Ctrl ${letter.toUpperCase()}`;
-}
-
-export function modShortcutAria(letter: string): string {
-  return `${isApplePlatform() ? "Meta" : "Control"}+${letter.toUpperCase()}`;
-}
-
 function CommandRow({ item }: { item: CommandItem }) {
   const aux = item.auxiliaryData;
   return (
@@ -166,9 +122,6 @@ function CommandRow({ item }: { item: CommandItem }) {
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
       <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
       {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
-      {aux?.shortcut && (
-        <span className="oc-command-shortcut oc-command-row-shortcut" aria-hidden="true"><Kbd keys={`mod+${aux.shortcut}`} /></span>
-      )}
     </HStack>
   );
 }
@@ -196,7 +149,6 @@ export function CommandMenu({
           group: command.group,
           icon: command.icon,
           hint: command.hint,
-          shortcut: command.shortcut,
           keywords: command.keywords ?? [],
         },
       })),
@@ -268,7 +220,7 @@ export function CommandMenu({
     }
     if (!command) return;
     // Run after the palette has closed and handed focus back, so a navigation's own focus move wins.
-    window.requestAnimationFrame(() => command.run("menu"));
+    window.requestAnimationFrame(() => command.run());
   }, [byId, onOpenChange]);
 
   return (

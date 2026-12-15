@@ -1,8 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { useToast } from "@astryxdesign/core/Toast";
-import { createElement, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { afterClickHandled } from "./layout/NavigationLink";
 import { raiseToastViewport } from "./overlay/OverlayPresence";
 
@@ -98,33 +96,6 @@ export function useServerError(error: string, problem: FormFieldProblems<string>
   };
 }
 
-/** PREVIEW (shadcn catalog 07): what a progress toast turns into once its work settles. */
-export interface ProgressOutcome<T> {
-  /** The done message, past tense (`Leavers exported as CSV`), or one built from the result. */
-  done: string | ((value: T) => string);
-  /** The failed message (`Could not export leavers`), or one built from the failure. */
-  failed: string | ((failure: unknown) => string);
-  /** Offered on the failed toast. */
-  retry?: () => void;
-  /** Return true for a failure the screen handles itself (a 401 or 403); the progress toast then just closes. */
-  handled?: (failure: unknown) => boolean;
-}
-
-type ToastMark = "done" | "failed" | "progress";
-
-/** PREVIEW (catalog 07): a toast's message with its mark in front: a check, a cross, or a spinner while the work runs. */
-function toastBody(mark: ToastMark, message: string): ReactNode {
-  const glyph = mark === "progress"
-    ? createElement(Spinner, { size: "sm", shade: "inherit", "aria-hidden": true })
-    : createElement(Icon, { icon: mark === "done" ? "success" : "error", size: "sm", color: "inherit" });
-  return createElement(
-    "span",
-    { className: "oc-toast-body", "data-mark": mark },
-    createElement("span", { className: "oc-toast-mark", "aria-hidden": true }, glyph),
-    createElement("span", null, message),
-  );
-}
-
 export interface ActionToast {
   /** An action succeeded: a few words in the past tense naming the object, such as `Control saved`. */
   done: (message: string, options?: DoneOptions) => void;
@@ -135,12 +106,6 @@ export interface ActionToast {
   failed: (message: string, options?: FailedOptions) => void;
   /** Closes every lasting error toast. A screen calls it when it opens a form, so no toast covers the form. */
   clearFailures: () => void;
-  /**
-   * PREVIEW (catalog 07). Work that takes a moment and leaves nothing visible on the page until it ends (an export, a
-   * download): a toast with a spinner names it while it runs (`Exporting leavers…`) and becomes the done or failed
-   * toast in place when it settles. Returns the work's own promise.
-   */
-  progress: <T>(message: string, work: Promise<T>, outcome: ProgressOutcome<T>) => Promise<T>;
 }
 
 /** Dismiss functions of the error toasts on screen, by toast ID. Error toasts never hide on their own. */
@@ -193,89 +158,59 @@ export function useActionToast(): ActionToast {
         },
       });
     }
-    function showDone(message: string, options: DoneOptions = {}, uniqueID = `done:${message}`) {
-      const dismiss = { current: () => {} };
-      const endContent = options.undo
-        ? action("Undo", options.undo, dismiss)
-        : options.href
-          ? createElement(Button, {
-              label: "View",
-              variant: "ghost",
-              href: options.href,
-              onClick: (event: MouseEvent) => {
-                afterClickHandled(event, () => dismiss.current());
-              },
-            })
-          : undefined;
-      const hide = showToast({
-        body: toastBody("done", message),
-        endContent,
-        uniqueID,
-        onHide: () => {
-          if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
-        },
-      });
-      dismiss.current = hide;
-      shown.set(uniqueID, hide);
-      if (options.undo) held.current.set(uniqueID, hide);
-      else held.current.delete(uniqueID);
-      requestAnimationFrame(raiseToastViewport);
-    }
-    function showFailed(message: string, options: FailedOptions = {}, uniqueID = `failed:${message}`) {
-      const dismiss = { current: () => {} };
-      const endContent = options.retry
-        ? action("Retry", options.retry, dismiss)
-        : options.reload
-          ? action("Reload", options.reload, dismiss)
-          : undefined;
-      const hide = showToast({
-        body: toastBody("failed", message),
-        type: "error",
-        endContent,
-        uniqueID,
-        onHide: () => {
-          if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
-          if (failures.get(uniqueID) === hide) failures.delete(uniqueID);
-        },
-      });
-      dismiss.current = hide;
-      shown.set(uniqueID, hide);
-      held.current.set(uniqueID, hide);
-      failures.set(uniqueID, hide);
-      requestAnimationFrame(raiseToastViewport);
-    }
     return {
-      done: (message, options) => showDone(message, options),
-      failed: (message, options) => showFailed(message, options),
-      progress(message, work, outcome) {
-        const uniqueID = `progress:${message}`;
+      done(message, options = {}) {
+        const uniqueID = `done:${message}`;
+        const dismiss = { current: () => {} };
+        const endContent = options.undo
+          ? action("Undo", options.undo, dismiss)
+          : options.href
+            ? createElement(Button, {
+                label: "View",
+                variant: "ghost",
+                href: options.href,
+                onClick: (event: MouseEvent) => {
+                  afterClickHandled(event, () => dismiss.current());
+                },
+              })
+            : undefined;
         const hide = showToast({
-          body: toastBody("progress", message),
-          isAutoHide: false,
+          body: message,
+          endContent,
           uniqueID,
           onHide: () => {
             if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
           },
         });
+        dismiss.current = hide;
+        shown.set(uniqueID, hide);
+        if (options.undo) held.current.set(uniqueID, hide);
+        else held.current.delete(uniqueID);
+        requestAnimationFrame(raiseToastViewport);
+      },
+      failed(message, options = {}) {
+        const uniqueID = `failed:${message}`;
+        const dismiss = { current: () => {} };
+        const endContent = options.retry
+          ? action("Retry", options.retry, dismiss)
+          : options.reload
+            ? action("Reload", options.reload, dismiss)
+            : undefined;
+        const hide = showToast({
+          body: message,
+          type: "error",
+          endContent,
+          uniqueID,
+          onHide: () => {
+            if (shown.get(uniqueID) === hide) shown.delete(uniqueID);
+            if (failures.get(uniqueID) === hide) failures.delete(uniqueID);
+          },
+        });
+        dismiss.current = hide;
         shown.set(uniqueID, hide);
         held.current.set(uniqueID, hide);
+        failures.set(uniqueID, hide);
         requestAnimationFrame(raiseToastViewport);
-        work.then(
-          (value) => {
-            const text = typeof outcome.done === "function" ? outcome.done(value) : outcome.done;
-            // The same uniqueID replaces the card in place, so the spinner turns into the check without a second toast.
-            showDone(text, {}, uniqueID);
-          },
-          (failure: unknown) => {
-            if (outcome.handled?.(failure)) {
-              hide();
-              return;
-            }
-            const text = typeof outcome.failed === "function" ? outcome.failed(failure) : outcome.failed;
-            showFailed(text, outcome.retry ? { retry: outcome.retry } : {}, uniqueID);
-          },
-        );
-        return work;
       },
       clearFailures() {
         const open = [...failures.values()];

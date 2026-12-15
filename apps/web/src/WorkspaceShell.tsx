@@ -1,5 +1,4 @@
 import { useRecordSearch } from "./command-search/recordSearch";
-import { pageHelp } from "./page-help";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
@@ -28,9 +27,7 @@ import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
 import { PublicRailDockSlot, SignedRailDockSlot, WorkspaceShellFrame } from "./ui/layout/WorkspaceShellFrame";
 import type { MarkRef } from "./ui/marks/manifest";
-import { NotificationCenter } from "./ui/overlay/NotificationCenter";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
-import { useInbox } from "./notifications/inbox";
 import {
   areaBreadcrumbsForView,
   PRIVACY_FRAMEWORK_IDS,
@@ -173,7 +170,6 @@ function WorkspaceRailDock({
 
   return (
     <SignedRailDockSlot
-      tools={<ShellInbox access={access} placement="end" />}
       renderAccountMenu={({ compactRail, isInDrawer }) => (
         <AccountMenu
           person={person}
@@ -192,22 +188,6 @@ function WorkspaceRailDock({
           signOutBusy={signOutBusy}
         />
       )}
-    />
-  );
-}
-
-/** PREVIEW (catalog 15): the in-app inbox beside Search, fed by the member's own My work queue. */
-function ShellInbox({ access, placement = "below" }: { access: WorkspaceAccess; placement?: "below" | "end" }) {
-  const inbox = useInbox(access);
-  if (!inbox.isEnabled) return null;
-  return (
-    <NotificationCenter
-      items={inbox.items}
-      isLoading={inbox.isLoading}
-      onMarkRead={inbox.markRead}
-      onMarkAllRead={inbox.markAllRead}
-      viewAllHref={inbox.viewAllHref}
-      placement={placement}
     />
   );
 }
@@ -436,7 +416,6 @@ export default function WorkspaceShell({
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
   const appearanceCommands = useAppearanceCommands();
   const searchRecords = useRecordSearch(access);
-  const help = pageHelp(view);
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
@@ -455,9 +434,7 @@ export default function WorkspaceShell({
   return (
     <WorkspaceShellFrame
       commands={appearanceCommands}
-      pageKey={view ?? "not-found"}
       searchRecords={access ? searchRecords : undefined}
-      headerTools={access ? <ShellInbox access={access} /> : undefined}
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
@@ -476,7 +453,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, description, help, actions },
+          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, description, actions },
           banners,
         }}
       >

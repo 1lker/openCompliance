@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   MultiSelector,
-  type MultiSelectorOptionData,
   type MultiSelectorProps,
   type MultiSelectorSelectedItem,
 } from "@astryxdesign/core/MultiSelector";
@@ -10,7 +9,6 @@ import { Popover } from "@astryxdesign/core/Popover";
 import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { Token } from "@astryxdesign/core/Token";
 import { VStack } from "@astryxdesign/core/VStack";
 import {
   Children,
@@ -45,102 +43,6 @@ const NARROW_PANE_THRESHOLD_PX = 600;
  */
 export function formatMultiFilterValue(items: readonly MultiSelectorSelectedItem[]): string {
   return items.length === 1 ? (items[0]?.label ?? "1 selected") : `${items.length} selected`;
-}
-
-export type FacetOption = {
-  value: string;
-  label: string;
-  /** Records the facet value would show with the other filters as they are; omitted while unknown. */
-  count?: number;
-};
-
-export type FacetFilterProps = {
-  /** The facet's name, shown on the trigger and used as the accessible name ("Framework"). */
-  label: string;
-  options: readonly FacetOption[];
-  value: readonly string[];
-  onChange: (value: string[]) => void;
-  /** Search box at the top of the list. On by default once a facet has more than five values. */
-  hasSearch?: boolean;
-  isLoading?: boolean;
-  /** Set by `FilterBar` when the facet folds into the "Filters" popover: a plain labelled field. */
-  isFolded?: boolean;
-};
-
-/** At most this many chosen values are named on the trigger; more read as "3 selected". */
-const FACET_TRIGGER_TOKENS = 2;
-
-/**
- * One facet of a register (DESIGN 4.3 Filters): a quiet ghost trigger that names the facet and, once values
- * are chosen, shows them as small tokens after a hairline ("Framework | ISO/IEC 27001  SOC 2"). It opens an
- * Astryx `MultiSelector` list with a search box, a checkbox per value and the number of records each value
- * would show. `FilterBar` counts it as one active filter and folds it into "Filters" like any other.
- */
-export function FacetFilter({ label, options, value, onChange, hasSearch, isLoading, isFolded }: FacetFilterProps) {
-  const counts = useMemo(() => new Map(options.map((option) => [option.value, option.count])), [options]);
-  const selected = useMemo(() => {
-    const byValue = new Map(options.map((option) => [option.value, option.label]));
-    return value.map((item) => ({ value: item, label: byValue.get(item) ?? item }));
-  }, [options, value]);
-  const searchable = hasSearch ?? options.length > 5;
-  const renderOption = (option: MultiSelectorOptionData) => {
-    const count = counts.get(option.value);
-    return (
-      <span className="oc-facet-option">
-        <span className="oc-facet-option-label">{option.label}</span>
-        {count !== undefined && <span className="oc-facet-option-count">{count}</span>}
-      </span>
-    );
-  };
-  const shared = {
-    label,
-    options: options.map((option) => ({ value: option.value, label: option.label })),
-    value: [...value],
-    onChange: (next: string[]) => onChange(next),
-    hasSearch: searchable,
-    searchPlaceholder: `Search ${label.toLowerCase()}`,
-    emptySearchText: `No ${label.toLowerCase()} matches`,
-    indicatorPosition: "start" as const,
-    renderOption,
-    isLoading,
-  };
-  if (isFolded) {
-    return <MultiSelector {...shared} placeholder={`Any ${label.toLowerCase()}`} hasClear width="100%" formatValue={formatMultiFilterValue} />;
-  }
-  const chosenName = selected.map((item) => item.label).join(", ");
-  return (
-    <MultiSelector
-      {...shared}
-      renderTrigger={(triggerProps) => (
-        <Button
-          {...triggerProps}
-          label={selected.length > 0 ? `${label}: ${chosenName}` : label}
-          variant="ghost"
-          className="oc-facet-trigger"
-          data-active={selected.length > 0 ? "true" : undefined}
-          endContent={<Icon icon="chevronDown" size="sm" />}
-        >
-          <span className="oc-facet-trigger-content">
-            <span>{label}</span>
-            {selected.length > 0 && (
-              <>
-                <span className="oc-facet-trigger-rule" aria-hidden="true" />
-                {selected.length > FACET_TRIGGER_TOKENS
-                  ? <Token size="sm" label={`${selected.length} selected`} />
-                  : selected.map((item) => (
-                    <span key={item.value} className="oc-facet-trigger-token"><Token size="sm" label={item.label} /></span>
-                  ))}
-              </>
-            )}
-          </span>
-        </Button>
-      )}
-    />
-  );
-}
-
-function isFacetFilter(node: ReactNode): node is ReactElement<FacetFilterProps> {
-  return isValidElement(node) && node.type === FacetFilter;
 }
 
 function flattenChildren(nodes: ReactNode): ReactNode[] {
@@ -204,7 +106,7 @@ function isScopeItem(node: ReactNode): boolean {
 function isDirectFilter(node: ReactNode): node is ReactElement<FilterSelectorProps | MultiSelectorProps> {
   if (!isValidElement(node)) return false;
   if (isSelectorElement(node)) return !isSortSelector(node);
-  return node.type === MultiSelector || node.type === FacetFilter;
+  return node.type === MultiSelector;
 }
 
 function isTrailingActionButton(node: ReactNode): boolean {
@@ -301,7 +203,6 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
 
 function enhancePopoverFilter(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
-  if (isFacetFilter(child)) return cloneElement(child, { isFolded: true });
   if (isSelectorElement(child)) {
     return cloneElement(child, {
       isLabelHidden: false,
@@ -344,12 +245,6 @@ export type FilterBarProps = {
   count?: ReactNode;
   /** Optional trailing controls kept beside the count text. */
   endContent?: ReactNode;
-  /**
-   * Clears every filter and the search in one step. The bar shows a quiet `Clear` button right after
-   * the filters while `isFiltered` is true, so each register resets the same way.
-   */
-  onClearFilters?: () => void;
-  isFiltered?: boolean;
   children?: ReactNode;
 };
 
@@ -365,7 +260,7 @@ export type FilterBarProps = {
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  */
-export function FilterBar({ label, count, endContent, onClearFilters, isFiltered, children }: FilterBarProps) {
+export function FilterBar({ label, count, endContent, children }: FilterBarProps) {
   const narrow = useIsNarrow();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
@@ -536,19 +431,13 @@ export function FilterBar({ label, count, endContent, onClearFilters, isFiltered
     };
 
     const filterCount = filterItems.length;
-    // A facet that holds chosen values never folds: the values it shows are the person's own choice, so it and the
-    // filters before it stay on the row (the row moves under the tabs to make room).
-    let pinned = 0;
-    filterItems.forEach((item, index) => {
-      if (isFacetFilter(item) && item.props.value.length > 0) pinned = index + 1;
-    });
     // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
     // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them.
-    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(pinned, filterCount > pinned)}px`);
+    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(0, filterCount > 0)}px`);
     let nextVisible = filterCount;
     if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {
-      nextVisible = pinned;
-      for (let k = filterCount - 1; k >= pinned; k -= 1) {
+      nextVisible = 0;
+      for (let k = filterCount - 1; k >= 0; k -= 1) {
         if (totalWidthFor(k, true) <= availableWidth) {
           nextVisible = k;
           break;
@@ -557,7 +446,7 @@ export function FilterBar({ label, count, endContent, onClearFilters, isFiltered
     }
 
     setVisibleFilterCount((previous) => (previous === nextVisible ? previous : nextVisible));
-  }, [canManageOverflow, filterItems, filterActiveCounts, overflowWidthTier]);
+  }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier]);
 
   useLayoutEffect(() => {
     if (!canManageOverflow) {
@@ -573,7 +462,6 @@ export function FilterBar({ label, count, endContent, onClearFilters, isFiltered
     sig,
     leadingItems.length,
     trailingItems.length,
-    isFiltered,
     sortItems.length,
     count,
     endContent,
@@ -677,18 +565,6 @@ export function FilterBar({ label, count, endContent, onClearFilters, isFiltered
               {enhanceToolbarControl(item)}
             </div>
           ))}
-          {onClearFilters && isFiltered && (
-            <div className="oc-filter-bar-item" data-oc-filter-slot="trailing">
-              <Button
-                label="Clear"
-                tooltip="Clear filters and search"
-                variant="ghost"
-                className="oc-filter-clear"
-                icon={<Icon icon="close" size="sm" />}
-                onClick={onClearFilters}
-              />
-            </div>
-          )}
         </div>
         {hasEnd && (
           <div ref={endRef} className="oc-filter-bar-end">

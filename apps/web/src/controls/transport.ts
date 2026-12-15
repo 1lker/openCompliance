@@ -12,7 +12,6 @@ import type { EvidenceInterval } from "./evidencePeriodsTransport";
 export type { EvidenceInterval };
 import { isEvidenceType, type EvidenceType, type EvidenceTypeFilter } from "./evidenceType";
 import type { ReviewFilter, ReviewState } from "./reviewFilter";
-import { listControlsAcrossFacetValues, needsFacetJoin } from "./previewMultiFacet";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
@@ -331,18 +330,6 @@ function decodeControlPage(payload: unknown, access: WorkspaceAccess): ControlPa
 }
 
 export async function listControlsPage(
-  access: WorkspaceAccess,
-  filters: ControlListFilters,
-  signal: AbortSignal,
-): Promise<ControlPage> {
-  // Preview (facet filter): several framework or owner values are read one value at a time and joined.
-  if (needsFacetJoin(filters)) {
-    return listControlsAcrossFacetValues(filters, (each) => listOneControlsPage(access, each, signal));
-  }
-  return listOneControlsPage(access, filters, signal);
-}
-
-async function listOneControlsPage(
   access: WorkspaceAccess,
   filters: ControlListFilters,
   signal: AbortSignal,

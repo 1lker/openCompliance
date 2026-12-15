@@ -299,7 +299,6 @@ export function Page({
   mark,
   status,
   description,
-  help,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -426,7 +425,6 @@ export function Page({
     activeHost?.description !== undefined
       ? activeHost.description
       : (description !== undefined ? description : (isRecord ? undefined : shell?.header?.description));
-  const resolvedHelp = help ?? (isRecord ? undefined : shell?.header?.help);
   const hasExplicitActions = primaryAction !== undefined || secondaryActions !== undefined || actions !== undefined;
   const resolvedActions = hasExplicitActions ? actions : (isRecord ? undefined : shell?.header?.actions);
   const resolvedArrivalBack =
@@ -502,8 +500,7 @@ export function Page({
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
-          description={isRecord || hidesHeaderDescription || resolvedHelp ? undefined : resolvedDescription}
-          help={resolvedHelp}
+          description={isRecord || hidesHeaderDescription ? undefined : resolvedDescription}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}

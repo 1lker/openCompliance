@@ -1,8 +1,7 @@
 import { Link } from "@astryxdesign/core/Link";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
 import { readinessFigureFacts, readinessWords } from "../framework-packs/Readiness";
@@ -11,8 +10,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
-import { AreaTrend } from "../ui/charts";
-import { ContentStack, EmptyState, HeroStatCard, Region, StatCard, StatTile, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, Region, StatCard, StatTile, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -21,9 +19,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
-import { checkResultHistory, readyToAuditHistory, TREND_PERIODS, type TrendPeriod } from "./previewFixtures";
-import { readyToAuditCount } from "./SetupChecklist";
-import { setupChecklistQuery } from "./setupChecklist";
+import { checkResultHistory } from "./previewFixtures";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -154,41 +150,6 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
   );
 }
 
-/**
- * PREVIEW (catalog 05, 04): the highlighted card that leads Coverage. Today's stages come from the setup checklist's
- * read (the same query the checklist below uses); the history behind the trend and the delta is sample data
- * (`previewFixtures.ts`) until the API keeps one.
- */
-function ReadyToAuditHero({ access }: { access: WorkspaceAccess }) {
-  const checklist = useQuery(setupChecklistQuery(access));
-  const [period, setPeriod] = useState<TrendPeriod>("12m");
-  if (!checklist.data) return null;
-  const { done, total } = readyToAuditCount(checklist.data);
-  const history = readyToAuditHistory(done, period);
-  const change = done - (history[0]?.value ?? done);
-  const since = TREND_PERIODS.find((entry) => entry.value === period)?.since ?? "";
-  return (
-    <HeroStatCard
-      label={<Text color="secondary">Ready to audit</Text>}
-      value={`${done} of ${total}`}
-      unit="stages done"
-      delta={{ change, unit: Math.abs(change) === 1 ? "stage" : "stages", period: since, goodWhen: "up" }}
-      actions={(
-        <SegmentedControl label="Trend period" size="sm" value={period} onChange={(value) => setPeriod(value as TrendPeriod)}>
-          {TREND_PERIODS.map((entry) => <SegmentedControlItem key={entry.value} value={entry.value} label={entry.label} />)}
-        </SegmentedControl>
-      )}
-    >
-      <AreaTrend
-        points={history}
-        max={total}
-        label={`Stages done, last ${TREND_PERIODS.find((entry) => entry.value === period)?.label}`}
-        formatValue={(value) => `${value} of ${total} stages done`}
-      />
-    </HeroStatCard>
-  );
-}
-
 /** PREVIEW (catalog 03): the ring variant: checks passing of all checks, with the rest named beside it. */
 function ChecksPassingCard({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
   const { total, passed, failed, insufficientEvidence } = overview;
@@ -268,10 +229,9 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       ])}
     >
       <ContentStack>
-        {reachesSection(access, "setupChecklist") && access.workspaceId !== "demo" && (
+        {overview && hasChecks && (
           <TileGrid maxColumns={3} aria-label="Readiness at a glance">
-            <ReadyToAuditHero access={access} />
-            {overview && hasChecks && <ChecksPassingCard access={access} overview={overview} />}
+            <ChecksPassingCard access={access} overview={overview} />
           </TileGrid>
         )}
         {overview && hasChecks ? <CheckCounts access={access} overview={overview} withTrend /> : <NoChecks access={access} />}

@@ -20,17 +20,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { usePageEnter } from "../motion/usePageEnter";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import {
   CommandMenu,
   CommandMenuTrigger,
   followRailHref,
-  modShortcutAria,
-  modShortcutText,
   useCommandMenuShortcut,
-  useCommandShortcuts,
   type RecordCommand,
   type ShellCommand,
 } from "../CommandMenu";
@@ -173,12 +169,10 @@ function RailTopContent({
   isCompact,
   onExpandActivate,
   onOpenCommandMenu,
-  headerTools,
 }: {
   isCompact: boolean;
   onExpandActivate: () => void;
   onOpenCommandMenu?: () => void;
-  headerTools?: ReactNode;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -187,13 +181,12 @@ function RailTopContent({
   if (compactRail) {
     return (
       <VStack gap={1} hAlign="center" className="rail-collapsed-expand">
-        <Tooltip content={`Expand sidebar (${modShortcutText("b")})`} placement="end">
-          <SideNavCollapseButton size="sm" className="rail-collapse-btn" aria-keyshortcuts={modShortcutAria("b")} onClick={onExpandActivate}>
+        <Tooltip content="Expand sidebar" placement="end">
+          <SideNavCollapseButton size="sm" className="rail-collapse-btn" onClick={onExpandActivate}>
             <SidebarToggleIcon isCollapsed />
           </SideNavCollapseButton>
         </Tooltip>
         {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
-        {headerTools}
       </VStack>
     );
   }
@@ -246,8 +239,8 @@ function WorkspaceRailHeader({
         showInlineCollapse ? (
           <HStack gap={0} vAlign="center" className="oc-rail-heading-actions">
             {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
-            <Tooltip content={`Collapse sidebar (${modShortcutText("b")})`} placement="below">
-              <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn" aria-keyshortcuts={modShortcutAria("b")}>
+            <Tooltip content="Collapse sidebar" placement="below">
+              <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
                 <SidebarToggleIcon isCollapsed={false} />
               </SideNavCollapseButton>
             </Tooltip>
@@ -261,14 +254,8 @@ function WorkspaceRailHeader({
 
 export function SignedRailDockSlot({
   renderAccountMenu,
-  tools,
 }: {
   renderAccountMenu: (options: { compactRail: boolean; isInDrawer: boolean }) => ReactNode;
-  /**
-   * Icon controls at the end of the account row on the open desktop rail (the inbox bell). The collapsed rail shows
-   * them under Expand and the top bar below 1024 px, so the dock keeps its height everywhere.
-   */
-  tools?: ReactNode;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -282,14 +269,7 @@ export function SignedRailDockSlot({
       data-in-drawer={isInDrawer ? "true" : undefined}
     >
       <Divider />
-      {compactRail ? (
-        <HStack justify="center">{accountMenu}</HStack>
-      ) : tools && !isInDrawer ? (
-        <HStack gap={1} vAlign="center" className="workspace-rail-dock-row">
-          <div className="workspace-rail-dock-account">{accountMenu}</div>
-          {tools}
-        </HStack>
-      ) : accountMenu}
+      {compactRail ? <HStack justify="center">{accountMenu}</HStack> : accountMenu}
     </VStack>
   );
 }
@@ -673,9 +653,7 @@ export function WorkspaceShellFrame({
   onNavigate,
   overlays,
   commands,
-  pageKey,
   searchRecords,
-  headerTools,
   children,
 }: {
   headingHref: string;
@@ -692,12 +670,8 @@ export function WorkspaceShellFrame({
    * use; without it there is no command menu.
    */
   commands?: readonly ShellCommand[];
-  /** PREVIEW (catalog 09): the page on screen; a change plays the page enter. */
-  pageKey?: string;
   /** Finds records for the command menu's typed words (preview); without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
-  /** Small icon controls shown under Expand on the collapsed rail and in the top bar below 1024 px (the open rail's dock holds them otherwise). */
-  headerTools?: ReactNode;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
@@ -711,7 +685,6 @@ export function WorkspaceShellFrame({
   const sideNavRef = useRef<HTMLElement>(null);
   const railItemsRef = useRef<HTMLDivElement>(null);
   const railFooterRef = useRef<HTMLDivElement>(null);
-  usePageEnter(pageKey, sideNavRef);
 
   useEffect(() => {
     if (!isNarrow) setMoreOpen(false);
@@ -775,14 +748,8 @@ export function WorkspaceShellFrame({
       group: "Layout",
       icon: "oc:sidebar",
       keywords: ["sidebar", "navigation", "rail"],
-      shortcut: "b",
-      run: (via) => {
+      run: () => {
         // The Search button the palette hands focus back to changes place with the rail, so focus follows the toggle.
-        // From the shortcut, focus stays where the person is working.
-        if (via === "shortcut") {
-          handleRailCollapsedChange(!isRailCollapsed);
-          return;
-        }
         if (isRailCollapsed) {
           expandFocusPendingRef.current = true;
         } else {
@@ -795,7 +762,6 @@ export function WorkspaceShellFrame({
     }];
     return [...pages, ...commands, ...layout];
   }, [commands, publicLinks, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
-  useCommandShortcuts(allCommands, hasCommandMenu && !commandMenuOpen);
 
   const allNavItems = [...(publicLinks ?? []), ...navGroups.flatMap((group) => group.items)];
   const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
@@ -835,7 +801,6 @@ export function WorkspaceShellFrame({
             expandFocusPendingRef.current = true;
           }}
           onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
-          headerTools={railPending ? undefined : headerTools}
         />
       )}
       footer={(
@@ -939,11 +904,8 @@ export function WorkspaceShellFrame({
           </Text>
         </HStack>
       )}
-      endContent={isNarrow ? (headerTools && !railPending ? (
-        <HStack gap={1} justify="end" vAlign="center" className="workspace-top-actions">{headerTools}</HStack>
-      ) : undefined) : (
+      endContent={isNarrow ? undefined : (
         <HStack gap={1} wrap="wrap" justify="end" vAlign="center" className="workspace-top-actions">
-          {!railPending && headerTools}
           <Tooltip content="Open navigation" placement="below">
             <MobileNavToggle
               ref={mobileToggleRef}

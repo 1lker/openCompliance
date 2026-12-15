@@ -4,15 +4,7 @@ export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
-export {
-  FacetFilter,
-  FilterBar,
-  FilterSelector,
-  type FacetFilterProps,
-  type FacetOption,
-  type FilterBarProps,
-  type FilterSelectorProps,
-} from "./FilterBar";
+export { FilterBar, FilterSelector, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
@@ -80,4 +72,4 @@ export {
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";
-export { DeltaText, HeroStatCard, StatCard, type StatDelta } from "./StatCard";
+export { DeltaText, StatCard, type StatDelta } from "./StatCard";

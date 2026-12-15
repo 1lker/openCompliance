@@ -272,12 +272,6 @@ function hasAvailableStep(stage: SetupStage) {
   return stage.steps.some((step) => step.state !== "not_available");
 }
 
-/** Stages done of those the product can do, as the checklist's bar counts them (Home's Ready-to-audit card reads it too). */
-export function readyToAuditCount(checklist: Checklist): { done: number; total: number } {
-  const stages = checklist.stages.filter(hasAvailableStep);
-  return { done: stages.filter((stage) => stage.steps.every((step) => step.state !== "to_do")).length, total: stages.length };
-}
-
 function stageState(stage: SetupStage): SetupStageState {
   const available = stage.steps.filter((step) => step.state !== "not_available");
   if (available.every((step) => step.state === "done")) return "done";

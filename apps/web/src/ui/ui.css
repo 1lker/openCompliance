@@ -1841,19 +1841,6 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-1);
 }
 
-/* PREVIEW (shadcn catalog 07): a toast's mark (check, cross, or a spinner while the work runs) sits before its words. */
-.oc-toast-body {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-}
-
-.oc-toast-mark {
-  display: inline-flex;
-  flex: none;
-  opacity: 0.9;
-}
-
 /* ActionLink (DESIGN.md §4.4): keeps its own width in an action row at every width. */
 .oc-action-link {
   display: inline-flex;

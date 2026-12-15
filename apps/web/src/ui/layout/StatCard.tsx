@@ -105,37 +105,3 @@ export function StatCard(props: StatCardFigure & CardLink & {
   }
   return <Card padding={4}>{body}</Card>;
 }
-
-/**
- * The highlighted card that leads an overview (reference: the "Total revenue" hero): the same parts as a stat card,
- * a larger number, a soft accent wash behind it, room for a chart and an `actions` slot (a period `SegmentedControl`).
- * It spans two columns of `TileGrid` from 40rem. It is never a whole-card link, because it holds a control.
- */
-export function HeroStatCard({ label, value, unit, delta, actions, children }: {
-  label: ReactNode;
-  value: ReactNode;
-  unit?: ReactNode;
-  delta?: StatDelta;
-  actions?: ReactNode;
-  /** The chart under the figure (`AreaTrend`). */
-  children?: ReactNode;
-}) {
-  return (
-    <Card padding={4} className="oc-stat-card-hero">
-      <div className="oc-stat-card" data-variant="hero">
-        <div className="oc-stat-card-head">
-          {label}
-          {actions && <div className="oc-stat-card-actions">{actions}</div>}
-        </div>
-        <div className="oc-stat-card-number">
-          <div className="oc-stat-card-value">
-            <Text type="display-3" weight="semibold" hasTabularNumbers>{value}</Text>
-            {unit && <Text color="secondary" hasTabularNumbers>{unit}</Text>}
-          </div>
-          {delta && <DeltaText {...delta} />}
-        </div>
-        {children}
-      </div>
-    </Card>
-  );
-}

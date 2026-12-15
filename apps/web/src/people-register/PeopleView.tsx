@@ -63,21 +63,13 @@ export default function PeopleView({
     if (exporting) return;
     setExporting(true);
     const controller = new AbortController();
-    const work = exportOffboarding(access, route.period, withRequestTimeout(controller.signal)).then(({ blob, filename }) => {
-      triggerBlobDownload(blob, filename);
-    });
-    void toast.progress("Exporting leavers…", work, {
-      done: "Leavers exported as CSV",
-      failed: "Could not export leavers",
-      retry: exportLeavers,
-      handled: (failure) => {
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-          onScopeError(failure);
-          return true;
-        }
-        return false;
+    void exportOffboarding(access, route.period, withRequestTimeout(controller.signal)).then(
+      ({ blob, filename }) => { triggerBlobDownload(blob, filename); toast.done("Leavers exported as CSV."); },
+      (failure: unknown) => {
+        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
+        else toast.failed("Could not export leavers.");
       },
-    }).catch(() => undefined).finally(() => setExporting(false));
+    ).finally(() => setExporting(false));
   };
 
   const primaryAction = route.tab === "trainings"

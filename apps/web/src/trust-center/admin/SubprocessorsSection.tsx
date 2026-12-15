@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -75,6 +76,11 @@ export default function SubprocessorsSection({
     <Region
       title="Subprocessor list"
       meta={!enabled ? "Hidden" : undefined}
+      description={(
+        <>
+          In-use subprocessors from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link>.
+        </>
+      )}
       actions={!enabled ? (
         <Button
           label="Turn on"

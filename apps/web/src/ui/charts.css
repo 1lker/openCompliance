@@ -58,124 +58,6 @@
   overflow: visible;
 }
 
-/* ---- Area trend ---- */
-
-.oc-area-trend {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.oc-area-trend-plot {
-  position: relative;
-  block-size: calc(var(--spacing-12) * 3.5);
-  touch-action: pan-y;
-}
-
-.oc-area-trend-plot > svg {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  overflow: visible;
-}
-
-.oc-chart-hover-dot {
-  position: absolute;
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-background-surface);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.oc-chart-tooltip {
-  position: absolute;
-  inset-block-start: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-0-5);
-  padding: var(--spacing-1-5) var(--spacing-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-inner);
-  background: var(--color-background-popover);
-  box-shadow: 0 1px 3px var(--color-shadow);
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translateX(var(--spacing-2));
-}
-
-.oc-chart-tooltip[data-side="start"] {
-  transform: translateX(calc(-100% - var(--spacing-2)));
-}
-
-.oc-area-trend-ticks {
-  position: relative;
-  block-size: var(--spacing-4);
-}
-
-.oc-area-trend-ticks > span {
-  position: absolute;
-  inset-block-start: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-.oc-area-trend-ticks > span[data-edge="start"] {
-  transform: none;
-}
-
-.oc-area-trend-ticks > span[data-edge="end"] {
-  transform: translateX(-100%);
-}
-
-/* ---- Ranked bars ---- */
-
-.oc-ranked-bars {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-4);
-}
-
-.oc-ranked-bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1-5);
-}
-
-.oc-ranked-bar-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--spacing-3);
-}
-
-.oc-ranked-bar-track {
-  display: block;
-  block-size: var(--spacing-1-5);
-  border-radius: var(--radius-full);
-  background: var(--color-background-gray);
-  overflow: hidden;
-}
-
-.oc-ranked-bar-fill {
-  display: block;
-  block-size: 100%;
-  min-inline-size: var(--spacing-1-5);
-  border-radius: var(--radius-full);
-  background: var(--color-accent);
-}
-
-.oc-ranked-bar-fill[data-empty="true"] {
-  min-inline-size: 0;
-}
-
 /* ---- Donut, progress ring, legend ---- */
 
 .oc-donut {
@@ -276,29 +158,6 @@
   border-radius: var(--radius-full);
 }
 
-/* ---- Chart pair (two charts on the page line) ---- */
-
-.oc-chart-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-10);
-  align-items: start;
-}
-
-.oc-chart-pair-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-4);
-  min-inline-size: 0;
-}
-
-@media (max-width: 40rem) {
-  .oc-chart-pair {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--spacing-6);
-  }
-}
-
 /* ---- Stat cards ---- */
 
 .oc-delta {
@@ -363,26 +222,6 @@
 
 .oc-stat-card-actions {
   margin-inline-start: auto;
-}
-
-/*
- * The hero card: a soft wash of the accent from the top corner into the card surface (reference "Total revenue").
- * In Monochrome the accent is black (light) or white (dark), so the wash is a quiet grey; a colour accent tints it.
- */
-.oc-stat-card-hero {
-  grid-column: span 2;
-  background-image: linear-gradient(
-    150deg,
-    color-mix(in oklab, var(--color-accent) 11%, transparent) 0%,
-    color-mix(in oklab, var(--color-accent) 4%, transparent) 45%,
-    transparent 80%
-  );
-}
-
-@media (max-width: 40rem) {
-  .oc-stat-card-hero {
-    grid-column: 1 / -1;
-  }
 }
 
 .oc-stat-card-context > .oc-delta {

@@ -45,63 +45,6 @@
   color: var(--color-text-primary);
 }
 
-/*
- * Facet trigger (FacetFilter): a ghost button whose label is the facet name, then, once values are chosen,
- * a hairline and the chosen values as small tokens. Regular weight and secondary ink at rest like the other
- * quiet filters; primary ink while it filters.
- */
-.oc-facet-trigger,
-.oc-filter-clear {
-  font-weight: var(--font-weight-regular, 400);
-  color: var(--color-text-secondary);
-}
-
-.oc-facet-trigger[data-active="true"] {
-  color: var(--color-text-primary);
-}
-
-.oc-facet-trigger-content {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  min-inline-size: 0;
-}
-
-.oc-facet-trigger-rule {
-  inline-size: 1px;
-  block-size: var(--spacing-4);
-  margin-inline: var(--spacing-1);
-  background-color: var(--color-border);
-}
-
-.oc-facet-trigger-token {
-  display: inline-flex;
-  max-inline-size: calc(var(--spacing-12) * 2 + var(--spacing-4));
-  min-inline-size: 0;
-}
-
-.oc-facet-option {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-  inline-size: 100%;
-  min-inline-size: 0;
-}
-
-.oc-facet-option-label {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.oc-facet-option-count {
-  flex: none;
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
 @media (width >= 40rem) {
   .oc-filter-bar {
     gap: var(--spacing-2);
@@ -166,20 +109,6 @@
 
   .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
     margin-inline-start: calc(-1 * var(--spacing-3));
-  }
-
-  /* Stacked, a facet lines up with the selectors around it: name at the start edge, chevron at the end. */
-  .oc-filter-bar .oc-filter-bar-controls .oc-facet-trigger,
-  .oc-filter-bar .oc-filter-bar-controls .oc-filter-clear {
-    justify-content: space-between;
-    margin-inline-start: calc(-1 * var(--spacing-3));
-    width: calc(100% + var(--spacing-3));
-    inline-size: calc(100% + var(--spacing-3));
-    max-inline-size: none;
-  }
-
-  .oc-filter-bar .oc-filter-bar-controls .oc-filter-clear {
-    justify-content: flex-start;
   }
 }
 

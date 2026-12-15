@@ -27,7 +27,6 @@ import {
 import { createPortal } from "react-dom";
 import { useIsNarrow, useMediaQuery } from "./breakpoints";
 import { Actions } from "./layout/Actions";
-import { PageHelpButton, type PageHelp } from "./layout/PageHelp";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
@@ -39,8 +38,6 @@ export type PageHeaderProps = {
   /** Status shown beside the title, such as a connector's connection health (DESIGN.md pattern 18). */
   status?: ReactNode;
   description?: string;
-  /** The page's (i) help: a button beside the title opens a side panel with what the page is for and how to use it. */
-  help?: PageHelp;
   /** Cross-area arrival back link shown above breadcrumbs when arriving from another area (IAN-601). */
   arrivalBack?: ReactNode;
   /** Breadcrumbs row shown above the title on record and connection pages (LAYOUT-SPEC §2, §3). */
@@ -257,7 +254,6 @@ export function PageHeader({
   mark,
   status,
   description,
-  help,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -317,7 +313,6 @@ export function PageHeader({
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
       {markedTitle}
-      {help && <PageHelpButton title={title} help={help} />}
       {status}
     </HStack>
   );

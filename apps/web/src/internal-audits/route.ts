@@ -25,8 +25,6 @@ export type GovernanceRoute = {
   page: number;
   before: string | null;
   createKind: string | null;
-  /** PREVIEW (catalog 16): Corrective actions as a list (default) or as a board by status. */
-  layout: "list" | "board";
 };
 
 export type RecordHrefOptions<Tab extends string> = {
@@ -103,7 +101,6 @@ export function parseGovernanceRoute(search: string): GovernanceRoute {
     page: parsePositiveInt(params.get("page")) ?? 1,
     before: params.get("before"),
     createKind: params.get("new"),
-    layout: params.get("layout") === "board" ? "board" : "list",
   };
 }
 
@@ -139,7 +136,6 @@ export function buildGovernanceSearch(route: GovernanceRoute): string {
   if (route.page > 1) params.set("page", String(route.page));
   if (route.peek) params.set("peek", `${route.peek.kind}:${route.peek.id}`);
   if (route.createKind) params.set("new", route.createKind);
-  if (route.section === "corrective-actions" && route.layout === "board") params.set("layout", "board");
   return `?${params}`;
 }
 
@@ -159,7 +155,6 @@ export function governanceHref(route: Partial<GovernanceRoute>): string {
     page: 1,
     before: null,
     createKind: null,
-    layout: "list",
     ...route,
   }));
 }

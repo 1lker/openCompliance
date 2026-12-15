@@ -1,7 +1,6 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../breakpoints";
 
@@ -94,48 +93,6 @@ export function Pager(props: PagerProps) {
         {step(page - 1, "Previous page", "chevronLeft", hasPrevious)}
         {step(page + 1, "Next page", "chevronRight", hasNext)}
       </HStack>
-    </HStack>
-  );
-}
-
-export type RegisterPagerProps = {
-  /** The nav landmark's name, for example `Controls pages`. */
-  label: string;
-  /** The current page, 1-based. */
-  page: number;
-  /** Rows a full page holds. */
-  pageSize: number;
-  /** The server's total for the active filters. A register without one (cursor paging) keeps `RecordPages`. */
-  totalItems: number;
-  /** Rows on this page. */
-  itemCount: number;
-  getPageHref: (page: number) => string;
-  isDisabled?: boolean;
-};
-
-/**
- * PREVIEW (shadcn catalog item 02): the footer of a register whose server sends a total. The range of rows on this
- * page as muted text at the start (`31–60 of 92`), and at the end Astryx `Pagination variant="compact"` with
- * first and last: `«  ‹  Page 2 of 4  ›  »`, each a link to its page. One page draws nothing.
- */
-export function RegisterPager({ label, page, pageSize, totalItems, itemCount, getPageHref, isDisabled }: RegisterPagerProps) {
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  if (totalPages <= 1 && page <= 1) return null;
-  const range = pagerRange({ page, pageSize, totalItems, itemCount })?.replace("-", "–");
-  return (
-    <HStack gap={3} vAlign="center" justify="between">
-      <Text type="supporting" color="secondary" hasTabularNumbers>{range}</Text>
-      <Pagination
-        label={label}
-        variant="compact"
-        hasFirstLast
-        size="sm"
-        page={page}
-        totalPages={totalPages}
-        isDisabled={isDisabled}
-        onChange={() => undefined}
-        getPageHref={getPageHref}
-      />
     </HStack>
   );
 }
