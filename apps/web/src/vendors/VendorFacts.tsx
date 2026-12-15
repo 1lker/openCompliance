@@ -25,10 +25,10 @@ export function VendorRiskText({ vendor, assessment }: { vendor: Vendor; assessm
   return <Text color={text ? undefined : "secondary"}>{text ?? "Not assessed"}</Text>;
 }
 
-/** How the vendor's risk is treated, read beside its tier, or a muted "No treatment". */
+/** How the vendor's risk is treated, read beside its tier; shown only once a treatment is chosen. */
 export function VendorTreatmentText({ vendor }: { vendor: Vendor }) {
   const treatment = vendor.risk?.treatment;
-  return <Text color={treatment ? undefined : "secondary"}>{treatment ? treatmentStrategies[treatment] : "No treatment"}</Text>;
+  return treatment ? <Text>{treatmentStrategies[treatment]}</Text> : null;
 }
 
 export function VendorStatusText({ status }: { status: VendorStatus }) {

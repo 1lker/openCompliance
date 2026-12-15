@@ -509,7 +509,7 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
   const inherentScores = draftScores(inherent);
   const residualScores = draftScores(residual);
   const half = (draft: ScoreDraft) => Boolean(draft.likelihood) !== Boolean(draft.impact);
-  const missing = half(inherent) ? "Give the inherent likelihood with its impact."
+  const missing = !inherentScores ? "Choose the inherent likelihood and impact."
     : half(residual) ? "Give the residual likelihood with its impact."
       : residualScores && !inherentScores ? "Assess the inherent risk before the residual risk."
         : residualScores && inherentScores && (
@@ -526,22 +526,24 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
     }, signal), () => onSaved(`Risk assessed for ${vendor.name}.`));
   }
   const scoreFields = (
-    name: "Inherent" | "Residual", draft: ScoreDraft, set: (next: ScoreDraft) => void, description?: string,
+    name: "Inherent" | "Residual", draft: ScoreDraft, set: (next: ScoreDraft) => void,
   ) => (
     <>
-      <Selector label={`${name} likelihood`} description={description} placeholder="Choose likelihood"
-        options={likelihoodOptions} value={draft.likelihood} hasClear isOptional isDisabled={write.busy}
+      <Selector label={`${name} likelihood`} placeholder="Choose likelihood"
+        options={likelihoodOptions} value={draft.likelihood} hasClear={name === "Residual"} isOptional={name === "Residual"}
+        isDisabled={write.busy}
         onChange={(value) => set({ ...draft, likelihood: value })} />
       <Selector label={`${name} impact`} placeholder="Choose impact"
-        options={impactOptions} value={draft.impact} hasClear isOptional isDisabled={write.busy}
+        options={impactOptions} value={draft.impact} hasClear={name === "Residual"} isOptional={name === "Residual"}
+        isDisabled={write.busy}
         onChange={(value) => set({ ...draft, impact: value })} />
     </>
   );
   return (
     <Shell task="risk" subtitle={vendor.name} busy={write.busy} error={write.error}
       missing={missing ?? (!isDirty ? "Make a change to save." : null)} isDirty={isDirty} onClose={onClose} onSubmit={save}>
-      {scoreFields("Inherent", inherent, setInherent, "Before the vendor's controls and yours.")}
-      {scoreFields("Residual", residual, setResidual, "After the controls in place.")}
+      {scoreFields("Inherent", inherent, setInherent)}
+      {scoreFields("Residual", residual, setResidual)}
       <Selector label="Treatment" placeholder="Choose treatment" options={treatmentOptions} value={treatment}
         hasClear isOptional isDisabled={write.busy} onChange={setTreatment} />
     </Shell>

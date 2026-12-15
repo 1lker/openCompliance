@@ -1640,22 +1640,28 @@ test("filter risks by likelihood and impact across reloads", async ({ page }) =>
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks, nextBefore: null } }));
   await page.goto("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });
+  // The matrix stays closed until asked for.
+  const inherentEmpty = page.getByRole("button", { name: "Inherent: Possible likelihood, Negligible impact, 1 risk", exact: true });
+  await expect(inherentEmpty).toHaveCount(0);
+  await page.getByRole("button", { name: "Risk matrix", exact: true }).click();
   // A risk from before scores existed reads at its band's score: medium 3, low 1.
-  await page.getByRole("button", { name: "Inherent: Possible likelihood, Negligible impact, 1 risk", exact: true }).click();
+  await inherentEmpty.click();
   await expect(table.getByRole("link")).toHaveCount(1);
   await expect(table).toContainText("Archive retention can lapse");
+  await page.getByRole("radio", { name: "Residual", exact: true }).click();
   const residual = page.getByRole("button", { name: "Residual: Unlikely likelihood, Negligible impact, 1 risk", exact: true });
   await residual.click();
   await expect(page).toHaveURL(/matrix=residual-2-1/);
   await expect(table.getByRole("link")).toHaveCount(1);
   await expect(table).toContainText(original.title);
+  await page.getByRole("radio", { name: "Inherent", exact: true }).click();
   const cell = page.getByRole("button", { name: "Inherent: Possible likelihood, Major impact, 1 risk", exact: true });
   await cell.press("Enter");
   await expect(page).toHaveURL(/matrix=inherent-3-4/);
   await expect(table.getByRole("link")).toHaveCount(1);
+  // A filtered matrix opens on reload at the filtered assessment.
   await page.reload();
   await expect(cell).toHaveAttribute("aria-pressed", "true");
-  await expect(residual).toHaveAttribute("aria-pressed", "false");
   await expect(page).toHaveURL(/matrix=inherent-3-4/);
   await expect(table.getByRole("link")).toHaveCount(1);
   await expect(table).toContainText(original.title);

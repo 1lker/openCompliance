@@ -153,7 +153,7 @@ async function routeVendorDetail(page: Page, access: WorkspaceAccess, getDetail:
   await page.route(/\/api\/vendors\/[^/?]+$/, (route) => route.fulfill({ json: getDetail() }));
 }
 
-test("vendor detail uses a summary region with six facts, H1->H2->H3 headings with no H4, and ARIA tabs", async ({ page }) => {
+test("vendor detail uses a summary region with five facts, H1->H2->H3 headings with no H4, and ARIA tabs", async ({ page }) => {
   const rev4: Vendor = { ...activeVendor, revision: 4, change: "in_use", status: "in_use", lastReviewedOn: null, certificateName: null, certificateExpiresOn: null, certificateState: "no_certificate" };
   const rev3: Vendor = { ...rev4, revision: 3, change: "approved", status: "approved", dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Covered by SCCs." };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [fullReview], [activeVendor, rev4, rev3]));
@@ -161,10 +161,11 @@ test("vendor detail uses a summary region with six facts, H1->H2->H3 headings wi
   await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
   await expect(page.getByRole("heading", { level: 1, name: activeVendor.name })).toBeVisible();
 
-  // Summary strip lives in a named region with 6 facts (Status, Owner, Tier, Treatment, Next review, Certificate), never a Card.
+  // Summary strip lives in a named region with 5 facts (Status, Owner, Tier, Next review, Certificate), never a Card;
+  // Treatment joins them once the vendor's risk has one.
   const summary = page.getByRole("region", { name: "Vendor summary" });
   await expect(summary).toBeVisible();
-  await expect(summary.getByRole("term")).toHaveCount(6);
+  await expect(summary.getByRole("term")).toHaveCount(5);
   await expect(summary.getByText("Valid until 30 Sep 2027")).toBeVisible();
 
   // Heading hierarchy on Reviews: calm H3 visual scale with aria-level=2 for Review headings, label for Findings, no H4.
@@ -594,7 +595,7 @@ test("assessing a vendor's risk records inherent and residual scores and the tre
   await page.goto("/?view=vendors&vendor=21&tab=details");
   await expect(page.getByRole("heading", { level: 1, name: "Scored Cloud" })).toBeVisible();
   const summary = page.getByRole("region", { name: "Vendor summary" });
-  await expect(factValue(summary, "Treatment")).toHaveText("No treatment");
+  await expect(summary.getByRole("term").filter({ hasText: "Treatment" })).toHaveCount(0);
   const risk = page.getByRole("list", { name: "Risk" }).or(page.getByRole("region", { name: "Risk" })).first();
   await expect(risk).toContainText("Almost certain (5) × Severe (5)");
 

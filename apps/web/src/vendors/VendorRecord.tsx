@@ -265,7 +265,7 @@ export function VendorRecord({
               </Text>
             ),
           },
-          { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
+          ...(vendor.risk?.treatment ? [{ label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> }] : []),
           { label: "Next review", value: <ReviewDue vendor={vendor} /> },
           { label: "Certificate", value: <CertificateText vendor={vendor} showDocument={false} /> },
         ]}
@@ -593,13 +593,14 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
           <Facts placement="stack" aria-label="Tier answers" items={answers} />
         </Region>
       )}
-      <Region title="Risk">
-        <Facts placement="pane" aria-label="Risk" items={[
-          { label: "Inherent risk", value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
-          { label: "Residual risk", value: <VendorRiskText vendor={vendor} assessment="residual" /> },
-          { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
-        ]} />
-      </Region>
+      {vendor.risk?.inherentScores && (
+        <Region title="Risk">
+          <Facts placement="pane" aria-label="Risk" items={[
+            { label: "Inherent risk", value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
+            { label: "Residual risk", value: <VendorRiskText vendor={vendor} assessment="residual" /> },
+          ]} />
+        </Region>
+      )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
     </ContentStack>
