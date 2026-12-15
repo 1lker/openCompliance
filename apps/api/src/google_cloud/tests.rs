@@ -743,6 +743,9 @@ fn organization(source: &mut Recorded) {
         format!("{RM}/folders/77:getIamPolicy"),
         Ok(json!({ "bindings": [{ "role": "roles/compute.viewer", "members": ["group:platform@northwind.example"] }] })),
     );
+    // Neither the organization nor the folder routes logs anywhere of its own.
+    source.set(format!("{LOGGING}/organizations/1234/sinks"), Ok(json!({})));
+    source.set(format!("{LOGGING}/folders/77/sinks"), Ok(json!({})));
 }
 
 /// Every read of project `id` is refused: the service account has no permission on it.
@@ -777,6 +780,9 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!("{BIGQUERY}/projects/{id}/datasets?all=true"),
         format!("{APP_ENGINE}/apps/{id}/services"),
         format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
+        format!(
+            "{SECURITY_CENTER_MANAGEMENT}/projects/{id}/locations/global/securityCenterServices"
+        ),
     ] {
         source.set(url, Err(SourceError::PermissionDenied));
     }
@@ -6295,7 +6301,7 @@ mod routes {
 
         let mut tx = pool.begin().await.unwrap();
         let params = crate::google_cloud::rule_parameters();
-        let updates: [(&str, &str, SettingValue); 11] = [
+        let updates: [(&str, &str, SettingValue); 21] = [
             (
                 crate::google_cloud::rules::BACKUPDR_VAULT_IAM_CONTROLS.id,
                 "approved_backup_admin_principals",
@@ -6364,6 +6370,77 @@ mod routes {
                 crate::google_cloud::rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
                 "min_backup_retention_days",
                 SettingValue::Days { days: 30 },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "min_severity",
+                SettingValue::Label {
+                    label: "low".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "critical_triage_sla_hours",
+                SettingValue::Label {
+                    label: "4".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "high_triage_sla_hours",
+                SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "medium_triage_sla_hours",
+                SettingValue::Label {
+                    label: "72".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "low_triage_sla_hours",
+                SettingValue::Label {
+                    label: "168".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_SINKS_AND_ALERTS.id,
+                "siem_sink_destinations",
+                SettingValue::Names {
+                    names: vec![
+                        "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security"
+                            .to_owned(),
+                    ],
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_SINKS_AND_ALERTS.id,
+                "log_alert_policies",
+                SettingValue::Names {
+                    names: vec!["Suspicious sudo".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+                "log_buckets",
+                SettingValue::Names {
+                    names: vec!["_Default".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+                "min_log_retention_days",
+                SettingValue::Days { days: 30 },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+                "approved_log_admin_principals",
+                SettingValue::Names {
+                    names: vec!["group:log-admins@northwind.example".to_owned()],
+                },
             ),
         ];
         for (rule_id, key, value) in updates {
@@ -7431,6 +7508,7 @@ mod routes {
     }
 
     const NEW_PROJECT: &str = "northwind-new-10";
+    const NEW_PROJECT_NUMBER: &str = "880011220010";
 
     /// An organization walk that could not list the subfolders of folder 77, so it did not list
     /// every project, and found `NEW_PROJECT` in the organization's root, which the service
@@ -7445,10 +7523,19 @@ mod routes {
         walk.set(
             format!("{RM}/projects?parent=organizations/1234"),
             Ok(json!({ "projects": [{
+                "name": format!("projects/{NEW_PROJECT_NUMBER}"),
                 "projectId": NEW_PROJECT, "displayName": "Northwind new", "state": "ACTIVE"
             }] })),
         );
         unreadable(&mut walk, NEW_PROJECT);
+        // Essential Contacts names the project by its number.
+        walk.set(
+            format!(
+                "{}/projects/{NEW_PROJECT_NUMBER}/contacts:compute?notificationCategories=ALL",
+                super::ESSENTIAL_CONTACTS
+            ),
+            Err(SourceError::PermissionDenied),
+        );
         walk
     }
 

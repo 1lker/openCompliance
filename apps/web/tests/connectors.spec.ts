@@ -205,6 +205,7 @@ const googleCloudPage: GoogleCloud = {
   access: operator,
   schedule: null,
   configured: true,
+  disconnected: false,
   tests: [{ ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" }],
   scopeKind: "projects",
   scope: ["northwind-prod-421"],

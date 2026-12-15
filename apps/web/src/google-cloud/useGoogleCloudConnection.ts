@@ -40,7 +40,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
 
   const { mutate: mutateVerify, isPending: verifying } = useMutation({
     mutationFn: () => verifyConnection(access),
-    // A verify in flight or one that fails must not leave an earlier verify's identity on screen.
+    // Clear the earlier verify's whole result, so a verify in flight or one that fails shows none of it.
     onMutate: () => setVerification(null),
     onSuccess: (result) => {
       setVerification(result);
@@ -52,6 +52,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     mutateVerify(undefined, {
       onError: (error) => {
         if (error instanceof ControlScopeError) onAccessChange();
+        else if (apiErrorCode(error) === "connector_disconnected") toast.failed(collectionRefusals.get("connector_disconnected")!);
         else toast.failed("Connection not verified", { retry: verify });
       },
     });
