@@ -14,6 +14,7 @@ import { canReadReviewQuestions } from "./questionnaireRules";
 import { vendorQuestionnaireHref, vendorRecordHref, type VendorRoute } from "./route";
 import {
   changeVendor,
+  dataSharedLabels,
   tierLabels,
   type Vendor,
   type VendorDetail,
@@ -175,6 +176,8 @@ export function VendorPeek({
                     </Text>
                   ),
                 },
+                // What the vendor receives sets its tier's floor, so a reviewer reads it beside the tier.
+                { label: "Data shared", value: <Text>{dataSharedLabels[vendor.dataShared]}</Text> },
                 { label: "Next review", value: <ReviewDue vendor={vendor} /> },
                 { label: "Certificate", value: <CertificateText vendor={vendor} /> },
                 ...(detail
