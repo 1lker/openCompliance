@@ -47,28 +47,16 @@ impl Answer {
     }
 }
 
-/// Answers by member and path with query.
-static ANSWERS: LazyLock<Mutex<HashMap<(String, String), Answer>>> =
+/// The workspace and member of a session, and the path with query of a read.
+type Key = ((String, String), String);
+
+/// Answers by workspace and member, and path with query.
+static ANSWERS: LazyLock<Mutex<HashMap<Key, Answer>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Whether the read at `path` is kept once answered on a read-only server.
 pub fn cached_path(path: &str) -> bool {
     CACHED_PATHS.contains(&path)
-}
-
-/// The member a current session belongs to, without opening the route's guard: a request whose
-/// session cannot be read goes to the route, which answers it as it always does.
-async fn session_member(state: &AppState, headers: &HeaderMap) -> Option<String> {
-    let digest = state.access.session_digest(headers)?;
-    sqlx::query_scalar::<_, String>(
-        "SELECT member_id FROM sessions
-         WHERE digest = $1 AND expires_at > statement_timestamp()",
-    )
-    .bind(digest.as_slice())
-    .fetch_optional(&state.pool)
-    .await
-    .ok()
-    .flatten()
 }
 
 /// Serves a kept answer to the same member's same read, and keeps each successful answer of a
@@ -80,10 +68,10 @@ pub async fn layer(State(state): State<AppState>, request: Request, next: Next) 
     {
         return next.run(request).await;
     }
-    let Some(member) = session_member(&state, request.headers()).await else {
+    let Some(owner) = crate::access::session_owner(&state, request.headers()).await else {
         return next.run(request).await;
     };
-    let key = (member, request.uri().to_string());
+    let key = (owner, request.uri().to_string());
     if let Some(answer) = ANSWERS
         .lock()
         .ok()
