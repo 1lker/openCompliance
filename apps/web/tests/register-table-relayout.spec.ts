@@ -327,3 +327,23 @@ test("a stacked register tries its columns again once a window being dragged wid
   // At most one try after the drag (wide, then stacked again), not one per step.
   expect(swaps).toBeLessThanOrEqual(4);
 });
+
+test("while a stackable register shows columns, no text in it may break inside a word, except a machine value at its separators", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const recent = page.getByRole("table", { name: /^Activity events on / }).first();
+  await expect.poll(() => readLayout(recent)).toEqual(wide);
+
+  // A text box that may break anywhere also gives its column a one-letter minimum width, so the register would keep
+  // its columns and cut a word in two where it should stack instead.
+  const breaksAnywhere = await recent.evaluate((table) =>
+    [...table.querySelectorAll<HTMLElement>("th *, td *")]
+      .filter((element) => !element.closest(".oc-break-at-separators") && !element.querySelector(".oc-break-at-separators"))
+      .filter((element) => element.textContent?.trim())
+      .filter((element) => ["anywhere", "break-word"].includes(getComputedStyle(element).overflowWrap))
+      .map((element) => `${element.className || element.tagName}: ${element.textContent!.trim().slice(0, 30)}`));
+  expect(breaksAnywhere).toEqual([]);
+});
