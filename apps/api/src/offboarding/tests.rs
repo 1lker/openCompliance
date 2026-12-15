@@ -390,6 +390,17 @@ async fn an_incomplete_run_proves_nothing() {
     assert_eq!(item["state"], "open");
     assert_eq!(item["removedOn"], Value::Null);
     assert_eq!(record["state"], "open");
+
+    let path = format!("{OFFBOARDING}/{departure}/confirmations");
+    let mut input = json!({"itemKey": item["key"], "removedOn": left_on, "reference": ""});
+    let (status, _) = fixture
+        .post(&path, &fixture.priya, "priya", input.clone())
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    input["reference"] = json!("IT-101");
+    let (status, body) = fixture.post(&path, &fixture.priya, "priya", input).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(google_item(&body["record"])["evidence"], "confirmed");
 }
 
 #[tokio::test]
@@ -675,6 +686,15 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
             "dueOffsetDays": days, "evidenceRequired": required
         })
     };
+    let (status, _) = f
+        .post(
+            &systems,
+            &f.priya,
+            "priya",
+            json!({"name": "HR", "kind": "connector"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     let other = fixture().await;
     member(
         &other.pool,
@@ -687,7 +707,12 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     )
     .await;
     let missing = f
-        .post(&systems, &f.priya, "priya", task("Laptop", "absent", 0, false))
+        .post(
+            &systems,
+            &f.priya,
+            "priya",
+            task("Laptop", "absent", 0, false),
+        )
         .await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
     for owner in ["elsewhere", "sam", "rita"] {
@@ -696,16 +721,62 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
             .await;
         assert_eq!(result, missing);
     }
+    member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "alex",
+        "Alex Example",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
     let mut keys = Vec::new();
     for input in [
-        task("Laptop", "priya", 0, false),
+        task("Laptop", "alex", 0, false),
         task("Badge", "priya", 365, true),
     ] {
         let (status, body) = f.post(&systems, &f.priya, "priya", input).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
         let system = &body["system"];
-        assert_eq!(system["owner"]["displayName"], "Priya Shah");
+        assert_eq!(system["ownerEligible"], true);
         keys.push(format!("system:{}", system["id"].as_str().unwrap()));
+    }
+    let path = format!("{OFFBOARDING}/{departure}/confirmations");
+    let completion = |key: &str| json!({ "itemKey": key, "removedOn": today(), "reference": " " });
+    assert_eq!(f.record(departure).await["items"], json!([]));
+    let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'alex'",
+    )
+    .bind(&f.workspace)
+    .bind(vec![Preset::Contributor])
+    .execute(&f.pool)
+    .await
+    .unwrap();
+
+    // Simulate definitions that were in force before this departure.
+    sqlx::query("UPDATE offboarding_systems SET created_at = $2 WHERE workspace_id = $1")
+        .bind(&f.workspace)
+        .bind(at(left_on, 0))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    for change in [
+        "UPDATE offboarding_systems SET due_offset_days = 366 WHERE workspace_id = $1",
+        "UPDATE offboarding_systems SET owner_member_id = NULL WHERE workspace_id = $1",
+    ] {
+        let error = sqlx::query(change)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_database_error().unwrap().code().as_deref(),
+            Some("23514")
+        );
     }
     // An insert cannot bypass the required task's evidence rule by changing the flag.
     let error = sqlx::query(
@@ -721,15 +792,26 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     .execute(&f.pool)
     .await
     .unwrap_err();
-    assert!(error.as_database_error().unwrap().is_foreign_key_violation());
+    assert!(
+        error
+            .as_database_error()
+            .unwrap()
+            .is_foreign_key_violation()
+    );
 
-    let path = format!("{OFFBOARDING}/{departure}/confirmations");
-    let completion = |key: &str| json!({ "itemKey": key, "removedOn": today() });
     let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[1])).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, body) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["record"]["state"], "late");
+    let laptop = body["record"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "Laptop")
+        .unwrap();
+    assert_eq!(laptop["owner"]["displayName"], "Alex Example");
+    assert_eq!(laptop["ownerEligible"], false);
     let (status, page) = f
         .get(&format!("{OFFBOARDING}?state=unresolved"), &f.priya)
         .await;

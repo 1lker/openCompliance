@@ -125,6 +125,9 @@ pub struct OffboardingSystem {
     pub kind: OffboardingSystemKind,
     #[schema(required = true)]
     pub owner: Option<PersonRef>,
+    /// Whether the named owner still has program management access.
+    #[schema(required = true)]
+    pub owner_eligible: Option<bool>,
     #[schema(required = true)]
     pub due_offset_days: Option<i32>,
     pub evidence_required: bool,
@@ -186,6 +189,9 @@ pub struct OffboardingItem {
     pub system_id: Option<String>,
     #[schema(required = true)]
     pub owner: Option<PersonRef>,
+    /// Whether the named owner still has program management access.
+    #[schema(required = true)]
+    pub owner_eligible: Option<bool>,
     #[schema(required = true)]
     pub due_offset_days: Option<i32>,
     pub evidence_required: bool,
@@ -480,16 +486,36 @@ struct SystemRow {
     kind: OffboardingSystemKind,
     #[sqlx(json(nullable))]
     owner: Option<PersonRef>,
+    workspace_id: String,
+    owner_role: Option<access::Role>,
+    owner_presets: Option<Vec<open_compliance_core::capabilities::Preset>>,
     due_offset_days: Option<i32>,
     evidence_required: bool,
     created_at: DateTime<Utc>,
     archived_at: Option<DateTime<Utc>>,
 }
 
+impl SystemRow {
+    // Recheck membership and presets on every read and mutation response.
+    // A former owner must not prevent another manager completing or archiving a task.
+    fn owner_eligible(&self) -> Option<bool> {
+        let owner = self.owner.as_ref()?;
+        Some(self.owner_role.is_some_and(|role| {
+            open_compliance_core::route_guard::MANAGE_PROGRAM.admits(&Member::new(
+                &self.workspace_id,
+                &owner.id,
+                role,
+                self.owner_presets.as_deref().unwrap_or_default(),
+            ))
+        }))
+    }
+}
+
 impl From<SystemRow> for OffboardingSystem {
     fn from(row: SystemRow) -> Self {
         Self {
             id: row.id.to_string(),
+            owner_eligible: row.owner_eligible(),
             name: row.name,
             kind: row.kind,
             owner: row.owner,
@@ -507,19 +533,25 @@ const SYSTEM_COLUMNS: &str = concat!(
         "offboarding_systems.workspace_id",
         "offboarding_systems.owner_member_id"
     ),
-    " AS owner"
+    " AS owner, workspace_id,
+     (SELECT m.role FROM workspace_members m
+      WHERE (m.workspace_id, m.member_id) =
+            (offboarding_systems.workspace_id, offboarding_systems.owner_member_id)) AS owner_role,
+     (SELECT m.presets FROM workspace_members m
+      WHERE (m.workspace_id, m.member_id) =
+            (offboarding_systems.workspace_id, offboarding_systems.owner_member_id)) AS owner_presets"
 );
 
 async fn systems(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<SystemRow>, AppError> {
-    sqlx::query_as::<_, SystemRow>(&format!(
+    sqlx::query_as::<_, SystemRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {SYSTEM_COLUMNS}
          FROM offboarding_systems
          WHERE workspace_id = $1
          ORDER BY archived_at IS NOT NULL, lower(name), id"
-    ))
+    )))
     .bind(workspace)
     .fetch_all(connection)
     .await
@@ -858,11 +890,19 @@ fn confirmation_view(row: &ConfirmationRow) -> OffboardingConfirmation {
     }
 }
 
-/// Whether a system tracked by hand applies to a leaver: it was not archived before the end date.
-fn system_applies(system: &SystemRow, left_on: NaiveDate) -> bool {
+/// Checklist tasks start with new departures. A backdated HR import must not
+/// create an obligation before the task existed, even if recorded later.
+fn system_applies(system: &SystemRow, departure: &DepartureRow) -> bool {
+    if system.kind == OffboardingSystemKind::Checklist {
+        return departure.left_on >= system.created_at.date_naive()
+            && departure.left_at >= system.created_at
+            && system.archived_at.is_none_or(|archived| {
+                departure.left_at <= archived && departure.left_on <= archived.date_naive()
+            });
+    }
     system
         .archived_at
-        .is_none_or(|archived| archived.date_naive() >= left_on)
+        .is_none_or(|archived| archived.date_naive() >= departure.left_on)
 }
 
 fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
@@ -898,6 +938,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             provider: Some(connector.view.provider),
             system_id: None,
             owner: None,
+            owner_eligible: None,
             due_offset_days: None,
             evidence_required: true,
             deadline_on: deadline,
@@ -915,7 +956,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             .confirmations
             .iter()
             .find(|row| row.departure_id == departure.id && row.system_id == Some(system.id));
-        if !system_applies(system, departure.left_on) && confirmation.is_none() {
+        if !system_applies(system, departure) && confirmation.is_none() {
             continue;
         }
         let deadline = system
@@ -930,6 +971,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             provider: None,
             system_id: Some(system.id.to_string()),
             owner: system.owner.clone(),
+            owner_eligible: system.owner_eligible(),
             due_offset_days: system.due_offset_days,
             evidence_required: system.evidence_required,
             deadline_on: deadline,
@@ -1190,7 +1232,7 @@ pub async fn update_settings(
     operation_id = "createOffboardingSystem",
     request_body = CreateOffboardingSystem,
     responses(
-        (status = 201, description = "Item added for all leavers, including earlier departures. Archiving excludes departures after the archive date.", body = OffboardingSystemResponse),
+        (status = 201, description = "Checklist items apply only to new departures from creation until archive. Manual systems also apply to earlier departures.", body = OffboardingSystemResponse),
         (status = 400, description = "Invalid name or kind, or too many active systems (offboarding_system_limit)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
@@ -1253,12 +1295,12 @@ pub async fn create_system(
     if active >= MAX_ACTIVE_SYSTEMS {
         return Err(errors::invalid_code(ErrorCode::OffboardingSystemLimit));
     }
-    let row = sqlx::query_as::<_, SystemRow>(&format!(
+    let row = sqlx::query_as::<_, SystemRow>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO offboarding_systems (workspace_id, name, kind, created_by_member_id,
              owner_member_id, due_offset_days, evidence_required)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING {SYSTEM_COLUMNS}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&name)
     .bind(input.kind)
@@ -1286,7 +1328,7 @@ pub async fn create_system(
     params(("id" = String, Path, description = "System ID")),
     request_body = OffboardingActor,
     responses(
-        (status = 200, description = "System archived; it no longer applies to people who leave after today, and its confirmations stay", body = OffboardingSystemResponse),
+        (status = 200, description = "Checklist items stop applying to new departures immediately. Manual systems apply through today UTC. Confirmations stay.", body = OffboardingSystemResponse),
         (status = 400, description = "Invalid ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
@@ -1304,12 +1346,12 @@ pub async fn archive_system(
     let id = validation::positive_id(&id)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    let row = sqlx::query_as::<_, SystemRow>(&format!(
+    let row = sqlx::query_as::<_, SystemRow>(sqlx::AssertSqlSafe(format!(
         "UPDATE offboarding_systems
          SET archived_at = statement_timestamp(), archived_by_member_id = $3
          WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
          RETURNING {SYSTEM_COLUMNS}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -1419,7 +1461,7 @@ pub async fn confirm(
             let definition = systems(&mut tx, &member.workspace_id)
                 .await?
                 .into_iter()
-                .find(|candidate| candidate.id == system && system_applies(candidate, row.left_on))
+                .find(|candidate| candidate.id == system && system_applies(candidate, &row))
                 .ok_or_else(errors::not_found)?;
             (Some(system), None, definition.evidence_required)
         } else if let Some(key) = input.item_key.strip_prefix("connector:") {
@@ -1522,7 +1564,7 @@ pub async fn withdraw(
 
 fn state_label(state: OffboardingState, checklist: bool) -> &'static str {
     match state {
-        OffboardingState::OnTime if checklist => "Completed on time",
+        OffboardingState::OnTime if checklist => "On time",
         OffboardingState::Late if checklist => "Late",
         OffboardingState::OnTime => "Removed on time",
         OffboardingState::Late => "Removed late",
@@ -1754,6 +1796,9 @@ mod tests {
                 name: "Laptop return".into(),
                 kind: OffboardingSystemKind::Checklist,
                 owner: Some(owner.clone()),
+                workspace_id: "example".into(),
+                owner_role: None,
+                owner_presets: None,
                 due_offset_days: Some(2),
                 evidence_required: true,
                 created_at: day_start(left_on),
