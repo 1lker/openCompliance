@@ -175,6 +175,11 @@ export async function updateTrustCenterSettings(
     ...(input.frameworksEnabled !== undefined ? { frameworksEnabled: input.frameworksEnabled } : {}),
     ...(input.ndaText !== undefined ? { ndaText: input.ndaText } : {}),
     ...(input.accessDays !== undefined ? { accessDays: input.accessDays } : {}),
+    ...(input.contactEmail !== undefined ? { contactEmail: input.contactEmail } : {}),
+    ...(input.privacyUrl !== undefined ? { privacyUrl: input.privacyUrl } : {}),
+    ...(input.links !== undefined ? { links: input.links } : {}),
+    ...(input.autoApproveDomains !== undefined ? { autoApproveDomains: input.autoApproveDomains } : {}),
+    ...(input.frameworks !== undefined ? { frameworks: input.frameworks } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/settings`, access, {
     method: "PUT",

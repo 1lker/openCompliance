@@ -22,6 +22,9 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (
         <InlineFacts>
+          {request.autoApprovedDomain && (
+            <InlineFact>Approved on arrival for <bdi>{request.autoApprovedDomain}</bdi></InlineFact>
+          )}
           {request.ndaVersion !== null && (
             <InlineFact>
               {request.ndaAcceptedAt

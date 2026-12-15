@@ -3,7 +3,9 @@ import { isNonNegativeSafeInteger, isOptionalString, isRecord, isTimestamp } fro
 import { withRequestTimeout } from "../../shared/timeouts";
 import {
   type PublicAccessGrant,
+  type PublicCertificate,
   type PublicFramework,
+  type TrustCenterLink,
   type GrantedDocument,
   publicProcessingRoleLabels,
   type PublicProcessingRole,
@@ -71,11 +73,57 @@ function decodePublicDocument(value: unknown, slug: string): PublicTrustCenterDo
   };
 }
 
-function decodeFramework(value: unknown): PublicFramework {
-  if (!isRecord(value) || typeof value.name !== "string" || value.name.length === 0) {
+function isHttpsAddress(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
+function decodeCertificate(value: unknown, slug: string): PublicCertificate | null {
+  if (value === undefined || value === null) return null;
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || value.id.length === 0
+    || typeof value.title !== "string"
+    || value.title.length === 0
+    || (value.access !== "public" && value.access !== "on_request")
+  ) {
+    throw new Error("Invalid public Trust Center certificate payload");
+  }
+  const downloadPath = value.access === "public" ? publicDocumentDownloadPath(slug, value.id) : null;
+  if ((value.downloadPath ?? null) !== downloadPath) {
+    throw new Error("Invalid public Trust Center certificate payload");
+  }
+  return { id: value.id, title: value.title, access: value.access, downloadPath };
+}
+
+function decodeFramework(value: unknown, slug: string): PublicFramework {
+  if (
+    !isRecord(value)
+    || typeof value.name !== "string"
+    || value.name.length === 0
+    || (value.status !== undefined && value.status !== null
+      && value.status !== "in_progress" && value.status !== "compliant")
+  ) {
     throw new Error("Invalid public Trust Center framework payload");
   }
-  return { name: value.name };
+  return {
+    name: value.name,
+    status: value.status ?? null,
+    certificate: decodeCertificate(value.certificate, slug),
+  };
+}
+
+function decodeLink(value: unknown): TrustCenterLink {
+  if (!isRecord(value) || typeof value.label !== "string" || value.label.length === 0 || !isHttpsAddress(value.url)) {
+    throw new Error("Invalid public Trust Center link payload");
+  }
+  return { label: value.label, url: value.url };
 }
 
 function decodePublicSubprocessor(value: unknown): PublicSubprocessor {
@@ -110,6 +158,9 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     || !Array.isArray(value.subprocessors)
     || (value.frameworks !== undefined && !Array.isArray(value.frameworks))
     || (value.ndaRequired !== undefined && typeof value.ndaRequired !== "boolean")
+    || !isOptionalString(value.contactEmail)
+    || (value.privacyUrl !== undefined && value.privacyUrl !== null && !isHttpsAddress(value.privacyUrl))
+    || (value.links !== undefined && !Array.isArray(value.links))
   ) {
     throw new Error("Invalid public Trust Center payload");
   }
@@ -122,8 +173,11 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     documents: value.documents.map((item) => decodePublicDocument(item, slug)),
     subprocessorsEnabled: value.subprocessorsEnabled,
     subprocessors: value.subprocessorsEnabled ? value.subprocessors.map(decodePublicSubprocessor) : [],
-    frameworks: Array.isArray(value.frameworks) ? value.frameworks.map(decodeFramework) : [],
+    frameworks: Array.isArray(value.frameworks) ? value.frameworks.map((item) => decodeFramework(item, slug)) : [],
     ndaRequired: value.ndaRequired === true,
+    contactEmail: value.contactEmail ?? null,
+    privacyUrl: value.privacyUrl ?? null,
+    links: Array.isArray(value.links) ? value.links.map(decodeLink) : [],
   };
 }
 
