@@ -15,7 +15,7 @@ import { waitingAudit } from "./waitingAudit";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { EmptyState, InlineFacts, InlineRow, ListRow, Region, Rows } from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
@@ -104,12 +104,12 @@ function queueMeta(shown: number, shownRecords: number, total: number, exact: bo
 /** Reserve a place for each program concern before filling the preview in server urgency order.
  * Keep the same order within the preview and retain the other rows for direct peek links. */
 function programPreview(rows: QueueRow[], limit: number) {
+  const due = rows.filter((row) => row.group === "dueToday" || row.group === "dueSoon");
   const selected = new Set([
     rows.find((row) => row.group === "overdue"),
     rows.find((row) => row.kind === "connector_attention"),
     rows.find((row) => row.group === "waiting" && row.kind === "review_follow_up"),
-    rows.find((row) => (row.group === "dueToday" || row.group === "dueSoon")
-      && (row.kind === "vendor_certificate" || row.kind === "evidence_request")),
+    due.find((row) => row.kind === "vendor_certificate") ?? due.find((row) => row.kind === "evidence_request"),
   ].filter((row) => row !== undefined));
   for (const row of rows) {
     if (selected.size >= limit) break;
@@ -122,16 +122,16 @@ function YourWork({ work }: { work: MyWork }) {
   const { overdue, dueToday, dueSoon, waiting } = work.groups;
   const todayOnly = work.dueSoonDays === null && dueSoon.total === 0;
   return (
-    <InlineRow>
-      <Text weight="medium">Your work</Text>
-      <InlineFacts>
+    <InlineFacts>
+      <>
+        <Text as="span" type="supporting" weight="medium">Your work</Text>{" "}
         <Link href={workspaceHref("my-work", { urgency: "overdue" })} hasUnderline>Overdue {groupRecords(overdue)}</Link>
-        <Link href={workspaceHref("my-work", { urgency: todayOnly ? "due_today" : "due_soon,due_today" })} hasUnderline>
-          {todayOnly ? "Due today" : "Due soon"} {groupRecords(dueToday) + groupRecords(dueSoon)}
-        </Link>
-        <Link href={workspaceHref("my-work", { urgency: "waiting" })} hasUnderline>Waiting {groupRecords(waiting)}</Link>
-      </InlineFacts>
-    </InlineRow>
+      </>
+      <Link href={workspaceHref("my-work", { urgency: todayOnly ? "due_today" : "due_soon,due_today" })} hasUnderline>
+        {todayOnly ? "Due today" : "Due soon"} {groupRecords(dueToday) + groupRecords(dueSoon)}
+      </Link>
+      <Link href={workspaceHref("my-work", { urgency: "waiting" })} hasUnderline>Waiting {groupRecords(waiting)}</Link>
+    </InlineFacts>
   );
 }
 
@@ -149,7 +149,6 @@ export default function HomeQueue({
   const mine = useQuery({
     ...myWorkQuery(access),
     enabled: program && status !== "unavailable",
-    refetchOnWindowFocus: false,
   });
   const audit = useQuery({
     queryKey: ["home-waiting-audit", ...sessionScopeKey(access)],
@@ -228,6 +227,8 @@ export default function HomeQueue({
   );
   // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
   if (status === "unavailable") return actionItem ? peek : null;
+  const loadingAudit = program && audit.isLoading && shown === 0;
+  const empty = shown === 0 && !waiting && !auditFailed;
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   return (
     <Region
@@ -242,17 +243,17 @@ export default function HomeQueue({
       ])}
       actions={<ActionLink href={workspaceHref("my-work", program ? { scope } : {})} label="View all" />}
     >
-      {!data ? (
+      {!data || loadingAudit ? (
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
           <QueueSkeleton rowCount={rememberedQueueRows(access)} />
         )
       ) : (
-        shown === 0 ? !waiting && !auditFailed && !audit.isLoading && (
+        empty ? (
           <EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState>
         ) : (
-          <WorkRows
+          shown > 0 && <WorkRows
             rows={rows}
             headingId={HEADING_ID}
             asOf={data.asOf}
@@ -268,7 +269,8 @@ export default function HomeQueue({
           <ListRow
             title={`${waiting.waiting} audit ${waiting.waiting === 1 ? "request" : "requests"} waiting`}
             href={workspaceHref("engagements", { engagement: waiting.id, section: "requests" })}
-            meta={<InlineFacts items={[waiting.title, waiting.overdue > 0 && `${waiting.overdue} overdue`]} />}
+            meta={<InlineFacts items={[waiting.overdue > 0 && `${waiting.overdue} overdue`, waiting.title]} />}
+            metaTitle={waiting.title}
           />
         </Rows>
       )}

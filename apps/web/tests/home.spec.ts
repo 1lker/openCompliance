@@ -1063,6 +1063,13 @@ test("omits setup work items from Needs attention for program management while k
   // 3. A control owner without program management sees setup_evidence directly in Needs attention.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeWorkspace(page, controlOwner);
+  const teamReads: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if ((url.pathname === "/api/my-work" && url.searchParams.has("scope")) || url.pathname === "/api/audit-engagements") {
+      teamReads.push(url.pathname);
+    }
+  });
   await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
@@ -1079,6 +1086,8 @@ test("omits setup work items from Needs attention for program management while k
   }));
   await page.goto("/");
   await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  expect(teamReads).toEqual([]);
+  await expect(queue(page).getByRole("link", { name: "View all" })).toHaveAttribute("href", "/my-work");
   const evidenceRow = queueRows(page).filter({ hasText: setupEvidence.title });
   await expect(evidenceRow.getByRole("link", { name: setupEvidence.title, exact: true }))
     .toHaveAttribute("href", "/controls/701?tab=evidence");
