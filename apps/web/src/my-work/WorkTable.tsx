@@ -26,7 +26,7 @@ import {
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { FailedChecksPeek, type FailedGroup } from "./FailedChecksPeek";
-import { useCheckAccounts, workTitleId } from "./useMyWork";
+import { workTitleId } from "./useMyWork";
 
 export const kindLabels: Record<WorkKind, string> = {
   control_review: "Control review",
@@ -338,14 +338,11 @@ export function WorkRows({
   isBusy?: boolean;
 }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
-  const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
-    && rows.some((row) => (row.kind === "failed_check" || row.kind === "insufficient_evidence") && row.checkId && !row.selfReported));
   const groups = new Map<string, FailedGroup>();
   const byRow = new Map<string, FailedGroup>();
   for (const row of rows) {
-    if (row.kind !== "failed_check" || !row.checkId || row.selfReported || isBulkSelectable(row)) continue;
-    const account = accounts?.get(row.checkId);
-    if (!account) continue;
+    const account = row.checkAccount;
+    if (headingId !== "my-work-waiting" || row.kind !== "failed_check" || !account || isBulkSelectable(row)) continue;
     const key = JSON.stringify([account.provider, account.targetId]);
     const group = groups.get(key) ?? { ...account, checks: [] as QueueRow[] };
     group.checks.push(row);
@@ -386,7 +383,7 @@ export function WorkRows({
         const opensDirectTask = opensTaskInPlace(item, access);
         const peekable = isPeekableWorkItem(item, access);
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
-          && !item.selfReported && item.checkId ? accounts?.get(item.checkId) : undefined;
+          && headingId === "my-work-waiting" ? item.checkAccount : undefined;
         const kindLabel = source ? providerDisplay[source.provider].label : kindLabels[item.kind];
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })

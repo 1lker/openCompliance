@@ -234,7 +234,7 @@ function decodeScope(value: unknown, expected?: WorkScope): WorkScope | undefine
   return value as WorkScope;
 }
 
-function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
+function decodeItem(value: unknown, group: WorkGroupKey, access: WorkspaceAccess): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
   const {
     kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count, selfReported,
@@ -253,9 +253,18 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     || (canMoveDueDate !== undefined && typeof canMoveDueDate !== "boolean")) {
     throw new MyWorkScopeError();
   }
+  // Older queues and standalone checks have no account. Never infer one from the subject.
+  const account = value.checkAccount;
+  const checkAccount = (kind === "failed_check" || kind === "insufficient_evidence")
+    && checkId && !selfReported && !isRoleRestricted(access, "tests")
+    && isRecord(account) && isText(account.provider) && Object.hasOwn(connectionViews, account.provider)
+    && isText(account.targetId) && typeof account.targetName === "string" && !account.targetName.includes("\0")
+    ? { provider: account.provider as ConnectorProvider, targetId: account.targetId, targetName: account.targetName }
+    : undefined;
   const decodedOwner = decodeOwner(owner);
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    ...(checkAccount ? { checkAccount } : {}),
     ...(selfReported ? { selfReported } : {}),
     ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),
     ...(typeof ownerActive === "boolean" ? { ownerActive } : {}),
@@ -265,14 +274,14 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
 }
 
 /** The first page of a group lists everything or says there is more; a later page may hold fewer than the total. */
-function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): WorkGroup {
+function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean, access: WorkspaceAccess): WorkGroup {
   if (!isRecord(value) || !isNonNegativeSafeInteger(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
     throw new MyWorkScopeError();
   }
   if (value.records !== undefined && (!isNonNegativeSafeInteger(value.records) || value.records < value.total)) {
     throw new MyWorkScopeError();
   }
-  const items = value.items.map((item) => decodeItem(item, group));
+  const items = value.items.map((item) => decodeItem(item, group, access));
   const { total, nextCursor } = value;
   if (items.length > total || (nextCursor !== null && items.length === 0)
     || (firstPage && (nextCursor !== null) !== total > items.length)) {
@@ -301,7 +310,7 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
   // A server that predates the Due today group sends none, and its due-today work sits in the other groups.
   const decoded = Object.fromEntries(workGroupKeys.map((key) => [
     key,
-    key === "dueToday" && groups[key] === undefined ? { total: 0, items: [], nextCursor: null } : decodeGroup(groups[key], key, true),
+    key === "dueToday" && groups[key] === undefined ? { total: 0, items: [], nextCursor: null } : decodeGroup(groups[key], key, true, access),
   ]));
   return {
     access: received,
@@ -325,7 +334,7 @@ function decodeMyWorkPage(
   return {
     access: decodeMemberAccess(payload, access),
     asOf: payload.asOf,
-    group: decodeGroup(payload.group, group, firstPage),
+    group: decodeGroup(payload.group, group, firstPage, access),
     ...(scope !== undefined ? { scope } : {}),
   };
 }
