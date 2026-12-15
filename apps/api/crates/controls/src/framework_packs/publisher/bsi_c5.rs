@@ -100,15 +100,16 @@ fn catalogue_year(path: &str) -> Option<&str> {
     year.bytes().all(|b| b.is_ascii_digit()).then_some(year)
 }
 
-/// Text of a list of sub-criteria, each as `<domain>-<identifier>: <criterion>`.
-fn sub_criteria(code: &str, node: Option<&Node>, label: &str) -> Vec<String> {
+/// Text of a list of sub-criteria, each as `<criterion> <identifier>: <text>`, such as
+/// `PS-08 01B: …`. A sub-criterion's identifier counts within its own criterion.
+fn sub_criteria(criterion: &str, node: Option<&Node>, label: &str) -> Vec<String> {
     node.map(Node::items)
         .unwrap_or_default()
         .iter()
         .filter_map(|item| {
             let identifier = item.get("identifier")?.text()?.trim();
             let text = item.get("criterion")?.text()?.trim();
-            (!text.is_empty()).then(|| format!("{code}-{identifier}{label}: {text}"))
+            (!text.is_empty()).then(|| format!("{criterion} {identifier}{label}: {text}"))
         })
         .collect()
 }
@@ -184,13 +185,7 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
                     english
                 }
             });
-        requirements.push(requirement(
-            code.clone(),
-            &format!("{heading} ({code})"),
-            None,
-            "",
-            true,
-        ));
+        requirements.push(requirement(code.clone(), heading, None, "", true));
         for criterion in file.items() {
             let identifier = criterion
                 .get("identifier")
@@ -209,19 +204,20 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
                     " (zusätzlich, verschärft ein Basiskriterium)",
                 ),
             };
-            let mut parts = sub_criteria(&code, criterion.get("basic"), "");
+            let full = format!("{code}-{identifier}");
+            let mut parts = sub_criteria(&full, criterion.get("basic"), "");
             parts.extend(sub_criteria(
-                &code,
+                &full,
                 criterion.get("additional_sharpen"),
                 replaces,
             ));
             parts.extend(sub_criteria(
-                &code,
+                &full,
                 criterion.get("additional_complement"),
                 additional,
             ));
             requirements.push(requirement(
-                format!("{code}-{identifier}"),
+                full,
                 name,
                 Some(code.clone()),
                 &parts.join(" "),
@@ -289,23 +285,23 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("OIS", "Organisation of information security (OIS)", None),
+                ("OIS", "Organisation of information security", None),
                 ("OIS-01", "Example management criterion", Some("OIS")),
                 ("OIS-02", "Second example criterion", Some("OIS")),
-                ("SP", "Security policies and instructions (SP)", None),
+                ("SP", "Security policies and instructions", None),
                 ("SP-01", "Example policy criterion", Some("SP")),
             ]
         );
         assert_eq!(
             file.requirements[1].description.as_deref(),
             Some(
-                "OIS-01B: The provider runs an example process. OIS-01AS (additional, sharpens a basic criterion): The process runs every week."
+                "OIS-01 01B: The provider runs an example process. OIS-01 01AS (additional, sharpens a basic criterion): The process runs every week."
             )
         );
         assert_eq!(
             file.requirements[2].description.as_deref(),
             Some(
-                "OIS-02B: The provider keeps an example record. OIS-02AC (additional): The record is reviewed for: 1. its owner 2. its date"
+                "OIS-02 01B: The provider keeps an example record. OIS-02 01AC (additional): The record is reviewed for: 1. its owner 2. its date"
             )
         );
         assert!(file.licence_note.starts_with(
