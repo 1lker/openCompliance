@@ -68,7 +68,7 @@ export default function ControlPeek({
       ? "Loading control"
       : peek.kind === "error"
         ? "Could not load control"
-        : "Control unavailable";
+        : "Control";
   const externalCode = control?.externalCode?.trim();
   const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
@@ -164,8 +164,8 @@ export default function ControlPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Not available in this workspace"
-          description="It may not exist in this workspace, or you may not have access to it."
+          title="Control not found"
+          description="It may not exist in this workspace, or it may not be shared with you."
         />
       ) : (
         <>

@@ -209,6 +209,7 @@ export function useGovernancePagedList<T extends { id: string }>({
     allItems: loadedItems,
     totalCount,
     totalPages,
+    pageSize,
     rangeStart: pageItems.length > 0 ? startIndex + 1 : 0,
     rangeEnd: pageItems.length > 0 ? startIndex + pageItems.length : 0,
     hasMore,

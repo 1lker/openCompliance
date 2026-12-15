@@ -13,8 +13,8 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, assets, audit_requests, connectors, privacy, program, program_content as text,
-    public_signals, roster, samples, templates, test_owner,
+    WORKSPACE, assets, audit_requests, connectors, evidence_readiness, privacy, program,
+    program_content as text, public_signals, roster, samples, templates, test_owner,
 };
 use crate::{AppState, access, limits};
 
@@ -41,6 +41,8 @@ pub(super) struct Pending {
     pub(super) roles: bool,
     pub(super) program: bool,
     pub(super) document: bool,
+    /// Evidence linked to the starter controls' items, so readiness reads in every state.
+    pub(super) evidence: bool,
     pub(super) connectors: bool,
     pub(super) samples: bool,
     pub(super) privacy: bool,
@@ -58,6 +60,8 @@ impl Pending {
             program: !program::seeded(&state.pool).await?,
             document: state.evidence_store.is_some()
                 && !program::document_seeded(&state.pool).await?,
+            evidence: state.evidence_store.is_some()
+                && !evidence_readiness::seeded(&state.pool).await?,
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
             privacy: !privacy::seeded(&state.pool).await?,
@@ -73,6 +77,7 @@ impl Pending {
         !(self.roles
             || self.program
             || self.document
+            || self.evidence
             || self.connectors
             || self.samples
             || self.requests
@@ -109,6 +114,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         }
         if pending.document {
             program::seed_document(&app, state, &operator).await?;
+        }
+        // After the document, which already answers the access review register.
+        if pending.evidence {
+            evidence_readiness::seed(&app, &state.pool, &operator).await?;
         }
         // Last, so the role content's engagement selects only the bundled pull requests.
         if pending.connectors {

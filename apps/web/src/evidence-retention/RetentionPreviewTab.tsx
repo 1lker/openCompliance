@@ -1,16 +1,8 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
-import {
-  InlineFacts,
-  ItemLines,
-  PageFailure,
-  Region,
-  RegisterTable,
-  TruncatedMachineValue,
-} from "../ui/layout";
+import { EmptyState, InlineFacts, ItemLines, PageFailure, Region, RegisterTable, TruncatedMachineValue } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { memberOfPeopleRecord } from "./peopleRecordSources";
@@ -234,11 +226,12 @@ export function RetentionPreviewTab({
           >
             {preview.eligible.length === 0 ? (
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No records eligible for deletion"
-                description="Records appear here once past their retention period with no active hold."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Records appear here once past their retention period with no active hold."
+              >
+                No records eligible for deletion
+              </EmptyState>
             ) : (
               <RegisterTable
                 kind="records"
@@ -259,11 +252,12 @@ export function RetentionPreviewTab({
           >
             {preview.held.length === 0 ? (
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No held records"
-                description="Expired records protected by an active hold appear here."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Expired records protected by an active hold appear here."
+              >
+                No held records
+              </EmptyState>
             ) : (
               <RegisterTable
                 kind="records"

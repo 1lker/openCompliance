@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +50,7 @@ import {
 import { EffectivenessOutcomeText, NonconformityStatusText } from "./StatusBadges";
 import { listNonconformityRevisions } from "./transport";
 import type { EffectivenessReview, Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "history"];
 
@@ -144,10 +143,13 @@ function NonconformityHistory({
                 })()}
               </DividerRows>
               {revisions.totalPages > 1 && (
-                <Pagination
+                <Pager
                   label="Corrective action revision pages"
                   page={page}
+                  pageSize={revisions.pageSize}
+                  itemCount={revisions.revisions.length}
                   totalPages={revisions.totalPages}
+                  hasMore={revisions.hasMore}
                   isDisabled={revisions.busy}
                   onChange={setPage}
                 />

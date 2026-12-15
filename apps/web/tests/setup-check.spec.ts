@@ -375,13 +375,13 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(signing.getByRole("button", { name: /^(Rotate|Create) key$/ })).toHaveCount(0);
   await expect(signing.getByRole("button", { name: "Show older keys" })).toHaveCount(0);
 
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
   const statusBanner = page.getByRole("main").getByRole("status").filter({ hasText: "Signing keys could not be loaded" });
   await expect(statusBanner).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   const retryRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -399,11 +399,11 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(list.getByText(retired.fingerprint, { exact: true })).toHaveCount(0);
   expect(reads).toEqual([null, "2", "2"]);
 
-  await pager.getByRole("button", { name: "Go to previous page" }).click();
+  await pager.getByRole("button", { name: "Previous page" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeEnabled();
 });
 
 test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their marks, connection states and setting names", async ({ page }) => {

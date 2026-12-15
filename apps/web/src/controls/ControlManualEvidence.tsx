@@ -1,17 +1,17 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
+  EmptyState,
   Facts,
   InlineFacts,
   ListRow,
@@ -124,9 +124,9 @@ export default function ControlManualEvidence({
               </MetadataListItem>
               <MetadataListItem label="Control revision">Revision {item.controlRevision}</MetadataListItem>
               <MetadataListItem label="Document reference">
-                <Code size="inherit">
+                <MachineText>
                   <BreakAtSeparators value={item.documentReference} />
-                </Code>
+                </MachineText>
               </MetadataListItem>
               {item.documentDigest && (
                 <MetadataListItem label="SHA-256">
@@ -233,13 +233,16 @@ export default function ControlManualEvidence({
         </Rows>
       ) : vm.page && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No manual evidence recorded"
-          description="Reference a file kept outside Open Compliance."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Reference a file kept outside Open Compliance."
+        >
+          No manual evidence recorded
+        </EmptyState>
       )}
       <RecordPages label="Manual evidence pages" page={vm.list.page} hasMore={vm.list.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={vm.page?.evidence.length ?? 0}
         isDisabled={vm.listBusy} onChange={vm.list.goTo}
         failure={vm.list.failedPage !== null && vm.list.failedPage > 1
           ? { title: "Could not load more manual evidence.", onRetry: vm.list.retry, isRetrying: vm.listBusy }

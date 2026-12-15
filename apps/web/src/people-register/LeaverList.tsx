@@ -200,6 +200,7 @@ export default function LeaverList({
             isOneColumnList
             pagination={(
               <RecordPages label="Leaver pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+                pageSize={data?.pageSize} itemCount={records.length}
                 onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
             )}
           />

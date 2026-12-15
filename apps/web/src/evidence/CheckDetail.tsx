@@ -27,6 +27,7 @@ import type { RedactionRecord } from "../evidence-retention/redactionCodec";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
@@ -151,6 +152,7 @@ function CheckRedactionsRegion({
             })}
           </Rows>
           <RecordPages label="Redacted copy pages" page={pages.page} hasMore={pages.hasMore} isDisabled={query.isFetching}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={redactions.length}
             onChange={pages.goTo}
             failure={pages.pageFailed
               ? { title: "Could not load this page of redacted copies.", onRetry: pages.retry, isRetrying: query.isFetching }

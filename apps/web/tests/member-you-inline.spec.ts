@@ -1029,7 +1029,7 @@ test(
     expect(feedbackMetaLayout.lineHeight).toBeLessThanOrEqual(28);
     expect(feedbackMetaLayout.whiteSpace).toBe("nowrap");
     expect(feedbackMetaLayout.textOverflow).toBe("ellipsis");
-    expect(feedbackMetaLayout.overflowX).toBe("hidden");
+    expect(feedbackMetaLayout.overflowX).toBe("clip");
     expect(feedbackMetaLayout.title).toMatch(
       /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );

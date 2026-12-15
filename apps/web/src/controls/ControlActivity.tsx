@@ -11,8 +11,10 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { ContentStack, CursorPagination, InlineFacts, InlineRow, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -248,9 +250,11 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           {(hasPagination || allActivityLink) && (
             <InlineRow justify={hasPagination ? "between" : "start"}>
               {hasPagination && (
-                <CursorPagination
+                <Pager
                   label="Control activity pages"
                   page={paging.page}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  itemCount={state.loaded.events.length}
                   hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
                   isDisabled={state.turning}
                   onChange={goTo}

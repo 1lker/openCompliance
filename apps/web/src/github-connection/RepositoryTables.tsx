@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { HealthText } from "../connectors/ConnectorTable";
@@ -7,7 +6,7 @@ import type { ConnectorHealth } from "../connectors/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Actions, InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, InlineRow, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -24,9 +23,9 @@ const coverageKinds: Record<RepositoryCoverage, Coverage> = {
 function RepositoryName({ repository }: { repository: Repository }) {
   return (
     <TightStack>
-      <Text><Code size="inherit">{repository.fullName}</Code></Text>
+      <MachineText>{repository.fullName}</MachineText>
       {repository.previousNames.length > 0 && (
-        <Text type="supporting">Previously <Code size="inherit">{repository.previousNames.join(", ")}</Code></Text>
+        <Text type="supporting">Previously <MachineText as="span" type="supporting">{repository.previousNames.join(", ")}</MachineText></Text>
       )}
       {repository.archived && <Text type="supporting">Archived on GitHub</Text>}
       {!repository.accessible && <Text type="supporting">No longer listed by GitHub</Text>}
@@ -217,7 +216,7 @@ export function RepositoryTable({ repositories, onDecide }: {
 function ChangeCell({ item }: { item: NotCovered }) {
   return (
     <LifecycleText kind="repository_change" state={item.change}
-      detail={item.previousName ? <>was <Code size="inherit">{item.previousName}</Code></> : undefined} />
+      detail={item.previousName ? <>was <MachineText as="span" type="supporting" color="secondary">{item.previousName}</MachineText></> : undefined} />
   );
 }
 
@@ -230,7 +229,7 @@ export function NotCoveredTable({ items, onDecide }: {
     <Button label="Decide" aria-label={`Decide ${item.fullName}`} variant="ghost"
       onClick={() => onDecide(item)} />
   );
-  const name = (item: NotCovered) => <Text><Code size="inherit">{item.fullName}</Code></Text>;
+  const name = (item: NotCovered) => <MachineText>{item.fullName}</MachineText>;
   const narrowColumns: TableColumn<NotCovered>[] = [{
     key: "repository",
     header: "Repository",

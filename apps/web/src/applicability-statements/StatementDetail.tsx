@@ -6,9 +6,10 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { controlRecordHref } from "../controls/links";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, CursorPagination, Facts, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -21,7 +22,7 @@ import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 /**
  * Dedicated applicability statement record page (IAN-290, DESIGN.md pattern 1):
@@ -230,9 +231,11 @@ export default function StatementDetail({
           activeControlId={controlPeekId}
           originLabel={statement.title}
           pagination={isPaged ? (
-            <CursorPagination
+            <Pager
               label="Statement control pages"
               page={detail.page}
+              pageSize={REGISTER_PAGE_SIZE}
+              totalItems={statement.entryCount}
               hasMore={detail.hasMore}
               isDisabled={!detail.settled}
               onChange={detail.goTo}

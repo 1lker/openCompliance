@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -8,9 +8,20 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, FilterBar, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RecordPages,
+  RegisterTable,
+  RowSummary,
+} from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -146,7 +157,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   let body;
   if (documentUnavailable) {
     body = (
-      <EmptyState
+      <AstryxEmptyState
         title="Document unavailable"
         description="This document could not be found in the current workspace."
         headingLevel={2}
@@ -176,10 +187,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   } else if (list.value.total === 0 && !filtered) {
     body = storageSetUp === false ? null : (
       <EmptyState
-        title="No documents yet"
-        description="Upload a policy, report or other evidence file."
         headingLevel={2}
-      />
+        variant="first-use"
+        hint="Upload a policy, report or other evidence file."
+      >
+        No documents yet
+      </EmptyState>
     );
   } else {
     const { value } = list;
@@ -187,12 +200,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       <ContentStack>
         {value.documents.length === 0 ? (
           <EmptyState
-            title="No documents match"
-            description="Change or clear the search and filters to see more documents."
             headingLevel={2}
-            isCompact
-            actions={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
-          />
+            variant="no-results"
+            placement="region"
+            action={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
+          >
+            No documents match
+          </EmptyState>
         ) : (
           <DocumentList
             documents={value.documents}
@@ -202,6 +216,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             page={vm.pageNumber}
             pagination={(
               <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
+                pageSize={REGISTER_PAGE_SIZE} itemCount={value.documents.length}
                 isDisabled={vm.pagingBusy} onChange={vm.goToPage}
                 failure={vm.pageFailed
                   ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }

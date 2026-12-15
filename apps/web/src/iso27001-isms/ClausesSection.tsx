@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +12,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  EmptyState,
   ItemLines,
   PageFailure,
   Region,
@@ -370,12 +370,13 @@ export default function ClausesSection({
             narrowColumns={narrowObjectiveColumns}
             emptyState={(
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No ISMS objectives recorded yet"
-                description="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
-                actions={addObjectiveButton}
-              />
+                variant="first-use"
+                placement="region"
+                hint="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
+                action={addObjectiveButton}
+              >
+                No ISMS objectives recorded yet
+              </EmptyState>
             )}
           />
         )}

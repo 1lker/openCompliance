@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useMemo, useState } from "react";
@@ -13,16 +12,7 @@ import { reasonText } from "../test-catalog/display";
 import type { SettingChange } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  MachineText,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-  Rows,
-} from "../ui/layout";
+import { ContentStack, EmptyState, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -751,13 +741,14 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
             description="Connect a GitLab instance to discover groups and projects and run compliance tests."
           >
             <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No GitLab instance connected"
-              description={canAdminister
+              variant="first-use"
+              placement="region"
+              hint={canAdminister
                 ? "Choose Connect GitLab above to verify the server read_api token file and discover accessible groups and projects."
                 : "Ask a workspace administrator to connect a GitLab instance."}
-            />
+            >
+              No GitLab instance connected
+            </EmptyState>
           </Region>
 
           <Region
