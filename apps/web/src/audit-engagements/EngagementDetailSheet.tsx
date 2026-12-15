@@ -1939,7 +1939,7 @@ export function EngagementDetailSheet({
         )}
 
         {isOverview && (
-          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden>
+          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
             <Facts placement="page" aria-label="Engagement status summary">
               <MetadataListItem label="Audit team">
                 <InlineFacts tone="body" items={teamSummaryItems} />

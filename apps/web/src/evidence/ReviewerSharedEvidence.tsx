@@ -435,12 +435,13 @@ export default function ReviewerSharedEvidence({
       ? formOf(DISPOSITION_FORMS, item.disposition.disposition).label
       : isReviewerInspectableSelection(item.selection) ? "Needs review" : null;
     const followUp = rowFollowUpFact(item.followUps);
+    const hasMeta = Boolean(item.disposition || reviewState || followUp || item.selection.repository);
     return (
       <ListRow
         key={item.key}
         title={pinnedSelectionLabel(item.selection)}
         status={checkSelectionStatus(item.selection)}
-        meta={(
+        meta={hasMeta ? (
           <InlineFacts
             items={[
               item.disposition ? <DispositionText disposition={item.disposition.disposition} /> : reviewState,
@@ -448,7 +449,7 @@ export default function ReviewerSharedEvidence({
               item.selection.repository,
             ]}
           />
-        )}
+        ) : undefined}
         metaTitle={[reviewState, followUp, item.selection.repository].filter(Boolean).join(", ")}
         href={hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }))}
         isCurrent={activeItem?.key === item.key}
