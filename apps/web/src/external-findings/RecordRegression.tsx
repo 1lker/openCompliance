@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -50,14 +51,14 @@ function RegressionDrawer({ access, previous, close }: Props & { close: () => vo
         testerMemberId: tester,
         remediationOwnerMemberId: owner,
       };
-      return createExternalFinding({ ...input, requestId: resolveRequestId(request, JSON.stringify(input)) });
+      return createExternalFinding({ ...input, requestId: resolveRequestId(request, JSON.stringify(input)) }, withRequestTimeout());
     },
   });
 
   return (
     <CreateFindingForm
       isOpen
-      regressionOf={previous.title}
+      regressionOf={previous}
       access={access}
       title={title}
       onTitleChange={setTitle}
@@ -84,7 +85,8 @@ function RegressionDrawer({ access, previous, close }: Props & { close: () => vo
             if (finding.workspaceId !== access.workspaceId) return onAccessChange();
             close();
             toast.done("Regression recorded.");
-            onNavigateSearch(buildFindingsRouteSearch({ findingId: finding.id }), { replace: false });
+            const narrow = window.matchMedia("(width < 40rem)").matches;
+            onNavigateSearch(buildFindingsRouteSearch(narrow ? { findingId: finding.id } : { peekId: finding.id }), { replace: false });
           },
         });
       }}

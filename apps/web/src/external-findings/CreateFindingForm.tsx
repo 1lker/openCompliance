@@ -9,7 +9,7 @@ import type { CreateFindingValidation } from "./helpers";
 
 export interface CreateFindingFormProps {
   isOpen: boolean;
-  regressionOf?: string;
+  regressionOf?: { title: string; scope: string };
   access: WorkspaceAccess;
   title: string;
   onTitleChange: (value: string) => void;
@@ -53,17 +53,17 @@ export function CreateFindingForm({
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
-  const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
+  const isDirty = title !== (regressionOf?.title ?? "") || scope !== (regressionOf?.scope ?? "") || testerId !== "" || ownerId !== "";
 
   return (
     <FormDrawer
       isOpen={isOpen}
       title={regressionOf ? "Record regression" : "New finding"}
-      subtitle={regressionOf ? `Creates a new finding linked to “${regressionOf}”. The earlier record stays unchanged.` : undefined}
+      subtitle={regressionOf ? `Creates a new finding linked to “${regressionOf.title}”. The earlier record stays unchanged.` : undefined}
       size="wide"
       onClose={onCancel}
       onSubmit={() => void onSubmit()}
-      submitLabel="Create finding"
+      submitLabel={regressionOf ? "Record regression" : "Create finding"}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={validation.missing}
