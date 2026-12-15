@@ -3,7 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError } from "../shared/apiError";
+import { isAuthError } from "../shared/apiError";
 import { groupRecords, workGroupKeys, workRecordTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { myWorkQuery } from "../my-work/queries";
@@ -186,14 +186,13 @@ export default function HomeQueue({
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";
   const summaryFailed = program && mine.isError;
-  const auditFailed = program && audit.isError && !isNotFoundError(audit.error);
+  // The audit preview is optional. Its failure only hides that row.
   useHomeRead("queue", {
-    failed: failed || summaryFailed || auditFailed,
+    failed: failed || summaryFailed,
     hasResult: Boolean(data),
     retry: () => {
       if (failed) void retry();
       if (summaryFailed) void mine.refetch();
-      if (auditFailed) void audit.refetch();
     },
   });
   const omitSetup = reachesSection(access, "setupChecklist");
@@ -201,9 +200,11 @@ export default function HomeQueue({
   const rows = program ? programPreview(firstRows, HOME_PREVIEW_LIMIT - (waiting ? 1 : 0)) : firstRows.slice(0, HOME_PREVIEW_LIMIT);
   const shown = rows.length;
   const previewSize = shown + (waiting ? 1 : 0);
+  // Reveal the queue and its supporting rows together. Cached rows stay visible during refresh.
+  const loading = (!data && !failed) || (program && (mine.isLoading || audit.isLoading));
   useEffect(() => {
-    if (data) rememberQueueRows(access, previewSize);
-  }, [access, data, previewSize]);
+    if (data && !loading) rememberQueueRows(access, previewSize);
+  }, [access, data, loading, previewSize]);
   const peek = (
     <WorkItemPeek
       access={access}
@@ -227,14 +228,13 @@ export default function HomeQueue({
   );
   // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
   if (status === "unavailable") return actionItem ? peek : null;
-  const loadingAudit = program && audit.isLoading && shown === 0;
-  const empty = shown === 0 && !waiting && !auditFailed;
+  const empty = shown === 0 && !waiting;
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   return (
     <Region
       title="Needs attention"
       headingId={HEADING_ID}
-      meta={data && metaLine([
+      meta={!loading && data && metaLine([
         program && "Everyone",
         shown > 0 && <Text as="span" type="supporting" color="secondary">
           {queueMeta(shown, rows.reduce((sum, row) => sum + row.count, 0), summary.total, summary.exact)}
@@ -243,12 +243,10 @@ export default function HomeQueue({
       ])}
       actions={<ActionLink href={workspaceHref("my-work", program ? { scope } : {})} label="View all" />}
     >
-      {!data || loadingAudit ? (
-        failed ? (
-          <Text color="secondary">Not available</Text>
-        ) : (
-          <QueueSkeleton rowCount={rememberedQueueRows(access)} />
-        )
+      {loading ? (
+        <QueueSkeleton rowCount={rememberedQueueRows(access)} />
+      ) : !data ? (
+        <Text color="secondary">Not available</Text>
       ) : (
         empty ? (
           <EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState>
@@ -264,7 +262,7 @@ export default function HomeQueue({
           />
         )
       )}
-      {waiting && (
+      {!loading && waiting && (
         <Rows aria-label="Audit requests">
           <ListRow
             title={`${waiting.waiting} audit ${waiting.waiting === 1 ? "request" : "requests"} waiting`}
@@ -274,7 +272,7 @@ export default function HomeQueue({
           />
         </Rows>
       )}
-      {program && (summaryFailed
+      {!loading && program && (summaryFailed
         ? <Link href={workspaceHref("my-work")} hasUnderline>Your work</Link>
         : mine.data && <YourWork work={mine.data} />)}
       {peek}

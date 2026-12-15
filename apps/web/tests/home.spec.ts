@@ -232,7 +232,7 @@ test("shows no setup card and no all-clear next to a failure", async ({ page }) 
   await expect(main.getByRole("heading", { name: "Exception readiness" })).toHaveCount(0);
 });
 
-test("keeps program issues visible alongside a large overdue backlog and links personal counts to Mine", { tag: "@matrix" }, async ({ page }) => {
+test("keeps program issues visible alongside a large overdue backlog and links personal counts to Mine", async ({ page }) => {
   await routeWorkspace(page, operator);
   const overdue = Array.from({ length: 6 }, (_, index) => ({
     ...myWork.groups.overdue.items[0]!, id: String(400 + index), title: `Team request ${index + 1}`,
@@ -279,11 +279,34 @@ test("links the waiting audit count to the open requests, excluding sent and clo
     requestedBy: person("reviewer", "Example reviewer"), requestedByRole: "reviewer",
     requestedAt: engagement.createdAt, stateChangedAt: engagement.createdAt, messageCount: 0, sentAnswers: 0,
   }));
-  await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ json: { access: operator, requests } }));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/audit-engagements/eng-1/requests", async (route) => {
+    await gate;
+    await route.fulfill({ json: { access: operator, requests } });
+  });
+  const team = page.waitForResponse("**/api/my-work?scope=everyone");
+  const mine = page.waitForResponse("**/api/my-work");
   await page.goto("/");
+  try {
+    await Promise.all([team, mine]);
+    await expect(queue(page).getByRole("status", { name: "Loading your work" })).toHaveCount(1);
+    await expect(queueRows(page).getByRole("link")).toHaveCount(0);
+    await expect(queue(page).getByText("Your work", { exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(queue(page).getByRole("link", { name: "3 audit requests waiting" }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-1&section=requests");
   await expect(queueRows(page).filter({ hasText: "Annual review" })).toContainText("1 overdue");
+  await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
+
+  await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.reload();
+  await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("link", { name: checks[0]!.title, exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("list", { name: "Audit requests" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 });
 
 test("counts every open item when a group holds more than its first page", async ({ page }) => {
