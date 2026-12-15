@@ -149,9 +149,13 @@ keeps every connector off while it signs people in with invitation links. Then:
    `sudo install -o 10001 -g 10001 -m 0400 github-app.pem /var/lib/opencompliance/secrets/github-app.pem`
 2. Add the connector's settings to `settings.env`, with each `_FILE` setting set to that host path.
 3. Name the connector's overlay in `settings.env` too, as its file name in `deploy/compose` without `.yaml`,
-   separated by spaces: `OC_CONNECTORS=github google-workspace slack`.
-4. Run `sudo opencompliance update`. When an overlay's setting is missing it stops, names the setting and
-   leaves the running server as it was.
+   separated by spaces: `OC_CONNECTORS=github google-workspace slack`. A connector with several kinds of
+   credentials has one overlay for each (`slack` or `slack-token`, `azure` or `azure-certificate`): name the one
+   for the credentials you made. `settings.env` wins over an `OC_CONNECTORS` line in `deploy.env`.
+4. Run `sudo opencompliance update`. It stops, says why and leaves the running server as it was when an
+   overlay's setting is missing, a secret file does not exist, is empty or cannot be read by UID 10001, or
+   `OC_CONNECTORS` names something that is not a connector overlay. A wrong name never stops the nightly
+   backup: `sudo opencompliance status` shows it until you fix it.
 
 The encryption secret that some connectors also need is already part of every installed server: do not set
 `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` in `settings.env`. Keep copies of `settings.env` and the connector
@@ -218,7 +222,8 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 5. writes `.env` for Compose with `compose.yaml`, `compose.image.yaml`, `compose.evidence-store.yaml`,
    `compose.encryption-secret.yaml`, `compose.https.yaml`, `compose.trust-center.yaml` when a Trust
    Center domain is set, the connector overlays named in `OC_CONNECTORS`, and
-   [`host/compose.host.yaml`](host/compose.host.yaml), and checks that they merge before it replaces the old `.env`;
+   [`host/compose.host.yaml`](host/compose.host.yaml), and checks that they merge and that every secret file they
+   name exists, is not empty and is readable by the container that uses it before it replaces the old `.env`;
 6. starts the stack, gets the Let's Encrypt certificates and writes the setup link to the console;
 7. installs the systemd timers for certificates, backups and, if on, updates.
 
