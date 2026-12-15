@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs the host script's steps against a real Docker with a real image, without a cloud: secrets,
 # the placeholder certificate, Compose settings, the stack behind the HTTPS proxy, the first
-# administrator's link or code, a backup, a certificate deployment and a second run.
+# administrator's link or code, a backup, a certificate deployment, a second run, and a connector
+# secret file installed as deploy/cloud/README.md says.
 # Needs root, Docker with Compose, curl and openssl. It does not install packages, touch disks or
 # call Let's Encrypt.
 #   sudo deploy/cloud/test/host-e2e.sh IMAGE TAG
@@ -91,6 +92,20 @@ write_compose_env
 start_stack
 check "a second run keeps the generated secrets" test "$before" = "$(cat "$OC_DATA/secrets/postgres-password")"
 check "the app is still ready after a second run" ready
+
+# A connector secret file as deploy/cloud/README.md tells an operator to install it: on the data
+# disk, owned by the app user (UID 10001), mode 0400, named in settings.env with its overlay. The
+# connector itself stays off without shared sign-in, so the app reads the file in a one-off
+# container started from the same Compose files rather than in the running stack.
+connector_secret="$OC_DATA/secrets/snyk-api-token"
+openssl rand -hex 24 >"$root/lib/snyk-api-token"
+install -o 10001 -g 10001 -m 0400 "$root/lib/snyk-api-token" "$connector_secret"
+printf 'OC_CONNECTORS=snyk\nOPEN_COMPLIANCE_SNYK_API_TOKEN_FILE=%s\n' "$connector_secret" >"$OC_DATA/settings.env"
+load_config
+write_compose_env
+check "OC_CONNECTORS adds the connector's overlay" grep -q '^COMPOSE_FILE=.*deploy/compose/snyk.yaml' "$OC_SRC/.env"
+check "the app user reads the connector secret file the server installed" \
+    sh -c "test \"\$(cd '$OC_SRC' && docker compose run --rm --no-deps -T --entrypoint cat app /run/secrets/snyk_api_token)\" = \"\$(cat '$root/lib/snyk-api-token')\""
 
 [ "$failures" = 0 ] || { printf '%s check(s) failed\n' "$failures"; compose logs --tail 50; exit 1; }
 printf 'all checks passed\n'
