@@ -155,6 +155,17 @@ impl EncryptionSecret {
             .expect("an HMAC-SHA256 key length is a valid HKDF-SHA256 output length")
     }
 
+    /// The HMAC-SHA256 tag of `data` under the key for `purpose`.
+    pub fn sign(&self, purpose: HmacPurpose, data: &[u8]) -> Vec<u8> {
+        hmac::sign(&self.hmac_key(purpose), data).as_ref().to_vec()
+    }
+
+    /// Whether `tag` is the HMAC-SHA256 tag of `data` under the key for `purpose`, compared in
+    /// constant time.
+    pub fn verify(&self, purpose: HmacPurpose, data: &[u8], tag: &[u8]) -> bool {
+        hmac::verify(&self.hmac_key(purpose), data, tag).is_ok()
+    }
+
     /// Returns true when `sealed` opens under this secret's derived key for `purpose` and `aad`,
     /// wiping the plaintext buffer immediately without exposing any secret bytes.
     pub fn can_open(&self, purpose: Purpose, aad: &[u8], sealed: &[u8]) -> bool {

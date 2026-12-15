@@ -70,6 +70,8 @@ export type RemediationTaskRecord = {
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
   selfVerified: boolean;
+  /** Opened for the failing test's owner by the job that follows failing tests, not by a person. */
+  openedAutomatically?: boolean;
   fixerMayVerify: boolean;
   verifiedAt: string | null;
   verifiedBy: PersonRecord | null;
@@ -347,6 +349,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     fixedAt: optionalText(task.fixedAt),
     fixedBy: decodePerson(task.fixedBy),
     selfVerified: task.selfVerified === true,
+    openedAutomatically: task.openedAutomatically === true,
     fixerMayVerify: task.fixerMayVerify === true,
     verifiedAt: optionalText(task.verifiedAt),
     verifiedBy: decodePerson(task.verifiedBy),

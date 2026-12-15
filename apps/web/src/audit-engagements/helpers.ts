@@ -727,6 +727,7 @@ export const ENGAGEMENT_SECTIONS = [
   "governance",
   "records",
   "samples",
+  "requests",
   "feedback",
   "details",
 ] as const;

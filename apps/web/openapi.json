@@ -6172,6 +6172,1169 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/requests": {
+      "get": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "listAuditEngagementRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every request of the engagement, as this member may read it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementAuditRequests"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "createAuditEngagementRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Request recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title, detail, control, sample or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or sample unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, the control is not in it, or it holds the most requests it may",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/import": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "importAuditEngagementRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportAuditRequests"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rows with a new key added; rows with a known key skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedAuditRequests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No rows, too many rows, a repeated key, or an invalid row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, or would hold more requests than it may",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "readAuditEngagementRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request with the answers and messages this member may read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or request unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/answers": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "prepareAuditEngagementRequestAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareAuditRequestAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Answer prepared; the audit team does not see it until it is sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid note, reference or attachment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, request or document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement or request is closed, an answer already waits, or the document was tombstoned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/attachment": {
+      "get": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "downloadAuditEngagementRequestAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "answer_id",
+            "in": "path",
+            "description": "Answer ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "original or redacted",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attached evidence document version's bytes (or its redacted derivative when restricted)",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid variant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The document was withdrawn from the engagement, or unredacted export is restricted; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, request, answer or attachment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Original bytes were tombstoned, or a redacted derivative is not prepared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match the digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/decision": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "decideAuditEngagementRequestAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "answer_id",
+            "in": "path",
+            "description": "Answer ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideAuditRequestAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Answer accepted or returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A return without a reason, or an invalid reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, request or sent answer unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement or request is closed, or the answer was already decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/discard": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "discardAuditEngagementRequestAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "answer_id",
+            "in": "path",
+            "description": "Answer ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditRequestActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Unsent answer discarded; it stays in the organization's history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, request or answer unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is closed, or the answer was sent or discarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/send": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "sendAuditEngagementRequestAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "answer_id",
+            "in": "path",
+            "description": "Answer ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendAuditRequestAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Answer sent to the audit team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "singleOperator set by someone other than the preparer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, request or answer unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement or request is closed, or the answer was sent or discarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/assign": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "assignAuditEngagementRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignAuditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Owner and internal due date recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, request or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement or the request is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/messages": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "postAuditEngagementRequestMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostAuditRequestMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Message posted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused, or the audit team writing to the internal thread; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or request unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/requests/{request_id}/withdraw": {
+      "post": {
+        "tags": [
+          "audit_engagement::requests"
+        ],
+        "operationId": "withdrawAuditEngagementRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "description": "Request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditRequestActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or request unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement or request is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/reviewers": {
       "post": {
         "tags": [
@@ -36952,6 +38115,115 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks": {
+      "get": {
+        "tags": [
+          "framework_packs::crosswalks"
+        ],
+        "operationId": "listRequirementCrosswalks",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "Requirement identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirements of other shipped packs that the publishers' crosswalks link to this one, for information only: none of them counts as met on that account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementCrosswalks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or requirement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The crosswalks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/gdpr/profile": {
       "put": {
         "tags": [
@@ -42204,6 +43476,230 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/me/inbox": {
+      "get": {
+        "tags": [
+          "notifications::inbox"
+        ],
+        "operationId": "getMyInbox",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed-in member's inbox, newest first, and how many items they have not opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The inbox could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/me/inbox/read": {
+      "post": {
+        "tags": [
+          "notifications::inbox"
+        ],
+        "operationId": "markMyInboxRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkInboxReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The items are marked as read; the unread count that remains",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxUnread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither ids nor all, both, or too many ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The items could not be marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/me/inbox/unread": {
+      "get": {
+        "tags": [
+          "notifications::inbox"
+        ],
+        "operationId": "getMyInboxUnread",
+        "responses": {
+          "200": {
+            "description": "How many inbox items the signed-in member has not opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxUnread"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The inbox could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/me/notifications/preferences": {
       "get": {
         "tags": [
@@ -46227,6 +47723,128 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/unsubscribe": {
+      "get": {
+        "tags": [
+          "notifications::unsubscribe"
+        ],
+        "operationId": "getNotificationUnsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from the email's unsubscribe link",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The kind of email the link turns off; nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unsubscribe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid, no longer current, or the member left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "notifications::unsubscribe"
+        ],
+        "operationId": "postNotificationUnsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from the email's unsubscribe link",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "That kind of email is off for the member; their in-app inbox is unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unsubscribe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid, no longer current, or the member left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The email could not be turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/oauth/authorization-server": {
@@ -75910,6 +77528,36 @@
           "disproportionate_effort_public_notice"
         ]
       },
+      "AssignAuditRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "internalDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An operator of the workspace, or null for nobody."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignPolicyAcknowledgement": {
         "type": "object",
         "required": [
@@ -76643,6 +78291,46 @@
             "type": "string"
           }
         }
+      },
+      "AuditAnswerAttachment": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version",
+          "title",
+          "fileName",
+          "contentType",
+          "sizeBytes"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AuditAnswerDecision": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "returned"
+        ]
       },
       "AuditCheckEvidence": {
         "allOf": [
@@ -77569,6 +79257,419 @@
             "$ref": "#/components/schemas/Report"
           }
         }
+      },
+      "AuditRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "detail",
+          "controlId",
+          "controlTitle",
+          "populationId",
+          "sampleOrdinal",
+          "sampleLabel",
+          "auditorDueOn",
+          "dueState",
+          "owner",
+          "internalDueOn",
+          "internalDueState",
+          "state",
+          "importKey",
+          "requestedBy",
+          "requestedByRole",
+          "requestedAt",
+          "stateChangedAt",
+          "messageCount",
+          "sentAnswers"
+        ],
+        "properties": {
+          "auditorDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When the audit team needs it."
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "dueState": {
+            "$ref": "#/components/schemas/AuditRequestDueState",
+            "description": "`auditorDueOn` against the server's UTC date while the request waits on the organization."
+          },
+          "id": {
+            "type": "string"
+          },
+          "importKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the row in an imported list (organization only)."
+          },
+          "internalDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The organization's own due date (organization only)."
+          },
+          "internalDueState": {
+            "$ref": "#/components/schemas/AuditRequestDueState",
+            "description": "`internalDueOn` against the server's UTC date (organization only; `none` for the audit team)."
+          },
+          "messageCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages this member can read."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Position within the engagement, shown as R-<number>."
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who prepares the answer (organization only)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "populationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The population sample the request is about, if any."
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "requestedByRole": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "sampleLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sampleOrdinal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "sentAnswers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Answers sent to the audit team."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AuditRequestState"
+          },
+          "stateChangedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditRequestActor": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuditRequestAnswer": {
+        "type": "object",
+        "required": [
+          "id",
+          "note",
+          "sourceReference",
+          "attachment",
+          "preparedBy",
+          "preparedAt",
+          "discardedAt",
+          "sentBy",
+          "sentAt",
+          "singleOperator",
+          "decision",
+          "decisionReason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "attachment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditAnswerAttachment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditAnswerDecision",
+                "description": "`accepted` or `returned`, once the audit team decided."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discardedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set when an operator discarded it unsent (organization only)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "preparedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "preparedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sentBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The preparer sent it themselves, as the only operator."
+          },
+          "sourceReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AuditRequestAttachmentInput": {
+        "type": "object",
+        "required": [
+          "documentId",
+          "version"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuditRequestDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "request",
+          "answers",
+          "messages"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRequestAnswer"
+            },
+            "description": "Oldest first. The audit team sees sent answers only."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRequestMessage"
+            },
+            "description": "Oldest first. The audit team sees the shared thread only."
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuditRequest"
+          }
+        }
+      },
+      "AuditRequestDueState": {
+        "type": "string",
+        "description": "A due date against the server's UTC date, while the request waits on the organization.",
+        "enum": [
+          "none",
+          "due_soon",
+          "due_today",
+          "overdue"
+        ]
+      },
+      "AuditRequestImportRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "title"
+        ],
+        "properties": {
+          "auditorDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "The row's key in the list, unique within the engagement."
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuditRequestMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "thread",
+          "body",
+          "author",
+          "authorRole",
+          "postedAt"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "authorRole": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "body": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/AuditRequestThread"
+          }
+        }
+      },
+      "AuditRequestState": {
+        "type": "string",
+        "description": "Where a request stands. The audit team reads `in_review` as `open`: it never learns that an\nanswer is being prepared.",
+        "enum": [
+          "open",
+          "in_review",
+          "submitted",
+          "returned",
+          "accepted",
+          "withdrawn"
+        ]
+      },
+      "AuditRequestThread": {
+        "type": "string",
+        "description": "Who can read a message of a request.",
+        "enum": [
+          "internal",
+          "shared"
+        ]
       },
       "AuditReviewerDirectory": {
         "type": "object",
@@ -90571,6 +92672,103 @@
           }
         }
       },
+      "CrosswalkControl": {
+        "type": "object",
+        "description": "A control mapped to a linked requirement.",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CrosswalkRequirement": {
+        "type": "object",
+        "description": "A requirement of another shipped pack that a publisher's crosswalk links to this one.",
+        "required": [
+          "framework",
+          "edition",
+          "name",
+          "identifier",
+          "title",
+          "active",
+          "controls",
+          "sources"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Whether the pack is active in this workspace. Only an active pack's requirement can be\nopened, and only it has mapped controls."
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswalkControl"
+            },
+            "description": "Controls mapped to it in this workspace, in mapping order. They are not mapped to this\nrequirement on that account."
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The pack's name."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Indexes into `sources` of the crosswalks that link it."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CrosswalkSource": {
+        "type": "object",
+        "description": "Where a crosswalk comes from, as its file states it.",
+        "required": [
+          "publisher",
+          "title",
+          "sourceUrl",
+          "licence",
+          "note"
+        ],
+        "properties": {
+          "licence": {
+            "type": "string",
+            "description": "The licence or legal basis the publication is reused under, with its credit."
+          },
+          "note": {
+            "type": "string",
+            "description": "What the publisher says the mapping is and is not, and what this project left out."
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "CrowdstrikeFalconAssessment": {
         "type": "object",
         "description": "Full assessment stored in the receipt and returned on the connection view.",
@@ -92840,6 +95038,33 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideAuditRequestAnswer": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AuditAnswerDecision"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to return an answer."
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -98938,6 +101163,25 @@
           }
         }
       },
+      "EngagementAuditRequests": {
+        "type": "object",
+        "required": [
+          "access",
+          "requests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRequest"
+            },
+            "description": "In request number order."
+          }
+        }
+      },
       "EngagementCheckDisposition": {
         "type": "object",
         "required": [
@@ -100336,6 +102580,7 @@
           "ai_assistant_token_limit",
           "already_accepted",
           "already_anonymised",
+          "answer_sender_is_preparer",
           "api_token_expired",
           "api_token_invalid",
           "api_token_required",
@@ -100357,6 +102602,8 @@
           "audit_handoff_unavailable",
           "audit_period_unavailable",
           "audit_record_withdrawn",
+          "audit_request_closed",
+          "audit_request_limit_reached",
           "audit_selection_limit",
           "automated_rule_unknown",
           "aware_at_required",
@@ -110780,6 +113027,30 @@
           "implemented"
         ]
       },
+      "ImportAuditRequests": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "rows"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRequestImportRow"
+            },
+            "maxItems": 200
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportControls": {
         "allOf": [
           {
@@ -110959,6 +113230,29 @@
           }
         ]
       },
+      "ImportedAuditRequests": {
+        "type": "object",
+        "required": [
+          "access",
+          "created",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "created": {
+            "type": "integer",
+            "description": "Requests the import added.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Rows whose key the engagement already had.",
+            "minimum": 0
+          }
+        }
+      },
       "InScopeDates": {
         "type": "object",
         "description": "One stretch of days a scope entry is in scope, as the scope register states it.",
@@ -110979,6 +113273,99 @@
             ],
             "format": "date",
             "description": "First UTC day out of scope; null while the entry stays in scope."
+          }
+        }
+      },
+      "Inbox": {
+        "type": "object",
+        "description": "A page of the member's inbox, newest first.",
+        "required": [
+          "access",
+          "items",
+          "unread"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `before` for the next page; absent on the last."
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items the member has not opened, across all pages."
+          }
+        }
+      },
+      "InboxItem": {
+        "type": "object",
+        "description": "One event in the inbox.",
+        "required": [
+          "id",
+          "category",
+          "event",
+          "title",
+          "linkPath",
+          "createdAt"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "The kind of event, as the delivery log names it."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "linkPath": {
+            "type": "string",
+            "description": "The signed-in page the event is about."
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "InboxUnread": {
+        "type": "object",
+        "description": "How many inbox items the member has not opened.",
+        "required": [
+          "access",
+          "unread"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -121292,6 +123679,23 @@
           }
         }
       },
+      "MarkInboxReadRequest": {
+        "type": "object",
+        "description": "Which items to mark as read: some by id, or every one.",
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "MarkPolicyPersonLeft": {
         "type": "object",
         "required": [
@@ -126007,27 +128411,38 @@
       },
       "MyNotificationChoice": {
         "type": "object",
-        "description": "How one kind of event reaches the member.",
+        "description": "How one kind of event reaches the member: in their inbox, and by email.",
         "required": [
           "category",
           "choice",
           "source",
-          "defaultChoice"
+          "defaultChoice",
+          "inApp",
+          "defaultInApp"
         ],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/NotificationCategory"
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches the member by email."
           },
           "defaultChoice": {
             "$ref": "#/components/schemas/Choice",
-            "description": "What applies when the member has no choice of their own."
+            "description": "The email choice that applies when the member has none of their own."
+          },
+          "defaultInApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the inbox when the member has no choice of their own."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the member's in-app inbox."
           },
           "source": {
             "$ref": "#/components/schemas/ChoiceSource",
-            "description": "`member` when the member chose it; otherwise whose default applies."
+            "description": "`member` when the member chose the email choice; otherwise whose default applies."
           }
         }
       },
@@ -126520,6 +128935,61 @@
             "format": "int32"
           },
           "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewAuditRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "title"
+        ],
+        "properties": {
+          "auditorDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An engagement control the request is about."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "populationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A released population of the engagement, with `sampleOrdinal`."
+          },
+          "sampleOrdinal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A sampled row of `populationId`."
+          },
+          "title": {
             "type": "string"
           },
           "workspaceId": {
@@ -127143,14 +129613,20 @@
         "type": "object",
         "required": [
           "category",
-          "choice"
+          "choice",
+          "inApp"
         ],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/NotificationCategory"
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches the member by email."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the in-app inbox."
           }
         },
         "additionalProperties": false
@@ -136937,6 +139413,68 @@
           }
         }
       },
+      "PostAuditRequestMessage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "thread",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "thread": {
+            "$ref": "#/components/schemas/AuditRequestThread"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PrepareAuditRequestAnswer": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "note"
+        ],
+        "properties": {
+          "attachment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditRequestAttachmentInput",
+                "description": "An evidence document version."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "sourceReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An HTTPS URL or a reference the audit team can look up."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Preset": {
         "type": "string",
         "description": "A named set of capabilities an internal member holds. A member may hold several.",
@@ -143523,6 +146061,10 @@
           "id": {
             "type": "string"
           },
+          "openedAutomatically": {
+            "type": "boolean",
+            "description": "Opened for the failing test's owner by the job that follows failing tests, not by a\nperson. Left out for a task a person opened."
+          },
           "overdue": {
             "type": "boolean"
           },
@@ -146594,6 +149136,33 @@
               "$ref": "#/components/schemas/RequirementControlTest"
             },
             "description": "In catalog order. A test that maps to the requirement directly is not listed here."
+          }
+        }
+      },
+      "RequirementCrosswalks": {
+        "type": "object",
+        "required": [
+          "access",
+          "linked",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswalkRequirement"
+            },
+            "description": "Empty for a custom pack, and for a requirement no crosswalk names."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswalkSource"
+            },
+            "description": "The crosswalks `linked` cites, in the order its indexes count."
           }
         }
       },
@@ -152803,6 +155372,26 @@
             "type": "string"
           }
         }
+      },
+      "SendAuditRequestAnswer": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The preparer sends it themselves and says they are the only operator."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "SendBackRemediationFix": {
         "type": "object",
@@ -161063,6 +163652,23 @@
           }
         }
       },
+      "Unsubscribe": {
+        "type": "object",
+        "description": "The kind of email an unsubscribe link turns off.",
+        "required": [
+          "category",
+          "off"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "off": {
+            "type": "boolean",
+            "description": "True when that kind of email is already off for the member."
+          }
+        }
+      },
       "UpdateChangeRecord": {
         "type": "object",
         "required": [
@@ -165996,18 +168602,24 @@
         "required": [
           "category",
           "choice",
-          "productDefault"
+          "productDefault",
+          "inApp"
         ],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/NotificationCategory"
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches members by email."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in members' in-app inbox."
           },
           "productDefault": {
             "$ref": "#/components/schemas/Choice",
-            "description": "The product's default, which applies when the workspace sets none."
+            "description": "The product's email default, which applies when the workspace sets none."
           }
         }
       },

@@ -210,7 +210,7 @@ test("shows reviewers only their own notification choices, never the workspace c
   await page.goto("/?view=notifications");
 
   await expect(page.getByRole("heading", { name: "Your notifications", exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Auditor follow-ups: how it reaches you" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Auditor follow-ups: email" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Defaults for members", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" })).toHaveCount(0);

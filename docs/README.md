@@ -36,6 +36,7 @@
 - [Contributing guide](../CONTRIBUTING.md)
 - [Development](development.md): build and test commands, Windows, CI
 - [Glossary](glossary.md): the compliance terms used in the code and the interface
+- [Accessibility](../ACCESSIBILITY.md): our target, what we check and how to report a barrier
 - [Design language](../DESIGN.md) and the [Astryx workflow audit](astryx-workflow-and-theme-audit.md)
 - [Connector and check plan](connector-and-check-plan.md)
 - [Maintainers](maintainers.md): repository settings and release steps

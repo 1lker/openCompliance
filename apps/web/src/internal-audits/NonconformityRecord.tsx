@@ -24,6 +24,7 @@ import {
   InlineRow,
   Page,
   PageFailure,
+  DividerRows,
   Rows,
   TightStack,
   useTabPanelIds,
@@ -126,7 +127,7 @@ function NonconformityHistory({
             <RegionSkeleton label="Loading revision history" rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <Rows kind="log" aria-label="Corrective action revisions">
+              <DividerRows kind="log" aria-label="Corrective action revisions">
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [nc];
                   const byRev = new Map<number, Nonconformity>();
@@ -141,7 +142,7 @@ function NonconformityHistory({
                     />
                   ));
                 })()}
-              </Rows>
+              </DividerRows>
               {revisions.totalPages > 1 && (
                 <Pagination
                   label="Corrective action revision pages"

@@ -13,7 +13,7 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import { handOverWork } from "../members/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
-import { TEXT_MAX } from "../shared/limits";
+import { RESPONSIBILITY_NAME_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -40,7 +40,6 @@ import {
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-const NAME_MAX = 120;
 const NO_HOLDER = "No holder";
 /** Members who may hold a responsibility: the team's own people, not outside auditors or testers. */
 const HOLDER_ROLES: readonly AssignmentRole[] = ["operator", "participant"];
@@ -390,8 +389,8 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
   const [submitted, setSubmitted] = useState(false);
   const trimmedName = trimProgramText(name);
   const trimmedDescription = trimProgramText(description);
-  const nameProblem = !trimmedName || codePointLength(trimmedName) > NAME_MAX
-    ? `Enter a name of up to ${NAME_MAX} characters.`
+  const nameProblem = !trimmedName || codePointLength(trimmedName) > RESPONSIBILITY_NAME_MAX
+    ? `Enter a name of up to ${RESPONSIBILITY_NAME_MAX} characters.`
     : undefined;
   const descriptionProblem = !trimmedDescription || codePointLength(trimmedDescription) > TEXT_MAX
     ? "Say what this responsibility answers for."

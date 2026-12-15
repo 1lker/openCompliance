@@ -51,6 +51,7 @@ impl StartupConfig {
         vendors::questions::require_valid()?;
         open_compliance_connectors::lifecycle_catalog::require_valid()?;
         control_register::policy_templates::require_valid()?;
+        open_compliance_controls::framework_packs::crosswalks::require_valid()?;
         let runtime_access = runtime_access_configuration()?;
         let evidence_store = environment_evidence_store(true)?;
         let document_limits = evidence_documents::settings::configure()?;

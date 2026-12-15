@@ -171,6 +171,9 @@ pub(crate) struct Opening {
     pub(crate) due_on: Option<NaiveDate>,
     /// Why the chosen due date differs from the default.
     pub(crate) due_reason: Option<String>,
+    /// Opened by the job that follows failing tests, for the test's owner: it never takes an
+    /// open task over from the owner someone assigned.
+    pub(crate) automatic: bool,
 }
 
 /// The default due date of each severity for one source, from the day it was discovered.

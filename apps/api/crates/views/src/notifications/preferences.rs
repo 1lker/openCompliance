@@ -31,16 +31,21 @@ fn require_non_demo(member: &Member) -> Result<(), AppError> {
     Ok(())
 }
 
-/// How one kind of event reaches the member.
+/// How one kind of event reaches the member: in their inbox, and by email.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MyNotificationChoice {
     category: NotificationCategory,
+    /// How it reaches the member by email.
     choice: Choice,
-    /// `member` when the member chose it; otherwise whose default applies.
+    /// `member` when the member chose the email choice; otherwise whose default applies.
     source: ChoiceSource,
-    /// What applies when the member has no choice of their own.
+    /// The email choice that applies when the member has none of their own.
     default_choice: Choice,
+    /// Whether it shows in the member's in-app inbox.
+    in_app: bool,
+    /// Whether it shows in the inbox when the member has no choice of their own.
+    default_in_app: bool,
 }
 
 /// The member's notification choices: only the kinds of events that can reach their role.
@@ -65,7 +70,10 @@ pub struct MyNotificationPreferences {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotificationChoiceInput {
     category: NotificationCategory,
+    /// How it reaches the member by email.
     choice: Choice,
+    /// Whether it shows in the in-app inbox.
+    in_app: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -83,25 +91,31 @@ fn categories_of(member: &Member) -> Vec<NotificationCategory> {
         .collect()
 }
 
-fn parse_pairs(rows: Vec<(String, String)>) -> Vec<(NotificationCategory, Choice)> {
+/// A stored choice, parsed: the category, and each channel's value when one is kept.
+type Parsed = (NotificationCategory, Option<Choice>, Option<bool>);
+
+fn parse_rows(rows: Vec<choices::Stored>) -> Vec<Parsed> {
     rows.into_iter()
-        .filter_map(|(category, choice)| {
+        .filter_map(|row| {
             Some((
-                NotificationCategory::parse(&category)?,
-                Choice::parse(&choice)?,
+                NotificationCategory::parse(&row.category)?,
+                row.email.as_deref().and_then(Choice::parse),
+                row.in_app,
             ))
         })
         .collect()
 }
 
-fn lookup(
-    pairs: &[(NotificationCategory, Choice)],
-    category: NotificationCategory,
-) -> Option<Choice> {
-    pairs
-        .iter()
-        .find(|(listed, _)| *listed == category)
-        .map(|(_, choice)| *choice)
+fn lookup(rows: &[Parsed], category: NotificationCategory) -> Option<Choice> {
+    rows.iter()
+        .find(|(listed, _, _)| *listed == category)
+        .and_then(|(_, choice, _)| *choice)
+}
+
+fn lookup_in_app(rows: &[Parsed], category: NotificationCategory) -> Option<bool> {
+    rows.iter()
+        .find(|(listed, _, _)| *listed == category)
+        .and_then(|(_, _, in_app)| *in_app)
 }
 
 async fn read_preferences(
@@ -111,12 +125,12 @@ async fn read_preferences(
 ) -> Result<MyNotificationPreferences, AppError> {
     let workspace = member.workspace_id.clone();
     let member_id = member.member_id.clone();
-    let defaults = parse_pairs(
+    let defaults = parse_rows(
         choices::workspace_defaults(connection, &workspace)
             .await
             .map_err(errors::database_unavailable)?,
     );
-    let own = parse_pairs(
+    let own = parse_rows(
         choices::member_choices(connection, &workspace, &member_id)
             .await
             .map_err(errors::database_unavailable)?,
@@ -131,11 +145,17 @@ async fn read_preferences(
                 lookup(&own, category).map(Choice::as_str),
                 lookup(&defaults, category).map(Choice::as_str),
             );
+            let default_in_app = choices::resolve_in_app(None, lookup_in_app(&defaults, category));
             MyNotificationChoice {
                 category,
                 choice,
                 source,
                 default_choice,
+                in_app: choices::resolve_in_app(
+                    lookup_in_app(&own, category),
+                    lookup_in_app(&defaults, category),
+                ),
+                default_in_app,
             }
         })
         .collect();
@@ -219,7 +239,7 @@ pub async fn save_mine(
             return Err(errors::invalid());
         }
     }
-    let defaults = parse_pairs(
+    let defaults = parse_rows(
         choices::workspace_defaults(&mut tx, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?,
@@ -227,13 +247,17 @@ pub async fn save_mine(
     for entry in &input.categories {
         let default =
             lookup(&defaults, entry.category).unwrap_or(choices::product_default(entry.category));
+        let default_in_app =
+            choices::resolve_in_app(None, lookup_in_app(&defaults, entry.category));
         choices::save_member_choice(
             &mut tx,
             &member.workspace_id,
             &member.member_id,
             entry.category,
             entry.choice,
+            entry.in_app,
             default,
+            default_in_app,
         )
         .await
         .map_err(errors::database_unavailable)?;
@@ -257,9 +281,12 @@ pub async fn save_mine(
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceNotificationDefault {
     category: NotificationCategory,
+    /// How it reaches members by email.
     choice: Choice,
-    /// The product's default, which applies when the workspace sets none.
+    /// The product's email default, which applies when the workspace sets none.
     product_default: Choice,
+    /// Whether it shows in members' in-app inbox.
+    in_app: bool,
 }
 
 /// What members get for each kind of event until they choose for themselves.
@@ -280,7 +307,7 @@ async fn read_defaults(
     connection: &mut sqlx::PgConnection,
     member: Member,
 ) -> Result<WorkspaceNotificationDefaults, AppError> {
-    let defaults = parse_pairs(
+    let defaults = parse_rows(
         choices::workspace_defaults(connection, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?,
@@ -293,6 +320,7 @@ async fn read_defaults(
                 category,
                 choice: lookup(&defaults, category).unwrap_or(product_default),
                 product_default,
+                in_app: choices::resolve_in_app(None, lookup_in_app(&defaults, category)),
             }
         })
         .collect();
@@ -356,6 +384,7 @@ pub async fn save_workspace_defaults(
             &member.member_id,
             entry.category,
             entry.choice,
+            entry.in_app,
         )
         .await
         .map_err(errors::database_unavailable)?;

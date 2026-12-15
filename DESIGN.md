@@ -504,6 +504,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
 | View | Description |
 | --- | --- |
 | Home | None; the next audit milestone is a Coverage tile (pattern 4) |
+| Inbox | Events you chose to see in the app, newest first. |
 | My work | Everything assigned to you, most urgent first. |
 | Evidence | Check results from your connected sources, newest first. |
 | Evidence, Documents section | Documents your team stored or referenced as evidence. |
@@ -534,7 +535,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
 
   | Region | Above 1024 | 640–1024 | Below 640 | Mechanism |
   | --- | --- | --- | --- | --- |
-  | Navigation | Rail | Mobile drawer | Bottom bar: Home and My work (each only when the member's rail holds it), then More, which opens the whole rail (Settings and the account row included) in a bottom sheet | `AppShell mobileNav.breakpoint` (1024 px); below 640 px `useIsNarrow` in `WorkspaceShellFrame` |
+  | Navigation | Rail | Mobile drawer | Bottom bar: Inbox, Home and My work (each only when the member has it), then More, which opens the whole rail (Settings and the account row included) in a bottom sheet | `AppShell mobileNav.breakpoint` (1024 px); below 640 px `useIsNarrow` in `WorkspaceShellFrame` |
   | Page header actions | On the title row: the secondary, the `MoreMenu`, the primary last | On the title row, same order | The title and the `MoreMenu` share the first line; the primary fills the line under it; secondaries are items of the menu (one secondary alone stays beside the primary rather than leave a one-item menu) | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
   | Region heading row | Title with its count beside it, the action at the end | Same | The action (a button, several, a `SegmentedControl`) stays at the end of the title's row when it fits and takes its own line under the title, start-aligned, when it does not; the count goes under the title and no label is cut | `Region` wrapping flex in `ui.css` |
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
@@ -635,6 +636,7 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 
 - **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
+- **`Inbox` (added 15 Dec 2026, product owner's call) is not a rail item:** it sits in the open rail's heading row before Search (an icon button, `/inbox`; Collapse then sits over the brand mark and shows on hover or focus, always on touch, so the product name keeps its full width), under Search in the collapsed rail, before `Open navigation` in the 640–1023 px top bar, and first in the bottom bar below 640 px, so the rail keeps its height and its items still fit at 1440 × 900. Every signed-in member outside the demo workspace has it. While anything is unread a small accent count sits on the icon (`99+` past 99; the button reads `Inbox, 3 unread`). The count is read every minute and when the window regains focus. The command menu lists it under Go to.
 - **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `Notifications` (their own choices) and `AI assistants`, the two sections of an external member's Settings).
 - **Non-operator rails (same groups and order):**
   - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
@@ -718,8 +720,8 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width="var(--oc-dialog-width)"` (520), `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
 | `overlay/OverlayPresence`, `overlay/useDialogExitTransition`, `overlay/useRestoreOverlayFocus` | Context + `<dialog>` lifecycle & top-layer helpers (`watchDialogClose`, `focusAfterClosingModals`, `raiseToastViewport`, `getOverlayPortalContainer`) | `value`, `children` (node or `(active) => ReactNode`) | Conditional overlay unmounting, blank exit flashes, region DOM pollution, and premature focus return |
 | `motion/useRecentlySavedRow` | `useState`, `matchMedia` | returns `{ recentlySavedRowId, markSaved, clearSaved }` | Ad-hoc row flash timers |
-| `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
-| `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
+| `layout/TimelineEntry` | `Text`, `InlineFacts`, `Facts`, `Collapsible`, the status kit | `title`, `headingLevel?` (the title as a heading, for a history whose entries are sections: vendors), `status?` (its status mark), `actions?` (one quiet action at the end of the title row), `meta` (one supporting line: who, then when, then at most one more fact), `changes?` (only the changed fields: `old → new` on one line, or `Was` and `Now` lines for long text), `noChanges?`, `children?` (the body: a reason, a note), `full?` + `fullLabel?` (the rest behind a closed `Show full revision`), `items?` later (nested rows, `layout/NestedWorkItemRow`) | Each history's own entry markup. Control, risk, vendor, processing activity, internal audit, management review and corrective action revisions use it, and so do the independent review's disposition history, follow-ups, operator responses and snapshot observations, and a finding's report history. Activity is a `Table` (pattern 17) |
+| `layout/NestedWorkItemRow` | `InlineRow`, `TightStack`, `Person`, `DueText`, `MoreMenu`, the status kit | `name?` (the item's name, a link that opens its peek where it has one), `state` (dot plus text), `person` (`Person` with its relationship label, or the visible step `Assign owner`), `due?`, `menu?` (the row `MoreMenu`), `children?` (a short note), `factsRef?` (focus target after the menu's dialogs). The indent is `--spacing-4`, set once in the wrapper; no screen sets its own. Below 40rem the facts stack (state, then the person, then the due text) and the `MoreMenu` stays at the end of the first line | Each screen's own indented row. Incident follow-up items and the remediation item under a vendor finding or a control review use it |
 | `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
 | `people/OwnerField` | `ComplexSelector` (ghost), `PersonPicker`, `Person`, `useActionToast` | `access`, `owner`, `operator?`, `canChange`, `onSave`, `onReload`, `role?`, `size?`, `onAuthFailure?`; one save per record type, each next to its record's own code (`ownerSave.ts` in `data-subject-requests`, `policies`, `processing-activities`, `vulnerabilities`), so a screen loads only its own | Owner text and the per-screen "Change owner" dialogs on the screens that use it |
 | `pickers/PeoplePicker` | `Tokenizer`, `Person` | as above, many | One-at-a-time acknowledgement assignment |
@@ -1185,28 +1187,34 @@ Use to show whether recurring evidence exists for each interval of an operating 
 
 Use for which events reach each member and how, the workspace's defaults for members, and the workspace's channels and delivery log.
 
-- Components: `Region`, `SettingRows`, `SettingRow`, `Selector`, `Banner`, `Toast`, `RegisterTable`.
-- Each member sees one row per kind of event their role can receive (`Assigned to me`, `Approvals`, `Reminders`, `Auditor follow-ups`, `Failed checks`, `Connector health`, `Audit access`), with a one-line description and a `Selector` at the row's end: `As it happens`, `In the digest`, `Off`. The option that applies without the member's own choice carries `(default)`. A `Digest` region holds the digest's cadence (`Daily`, `Weekly`, `Off`), its schedule in the row's description. Kinds of events a role cannot receive are not listed.
-- Each change saves on its own and reports with a `Toast` (`Notification choice saved`); a failed save puts the previous value back and says so in a failure toast. There is no `Save` button.
-- Administrators also see `Defaults for members` (the same rows, choosing what members get until they choose), then the channels with their health text (pattern 7), the reminder settings and the delivery log, whose rows name the choice that caused each message to a member (`As it happens, member's choice`; a message the member turned off is listed as not sent, `Turned off by the member`).
+- Components: `Region`, `SettingRows`, `SettingRow`, `Switch`, `Selector`, `Actions`, `DiscardChangesDialog`, `Banner`, `Toast`, `RegisterTable`.
+- Each member sees one row per kind of event their role can receive (`Assigned to me`, `Approvals`, `Reminders`, `Auditor follow-ups`, `Failed checks`, `Connector health`, `Audit access`), with a one-line description and, at the row's end, one control per channel: a `Switch` for the in-app inbox (`In the app`) and a `Selector` for email (`Email as it happens`, `Email in the digest`, `No email`). What applies without the member's own choice carries `(default)`. A `Digest` region holds the digest's cadence (`Daily`, `Weekly`, `Off`), its schedule in the row's description. Kinds of events a role cannot receive are not listed. Email and the inbox are the two channels a member chooses; webhooks, Slack and Teams are the workspace's, set by administrators.
+- The page is one form: changes wait until `Save changes` (primary, end-aligned under the last region, disabled while nothing changed), beside `Discard` and an `Unsaved changes` status once something changed. Saving reports with a `Toast` (`Notification choices saved`); a failed save keeps the edits and says so in a failure toast. Leaving the page, or closing the tab, with unsaved changes asks first (`DiscardChangesDialog`, 1.6).
+- `Defaults for members` (administrators) is its own form with its own `Save changes` (`Defaults saved`).
+- Administrators also see the channels with their health text (pattern 7), the reminder settings and the delivery log, whose rows name the choice that caused each message to a member (`As it happens, member's choice`; a message the member turned off is listed as not sent, `Turned off by the member`).
+- The account menu holds `Notifications`, which opens this page, for every member who has it.
+- Every email to a member ends with a link to this page and a `Turn off these emails` link (with the `List-Unsubscribe` and one-click headers mail apps use). That link opens a page outside sign-in that names the kind of email and changes nothing until `Turn off these emails` is pressed; it turns off email for that kind only, never the inbox. The link needs the server's encryption secret; without it, emails carry only the settings link.
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
-| Your notifications | One event per row, its `Selector` at the row's end | The `Selector` under the event's text |
-| Digest | One row, cadence `Selector` | Same, stacked |
-| Defaults for members (administrators) | As Your notifications | As Your notifications |
+| Your notifications | One event per row, its `In the app` switch and email `Selector` at the row's end | The controls under the event's text, the switch first |
+| Digest | One row, cadence `Selector`, then `Save changes` | Same, stacked; `Save changes` full width |
+| Defaults for members (administrators) | As Your notifications, own `Save changes` | As Your notifications |
 
 ```text
-1440: Assigned to me                                   [As it happens (default) v]
+1440: Assigned to me                     (o) In the app (default)  [Email as it happens (default) v]
       Evidence requests, tasks and policies given to you ...
+                                                       Unsaved changes  Discard  [Save changes]
 360:  Assigned to me
       Evidence requests, tasks and policies given to you ...
-      [As it happens (default) v]
+      (o) In the app (default)
+      [Email as it happens (default) v]
 ```
 
+- Inbox (`/inbox`, beside Search in the rail's heading row): a `register` page of `ListRow`s, newest first: the event's line as the title (bold and marked `New` while unread), its kind as the meta line, the time in the end slot. Opening a row marks it read and goes to its record. `Mark all as read` is the page's one action while anything is unread; `Show older` loads the next 30. Empty: `Nothing here yet. Events you chose to see in the app will show here.`, with a link to this page. Items are kept 180 days.
 - States: skeleton line per region while loading; a region that fails to load shows its own failure with Retry and leaves the rest of the page working; denied hides the administrator's regions for everyone else.
-- Focus: each `Selector` is labelled with its event (`Failed checks: how it reaches you`); focus stays on the `Selector` after a save.
-- Reference: Linear's and GitHub's notification settings (one row per event kind, saved on change).
+- Focus: each control is labelled with its event and channel (`Failed checks: in the app`, `Failed checks: email`; the defaults add `by default` / `default email for members`); focus stays where it was after a save.
+- Reference: Linear's notification settings (one row per event, a control per channel) and inbox (kept beside Search rather than as a rail row, so the rail still fits at 1440 × 900).
 
 ### 17. Activity log
 

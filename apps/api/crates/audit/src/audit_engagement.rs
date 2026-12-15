@@ -86,6 +86,7 @@ pub mod policy_rosters;
 pub mod populations;
 mod prowler;
 mod queries;
+pub mod requests;
 pub mod risk_snapshots;
 pub mod risks;
 mod selected;

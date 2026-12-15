@@ -134,6 +134,24 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
 
+## Crosswalks
+
+A requirement's page lists the requirements that a publisher maps it to in other shipped packs, under **Linked in other frameworks**, with the controls mapped to each one in this workspace. A crosswalk is information only: a requirement never counts as met because a linked requirement is. Use the list to find controls and evidence you may reuse, then map them yourself.
+
+Crosswalks live in `apps/api/crosswalks/`, one file per source and target pack, and only official publisher mappings ship. Each file keeps the identifier pairs only, with the publisher, source URL and licence; the page shows them under the list. Every identifier must be a mappable requirement of the shipped edition, which a test checks.
+
+| From | To | Publisher and source | Licence |
+| --- | --- | --- | --- |
+| NIST CSF 2.0 | NIST SP 800-53 Rev. 5 | NIST, CSF 2.0 informative references | U.S. Government work |
+| NIST SP 800-53 Rev. 5 | ISO/IEC 27001:2022 | NIST OLIR #548 | U.S. Government work |
+| NIST SP 800-171 Rev. 3 | NIST SP 800-53 Rev. 5 | NIST, SP 800-171 Rev. 3 source controls | U.S. Government work |
+| CMMC 2.0 | NIST SP 800-171 Rev. 3 | NIST, Rev. 2 to Rev. 3 change analysis | U.S. Government work |
+| HIPAA Security Rule | NIST SP 800-53 Rev. 5 | NIST OLIR crosswalk (2024) | U.S. Government work |
+| NIS2 (Implementing Regulation 2024/2690) | ISO/IEC 27001:2022, NIST CSF 2.0 | ENISA, NIS2 Technical Implementation Guidance mapping table v1.2 | ENISA, reproduction with the source acknowledged |
+| BİG Rehberi | ISO/IEC 27001:2022 | Siber Güvenlik Başkanlığı, eşleştirme tablosu v1.1 | CC BY 4.0 |
+
+Publishers say their mappings show related objectives, not equivalence. A link to a clause or control of a copyrighted standard names it by number only.
+
 ## Required policies
 
 - A shipped pack file may carry a `requiredPolicies` list: the policies that framework asks for, each with its `need`, the pack requirements it answers and the `starterControl` (a starter library entry) a policy is linked through. The list is shipped data, taken from the audited research of 4 and 5 December 2026; it does not change a pack's content digest. An imported pack lists no required policies: importing a shipped pack file ignores its list, as it ignores `legacyFramework`. A shipped list with any problem refuses its whole pack, which stops the API at startup and fails the catalogue's unit test. A `null` list is no list. Each problem names the policy's position in the list, the policy or the requirement it names, and its field (`requiredPolicies.need` and so on): an unknown `need` (`unknown_policy_need`), a missing or extra field, an empty or too long `policy` (64 characters) or `title` (160 characters) (`invalid_field`), an empty requirement list, a requirement the pack does not hold (`unknown_policy_requirement`) or a section (`policy_names_section`), a starter control the library does not hold (`unknown_starter_control`), or a policy or starter control named twice (`duplicate_policy`). A policy may answer a parent the pack marks as a requirement with `"section": false`.

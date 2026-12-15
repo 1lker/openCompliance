@@ -1,84 +1,169 @@
--- Fleet joins the providers a connector check, connection health, the inventory, and the shared
--- device roster can name.
+-- Requests an audit team makes of the organization during an engagement.
+--
+-- A member of the audit team (or an operator, for a list the auditor sent another way) asks for
+-- something: a title, what is needed, optionally the engagement control or the population sample it
+-- is about, and the auditor's due date. Requests imported from a list carry the list's key, so a
+-- second import of the same list adds nothing twice.
+--
+-- The organization's side is internal: an owner, an internal due date and an internal thread the
+-- audit team never reads. An operator prepares an answer (a note, a reference, a document version);
+-- another operator sends it, or the preparer sends it themselves when they are the only operator
+-- and says so. Until it is sent, the audit team sees neither the answer nor its attachment. The
+-- audit team accepts a sent answer or returns it with a reason; earlier answers stay in the history.
+-- Answers and messages are append-only; an answer changes only by being sent, discarded unsent, or
+-- decided.
 
-ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
-ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure',
-        'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'supabase',
-        'vercel', 'cloudflare', 'netlify', 'heroku', 'render', 'digitalocean',
-        'mongodb_atlas', 'intune', 'jamf_pro', 'kandji', 'azure_devops', 'bitbucket',
-        'gitlab', 'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword',
-        'pagerduty', 'bamboohr', 'deel', 'jira', 'linear', 'snyk',
-        'people_joins', 'sophos_central', 'snowflake', 'tenable_vm', 'qualys_vmdr', 'fleet'
-    ));
-ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
-ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure',
-        'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'supabase',
-        'vercel', 'cloudflare', 'netlify', 'heroku', 'render', 'digitalocean',
-        'mongodb_atlas', 'intune', 'jamf_pro', 'kandji', 'azure_devops', 'bitbucket',
-        'gitlab', 'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword',
-        'pagerduty', 'bamboohr', 'deel', 'jira', 'linear', 'snyk',
-        'people_joins', 'sophos_central', 'snowflake', 'tenable_vm', 'qualys_vmdr', 'fleet'
-    ));
-ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
-ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra',
-        'okta', 'rippling', 'jumpcloud', 'supabase', 'vercel', 'cloudflare',
-        'netlify', 'heroku', 'render', 'digitalocean', 'mongodb_atlas', 'intune',
-        'jamf_pro', 'kandji', 'azure_devops', 'bitbucket', 'gitlab', 'crowdstrike_falcon',
-        'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword', 'pagerduty', 'bamboohr',
-        'deel', 'jira', 'linear', 'snyk', 'sophos_central', 'snowflake',
-        'tenable_vm', 'qualys_vmdr', 'fleet'
-    ));
-ALTER TABLE device_rosters DROP CONSTRAINT device_rosters_provider_check;
-ALTER TABLE device_rosters ADD CONSTRAINT device_rosters_provider_check
-    CHECK (provider IN ('rippling', 'intune', 'jamf_pro', 'kandji', 'jumpcloud', 'fleet'));
+CREATE TABLE audit_engagement_requests (
+    workspace_id text NOT NULL,
+    engagement_id text NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    -- Position within the engagement, shown as R-<number>.
+    number integer NOT NULL CHECK (number BETWEEN 1 AND 100000),
+    title text NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+    detail text NOT NULL CHECK (length(detail) <= 4000),
+    control_id bigint,
+    population_id bigint,
+    sample_ordinal integer,
+    auditor_due_on date,
+    owner_member_id text CHECK (length(owner_member_id) > 0),
+    internal_due_on date,
+    state text NOT NULL DEFAULT 'open'
+        CHECK (state IN ('open', 'in_review', 'submitted', 'returned', 'accepted', 'withdrawn')),
+    -- The key of the row in an imported list, unique within the engagement.
+    import_key text CHECK (length(import_key) BETWEEN 1 AND 100),
+    requested_by_member_id text NOT NULL CHECK (length(requested_by_member_id) > 0),
+    requested_by_role workspace_role NOT NULL CHECK (requested_by_role IN ('operator', 'reviewer')),
+    requested_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(requested_at)),
+    state_changed_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(state_changed_at)),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, engagement_id, id),
+    UNIQUE (workspace_id, engagement_id, number),
+    UNIQUE (workspace_id, engagement_id, import_key),
+    FOREIGN KEY (workspace_id, engagement_id) REFERENCES audit_engagements (workspace_id, id),
+    FOREIGN KEY (workspace_id, engagement_id, control_id)
+        REFERENCES audit_engagement_controls (workspace_id, engagement_id, control_id),
+    FOREIGN KEY (workspace_id, engagement_id, population_id)
+        REFERENCES audit_engagement_populations (workspace_id, engagement_id, id),
+    FOREIGN KEY (workspace_id, population_id, sample_ordinal)
+        REFERENCES audit_engagement_population_samples (workspace_id, population_id, ordinal),
+    CHECK ((population_id IS NULL) = (sample_ordinal IS NULL))
+);
 
--- The schedule of the Fleet disk encryption check of a workspace, as an operator saved it, and the
--- lease of the run in progress. No scheduled run starts until an operator enables the schedule.
-CREATE TABLE fleet_check_schedules (
-    workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
-    enabled boolean NOT NULL DEFAULT false,
-    next_due_at timestamptz,
-    lease_until timestamptz,
-    claim_fence bigint NOT NULL DEFAULT 0,
-    updated_by_member_id text,
-    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    CHECK ((interval_hours IS NULL) = (next_due_at IS NULL)
-       AND (interval_hours IS NULL) = (updated_by_member_id IS NULL)),
-    CHECK (interval_hours IS NOT NULL OR NOT enabled)
+CREATE INDEX audit_engagement_requests_owner
+    ON audit_engagement_requests (workspace_id, owner_member_id)
+    WHERE state IN ('open', 'in_review', 'returned');
+
+CREATE TABLE audit_engagement_request_messages (
+    workspace_id text NOT NULL,
+    request_id bigint NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    -- internal: the organization only; shared: the organization and the audit team.
+    thread text NOT NULL CHECK (thread IN ('internal', 'shared')),
+    body text NOT NULL CHECK (length(body) BETWEEN 1 AND 4000),
+    author_member_id text NOT NULL CHECK (length(author_member_id) > 0),
+    author_role workspace_role NOT NULL CHECK (author_role IN ('operator', 'reviewer')),
+    posted_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(posted_at)),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, request_id) REFERENCES audit_engagement_requests (workspace_id, id),
+    CHECK (thread = 'shared' OR author_role = 'operator')
 );
--- One run of the Fleet disk encryption check: its outcome, the check it recorded, and the receipt
--- that replays offline. The receipt holds no API token and no disk encryption key.
-CREATE TABLE fleet_runs (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    api_host text NOT NULL CHECK (api_host <> ''),
-    trigger text NOT NULL CHECK (trigger IN ('scheduled', 'manual')),
-    requested_by_member_id text,
-    started_at timestamptz NOT NULL,
-    finished_at timestamptz NOT NULL,
-    outcome text NOT NULL CHECK (outcome IN ('passed', 'failed', 'insufficient_evidence')),
-    complete boolean NOT NULL,
-    failure text CHECK (failure IN ('secret_unreadable', 'token_refused', 'unavailable')),
-    check_id text NOT NULL,
-    receipt jsonb NOT NULL CHECK (jsonb_typeof(receipt) = 'object'),
-    CHECK ((trigger = 'manual') = (requested_by_member_id IS NOT NULL)),
-    CHECK (failure IS NULL OR NOT complete)
+
+CREATE INDEX audit_engagement_request_messages_request
+    ON audit_engagement_request_messages (workspace_id, request_id, id);
+
+CREATE TABLE audit_engagement_request_answers (
+    workspace_id text NOT NULL,
+    request_id bigint NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    note text NOT NULL CHECK (length(note) BETWEEN 1 AND 4000),
+    source_reference text CHECK (length(source_reference) BETWEEN 1 AND 512),
+    attachment_document_id bigint,
+    attachment_document_version integer,
+    prepared_by_member_id text NOT NULL CHECK (length(prepared_by_member_id) > 0),
+    prepared_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(prepared_at)),
+    discarded_at timestamptz CHECK (isfinite(discarded_at)),
+    sent_by_member_id text,
+    sent_at timestamptz CHECK (isfinite(sent_at)),
+    -- The preparer sent it themselves, saying they are the only operator.
+    single_operator boolean NOT NULL DEFAULT false,
+    decision text CHECK (decision IN ('accepted', 'returned')),
+    decision_reason text CHECK (length(decision_reason) BETWEEN 1 AND 4000),
+    decided_by_member_id text,
+    decided_at timestamptz CHECK (isfinite(decided_at)),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, request_id) REFERENCES audit_engagement_requests (workspace_id, id),
+    FOREIGN KEY (workspace_id, attachment_document_id, attachment_document_version)
+        REFERENCES evidence_document_versions (workspace_id, document_id, version),
+    CHECK ((attachment_document_id IS NULL) = (attachment_document_version IS NULL)),
+    CHECK ((sent_at IS NULL) = (sent_by_member_id IS NULL)),
+    CHECK (sent_at IS NULL OR discarded_at IS NULL),
+    CHECK (sent_by_member_id IS NULL OR single_operator = (sent_by_member_id = prepared_by_member_id)),
+    CHECK ((decision IS NULL) = (decided_at IS NULL) AND (decision IS NULL) = (decided_by_member_id IS NULL)),
+    CHECK (decision IS NULL OR sent_at IS NOT NULL),
+    CHECK (decision IS DISTINCT FROM 'returned' OR decision_reason IS NOT NULL)
 );
-CREATE INDEX fleet_runs_latest ON fleet_runs (workspace_id, api_host, id DESC);
+
+-- At most one answer of a request is waiting to be sent or decided.
+CREATE UNIQUE INDEX audit_engagement_request_answers_open
+    ON audit_engagement_request_answers (workspace_id, request_id)
+    WHERE discarded_at IS NULL AND decision IS NULL;
+
+CREATE FUNCTION audit_request_message_append_only() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = '55000';
+END
+$$;
+
+CREATE TRIGGER audit_engagement_request_messages_append_only
+    BEFORE UPDATE OR DELETE ON audit_engagement_request_messages
+    FOR EACH ROW EXECUTE FUNCTION audit_request_message_append_only();
+
+-- An answer changes once to be sent or discarded, and once more to be decided.
+CREATE FUNCTION audit_request_answer_settled() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+DECLARE
+    old_row jsonb;
+    new_row jsonb;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'answer % is kept', OLD.id USING ERRCODE = '55000';
+    END IF;
+    old_row := to_jsonb(OLD) - 'discarded_at' - 'sent_by_member_id' - 'sent_at' - 'single_operator'
+        - 'decision' - 'decision_reason' - 'decided_by_member_id' - 'decided_at';
+    new_row := to_jsonb(NEW) - 'discarded_at' - 'sent_by_member_id' - 'sent_at' - 'single_operator'
+        - 'decision' - 'decision_reason' - 'decided_by_member_id' - 'decided_at';
+    IF old_row IS DISTINCT FROM new_row
+       OR OLD.discarded_at IS NOT NULL
+       OR OLD.decision IS NOT NULL
+       OR (OLD.sent_at IS NOT NULL AND (NEW.sent_at, NEW.sent_by_member_id, NEW.single_operator)
+           IS DISTINCT FROM (OLD.sent_at, OLD.sent_by_member_id, OLD.single_operator))
+       OR (OLD.sent_at IS NULL AND NEW.decision IS NOT NULL) THEN
+        RAISE EXCEPTION 'answer % is settled', OLD.id USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER audit_engagement_request_answers_settled
+    BEFORE UPDATE OR DELETE ON audit_engagement_request_answers
+    FOR EACH ROW EXECUTE FUNCTION audit_request_answer_settled();
+
+-- A request event names the request in audit_item_id; an import names only the engagement.
+ALTER TABLE access_events ADD CONSTRAINT access_events_audit_request_target_check CHECK (
+    kind NOT IN ('audit_request_created', 'audit_request_assigned', 'audit_request_message_posted',
+                 'audit_request_answer_prepared', 'audit_request_answer_sent', 'audit_request_accepted',
+                 'audit_request_returned', 'audit_request_withdrawn', 'audit_request_attachment_read')
+    OR (audit_engagement_id IS NOT NULL AND audit_item_id ~ '^[1-9][0-9]*$' AND check_id IS NULL
+        AND external_finding_id IS NULL AND applicability_statement_id IS NULL)
+);
 
 -- Restate access_events_kind_check with the exact union of
--- 0265_policy_link_restored_activity.sql plus the Fleet run and schedule events.
+-- 0265_policy_link_restored_activity.sql (355 kinds) plus the 10 request events (365 kinds).
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
-    'policy_control_link_restored', 'access_issued', 'access_revoked', 'signed_in', 'signed_out',
-    'evidence_read', 'evidence_exported', 'oidc_identity_linked', 'github_evidence_captured',
+    'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
+    'evidence_exported', 'oidc_identity_linked', 'github_evidence_captured',
     'github_window_collected', 'github_schedule_configured', 'github_remediation_assigned',
     'github_remediation_verified', 'github_remediation_migrated', 'review_read',
     'review_disposition_recorded', 'review_follow_up_opened', 'review_follow_up_responded',
@@ -98,7 +183,9 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'example_role_switched', 'document_uploaded', 'document_downloaded', 'document_access_denied',
     'check_draft_generated', 'check_draft_edited', 'check_draft_approved', 'check_draft_dismissed',
     'connector_scope_changed', 'connector_secret_rotated', 'connector_disconnected',
-    'connector_reconnected', 'audit_reviewer_invited', 'audit_reviewer_removed',
+    'connector_reconnected', 'connector_settings_saved', 'connector_turned_off',
+    'connector_turned_on', 'gdpr_profile_updated', 'policy_control_link_restored',
+    'audit_reviewer_invited', 'audit_reviewer_removed',
     'audit_engagement_released', 'audit_access_extended', 'audit_engagement_completed',
     'audit_engagement_reopened', 'external_report_file_downloaded', 'audit_vendor_read',
     'audit_vendor_revisions_read', 'handoff_signing_key_created', 'handoff_signing_key_rotated',
@@ -194,6 +281,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'trust_center_access_declined', 'trust_center_access_revoked',
     'trust_center_access_link_reissued', 'audit_population_generated', 'audit_population_released',
     'audit_population_read', 'audit_population_exported', 'audit_population_sample_drawn',
-    'connector_settings_saved', 'connector_turned_off', 'connector_turned_on',
-    'gdpr_profile_updated', 'fleet_collected', 'fleet_schedule_configured'
+    'audit_request_created', 'audit_requests_imported', 'audit_request_assigned',
+    'audit_request_message_posted', 'audit_request_answer_prepared', 'audit_request_answer_sent',
+    'audit_request_accepted', 'audit_request_returned', 'audit_request_withdrawn',
+    'audit_request_attachment_read'
 ));

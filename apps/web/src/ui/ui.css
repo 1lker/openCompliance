@@ -748,6 +748,23 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-inline-start: var(--spacing-4);
 }
 
+/* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
+.oc-nested-work-item-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+@media (width < 40rem) {
+  .oc-nested-work-item-facts {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-1);
+  }
+}
+
 .oc-row-trigger {
   --button-focus-offset: 1px;
   block-size: auto;

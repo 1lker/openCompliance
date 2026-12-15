@@ -8,7 +8,7 @@ import type { Observation, WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { Actions, ContentStack, DividerRows, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineRow, TightStack, TimelineEntry } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -146,18 +146,17 @@ function FollowUpCard({
       tabIndex={-1}
       containerRef={cardRef}
     >
-      <InlineRow justify="between">
-        <InlineRow>
-          <LifecycleText kind="follow_up" state={followUp.status} />
-          <FollowUpTargetText target={target} />
-        </InlineRow>
-        <InlineRow>
-          <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-            Requested <CheckTimestamp value={followUp.requestedAt} /> by
-          </Text>
-          {people(followUp.requestedBy)}
-        </InlineRow>
-      </InlineRow>
+      <TimelineEntry
+        title={<FollowUpTargetText target={target} isTitle />}
+        status={<LifecycleText kind="follow_up" state={followUp.status} />}
+        meta={[
+          <InlineRow key="by" as="span">
+            <Text as="span" type="supporting" color="secondary">Requested by</Text>
+            {people(followUp.requestedBy)}
+          </InlineRow>,
+          <CheckTimestamp key="at" value={followUp.requestedAt} />,
+        ]}
+      />
 
       <WrittenText as="p">{followUp.prompt}</WrittenText>
 

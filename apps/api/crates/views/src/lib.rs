@@ -43,9 +43,9 @@ use open_compliance_controls::{
     test_catalog,
 };
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
-    limits, net_guard, notification_events, oidc_provider, page_cursor, people, route_guard,
-    secret_wipe, server_secret, valid_id, validation,
+    ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,
+    config, errors, limits, net_guard, notification_events, oidc_provider, page_cursor, people,
+    route_guard, secret_wipe, server_secret, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
