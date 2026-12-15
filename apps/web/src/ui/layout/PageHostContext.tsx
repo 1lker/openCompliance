@@ -28,8 +28,6 @@ export type PageHostOverrides = {
   description?: string;
   /** Area-down breadcrumb prefix segments (e.g. `[{ label: "Program" }, { label: "Controls", href: "/controls" }]`). */
   areaBreadcrumbs?: readonly BreadcrumbSegment[];
-  /** Optional current-section suffix appended after the screen's own breadcrumbs (e.g. ISO section label or engagement section label). */
-  breadcrumbSuffix?: string;
   /** Area-level tab bar (Connectors, Privacy, Audits, Framework tabs) rendered in `LayoutHeader`. */
   areaTabs?: ReactNode;
   /** True while the hosted content sits in a side-by-side `SplitView` pane narrower than 640 px (`NARROW_BREAKPOINT_PX`). */
@@ -62,7 +60,6 @@ export function PageHostProvider({
   fallbackMark,
   description,
   areaBreadcrumbs,
-  breadcrumbSuffix,
   areaTabs,
   isNarrowPane,
   arrivalBack,
@@ -80,7 +77,6 @@ export function PageHostProvider({
       fallbackMark: fallbackMark !== undefined ? fallbackMark : parent?.fallbackMark,
       description: description !== undefined ? description : parent?.description,
       areaBreadcrumbs: areaBreadcrumbs !== undefined ? areaBreadcrumbs : parent?.areaBreadcrumbs,
-      breadcrumbSuffix: breadcrumbSuffix !== undefined ? breadcrumbSuffix : parent?.breadcrumbSuffix,
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
       arrivalBack: arrivalBack !== undefined ? arrivalBack : parent?.arrivalBack,
@@ -95,7 +91,6 @@ export function PageHostProvider({
       fallbackMark,
       description,
       areaBreadcrumbs,
-      breadcrumbSuffix,
       areaTabs,
       isNarrowPane,
       arrivalBack,
