@@ -1284,6 +1284,7 @@ function buildFilteredQueue(
   return {
     ...queue(access, {
       overdue: group(overdue),
+      dueToday: group(filterItemsByKinds(byGroup.dueToday ?? [], kinds)),
       dueSoon: group(dueSoon),
       upcoming: group(upcoming),
       waiting: group(waiting),
@@ -1392,6 +1393,8 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
         waitingSince: "2026-12-02",
       }),
     ],
+    dueToday: [item({ kind: "evidence_request", id: "304", parentId: "704", title: "Retention log", dueOn: "2026-12-03" })],
+    dueSoon: [item({ kind: "evidence_request", id: "305", parentId: "705", title: "Access report", dueOn: "2026-12-06" })],
     upcoming: [
       item({
         kind: "evidence_request",
@@ -1468,13 +1471,25 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
     const scope = (url.searchParams.get("scope") ?? "mine") as WorkScope;
     const kinds = url.searchParams.get("kind")?.split(",").filter(Boolean) ?? null;
     if (scope === "everyone") {
-      return route.fulfill({ json: buildFilteredQueue(operator, "everyone", everyoneByGroup, kinds) });
+      const result = buildFilteredQueue(operator, "everyone", everyoneByGroup, kinds);
+      const upcoming = result.groups.upcoming.items[0]!;
+      result.groups.upcoming = group(Array.from({ length: 30 }, (_, i) => ({
+        ...upcoming, id: String(400 + i), title: `Annual review ${i + 1}`,
+      })), 31, "2026-12-28|evidence_request|429");
+      return route.fulfill({ json: result });
     }
     if (scope === "no_owner") {
       return route.fulfill({ json: buildFilteredQueue(operator, "no_owner", noOwnerByGroup, kinds) });
     }
     return route.fulfill({ json: buildFilteredQueue(operator, "mine", { overdue: [everyoneByGroup.overdue![2]!] }, kinds) });
   });
+
+  await page.route("**/api/my-work/upcoming?*", (route) => route.fulfill({
+    json: {
+      access: operator, scope: "everyone", asOf: "2026-12-03T09:15:00Z",
+      group: { total: 31, items: everyoneByGroup.upcoming, nextCursor: null },
+    },
+  }));
 
   await page.goto("/my-work");
   const scopeGroup = page.getByRole("navigation", { name: "Queue scope" });
@@ -1485,7 +1500,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   // Switch to Everyone: each row names its owner on its meta line by display name (never raw member IDs).
   await scopeGroup.getByRole("link", { name: "Everyone", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Upcoming", "No due date"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Due today", "Due soon", "Upcoming", "No due date"]);
   const overdue = page.getByRole("region", { name: "Overdue" });
   await expect(page.getByRole("columnheader")).toHaveCount(0);
   const danaRow = overdue.getByRole("listitem").filter({ hasText: "Production change approval" });
@@ -1518,7 +1533,26 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.getByRole("option", { name: "Evidence request", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone&kind=evidence_request");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Upcoming"]);
+  const headings = page.getByRole("heading", { level: 2 });
+  const filteredGroups = ["Overdue", "Due today", "Due soon", "Upcoming"];
+  await expect(headings).toHaveText(filteredGroups);
+
+  // A chip replaces urgency and clears the open record and page, keeping scope and kind.
+  await page.getByRole("navigation", { name: "Upcoming pages" }).getByRole("button", { name: "Next page" }).click();
+  await page.getByRole("link", { name: "Annual security questionnaire", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.has("pages") && url.searchParams.get("peek") === "evidence_request:303");
+  const week = page.getByRole("button", { name: "This week 2", exact: true });
+  await week.click();
+  const filteredUrl = "/my-work?scope=everyone&kind=evidence_request";
+  await expect(page).toHaveURL(filteredUrl + "&urgency=due_soon%2Cdue_today");
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+  await expect(headings).toHaveText(["Due today", "Due soon"]);
+  await week.click();
+  await expect(page).toHaveURL(filteredUrl);
+  await expect(week).toHaveAttribute("aria-pressed", "false");
+  await expect(headings).toHaveText(filteredGroups);
+  await expect(page.getByText("Showing 1–30 of 31")).toBeVisible();
+
   await page.getByRole("combobox", { name: "Urgency" }).click();
   await page.getByRole("option", { name: "Overdue", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -1529,7 +1563,9 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   // Switch to No owner and clear filters: lists exactly open unowned items with count.
   await scopeGroup.getByRole("link", { name: "No owner", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner&kind=evidence_request");
-  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await page.getByRole("button", { name: "Waiting 0", exact: true }).click();
+  await expect(page.getByText("No items match the filters.", { exact: true })).toBeVisible();
+  await page.getByRole("search", { name: "Filter work queue" }).getByRole("button", { name: "Clear filters" }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner");
   await expect(page.getByRole("button", { name: "Overdue 3" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Later 1" })).toBeVisible();
