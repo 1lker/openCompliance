@@ -1590,6 +1590,13 @@ export function EngagementDetailSheet({
   const hasFeedbackSection = hasFeedbackTargets;
   const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
 
+  // The ledger's total from the detail, so the tab carries it on first paint; the ledger is append-only, so entries it
+  // has read since the detail loaded only raise it. Without a total (an older server), the entries read so far, with
+  // "+" while older pages are unread.
+  const feedbackTabCount = detail.feedbackCount !== undefined
+    ? Math.max(detail.feedbackCount, feedbackEntries.length)
+    : feedbackEntries.length > 0 && feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length;
+
   const govRecordCount = canReadPinned
     ? (detail.internalAudits?.length ?? 0)
       + (detail.managementReviews?.length ?? 0)
@@ -1619,14 +1626,9 @@ export function EngagementDetailSheet({
       ? [{
         id: "feedback" as const,
         label: "Feedback",
-        // The entries the feedback ledger has read so far, with "+" while older pages are unread; none while it loads
-        // or when it is empty.
-        endContent: feedbackEntries.length > 0
-          ? (
-            <Text type="supporting" hasTabularNumbers>
-              {feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length}
-            </Text>
-          )
+        // None when the ledger is empty, or while it loads without a total.
+        endContent: feedbackTabCount !== 0
+          ? <Text type="supporting" hasTabularNumbers>{feedbackTabCount}</Text>
           : undefined,
       }]
       : []),
