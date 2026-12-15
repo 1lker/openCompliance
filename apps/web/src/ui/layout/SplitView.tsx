@@ -81,8 +81,9 @@ export type SplitViewProps = {
  *   `LayoutContent padding={6}`, resizable `LayoutPanel` at the inline end (`useResizable` seeded to 58% of
  *   the surface width, clamped so the list keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
  *   While that pane is narrower than 640 px (`NARROW_BREAKPOINT_PX`), registers inside it use their stacked
- *   narrow rows (`isNarrowPane`). The list pane follows the same rule with its own width, so a list squeezed beside
- *   an open detail stacks its rows rather than clipping its columns.
+ *   narrow rows (`isNarrowPane`). The list pane follows the same rule with its own width, so a register placed in the
+ *   list beside an open detail stacks its rows rather than clipping its columns. No list pane holds a `RegisterTable`
+ *   yet (the Checks list draws its own stacked rows); the context is there for the first one that does.
  * - Stacked below 1024 px, or when the surface is narrower than both pane floors: one scrolling stack ordering
  *   list, `Divider`, and detail in reading order, or, with `compactLayout="replace"`, the detail in place of the list.
  */

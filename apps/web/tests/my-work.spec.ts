@@ -342,16 +342,16 @@ test("pages one group with Pagination instead of Show more and returns to the fi
   await expect(overdue.getByRole("listitem")).toHaveCount(30);
   await expect(overdue.getByText("Control review 134")).toHaveCount(0);
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(overdue.getByRole("listitem")).toHaveCount(5);
   expect(pageRequests).toEqual([`/api/my-work/overdue?${new URLSearchParams({ cursor: firstCursor })}`]);
   await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
   await expect(rowLink(page, overdue.getByRole("listitem").filter({ hasText: "Control review 130" }), "Control review 130", "Review control"))
     .toBeFocused();
   await expect(overdue.getByText("Control review 100", { exact: true })).toHaveCount(0);
 
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(overdue.getByRole("listitem")).toHaveCount(30);
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
   await expect(overdue.getByText("Control review 100", { exact: true })).toBeVisible();
@@ -371,7 +371,7 @@ test("keeps the current page when the next page fails to load and recovers throu
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(overdue.getByText("More items could not be loaded")).toBeVisible();
   await expect(overdue.getByRole("listitem")).toHaveCount(30);
 
@@ -407,7 +407,7 @@ test("keeps the page of a long group through opening an item and Back, a reload 
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
 
   // Opening an item of the second page and coming back lands on the second page, not the first.
@@ -428,7 +428,7 @@ test("keeps the page of a long group through opening an item and Back, a reload 
   expect(pageRequests.every((cursor) => cursor === firstCursor)).toBe(true);
 
   // The first page is the address without a page: a reload shows it again.
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
   await page.reload();
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
@@ -472,7 +472,7 @@ test("omits Due soon when the deployment sets no window and shows how many items
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Upcoming"]);
   await expect(page.getByText("Showing 1 of 41")).toBeVisible();
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Upcoming pages" }).getByRole("button", { name: "Go to next page" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Upcoming pages" }).getByRole("button", { name: "Next page" })).toBeVisible();
   await expect(page.getByText(/Due within/)).toHaveCount(0);
 });
 
@@ -2207,7 +2207,7 @@ test("keeps toolbar mounted without leaking stale rows on scope error, and disab
 
   await page.goto("/my-work");
   const overdue = page.getByRole("region", { name: "Overdue" });
-  const nextPage = overdue.getByRole("navigation", { name: "Overdue pages" }).getByRole("button", { name: "Go to next page" });
+  const nextPage = overdue.getByRole("navigation", { name: "Overdue pages" }).getByRole("button", { name: "Next page" });
   await expect(overdue.getByText("Mine only control review", { exact: true })).toBeVisible();
   await expect(nextPage).toBeEnabled();
 
@@ -2448,7 +2448,7 @@ test("forwards scope and kind on group page requests and resets to page 1 when f
   const pages = overdue.getByRole("navigation", { name: "Overdue pages" });
   await expect(overdue.getByText("Showing 1–30 of 35")).toBeVisible();
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(overdue.getByText("Showing 31–35 of 35")).toBeVisible();
   await expect(overdue.getByText("Evidence request 130", { exact: true })).toBeVisible();
   expect(pageRequests).toEqual([

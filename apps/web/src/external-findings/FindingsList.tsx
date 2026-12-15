@@ -10,8 +10,9 @@ import { type MemberViewer, SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../p
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, CursorPagination, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personFact } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -22,7 +23,7 @@ import {
   type FindingsRoute,
   type FindingStatus,
 } from "./helpers";
-import type { Finding } from "./transport";
+import { EXTERNAL_FINDINGS_PAGE_SIZE, type Finding } from "./transport";
 
 export interface FindingsListProps {
   findings: Finding[];
@@ -175,11 +176,12 @@ export function FindingsList({
   }];
 
   const pagination = (route.after !== null || nextAfter !== null) ? (
-    <CursorPagination
+    <Pager
       label="External findings pages"
       page={pageNumber}
+      pageSize={EXTERNAL_FINDINGS_PAGE_SIZE}
+      itemCount={findings.length}
       hasMore={nextAfter !== null}
-      onChange={() => undefined}
       getPageHref={getPageHref}
     />
   ) : undefined;

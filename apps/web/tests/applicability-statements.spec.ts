@@ -156,7 +156,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(historicRow).toContainText("Not implemented");
   await expect(historicRow).toContainText("Excluded");
   for (const range of ["31–60 of 93", "61–90 of 93", "91–93 of 93"]) {
-    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByRole("main")).toContainText(`Showing ${range} controls`);
   }
   expect(detailCursors).toEqual([null, "64", "34", "4"]);
@@ -198,7 +198,7 @@ test("pages statement headers and aborts a previous detail response when another
     await page.keyboard.press("Escape");
     await expect(peek).toBeHidden();
     await expect(table).toContainText(header.title);
-    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
     await expect(table).toContainText(earlier.title);
     await expect(table).not.toContainText(header.title);
     await openStatementFromList(page, earlier.title);
@@ -232,7 +232,7 @@ test("requires the cumulative statement count at the end and below the total whe
   });
   await page.goto("/?view=applicability-statements");
   const open = () => openStatementFromList(page, header.title);
-  const next = () => page.getByRole("button", { name: "Go to next page" }).click();
+  const next = () => page.getByRole("button", { name: "Next page" }).click();
   const unavailable = page.getByRole("heading", { name: "View unavailable" });
   const reopen = async () => {
     await page.getByRole("button", { name: "Recheck access" }).click();
@@ -261,7 +261,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await reopen();
   await next();
   await expect(page.getByRole("main")).toContainText("Showing 31–31 of 31 controls");
-  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
 });
 
 test("clears statement details on an unreadable older success and blocks restricted reads", async ({ page }) => {
@@ -284,7 +284,7 @@ test("clears statement details on an unreadable older success and blocks restric
   await page.goto("/?view=applicability-statements");
   await openStatementFromList(page, header.title);
   await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   const operatorReads = reads;

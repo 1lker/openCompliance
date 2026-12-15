@@ -17,6 +17,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -25,7 +26,6 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   ItemLines,
@@ -42,6 +42,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -998,9 +999,11 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(groupsPage > 1 || groupsNextBefore !== null) && (
-                    <CursorPagination
+                    <Pager
                       label="Audience group pages"
                       page={groupsPage}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={groups.length}
                       hasMore={groupsNextBefore !== null}
                       isDisabled={groupsLoading}
                       onChange={goToGroupsPage}
@@ -1156,9 +1159,11 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(peoplePage > 1 || peopleNextBefore !== null) && (
-                    <CursorPagination
+                    <Pager
                       label="Directory people pages"
                       page={peoplePage}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={people.length}
                       hasMore={peopleNextBefore !== null}
                       isDisabled={peopleLoading}
                       onChange={goToPeoplePage}
@@ -1258,9 +1263,11 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(exclusionsPage > 1 || exclusionsNextBefore !== null) && (
-                    <CursorPagination
+                    <Pager
                       label="Directory exclusion pages"
                       page={exclusionsPage}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={exclusions.length}
                       hasMore={exclusionsNextBefore !== null}
                       isDisabled={exclusionsLoading}
                       onChange={goToExclusionsPage}

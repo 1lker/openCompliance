@@ -520,6 +520,7 @@ test("vendor reviews and the review form's document field name the API token for
       document: { documentId: "6", version: 1, title: "ISO certificate", fileName: "iso.pdf", uploadedThrough: tokenName },
     },
     documentsNotShared: 0,
+    publicSignals: null,
     findings: [],
     recordedAt: "2026-11-20T12:00:00Z",
   };

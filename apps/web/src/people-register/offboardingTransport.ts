@@ -9,14 +9,26 @@ import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimest
 import type { LeaverPeriod, LeaverStateFilter } from "./route";
 
 type Schemas = components["schemas"];
-export type OffboardingRecord = Schemas["OffboardingRecord"];
-export type OffboardingItem = Schemas["OffboardingItem"];
+type Checklist = {
+  kind: "checklist";
+  owner: Schemas["PersonRef"];
+  ownerEligible: boolean;
+  dueOffsetDays: number;
+  evidenceRequired: boolean;
+};
+type AccessKind = Exclude<Schemas["OffboardingSystemKind"], "checklist">;
+type Definition = Checklist | { kind: AccessKind; evidenceRequired: true; owner: null; ownerEligible: null; dueOffsetDays: null };
+export type OffboardingRecord = Omit<Schemas["OffboardingRecord"], "items"> & { items: OffboardingItem[] };
+export type OffboardingItem = Schemas["OffboardingItem"] & Definition;
 export type OffboardingState = Schemas["OffboardingState"];
-export type OffboardingSystem = Schemas["OffboardingSystem"];
+export type OffboardingSystem = Schemas["OffboardingSystem"] & Definition;
 export type OffboardingConnector = Schemas["OffboardingConnector"];
 export type OffboardingSettings = Schemas["OffboardingSettings"];
 export type OffboardingSummary = Schemas["OffboardingSummary"];
-export type OffboardingSystemKind = Schemas["OffboardingSystemKind"];
+export type NewSystem = { name: string } & (
+  | { kind: "system" | "shared_account" }
+  | (Omit<Checklist, "owner" | "ownerEligible"> & { ownerMemberId: string })
+);
 
 export type OffboardingQuery = { period: LeaverPeriod; state: LeaverStateFilter; page: number };
 export type OffboardingPage = {
@@ -31,7 +43,7 @@ export type OffboardingPage = {
 };
 
 const STATES = ["overdue", "late", "open", "on_time"] as const satisfies readonly OffboardingState[];
-const KINDS = ["connector", "system", "shared_account"] as const satisfies readonly OffboardingSystemKind[];
+const KINDS = ["connector", "system", "shared_account", "checklist"] as const satisfies readonly Definition["kind"][];
 const EVIDENCE = ["observed", "confirmed", "still_active", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
 
 const path = "/api/program/offboarding";
@@ -39,6 +51,7 @@ const path = "/api/program/offboarding";
 /** `3 of 4 systems removed`, or what is left to say when nothing applies. */
 export function removalText(record: OffboardingRecord): string {
   const { systems, onTime, late } = record.counts;
+  if (record.items.some((item) => item.kind === "checklist")) return `${onTime + late} of ${systems} completed`;
   if (systems === 0) return "No system to check";
   return `${onTime + late} of ${systems} ${systems === 1 ? "system" : "systems"} removed`;
 }
@@ -55,19 +68,37 @@ function isCount(value: unknown, keys: readonly string[]): boolean {
   return isRecord(value) && keys.every((key) => isNonNegativeSafeInteger(value[key]));
 }
 
-function isConfirmation(value: unknown): boolean {
-  return isRecord(value) && isId(value.id) && isControlDate(value.removedOn) && isNonBlankString(value.reference)
+function isDefinition(value: Record<string, unknown>): boolean {
+  if (value.kind !== "checklist") return isOneOf(KINDS, value.kind) && value.evidenceRequired === true
+    && value.owner === null && value.ownerEligible === null && value.dueOffsetDays === null;
+  return typeof value.ownerEligible === "boolean" && isRecord(value.owner) && isNonBlankString(value.owner.id) && isPersonOf(value.owner, value.owner.id)
+    && isNonNegativeSafeInteger(value.dueOffsetDays) && value.dueOffsetDays <= 365
+    && typeof value.evidenceRequired === "boolean";
+}
+
+function isConfirmation(value: unknown, optional: boolean): boolean {
+  return isRecord(value) && isId(value.id) && isControlDate(value.removedOn)
+    && (isNonBlankString(value.reference) || (optional && value.reference === ""))
     && isRecord(value.confirmedBy) && typeof value.confirmedBy.id === "string"
     && isPersonOf(value.confirmedBy, value.confirmedBy.id) && isTimestamp(value.confirmedAt);
 }
 
 function isItem(value: unknown): value is OffboardingItem {
-  return isRecord(value) && isNonBlankString(value.key) && isOneOf(KINDS, value.kind) && isNonBlankString(value.name)
+  return isRecord(value) && isNonBlankString(value.key) && isDefinition(value) && isNonBlankString(value.name)
+    && isControlDate(value.deadlineOn)
     && isNullable(value.targetName, isNonBlankString) && isNullable(value.systemId, isId)
     && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
     && isNullable(value.removedOn, isControlDate) && isNullable(value.observedAt, isTimestamp)
     && isNullable(value.observedCheckId, isNonBlankString) && isNullable(value.lastActiveAt, isTimestamp)
-    && (value.confirmation === null || isConfirmation(value.confirmation));
+    && (value.confirmation === null || isConfirmation(value.confirmation, value.evidenceRequired === false))
+    && (value.kind !== "checklist" || validChecklistEvidence(value));
+}
+
+function validChecklistEvidence(item: Record<string, unknown>): boolean {
+  if (item.state === "late" || item.state === "on_time") {
+    return item.evidence === "confirmed" && isRecord(item.confirmation) && item.removedOn === item.confirmation.removedOn;
+  }
+  return item.evidence === "not_verified" && item.confirmation === null && item.removedOn === null;
 }
 
 function isOffboardingRecord(value: unknown): value is OffboardingRecord {
@@ -82,7 +113,7 @@ function isOffboardingRecord(value: unknown): value is OffboardingRecord {
 }
 
 function isSystem(value: unknown): value is OffboardingSystem {
-  return isRecord(value) && isId(value.id) && isNonBlankString(value.name) && isOneOf(KINDS, value.kind)
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.name) && isDefinition(value)
     && isTimestamp(value.createdAt) && isNullable(value.archivedAt, isTimestamp);
 }
 
@@ -191,7 +222,7 @@ export async function saveRemovalDays(access: WorkspaceAccess, removalDays: numb
   return settings;
 }
 
-export async function addSystem(access: WorkspaceAccess, input: { name: string; kind: OffboardingSystemKind },
+export async function addSystem(access: WorkspaceAccess, input: NewSystem,
   signal: AbortSignal): Promise<OffboardingSystem> {
   const { system } = await send(`${path}/systems`, access, body(access, "POST", input, signal));
   if (!isSystem(system)) throw new Error("Invalid system");

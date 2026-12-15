@@ -197,8 +197,8 @@ test("evidence requests page by number, and a request sent from a later page sho
     return route.fulfill({ json: { access: requester, requests: shown, nextBefore: rest.length > 2 ? shown[1]!.id : null } });
   });
   const panel = await openRequests(page);
-  const next = panel.getByRole("button", { name: "Go to next page" });
-  const previous = panel.getByRole("button", { name: "Go to previous page" });
+  const next = panel.getByRole("button", { name: "Next page" });
+  const previous = panel.getByRole("button", { name: "Previous page" });
   await expect(panel).toContainText(listed[0]!.prompt);
   await next.click();
   await expect(panel).toContainText(listed[2]!.prompt);

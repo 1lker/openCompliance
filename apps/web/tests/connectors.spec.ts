@@ -2116,8 +2116,8 @@ test("invalidates connector coverage after connector actions and framework chang
   const rail = await openNavigation(page);
   await rail.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 

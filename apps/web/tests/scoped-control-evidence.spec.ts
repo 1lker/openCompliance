@@ -618,8 +618,8 @@ test("pages through scoped controls one page at a time, starts over when the cou
   await block.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
 
-  const next = block.getByRole("button", { name: "Go to next page", exact: true });
-  const previous = block.getByRole("button", { name: "Go to previous page", exact: true });
+  const next = block.getByRole("button", { name: "Next page", exact: true });
+  const previous = block.getByRole("button", { name: "Previous page", exact: true });
   await expect(previous).toBeDisabled();
   await next.press("Enter");
   await expect(fact(block, "Missing evidence")).toHaveText("1");
@@ -668,7 +668,7 @@ test("a scoped controls page that fails offers Retry where the pager is, with th
 
   const block = await openEvidence(page);
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlMissing.title]);
-  await block.getByRole("button", { name: "Go to next page", exact: true }).click();
+  await block.getByRole("button", { name: "Next page", exact: true }).click();
   const retry = block.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlMissing.title]);
@@ -677,7 +677,7 @@ test("a scoped controls page that fails offers Retry where the pager is, with th
   await retry.click();
   await expect(scopedLinks(block)).toHaveText([controlFourth.title]);
   await expect(retry).toHaveCount(0);
-  await block.getByRole("button", { name: "Go to previous page", exact: true }).click();
+  await block.getByRole("button", { name: "Previous page", exact: true }).click();
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlMissing.title]);
 });
 
@@ -700,7 +700,7 @@ test("a refresh puts the controls back on the first page", async ({ page }) => {
   });
 
   const block = await openEvidence(page);
-  await block.getByRole("button", { name: "Go to next page", exact: true }).click();
+  await block.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(scopedLinks(block)).toHaveText([controlFourth.title]);
   await block.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(scopedLinks(block)).toHaveText([controlCurrent.title, controlFourth.title, controlFifth.title]);

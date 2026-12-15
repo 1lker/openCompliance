@@ -87,6 +87,7 @@ const fullReview: VendorReview = {
   documentsNotShared: 0,
   decision: "continue_with_conditions",
   decisionNotes: "Continue while the breach notice addendum is finalised.",
+  publicSignals: null,
   findings: [{
     id: "54",
     title: "No breach notice window in the contract",

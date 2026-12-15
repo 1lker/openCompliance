@@ -353,7 +353,7 @@ test("header menu links to Setup check, and disconnects then reconnects via inve
 
   const menu = page.getByRole("button", { name: "Cloudflare connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const dialog = page.getByRole("alertdialog", { name: "Disconnect Cloudflare?" });

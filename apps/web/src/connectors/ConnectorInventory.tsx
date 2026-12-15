@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +15,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DividerRows,
+  EmptyState,
   FilterBar,
   FilterSelector,
   InlineRow,
@@ -478,20 +478,19 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onConnect={access.workspaceId === "demo" ? undefined : setConnecting}
             emptyState={(
               <EmptyState
-                title="No connectors match"
                 headingLevel={2}
-                isCompact
-                description={onlySearchActive
-                  ? "Change or clear the search to see more connectors."
-                  : "Change or clear the filters to see more connectors."}
-                actions={(
+                variant="no-results"
+                placement="region"
+                action={(
                   <Button
                     label={onlySearchActive ? "Clear search" : "Clear filters"}
                     variant="secondary"
                     onClick={clearFilters}
                   />
                 )}
-              />
+              >
+                No connectors match
+              </EmptyState>
             )}
           />
         </ContentStack>

@@ -782,7 +782,12 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 53] = [
+const SEEDED_TABLES: [&str; 58] = [
+    "vulnerabilities",
+    "incidents",
+    "change_records",
+    "trust_center_documents",
+    "program_policy_publications",
     "vendor_signal_domains",
     "framework_packs",
     "framework_pack_activations",
@@ -866,6 +871,15 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
         crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
     );
     content::seed(&state).await.unwrap();
+    for (table, minimum) in [
+        ("vulnerabilities", 3),
+        ("incidents", 2),
+        ("change_records", 2),
+        ("trust_center_documents", 2),
+        ("program_policy_publications", 7),
+    ] {
+        assert!(workspace_count(&pool, table).await >= minimum, "{table}");
+    }
     let first = seeded_counts(&pool).await;
     super::seed(&pool, None).await.unwrap();
     content::seed(&state).await.unwrap();
@@ -944,6 +958,23 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     );
     assert!(active.iter().all(|pack| pack["origin"] == "shipped"));
 
+    for pack in active {
+        let figure = &pack["readiness"];
+        let percent = figure["percent"].as_i64().unwrap();
+        assert!(
+            (1..100).contains(&percent),
+            "{}: {figure}",
+            pack["framework"]
+        );
+    }
+    let trust = get(&app, &operator, "/api/trust-center").await;
+    for access in ["public", "on_request"] {
+        assert!(
+            items(&trust, "documents")
+                .iter()
+                .any(|row| row["access"] == access && row["status"] == "published")
+        );
+    }
     let controls = get(&app, &operator, "/api/controls").await;
     assert!(!items(&controls, "controls").is_empty());
     let adopted: i64 = sqlx::query_scalar(
@@ -970,7 +1001,7 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/program/scope").await, "entries").len(),
-        4
+        5
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/vendors").await, "vendors").len(),

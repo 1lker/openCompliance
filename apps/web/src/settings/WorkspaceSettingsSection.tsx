@@ -14,9 +14,8 @@ import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
 /**
- * Workspace identity and sign-in policy summary hosted above Setup check on `/settings/workspace` (IAN-601,
- * IAN-731). An administrator names the workspace here; the sign-in method is set by the server. The loading
- * skeleton matches single-line body height so the page never shifts layout as `/api/authentication` resolves.
+ * An administrator names the workspace here. The server sets the sign-in method.
+ * The loading skeleton matches the row height while authentication resolves.
  */
 export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const { isExampleWorkspace } = useExampleIdentity(access);

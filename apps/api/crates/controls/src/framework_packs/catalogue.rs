@@ -287,7 +287,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 27] = [
+const SHIPPED: [(&str, &str); 28] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("aicpa-soc2-availability-2017.json"),
     shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
@@ -315,6 +315,7 @@ const SHIPPED: [(&str, &str); 27] = [
     shipped_pack!("nydfs-500-23nycrr500-2023.json"),
     shipped_pack!("ftc-safeguards-16cfr314-2024.json"),
     shipped_pack!("pci-dss-4.0.1.json"),
+    shipped_pack!("ca-pipeda-2025-03-04.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -366,7 +367,7 @@ mod tests {
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
     /// KVKK lists only the three templates written for it.
-    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 1] = ["ccpa-cpra"];
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["ccpa-cpra", "ca-pipeda"];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
@@ -635,6 +636,12 @@ mod tests {
                     "7581395135c16a70031b6dc5264ad7355bbb1e9e6abec80f0f59e5cdbad3ab65",
                     279
                 ),
+                (
+                    "ca-pipeda",
+                    "2025-03-04",
+                    "6634a73075e08aa4011691f5d7b2b0380e4bbd505458ae8f8e33c56151bffd0e",
+                    29
+                ),
             ]
         );
     }
@@ -723,6 +730,26 @@ mod tests {
             .iter()
             .filter(|requirement| mappable.contains(requirement.identifier.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn pipeda_covers_all_ten_principles_and_breach_duties_with_references() {
+        let pack = pack_of("ca-pipeda");
+        let requirements = mappable_requirements(pack);
+        for id in [
+            "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10", "10.1(1)",
+            "10.1(3)", "10.2", "10.3",
+        ] {
+            assert!(requirements.iter().any(|r| r.identifier == id), "{id}");
+        }
+        for entry in requirements {
+            let description = entry.description.as_deref().unwrap();
+            assert!(
+                description.contains(&entry.identifier),
+                "{}",
+                entry.identifier
+            );
+        }
     }
 
     #[test]

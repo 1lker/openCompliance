@@ -7,11 +7,11 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { hrefForViewSearch, prowlerScanRecordHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   InlineRow,
@@ -22,6 +22,7 @@ import {
   RegisterTable,
 } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -405,8 +406,10 @@ export function ProwlerFindingsRegion({
     && (findingsQuery.pageNumber > 1 || findingsQuery.hasMore);
 
   const pagination = showPagination ? (
-    <CursorPagination
+    <Pager
       page={findingsQuery.pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={findings.length}
       hasMore={findingsQuery.hasMore}
       isDisabled={findingsQuery.isFetching}
       label="Findings pagination"

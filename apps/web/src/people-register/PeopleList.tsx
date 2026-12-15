@@ -1,3 +1,7 @@
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { useState } from "react";
+import { Person } from "../ui/Person";
+import ManagerDialog from "./ManagerDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -101,11 +105,13 @@ export default function PeopleList({
   route,
   onNavigate,
   onOpenDirectory,
+  onScopeError,
 }: {
   access: WorkspaceAccess;
   route: PeopleRoute;
   onNavigate: (next: Partial<PeopleRoute>, options?: { replace?: boolean; settled?: boolean }) => void;
   onOpenDirectory: () => void;
+  onScopeError: (failure: unknown) => void;
 }) {
   const narrow = useIsNarrow();
   const query = useQuery(peoplePageQuery(access, {
@@ -246,6 +252,7 @@ export default function PeopleList({
             isOneColumnList
             pagination={(
               <RecordPages label="People pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+                pageSize={data?.pageSize} itemCount={people.length}
                 onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
             )}
           />
@@ -255,6 +262,9 @@ export default function PeopleList({
       <OverlayPresence value={route.peek}>
         {() => (
           <PersonPeek
+            key={peeked?.id}
+            access={access}
+            onScopeError={onScopeError}
             person={peeked}
             loading={query.isPending}
             onClose={() => open(null)}
@@ -270,6 +280,8 @@ export default function PeopleList({
 }
 
 function PersonPeek({
+  access,
+  onScopeError,
   person,
   loading,
   onClose,
@@ -278,6 +290,8 @@ function PersonPeek({
   hasNavigation,
   trainingsHref,
 }: {
+  access: WorkspaceAccess;
+  onScopeError: (failure: unknown) => void;
   person: RegisterPerson | undefined;
   loading: boolean;
   onClose: () => void;
@@ -286,6 +300,7 @@ function PersonPeek({
   hasNavigation: boolean;
   trainingsHref: string;
 }) {
+  const [editing, setEditing] = useState(false);
   return (
     <PeekPanel
       title={person?.displayName ?? "Person"}
@@ -297,6 +312,10 @@ function PersonPeek({
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={person?.id}
+      headerEndContent={person?.active && (
+        <MoreMenu label="Person actions" alignment="end"
+          items={[{ label: "Change manager", onClick: () => setEditing(true) }]} />
+      )}
     >
       {loading ? (
         <RegionSkeleton label="Loading person" rows={4} />
@@ -328,6 +347,14 @@ function PersonPeek({
               </MetadataListItem>
             </Facts>
           </ContentStack>
+          {person.active && (
+            <PeekBlock title="Manager">
+              {person.manager ? <Person person={person.manager} secondary={person.manager.email} /> : <Text>Unassigned</Text>}
+              <OverlayPresence value={editing}>
+                {() => <ManagerDialog access={access} person={person} onClose={() => setEditing(false)} onScopeError={onScopeError} />}
+              </OverlayPresence>
+            </PeekBlock>
+          )}
           {person.groups.length > 0 && (
             <PeekBlock title="Groups">
               <TokenList>

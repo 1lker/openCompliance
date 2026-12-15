@@ -9,13 +9,13 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   NarrowFilters,
@@ -28,6 +28,7 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
@@ -651,9 +652,11 @@ export default function ChangeRegisterView({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.page > 1 || hasMore) ? (
-              <CursorPagination
+              <Pager
                 label="Change register pages"
                 page={route.page}
+                pageSize={REGISTER_PAGE_SIZE}
+                totalItems={list.total}
                 hasMore={hasMore}
                 onChange={goToPage}
                 getPageHref={(target) => changeRegisterHref(targetPageRoute(target))}

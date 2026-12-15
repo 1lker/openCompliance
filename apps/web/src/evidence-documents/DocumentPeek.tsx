@@ -15,6 +15,7 @@ import { RetentionScopeError } from "../evidence-retention/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
@@ -222,6 +223,7 @@ function DocumentVersionRedactions({
         ))}
       </Rows>
       <RecordPages label={`Redacted copy pages of version ${version.version}`} page={pages.page} hasMore={pages.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={redactions.length}
         isDisabled={query.isFetching} onChange={pages.goTo}
         failure={pages.pageFailed
           ? { title: `Could not load this page of redacted copies of version ${version.version}.`, onRetry: pages.retry, isRetrying: query.isFetching }

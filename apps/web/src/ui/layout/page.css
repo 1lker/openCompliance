@@ -588,7 +588,10 @@ button.oc-list-row-trigger {
   align-items: center;
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow: hidden;
+  /* Clip only the inline axis, with the facts line's room for a focus ring, so a link's outline is drawn whole. */
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
 }
 
 .oc-list-row-meta > * {
