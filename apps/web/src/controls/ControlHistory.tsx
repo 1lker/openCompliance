@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +17,7 @@ import {
   Actions,
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   InlineFacts,
   MachineText,
@@ -505,11 +505,13 @@ export default function ControlHistory({
           <>
             {!state.revisions.length ? (
               <EmptyState
-                isCompact
                 headingLevel={subsectionLevel}
-                title="No revisions recorded"
-                description="Saved revisions appear here after this control is created or updated."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Saved revisions appear here after this control is created or updated."
+              >
+                No revisions recorded
+              </EmptyState>
             ) : (
               <DividerRows aria-label="Control revisions">
                 {retirement && <RetirementEntry key="retired" retirement={retirement} />}

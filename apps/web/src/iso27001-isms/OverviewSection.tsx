@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,6 +7,7 @@ import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
+  EmptyState,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -199,10 +199,9 @@ export default function OverviewSection({
       {!packActivated && (
         <Region title="Activate ISO/IEC 27001:2022 framework pack">
           <EmptyState
-            headingLevel={3}
-            title="ISO/IEC 27001:2022 is not active yet"
-            description="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to Annex A."
-            actions={(
+            variant="first-use"
+            hint="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to Annex A."
+            action={(
               <Actions>
                 <Button label="Open Frameworks" variant="primary" href={workspaceHref("frameworks")} />
                 <Button
@@ -217,7 +216,9 @@ export default function OverviewSection({
                 />
               </Actions>
             )}
-          />
+          >
+            ISO/IEC 27001:2022 is not active yet
+          </EmptyState>
         </Region>
       )}
 

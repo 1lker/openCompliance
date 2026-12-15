@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -21,6 +20,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import {
+  EmptyState,
   Facts,
   InlineFact,
   InlineFacts,
@@ -507,11 +507,12 @@ export default function RisksSection({
           />
         ) : !method ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No risk assessment method documented yet"
-            description="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
+          >
+            No risk assessment method documented yet
+          </EmptyState>
         ) : (
           <>
             <Facts placement="page" aria-label="Risk assessment method metadata">
@@ -565,11 +566,12 @@ export default function RisksSection({
             narrowColumns={narrowSnapshotColumns}
             emptyState={(
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No frozen risk assessment snapshots yet"
-                description="Freeze a snapshot to preserve a dated, verifiable risk assessment unaffected by future live edits."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Freeze a snapshot to preserve a dated, verifiable risk assessment unaffected by future live edits."
+              >
+                No frozen risk assessment snapshots yet
+              </EmptyState>
             )}
           />
         )}

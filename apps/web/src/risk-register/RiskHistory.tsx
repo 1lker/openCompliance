@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -14,6 +13,7 @@ import { DateText } from "../ui/DateText";
 import {
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   InlineFact,
   InlineFacts,
@@ -372,8 +372,14 @@ export default function RiskHistory({ current, access, onAccessError }: {
           ))}
         </DividerRows>
       ) : data && revisions.length === 0 && (
-        <EmptyState isCompact headingLevel={2} title="No risk revisions recorded"
-          description="Reassessing this risk records each revision here." />
+        <EmptyState
+          headingLevel={2}
+          variant="first-use"
+          placement="region"
+          hint="Reassessing this risk records each revision here."
+        >
+          No risk revisions recorded
+        </EmptyState>
       )}
       <ScopePageActions
         label="risk revisions"

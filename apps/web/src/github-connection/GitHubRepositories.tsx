@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { PageFailure, Region } from "../ui/layout";
+import { EmptyState, PageFailure, Region } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NotCovered, Repository, RepositoryDecision, RepositoryReport, RepositoryScope } from "./repositories";
 import RepositoryDecisionDrawer from "./RepositoryDecisionDrawer";
@@ -26,8 +26,13 @@ function Listing({ report, onDecide }: { report: RepositoryReport; onDecide: (re
   return repositories.length > 0
     ? <RepositoryTable repositories={repositories} onDecide={onDecide} />
     : (
-      <EmptyState isCompact headingLevel={3} title="No repositories listed"
-        description="Verify repositories to list what the GitHub App installation reaches." />
+      <EmptyState
+        variant="first-use"
+        placement="region"
+        hint="Verify repositories to list what the GitHub App installation reaches."
+      >
+        No repositories listed
+      </EmptyState>
     );
 }
 
@@ -132,7 +137,7 @@ export default function GitHubRepositories({
           <PageFailure kind="load" title="Could not load repositories" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <EmptyState isCompact headingLevel={3} title="GitHub connection required"
+          <AstryxEmptyState isCompact headingLevel={3} title="GitHub connection required"
             description="Configure a GitHub App installation on this server to list its repositories." />
         )}
         {report && (
