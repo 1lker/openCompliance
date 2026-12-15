@@ -3439,8 +3439,14 @@ test("file-copy redaction upload, non-latest version targeting, redaction error/
   await expect(checkRedactionsError).toHaveCount(0);
   const checkRedactionsList = checkDetail.getByRole("list", { name: "Check redacted copies" });
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
-  await checkDetail.getByRole("button", { name: "Load more redacted copies" }).click();
+  // Redacted copies page by number: Next shows the older page alone, Previous shows the first again without a read.
+  const checkRedactionPages = checkDetail.getByRole("navigation", { name: "Redacted copy pages" });
+  await checkRedactionPages.getByRole("button", { name: /next/i }).click();
   await expect(checkRedactionsList).toContainText("Older paged derivative");
+  await expect(checkRedactionsList).not.toContainText("Recovered after retry");
+  await checkRedactionPages.getByRole("button", { name: /previous/i }).click();
+  await expect(checkRedactionsList).toContainText("Recovered after retry");
+  await expect(checkRedactionsList).not.toContainText("Older paged derivative");
   expect(checkRedactionCursors).toEqual([null, "red-chk-cursor-1"]);
 
   // 5. DsrDetailRetentionSection renders an explicit error banner when 409 retention_legal_basis_required has empty blockedItems.
