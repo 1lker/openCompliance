@@ -285,11 +285,13 @@ test("links the waiting audit count to the open requests, excluding sent and clo
     await gate;
     await route.fulfill({ json: { access: operator, requests } });
   });
+  const personalCounts = queue(page).getByRole("status", { name: "Loading personal counts" });
   const team = page.waitForResponse("**/api/my-work?scope=everyone");
   const mine = page.waitForResponse("**/api/my-work");
   await page.goto("/");
   try {
     await Promise.all([team, mine]);
+    await expect(personalCounts).toBeVisible();
     await expect(queue(page).getByRole("status", { name: "Loading your work" })).toHaveCount(1);
     await expect(queueRows(page).getByRole("link")).toHaveCount(0);
     await expect(queue(page).getByText("Your work", { exact: true })).toHaveCount(0);
@@ -300,6 +302,7 @@ test("links the waiting audit count to the open requests, excluding sent and clo
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-1&section=requests");
   await expect(queueRows(page).filter({ hasText: "Annual review" })).toContainText("1 overdue");
   await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
+  await expect(personalCounts).toHaveCount(0);
 
   await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await page.reload();

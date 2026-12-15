@@ -16,7 +16,7 @@ import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { EmptyState, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
-import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DividerRowsSkeleton, InlineTextSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
@@ -272,6 +272,7 @@ export default function HomeQueue({
           />
         </Rows>
       )}
+      {program && loading && <InlineTextSkeleton label="Loading personal counts" />}
       {!loading && program && (summaryFailed
         ? <Link href={workspaceHref("my-work")} hasUnderline>Your work</Link>
         : mine.data && <YourWork work={mine.data} />)}
