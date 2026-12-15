@@ -327,16 +327,12 @@ export const workflowNavGroups = [
     items: ["evidence", "tests", "connectors", "vulnerabilities"],
   },
   {
-    id: "standards",
-    title: "Standards",
-    isHeaderHidden: false,
-    items: ["controls", "frameworks"],
-  },
-  {
     id: "program",
     title: "Program",
     isHeaderHidden: false,
     items: [
+      "controls",
+      "frameworks",
       "policies",
       "assigned-policies",
       "risk-register",
@@ -347,9 +343,15 @@ export const workflowNavGroups = [
     ],
   },
   {
+    id: "privacy",
+    title: "Privacy",
+    isHeaderHidden: false,
+    items: [],
+  },
+  {
     id: "audits",
     title: "Audits",
-    isHeaderHidden: false,
+    isHeaderHidden: true,
     items: ["audits", "trust-center"],
   },
 ] as const satisfies readonly {

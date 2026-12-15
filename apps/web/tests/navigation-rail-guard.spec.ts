@@ -97,18 +97,13 @@ const CANONICAL_NAV_MAP = [
   { id: "primary", title: "Workspace", isHeaderHidden: true, items: ["my-work", "overview"] },
   { id: "evidence", title: "Evidence", isHeaderHidden: false, items: ["evidence", "tests", "connectors", "vulnerabilities"] },
   {
-    id: "standards",
-    title: "Standards",
-    isHeaderHidden: false,
-    items: ["controls", "frameworks"],
-  },
-  {
     id: "program",
     title: "Program",
     isHeaderHidden: false,
-    items: ["policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
+    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
   },
-  { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
+  { id: "privacy", title: "Privacy", isHeaderHidden: false, items: [] },
+  { id: "audits", title: "Audits", isHeaderHidden: true, items: ["audits", "trust-center"] },
 ] as const;
 
 const EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY = [
@@ -864,7 +859,7 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
 }
 
 test(
-  "desktop 17-item rail at 1440x900 keeps 20 px above section labels and scrolls to Trust Center",
+  "desktop 17-item rail at 1440x900 keeps 20 px above section labels and fits both audit links without scrolling",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -905,19 +900,11 @@ test(
         };
       });
 
-    // The reference's 20 px above each section label (product owner's pick) puts Trust Center just under the fold at
-    // 900 px: the rail reports its overflow, Audits stays in view, and one scroll brings Trust Center in whole.
     const gaps = await nav.locator(".workspace-sidebar-section-grouped")
       .evaluateAll((sections) => sections.map((section) => getComputedStyle(section).marginBlockStart));
     expect(gaps.length).toBeGreaterThan(0);
     expect(new Set(gaps)).toEqual(new Set(["20px"]));
-    await expect.poll(measureBottomVisibility).toEqual({
-      overflowBottom: "true",
-      auditsInView: true,
-      trustCenterInView: false,
-    });
     await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
-    await nav.getByRole("link", { name: "Trust Center", exact: true }).scrollIntoViewIfNeeded();
     await expect.poll(measureBottomVisibility).toEqual({
       overflowBottom: null,
       auditsInView: true,
