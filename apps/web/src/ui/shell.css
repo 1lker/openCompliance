@@ -651,3 +651,23 @@ dialog.oc-command-menu {
     display: none;
   }
 }
+
+/* Phone tab bar: the icon over a short word, as a phone's own tab bar; the current item in ink, the others secondary. */
+.workspace-tab-bar-item {
+  flex-direction: column;
+  gap: 0;
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.workspace-tab-bar-item[aria-current="page"],
+.workspace-tab-bar-item[data-selected="true"] {
+  background-color: transparent;
+  color: var(--color-text-primary);
+}
+.workspace-tab-bar-item > :not(.oc-inbox-trigger) {
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}

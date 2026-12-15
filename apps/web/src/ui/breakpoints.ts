@@ -14,6 +14,8 @@ const NARROW_BREAKPOINT_REM = 40;
 export const NARROW_MEDIA_QUERY = `(width < ${NARROW_BREAKPOINT_REM}rem)`;
 export const SHORT_MEDIA_QUERY = `(height < ${NARROW_BREAKPOINT_REM}rem)`;
 export const COMPACT_MEDIA_QUERY = "(width < 64rem)";
+/** A wide screen with a fine pointer: a register's row checkboxes hang in the gutter and show on hover (RegisterTable). */
+export const GUTTER_SELECTION_QUERY = "(width >= 64rem) and (hover: hover) and (pointer: fine)";
 
 export { useMediaQuery };
 

@@ -1997,3 +1997,32 @@ a:has(.oc-break-at-separators) {
   row-gap: var(--spacing-1);
   min-inline-size: 0;
 }
+
+/*
+ * RegisterTable with gutter selection (wide screen, fine pointer): the selection column takes no width and its
+ * checkbox hangs in the gutter left of the titles. A row's checkbox shows on the row's hover and focus, and on every
+ * row once one is selected; the select-all checkbox always shows.
+ */
+.oc-register-table[data-oc-gutter-selection="true"] tr:has(> .oc-selection-cell) {
+  position: relative;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"] .oc-selection-cell {
+  padding-inline: 0;
+  overflow: visible;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"] .oc-selection-cell > div {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--spacing-8));
+  inset-block-start: var(--spacing-3);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
+  opacity: 1;
+}

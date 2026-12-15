@@ -15,7 +15,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import { GUTTER_SELECTION_QUERY, NARROW_BREAKPOINT_PX, useIsNarrow, useMediaQuery } from "../breakpoints";
 import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import {
   keepWholeUnitsInNode,
@@ -616,7 +616,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
-  const selectionWidth = kind === "log" ? 52 : 56;
+  // With a fine pointer on a wide screen the checkbox hangs in the gutter left of the titles (ui.css), so the titles
+  // line up with the page title and the checkbox shows on hover, on focus and once a row is selected.
+  const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
+  const selectionWidth = gutterSelection ? 0 : kind === "log" ? 52 : 56;
 
   const hasSavedRow =
     recentlySavedRowId !== undefined
@@ -824,6 +827,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
+        data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
