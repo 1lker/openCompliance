@@ -183,6 +183,9 @@ export function isRoleRestricted(
   // Every member connects their own assistant, external roles too: it reads with their own narrow access, and Settings
   // holds only this section for them (DESIGN.md Navigation map).
   if (view === "ai-assistants") return access.workspaceId === "demo";
+  // Every member chooses which events reach them; Settings, Notifications shows the workspace's channels and log only to
+  // those who administer it.
+  if (view === "notifications") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
