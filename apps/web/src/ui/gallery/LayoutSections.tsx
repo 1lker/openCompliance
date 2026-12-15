@@ -7,7 +7,7 @@ import { useState } from "react";
 import { DateText } from "../DateText";
 import { Identifier } from "../Identifier";
 import { PageHeader } from "../PageHeader";
-import { Person, type PersonRecord } from "../Person";
+import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
@@ -96,7 +96,7 @@ export function PageLayoutGroups() {
           <PageHeader
             title="Changes are reviewed before they reach production"
             titleSize="section"
-            description="Owned by Priya Shah"
+            description={`Owned by ${personFact(priya)}`}
             secondaryActions={<MoreMenu label="Control actions" alignment="end" items={[{ label: "Retire control", onClick: () => undefined }]} />}
           />
         </WideSpecimen>
@@ -226,7 +226,7 @@ export function InlineFactsGroup() {
   return (
     <Group id="gallery-inline-facts" title="Inline facts">
       <Specimen id="inline-facts-dot" label="Meta line, at most three facts">
-        <InlineFacts items={["Priya Shah", <DateText key="d" value="2026-12-03" />, "CC8.1"]} />
+        <InlineFacts items={[personFact(priya), <DateText key="d" value="2026-12-03" />, "CC8.1"]} />
       </Specimen>
       <Specimen id="inline-facts-body" label="Body size, spaced">
         <InlineFacts tone="body" separator="space" items={["5 failed", "2 insufficient evidence"]} />
@@ -261,7 +261,7 @@ export function ListGroups() {
                 key={row.id}
                 title={row.title}
                 status={<CheckResultBadge result={row.result} />}
-                meta={<InlineFacts items={[row.code, row.owner?.displayName ?? "No owner"]} />}
+                meta={<InlineFacts items={[row.code, row.owner ? personFact(row.owner) : "No owner"]} />}
                 date={<DateText value={row.due} />}
                 onActivate={() => setCurrent(row.id)}
                 isCurrent={current === row.id}
@@ -312,9 +312,9 @@ export function ListGroups() {
           <TimelineEntry
             title="Revision 3"
             status={<LifecycleText kind="record" state="active" />}
-            meta={["Priya Shah", <DateText key="d" value="2026-12-03T09:00:00Z" withTime />]}
+            meta={[personFact(priya), <DateText key="d" value="2026-12-03T09:00:00Z" withTime />]}
             changes={[
-              { key: "owner", label: "Owner", before: "Daniel Okafor", after: "Priya Shah" },
+              { key: "owner", label: "Owner", before: <Person person={daniel} />, after: <Person person={priya} /> },
               { key: "due", label: "Due", before: <DateText value="2026-12-01" />, after: <DateText value="2026-12-22" /> },
             ]}
           >
@@ -322,7 +322,7 @@ export function ListGroups() {
           </TimelineEntry>
         </WideSpecimen>
         <WideSpecimen id="timeline-no-changes" label="Nothing changed">
-          <TimelineEntry title="Revision 2" meta={["Daniel Okafor", <DateText key="d" value="2026-11-20" />]} changes={[]} noChanges="Nothing shown here changed." />
+          <TimelineEntry title="Revision 2" meta={[personFact(daniel), <DateText key="d" value="2026-11-20" />]} changes={[]} noChanges="Nothing shown here changed." />
         </WideSpecimen>
       </Group>
     </>

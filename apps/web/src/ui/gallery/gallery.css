@@ -49,8 +49,8 @@
 }
 
 .gallery-nav-link:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
 .gallery-nav-link[aria-current] {
