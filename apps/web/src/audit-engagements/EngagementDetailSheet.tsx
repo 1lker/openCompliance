@@ -56,6 +56,7 @@ import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { OPINION_FACT } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
 import { readinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
@@ -1969,6 +1970,9 @@ export function EngagementDetailSheet({
                   tone="body"
                   items={includedRecordParts.length > 0 ? includedRecordParts : ["None selected yet"]}
                 />
+              </MetadataListItem>
+              <MetadataListItem label="Audit opinion">
+                <Text>{OPINION_FACT}</Text>
               </MetadataListItem>
               {restrictedClasses.length > 0 && (
                 <MetadataListItem label="Export restrictions">

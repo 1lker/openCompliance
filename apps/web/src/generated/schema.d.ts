@@ -21731,6 +21731,11 @@ export interface components {
             /** @description Selected nonconformities and corrective actions at their pinned revisions. */
             nonconformities?: components["schemas"]["SelectedNonconformity"][];
             /**
+             * @description What the package is and is not: evidence and reviewer dispositions, never the audit opinion
+             *     or certification decision, which the independent auditor or certification body makes.
+             */
+            opinionNotice: string;
+            /**
              * @description Policy revisions in force on the as-of date or during the period, with their approved text
              *     and package document path.
              */
