@@ -22,7 +22,10 @@ fn unavailable() -> AppError {
 fn local(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => v.is_loopback() || v.is_private(),
-        IpAddr::V6(v) => v.is_loopback() || v.is_unique_local(),
+        IpAddr::V6(v) => {
+            v.is_loopback()
+                || (v.is_unique_local() && v.segments() != [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254])
+        }
     }
 }
 
@@ -205,6 +208,7 @@ mod tests {
             "0.0.0.0",
             "100.100.100.200",
             "[fe80::1]",
+            "[fd00:ec2::254]",
             "[64:ff9b::1]",
         ] {
             for mode in [false, true] {

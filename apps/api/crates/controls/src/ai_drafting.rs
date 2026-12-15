@@ -88,8 +88,8 @@ fn secret() -> Result<EncryptionSecret, AppError> {
         .ok_or_else(|| errors::conflict(ErrorCode::EncryptionNotConfigured))
 }
 
-fn aad(workspace: &str, base: &str) -> Vec<u8> {
-    format!("ai-drafting/v1\0{workspace}\0{base}").into_bytes()
+fn aad(workspace: &str, base: &str, allow_local: bool) -> Vec<u8> {
+    format!("ai-drafting/v1\0{allow_local}\0{workspace}\0{base}").into_bytes()
 }
 
 impl Settings {
@@ -125,7 +125,7 @@ impl Settings {
         secret()?
             .open_for(
                 Purpose::ConnectorSetting,
-                &aad(workspace, &self.base_url),
+                &aad(workspace, &self.base_url, self.allow_local),
                 sealed,
                 |plain| {
                     std::str::from_utf8(plain)
@@ -191,6 +191,12 @@ pub async fn save(
         if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) {
             return Err(invalid());
         }
+        // Replacing or clearing a key must not copy the old credential into a public field.
+        if (current.model != model || current.base_url != base)
+            && current.key(workspace)?.is_some_and(|k| base.contains(k.as_str()) || model.contains(k.as_str()))
+        {
+            return Err(invalid());
+        }
         let sealed = match key {
             Some(k) if k.is_empty() => None,
             Some(k) => {
@@ -205,16 +211,13 @@ pub async fn save(
                     secret()?
                         .seal_for(
                             Purpose::ConnectorSetting,
-                            &aad(workspace, base),
+                            &aad(workspace, base, input.allow_local),
                             k.as_bytes(),
                         )
                         .map_err(|_| AppError::internal(ErrorCode::DraftUnavailable))?,
                 )
             }
             None if current.base_url == base && current.allow_local == input.allow_local => {
-                if current.model != model && current.key(workspace)?.is_some_and(|k| model.contains(k.as_str())) {
-                    return Err(invalid());
-                }
                 current.sealed_key
             },
             None => None,

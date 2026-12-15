@@ -96,6 +96,51 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     .execute(&pool)
     .await
     .unwrap();
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base_url = format!("http://{}/custom/v1", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(&mut stream);
+        let mut lines = reader.by_ref().lines();
+        assert_eq!(
+            lines.next().unwrap().unwrap(),
+            "POST /custom/v1/chat/completions HTTP/1.1"
+        );
+        let mut length = None;
+        for line in lines {
+            let header = line.unwrap().to_ascii_lowercase();
+            if header.is_empty() {
+                break;
+            }
+            assert!(!header.starts_with("authorization:"));
+            if let Some(value) = header.strip_prefix("content-length: ") {
+                length = Some(value.parse::<usize>().unwrap());
+            }
+        }
+        let mut body = vec![0; length.unwrap()];
+        reader.read_exact(&mut body).unwrap();
+        let request: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(request["model"], "synthetic-model");
+        let sent: Value =
+            serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(sent["records"].as_array().unwrap().len(), 1);
+        assert_eq!(sent["records"][0]["content"], "Synthetic backup procedure");
+        let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            reply.len(),
+            reply
+        )
+        .unwrap();
+    });
     let save = app
         .clone()
         .oneshot(
@@ -104,7 +149,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
                 .header(header::COOKIE, &cookie)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"enabled":true,"baseUrl":"https://example.test","model":"sample",
+                    json!({"enabled":true,"baseUrl":base_url,"allowLocal":true,"model":"synthetic-model",
             "version":0,"workspaceId":workspace,"memberId":"alex"})
                     .to_string(),
                 ))
@@ -130,5 +175,38 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         assert_eq!(missing.get_or_insert(body.clone()), &body);
+    }
+    sqlx::query("INSERT INTO ai_drafting_library_answers(workspace_id,id,title,answer,approved)
+        VALUES ($1,'3','Recovery','Synthetic backup procedure',true), ($1,'4','Unrelated','Other topic',true)")
+        .bind(&workspace).execute(&pool).await.unwrap();
+    let response = app
+        .oneshot(
+            Request::post("/api/ai-drafting/answer")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"question":"Backup?"}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    server.join().unwrap();
+    let answer: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
+    assert_eq!(answer["text"], "Sample answer");
+    assert_eq!(
+        answer["sources"],
+        json!([{"kind":"answer","id":"3","title":"Recovery","revision":null}])
+    );
+    let events: Vec<String>=sqlx::query_scalar("SELECT row_to_json(e)::text FROM access_events e WHERE workspace_id=$1 AND kind='ai_answer_requested'")
+        .bind(&workspace).fetch_all(&pool).await.unwrap();
+    assert_eq!(events.len(), 4);
+    for event in events {
+        assert!(
+            !event.contains("Backup?")
+                && !event.contains("Sample answer")
+                && !event.contains("Synthetic backup procedure")
+        );
     }
 }
