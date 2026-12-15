@@ -157,5 +157,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_request_message_posted', 'audit_request_answer_prepared', 'audit_request_answer_sent',
     'audit_request_accepted', 'audit_request_returned', 'audit_request_withdrawn',
     'audit_request_attachment_read', 'fleet_collected', 'fleet_schedule_configured',
-    'program_profile_updated', 'isms_register_recorded'
+    'program_profile_updated', 'finding_template_created', 'finding_template_updated',
+    'finding_template_deleted', 'isms_register_recorded'
 ));

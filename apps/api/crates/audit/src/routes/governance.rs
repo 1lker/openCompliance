@@ -47,7 +47,7 @@ pub(super) fn routes() -> ApiRoutes {
             "/vendors",
             route_guard::get(Members(READ_VENDORS), vendors::list)
                 .post(Members(MANAGE_PROGRAM), vendors::create)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_256K)),
         )
         .route(
             "/vendors/catalog",
@@ -61,7 +61,7 @@ pub(super) fn routes() -> ApiRoutes {
             "/vendors/{id}/revisions",
             route_guard::get(Members(READ_VENDORS), vendors::revisions)
                 .post(Members(MANAGE_PROGRAM), vendors::edit)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_256K)),
         )
         .route(
             "/vendors/{id}/tier",

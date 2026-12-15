@@ -7,7 +7,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { useActionToast } from "../../ui/feedback";
 import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline } from "../../ui/Identifier";
-import { Facts, Page, PageFailure, ProseMeasure } from "../../ui/layout";
+import { DividerRows, Facts, ItemLines, Page, PageFailure, ProseMeasure } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -16,6 +16,7 @@ import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import type {
+  FrameworkSetting,
   PublishDocumentInput,
   TrustCenterAccessRequest,
   TrustCenterDocument,
@@ -25,7 +26,10 @@ import AccessLinkDialog from "./AccessLinkDialog";
 import AccessRequestsSection from "./AccessRequestsSection";
 import ApproveAccessDialog from "./ApproveAccessDialog";
 import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAccessSettingsDialog";
+import EditContactDialog, { type EditContactInput } from "./EditContactDialog";
+import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
+import ReadyToPublishSection, { type ReadyStep } from "./ReadyToPublishSection";
 import { isDecisionFailure, useAccessRequests } from "./useAccessRequests";
 import EditPublishedDocumentDialog, {
   type EditPublishedDocumentInput,
@@ -45,6 +49,7 @@ import { PageUnavailable } from "../../routes/ViewUnavailable";
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
 export const EDIT_ACCESS_SETTINGS_BUTTON_ID = "edit-trust-center-access";
+export const EDIT_CONTACT_BUTTON_ID = "edit-trust-center-contact";
 
 type AccessTask =
   | { kind: "approve"; request: TrustCenterAccessRequest; error?: string }
@@ -158,6 +163,10 @@ export default function TrustCenterView({
   const [issuedLink, setIssuedLink] = useState<{ request: TrustCenterAccessRequest; link: string }>();
   const [editingAccess, setEditingAccess] = useState(false);
   const [accessSettingsError, setAccessSettingsError] = useState("");
+  const [editingContact, setEditingContact] = useState(false);
+  const [contactError, setContactError] = useState("");
+  const [editingFrameworks, setEditingFrameworks] = useState(false);
+  const [frameworksError, setFrameworksError] = useState("");
   const editSettingsRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -340,6 +349,7 @@ export default function TrustCenterView({
       subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
       ndaText: input.ndaText,
       accessDays: input.accessDays,
+      autoApproveDomains: input.autoApproveDomains,
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) setAccessSettingsError(result.message);
@@ -349,6 +359,52 @@ export default function TrustCenterView({
     setEditingAccess(false);
     toast.clearFailures();
     toast.done("Access settings saved");
+  }
+
+  async function handleSaveContact(input: EditContactInput) {
+    if (!vm.overview) return;
+    setContactError("");
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      contactEmail: input.contactEmail,
+      privacyUrl: input.privacyUrl,
+      links: input.links,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) setContactError(result.message);
+      else setEditingContact(false);
+      return;
+    }
+    setEditingContact(false);
+    toast.clearFailures();
+    toast.done("Contact and links saved");
+  }
+
+  async function handleSaveFrameworks(frameworks: FrameworkSetting[]) {
+    if (!vm.overview) return;
+    setFrameworksError("");
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      frameworks,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) setFrameworksError(result.message);
+      else setEditingFrameworks(false);
+      return;
+    }
+    setEditingFrameworks(false);
+    toast.clearFailures();
+    toast.done("Framework status saved");
+  }
+
+  function openReadyStep(step: ReadyStep) {
+    toast.clearFailures();
+    if (step === "summary") {
+      openSettings();
+    } else {
+      setContactError("");
+      setEditingContact(true);
+    }
   }
 
   async function handleFrameworks(enabled: boolean) {
@@ -643,6 +699,7 @@ export default function TrustCenterView({
             {(activeSettings) => (
               <EditAccessSettingsDialog
                 settings={activeSettings}
+                emailAvailable={overview.emailAvailable}
                 busy={vm.isUpdatingSettings}
                 error={accessSettingsError}
                 onClose={() => {
@@ -652,6 +709,41 @@ export default function TrustCenterView({
                   }
                 }}
                 onSubmit={(input) => void handleSaveAccessSettings(input)}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={editingContact ? overview.settings : null}>
+            {(activeSettings) => (
+              <EditContactDialog
+                settings={activeSettings}
+                busy={vm.isUpdatingSettings}
+                error={contactError}
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) {
+                    setEditingContact(false);
+                    setContactError("");
+                  }
+                }}
+                onSubmit={(input) => void handleSaveContact(input)}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={editingFrameworks ? overview.frameworks : null}>
+            {(activeFrameworks) => (
+              <EditFrameworksDialog
+                frameworks={activeFrameworks}
+                documents={overview.documents}
+                busy={vm.isUpdatingSettings}
+                error={frameworksError}
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) {
+                    setEditingFrameworks(false);
+                    setFrameworksError("");
+                  }
+                }}
+                onSubmit={(frameworks) => void handleSaveFrameworks(frameworks)}
               />
             )}
           </OverlayPresence>
@@ -702,6 +794,12 @@ export default function TrustCenterView({
         </>
       )}
     >
+      <ReadyToPublishSection
+        overview={overview}
+        busy={vm.isUpdatingSettings}
+        onOpen={openReadyStep}
+      />
+
       <PublishedDocumentsSection
         access={access}
         documentStorageAvailable={overview.documentStorageAvailable}
@@ -767,15 +865,31 @@ export default function TrustCenterView({
           <MetadataListItem label="Links stay open">
             <Text>{overview.settings.accessDays ?? 30} days by default</Text>
           </MetadataListItem>
+          <MetadataListItem label="Approve on arrival">
+            {overview.settings.autoApproveDomains.length > 0 ? (
+              <ItemLines
+                lead={<Text><bdi>{overview.settings.autoApproveDomains.join(", ")}</bdi></Text>}
+                supporting={overview.emailAvailable ? undefined : "Waits for you until this server can send email"}
+              />
+            ) : (
+              <Text color="secondary">Every request waits for you</Text>
+            )}
+          </MetadataListItem>
         </Facts>
       </Region>
 
       <FrameworksSection
         enabled={overview.settings.frameworksEnabled ?? false}
         frameworks={overview.frameworks ?? []}
+        documents={overview.documents}
         busy={vm.isUpdatingSettings}
         onTurnOn={() => void handleFrameworks(true)}
         onTurnOff={() => void handleFrameworks(false)}
+        onEdit={() => {
+          toast.clearFailures();
+          setFrameworksError("");
+          setEditingFrameworks(true);
+        }}
       />
 
       <SubprocessorsSection
@@ -813,6 +927,49 @@ export default function TrustCenterView({
             ) : (
               <Text color="secondary">No summary set</Text>
             )}
+          </MetadataListItem>
+        </Facts>
+      </Region>
+
+      <Region
+        title="Contact and links"
+        actions={(
+          <Button
+            id={EDIT_CONTACT_BUTTON_ID}
+            label="Edit"
+            variant="secondary"
+            isDisabled={vm.isUpdatingSettings}
+            onClick={() => {
+              toast.clearFailures();
+              setContactError("");
+              setEditingContact(true);
+            }}
+          />
+        )}
+      >
+        <Facts placement="page">
+          <MetadataListItem label="Contact email">
+            {overview.settings.contactEmail
+              ? <Text><bdi>{overview.settings.contactEmail}</bdi></Text>
+              : <Text color="secondary">No contact email</Text>}
+          </MetadataListItem>
+          <MetadataListItem label="Privacy notice">
+            {overview.settings.privacyUrl ? (
+              <Link href={overview.settings.privacyUrl} target="_blank" rel="noopener noreferrer">
+                <BreakAtSeparators value={overview.settings.privacyUrl} />
+              </Link>
+            ) : <Text color="secondary">No privacy notice</Text>}
+          </MetadataListItem>
+          <MetadataListItem label="Links">
+            {overview.settings.links.length > 0 ? (
+              <DividerRows as="ul" aria-label="Links on the public page">
+                {overview.settings.links.map((link, index) => (
+                  <Link key={`${index}:${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer">
+                    <bdi>{link.label}</bdi>
+                  </Link>
+                ))}
+              </DividerRows>
+            ) : <Text color="secondary">No links</Text>}
           </MetadataListItem>
         </Facts>
       </Region>

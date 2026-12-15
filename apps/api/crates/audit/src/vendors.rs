@@ -189,7 +189,7 @@ pub async fn list(
         "SELECT {} FROM vendor_current v {joins}
          WHERE {filter} AND ($10::bigint IS NULL OR v.vendor_id<$10)
          ORDER BY {order} LIMIT $11 OFFSET $13",
-        vendor_fields("$12"),
+        vendor_fields("$12", &member),
         joins = vendor_joins(),
         order = sort.order_sql(),
     )))

@@ -7,7 +7,7 @@ mod bsi_c5;
 pub mod fixtures;
 mod iso_42001;
 mod vda_isa;
-mod xlsx;
+pub(crate) mod xlsx;
 mod xml;
 mod yaml;
 

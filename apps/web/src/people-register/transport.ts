@@ -76,6 +76,8 @@ function isGroup(value: unknown): boolean {
 
 function isRegisterPerson(value: unknown): value is RegisterPerson {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.displayName)
+    && (value.manager === undefined || (isRecord(value.manager) && isId(value.manager.id)
+      && isNonBlankString(value.manager.displayName) && isNullable(value.manager.email, isNonBlankString)))
     && isNullable(value.email, isNonBlankString) && isNullable(value.department, isNonBlankString)
     && isOneOf(SOURCES, value.source) && (value.memberRole === null || isOneOf(ROLES, value.memberRole))
     && typeof value.active === "boolean" && isControlDate(value.joinedOn) && isNullable(value.leftOn, isControlDate)
@@ -289,4 +291,8 @@ export async function completeMyTraining(access: WorkspaceAccess, id: string, si
   const payload = await send(`/api/trainings/${encodeURIComponent(id)}/complete`, access, body(access, "POST", {}, signal));
   if (!isMyTraining(payload)) throw new Error("Invalid training");
   return payload;
+}
+
+export async function setManager(access: WorkspaceAccess, id: string, managerId: string | null, signal: AbortSignal) {
+  await send(`/api/program/people/${id}/manager`, access, body(access, "PUT", { managerId }, signal));
 }

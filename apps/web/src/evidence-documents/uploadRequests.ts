@@ -24,6 +24,7 @@ export function useDocumentUploadRequests(open: () => void) {
 
 /** Whether private document storage is set up, as the open documents view last read it; null until it has. */
 let storageSetUp: boolean | null = null;
+let allowsForms = false;
 /** True while the documents view is showing the Document unavailable state instead of the register. */
 let documentUnavailable = false;
 const uploadActionListeners = new Set<() => void>();
@@ -32,8 +33,9 @@ function notifyUploadAction() {
   uploadActionListeners.forEach((notify) => notify());
 }
 
-function publishStorage(next: boolean | null) {
-  if (storageSetUp === next) return;
+function publishStorage(next: boolean | null, plainText = false) {
+  if (storageSetUp === next && allowsForms === plainText) return;
+  allowsForms = plainText;
   storageSetUp = next;
   notifyUploadAction();
 }
@@ -48,11 +50,11 @@ function publishDocumentUnavailable(next: boolean) {
  * The documents view reports what it learned about storage so the page header, which sits outside it,
  * can leave out `Upload document` while nothing can be uploaded. The report ends with the view.
  */
-export function useReportDocumentStorage(setUp: boolean | null) {
+export function useReportDocumentStorage(setUp: boolean | null, plainText: boolean) {
   useLayoutEffect(() => {
-    publishStorage(setUp);
+    publishStorage(setUp, plainText);
     return () => publishStorage(null);
-  }, [setUp]);
+  }, [setUp, plainText]);
 }
 
 /**
@@ -77,4 +79,9 @@ export function useDocumentUploadAvailable(): boolean {
     subscribeUploadAction,
     () => storageSetUp !== false && !documentUnavailable,
   );
+}
+
+
+export function useEvidenceFormsAvailable() {
+  return useSyncExternalStore(subscribeUploadAction, () => allowsForms);
 }

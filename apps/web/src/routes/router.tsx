@@ -249,6 +249,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("review", "status", "page"),
     ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
   });
+  const questionnairesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.questionnaires,
+    validateSearch: searchParams("questionnaire", "status", "page", "q"),
+    ...screenOptions("questionnaires", () => import("./screens/QuestionnairesScreen")),
+  });
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.controls,
@@ -291,7 +297,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "sort", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -651,7 +657,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const connectorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.connectors,
-    validateSearch: searchParams("q", "status"),
+    validateSearch: searchParams("q", "status", "category", "mode", "catalogueQ", "catalogueCategory"),
     ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
   });
   const notificationsRoute = createRoute({
@@ -888,6 +894,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       findingsRoute,
       internalAuditsRoute,
       accessReviewsRoute,
+      questionnairesRoute,
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,

@@ -1623,3 +1623,32 @@ test("sends expectedRevision on treatment item cancel, withdraws on ControlScope
   await page.goto("/risk-register?risk=29&peek=control:101");
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 });
+
+test("filter risks by likelihood and impact across reloads", async ({ page }) => {
+  await mockSession(page);
+  const risks: Risk[] = [
+    { ...original, likelihood: "medium", impact: "high" },
+    { ...original, id: "28", title: "Archive retention can lapse", likelihood: "medium", impact: "low" },
+    { ...original, id: "27", title: "Backup can fail", impact: "high" },
+    { ...original, id: "26", title: "Certificates can expire" },
+  ];
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks, nextBefore: null } }));
+  await page.goto("/risk-register");
+  const table = page.getByRole("table", { name: "Recorded risks" });
+  const cell = page.getByRole("button", { name: "Medium likelihood, High impact, 1 risk", exact: true });
+  await cell.press("Enter");
+  await expect(page).toHaveURL(/matrix=medium-high/);
+  await expect(table.getByRole("link")).toHaveCount(1);
+  await page.reload();
+  await expect(cell).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/matrix=medium-high/);
+  await expect(table.getByRole("link")).toHaveCount(1);
+  await expect(table).toContainText(original.title);
+  await page.getByRole("button", { name: "Unassessed 2", exact: true }).click();
+  await expect(table).toContainText("Backup can fail");
+  await expect(table).toContainText("Certificates can expire");
+  await expect(table.getByRole("link")).toHaveCount(2);
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).not.toHaveURL(/matrix=/);
+  await expect(table.getByRole("link")).toHaveCount(4);
+});
