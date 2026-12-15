@@ -1,0 +1,27 @@
+/*
+ * Markdown text and its editor. Every value is an Astryx token or one of the field tokens in `fields.css`.
+ */
+
+/* A placeholder still in the text: the warning tint, so it reads as something left to fill in. */
+.oc-placeholder-mark {
+  background-color: var(--color-warning-muted);
+  color: inherit;
+  border-radius: var(--radius-inner);
+  padding-inline: var(--spacing-0-5);
+  box-decoration-break: clone;
+}
+
+/* Long words and URLs wrap instead of widening the column. */
+.oc-markdown-text {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The preview sits where the text field was, in the field's own fill and radius, so switching between Write and
+ * Preview moves nothing around it.
+ */
+.oc-markdown-preview {
+  background-color: var(--oc-field-fill);
+  border-radius: var(--oc-textarea-radius);
+  padding: var(--spacing-2) var(--spacing-3);
+}

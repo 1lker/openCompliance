@@ -2,7 +2,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,6 +12,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import type { StarterLibrary } from "../starter-controls/transport";
 import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
@@ -234,7 +234,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Start from a template" isDirty={chosen !== initialId || hasEdits}
+    <FormDrawer isOpen={isOpen} title="Start from a template" size="wide" isDirty={chosen !== initialId || hasEdits}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Create draft" isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
       {loadFailure && (
@@ -355,11 +355,12 @@ function TemplateSummary({
             isDisabled={busy}
             onChange={onTitleChange}
           />
-          <TextArea
+          <MarkdownEditor
             label="Policy text"
             value={content}
             rows={10}
             isDisabled={busy}
+            placeholders={template.placeholders}
             onChange={onContentChange}
           />
         </ContentStack>

@@ -676,3 +676,38 @@ test("a policy started from an older template version offers the newer text as a
   await expect(changes).toHaveCount(0);
   expect(writes).toEqual([]);
 });
+
+test("the policy text editor finds each placeholder left, marks them in the preview and keeps the text as typed", async ({ page }) => {
+  await fixture(page);
+  await startIncidentDraft(page);
+  // The record shows the draft as it reads, with the placeholders still in it marked.
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision.locator("mark")).toHaveText(["[Policy Owner]", "[Effective Date]", "[Security Contact]"]);
+
+  await page.getByRole("button", { name: "Edit draft", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit draft" });
+  const text = form.getByRole("textbox", { name: "Policy text", exact: true });
+  const selected = () => text.evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd));
+  const next = form.getByRole("button", { name: "3 placeholders left", exact: true });
+  await next.click();
+  await expect(text).toBeFocused();
+  await expect.poll(selected).toBe("[Policy Owner]");
+  await next.click();
+  await expect.poll(selected).toBe("[Effective Date]");
+  await page.keyboard.type("6 Dec 2026");
+  const two = form.getByRole("button", { name: "2 placeholders left", exact: true });
+  await expect(two).toBeVisible();
+  await two.click();
+  await expect.poll(selected).toBe("[Security Contact]");
+
+  await form.getByRole("radio", { name: "Preview", exact: true }).click();
+  await expect(text).toHaveCount(0);
+  const preview = form.getByRole("region", { name: "Preview", exact: true });
+  await expect(preview.locator("mark")).toHaveText(["[Policy Owner]", "[Security Contact]"]);
+  await expect(preview).toContainText("Effective: 6 Dec 2026");
+  // Next placeholder from the preview goes back to the text with the first one selected.
+  await form.getByRole("button", { name: "2 placeholders left", exact: true }).click();
+  await expect(text).toBeFocused();
+  await expect.poll(selected).toBe("[Policy Owner]");
+  await expect(text).toHaveValue(incidentText.replace("[Effective Date]", "6 Dec 2026"));
+});
