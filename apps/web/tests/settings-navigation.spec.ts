@@ -50,8 +50,10 @@ async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = opera
 const DIALOG_SECTIONS = [
   { label: "Workspace", path: "/settings/workspace", heading: "Workspace" },
   { label: "Members", path: "/settings/members", heading: "Members" },
+  { label: "Server health", path: "/settings/workspace?section=server-health", heading: "Server health" },
   { label: "Program scope", path: "/settings/program-scope", heading: "Program scope" },
   { label: "Responsibilities", path: "/settings/responsibilities", heading: "Responsibilities" },
+  { label: "Audits", path: "/settings/workspace?section=audits", heading: "Audits" },
   { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Evidence retention", path: "/settings/evidence-retention", heading: "Evidence retention" },
   { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
@@ -67,12 +69,13 @@ const PAGE_SECTIONS = [
 test("/settings redirects to the first allowed section by capability for operator and compliance manager", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, true);
 
-  // Full operator cold-loading /settings lands on /settings/workspace with live auth method + Setup check.
+  // Full operator cold-loading /settings lands on /settings/workspace with the live sign-in method.
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/settings\/workspace$/);
   await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
   await expect(page.getByText("Single sign-on (OpenID Connect)", { exact: true })).toBeVisible();
-  await expect(page.getByText("Tested live", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Setup check" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Audit handoff signing" })).toHaveCount(0);
 
   // Compliance manager lacks workspace_administration, so cold-loading /settings lands on /settings/program-scope.
   await mockSettingsWorkspace(page, complianceManager, false);
@@ -85,10 +88,12 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(innerNav.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
+  await expect(innerNav.getByRole("link", { name: "Server health", exact: true })).toHaveCount(0);
+  await expect(innerNav.getByRole("link", { name: "Audits", exact: true })).toHaveCount(0);
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("eight Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
+test("Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");
@@ -248,4 +253,37 @@ test("a Settings section row follows its link when clicked in the row's padding,
 
   await clickRowPadding("Workspace", "top");
   await expect(page).toHaveURL(/\/settings\/workspace$/);
+});
+
+test("Settings keeps Workspace, Server health and Audits separate through Back and reload", { tag: "@matrix" }, async ({ page }) => {
+  await mockSettingsWorkspace(page);
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  const openSection = async (name: string) => {
+    if ((page.viewportSize()?.width ?? 1440) < 640) {
+      await dialog.getByRole("button", { name: "Settings", exact: true }).click();
+    }
+    await dialog.getByRole("link", { name, exact: true }).click();
+    await expect(dialog.getByRole("heading", { name, level: 1, exact: true })).toBeVisible();
+  };
+  const identity = dialog.getByRole("region", { name: "Workspace identity" });
+  const drills = dialog.getByRole("region", { name: "Restore drills" });
+  const signing = dialog.getByRole("region", { name: "Audit handoff signing" });
+  await page.goto("/settings/workspace");
+  await expect(identity).toBeVisible();
+  await expect(drills).toHaveCount(0);
+  await openSection("Server health");
+  await expect(dialog.getByText("Tested live", { exact: true })).toBeVisible();
+  await expect(drills).toBeVisible();
+  await expect(identity).toHaveCount(0);
+  await expect(signing).toHaveCount(0);
+  await openSection("Audits");
+  await expect(signing).toBeVisible();
+  await expect(drills).toHaveCount(0);
+  await expect(dialog.getByRole("region", { name: "Setup check" })).toHaveCount(0);
+  await page.reload();
+  await expect(signing).toBeVisible();
+  await page.goBack();
+  await expect(drills).toBeVisible();
+  await page.goBack();
+  await expect(identity).toBeVisible();
 });

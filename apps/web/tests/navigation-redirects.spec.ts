@@ -70,7 +70,7 @@ const statementEntry: StatementEntry = {
 };
 
 const LEGACY_REDIRECT_CASES: readonly { from: string; toPath: string; expectedParams?: Record<string, string> }[] = [
-  { from: "/setup-check", toPath: "/settings/workspace" },
+  { from: "/setup-check", toPath: "/settings/workspace", expectedParams: { section: "server-health" } },
   { from: "/members", toPath: "/settings/members" },
   { from: "/tokens", toPath: "/settings/api-tokens" },
   { from: "/notifications?status=failed&after=10", toPath: "/settings/notifications", expectedParams: { status: "failed", after: "10" } },
@@ -123,7 +123,7 @@ test("every legacy path and ?view= query redirects cleanly with replace: true an
   // Legacy /?view=... query redirects also land on canonical paths with params intact.
   const legacyViewCases: readonly { from: string; toPath: string; params?: Record<string, string> }[] = [
     { from: "/?view=members", toPath: "/settings/members" },
-    { from: "/?view=setup-check", toPath: "/settings/workspace" },
+    { from: "/?view=setup-check", toPath: "/settings/workspace", params: { section: "server-health" } },
     { from: "/?view=connector-coverage&connector=aws", toPath: "/connectors/coverage", params: { connector: "aws" } },
     { from: "/?view=engagements&engagement=eng-1", toPath: "/audits/engagements", params: { engagement: "eng-1" } },
     {
@@ -317,7 +317,7 @@ test("legacy redirects preserve role restrictions and make zero unauthorized API
   for (const [legacyPath, canonicalPath] of [
     ["/members", "/settings/members"],
     ["/tokens", "/settings/api-tokens"],
-    ["/setup-check", "/settings/workspace"],
+    ["/setup-check", "/settings/workspace\\?section=server-health"],
     ["/migrations", "/settings/import"],
   ] as const) {
     await page.goto(legacyPath);

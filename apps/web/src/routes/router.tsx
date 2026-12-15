@@ -123,6 +123,15 @@ function PublicTrustCenterRouteError() {
   );
 }
 
+/** Both old setup-check addresses named the probes, now under Server health. */
+function legacyViewHref(search: string) {
+  const params = new URLSearchParams(search);
+  if (params.get("view") === "setup-check" && !params.has("section")) {
+    params.set("section", "server-health");
+  }
+  return hrefForViewSearch(params.toString());
+}
+
 const loadOverview = START_SCREEN_LOADERS.overview;
 const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
 
@@ -154,7 +163,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     beforeLoad: (options) => {
       if (isKnownLegacyViewSearch(options.location.searchStr)) {
         throw redirect({
-          href: `${hrefForViewSearch(options.location.searchStr)}${hashSuffix(options.location.hash)}`,
+          href: `${legacyViewHref(options.location.searchStr)}${hashSuffix(options.location.hash)}`,
           replace: true,
         });
       }
@@ -624,7 +633,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
-    validateSearch: searchParams("peek"),
+    validateSearch: searchParams("peek", "section"),
     ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
   });
   const migrationsRoute = createRoute({
@@ -756,7 +765,15 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
   });
   // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.
-  const legacySetupCheckRoute = legacyRedirectRoute("/setup-check", viewPaths["setup-check"]);
+  const legacySetupCheckRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/setup-check",
+    beforeLoad: ({ location }) => {
+      const params = new URLSearchParams(location.searchStr);
+      params.set("view", "setup-check");
+      throw redirect({ href: legacyViewHref(params.toString()) + hashSuffix(location.hash), replace: true });
+    },
+  });
   const legacyMembersRoute = legacyRedirectRoute("/members", viewPaths.members);
   const legacyApiTokensRoute = legacyRedirectRoute("/tokens", viewPaths["api-tokens"]);
   const legacyNotificationsRoute = legacyRedirectRoute("/notifications", viewPaths.notifications);
@@ -843,7 +860,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     beforeLoad: ({ location }) => {
       if (isKnownLegacyViewSearch(location.searchStr)) {
         throw redirect({
-          href: `${hrefForViewSearch(location.searchStr)}${hashSuffix(location.hash)}`,
+          href: `${legacyViewHref(location.searchStr)}${hashSuffix(location.hash)}`,
           replace: true,
         });
       }

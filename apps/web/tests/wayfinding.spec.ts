@@ -736,14 +736,14 @@ test("arrival back link stays on the arrival page only and clears on the next in
   const readOriginState = () =>
     page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin);
 
-  // 1. Settings › Workspace -> Manage connectors (/connectors) -> AWS (/aws): clears on second click.
-  await page.goto("/settings/workspace");
-  await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+  // 1. Settings › Server health -> Manage connectors (/connectors) -> AWS (/aws): clears on second click.
+  await page.goto("/settings/workspace?section=server-health");
+  await expect(page.getByRole("heading", { level: 1, name: "Server health", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Show full check", exact: true }).click();
   await page.getByRole("link", { name: "Manage connectors", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/connectors");
   await expect(arrivalNav).toBeVisible();
-  await expect(arrivalNav).toContainText("Settings · Workspace");
+  await expect(arrivalNav).toContainText("Settings · Server health");
 
   await page.getByRole("link", { name: /^AWS\b/ }).first().click();
   const openConn = page.getByRole("link", { name: "Open connection", exact: true });
