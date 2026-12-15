@@ -101,6 +101,28 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
+test("a workspace lookup cannot turn a skipped credential check into a working one", async ({ page }) => {
+  await mockSession(page, operator);
+  let probes: Probe[] = [{ id: "github_app", status: "skipped", code: "not_enabled" }];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(probes, "open_evidence") }));
+  await page.goto("/setup-check");
+
+  const setup = page.getByRole("region", { name: "Setup check", exact: true });
+  await expect(setup.getByRole("link", { name: "Not checked" })).toHaveAttribute("href", "/connectors");
+
+  probes = [
+    { id: "github_app", status: "skipped", code: "collection_paused" },
+    { id: "github_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await setup.getByRole("button", { name: "Run again" }).click();
+  await expect(setup).toContainText("1 working, 1 not set up.");
+  await expect(setup.getByRole("link", { name: "Not checked" })).toBeVisible();
+
+  probes = working;
+  await setup.getByRole("button", { name: "Run again" }).click();
+  await expect(setup.getByRole("link", { name: "1 working" })).toHaveAttribute("href", "/connectors");
+});
+
 test("shows an operator which sign-in, connector and endpoint checks work and what to fix first", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
@@ -114,7 +136,7 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(identityRows.nth(1)).toContainText("Sign-in method");
   const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
   const facts = setupCheck.locator("dl").first();
-  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Connectors"]);
+  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Server credentials"]);
   await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
   await expect(facts).toContainText("6 working, 2 need attention, 1 not set up.");
   await expect(facts).toContainText("47.1 GB free");
