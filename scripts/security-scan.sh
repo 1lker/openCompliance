@@ -1043,16 +1043,7 @@ run_area6() {
   register_cleanup "$fuzz_work"
   mkdir -p "$fuzz_work/fuzz_targets" "$fuzz_dir/corpus"
 
-  python3 - "$HELPER_DIR/fuzz/Cargo.toml.in" "$fuzz_work/Cargo.toml" "$SRC_DIR" <<'PY'
-import sys
-tmpl_path, out_path, src_dir = sys.argv[1:4]
-with open(tmpl_path, "r", encoding="utf-8") as fh:
-    content = fh.read()
-escaped = src_dir.replace("\\", "\\\\").replace('"', '\\"')
-with open(out_path, "w", encoding="utf-8") as fh:
-    fh.write(content.replace("@SRC_DIR@", escaped))
-PY
-  cp "$HELPER_DIR/fuzz/fuzz_targets/"*.rs "$fuzz_work/fuzz_targets/"
+  python3 "$HELPER_DIR/fuzz/prepare.py" "$SRC_DIR" "$fuzz_work"
   if [[ -f "$fuzz_dir/Cargo.lock" ]]; then
     cp "$fuzz_dir/Cargo.lock" "$fuzz_work/Cargo.lock"
   fi
