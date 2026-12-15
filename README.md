@@ -117,6 +117,8 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get starte
 
 Found a security issue? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 
+We aim for WCAG 2.2 AA. [ACCESSIBILITY.md](ACCESSIBILITY.md) says what we check today, what is still missing, and how to report a barrier.
+
 If Open Compliance saves your team time, you can support it through [GitHub Sponsors](https://github.com/sponsors/1lker). A star helps too.
 
 ## License

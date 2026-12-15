@@ -744,7 +744,7 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 46] = [
+const SEEDED_TABLES: [&str; 49] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -791,6 +791,9 @@ const SEEDED_TABLES: [&str; 46] = [
     "processing_activities",
     "processing_activity_revisions",
     "gdpr_workspace_profiles",
+    "audit_engagement_requests",
+    "audit_engagement_request_messages",
+    "audit_engagement_request_answers",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -839,6 +842,26 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .unwrap();
     assert!(!label.starts_with("Repository "), "{label}");
     assert_eq!(completeness, "complete");
+    // The audit team's request list has a request in every state but withdrawn, two of them
+    // about sampled rows.
+    let states: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT state, count(*), count(sample_ordinal) FROM audit_engagement_requests
+         WHERE workspace_id = $1 GROUP BY state ORDER BY state",
+    )
+    .bind(WORKSPACE)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        states,
+        [
+            ("accepted".to_owned(), 1, 1),
+            ("in_review".to_owned(), 1, 0),
+            ("open".to_owned(), 3, 0),
+            ("returned".to_owned(), 1, 1),
+            ("submitted".to_owned(), 1, 0),
+        ],
+    );
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;

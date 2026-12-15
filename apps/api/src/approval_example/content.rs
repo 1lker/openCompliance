@@ -13,7 +13,8 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, connectors, privacy, program, program_content as text, roster, samples, templates,
+    WORKSPACE, audit_requests, connectors, privacy, program, program_content as text, roster,
+    samples, templates,
 };
 use crate::{AppState, access, limits};
 
@@ -44,6 +45,7 @@ pub(super) struct Pending {
     pub(super) samples: bool,
     pub(super) privacy: bool,
     pub(super) templates: bool,
+    pub(super) requests: bool,
 }
 
 impl Pending {
@@ -57,6 +59,7 @@ impl Pending {
             samples: !samples::seeded(&state.pool).await?,
             privacy: !privacy::seeded(&state.pool).await?,
             templates: !templates::seeded(&state.pool).await?,
+            requests: !audit_requests::seeded(&state.pool).await?,
         })
     }
 
@@ -66,6 +69,7 @@ impl Pending {
             || self.document
             || self.connectors
             || self.samples
+            || self.requests
             || self.privacy
             || self.templates)
     }
@@ -111,6 +115,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         }
         if pending.privacy {
             privacy::seed(&app, &operator).await?;
+        }
+        // After the populations, so requests can point at sampled rows.
+        if pending.requests {
+            audit_requests::seed(&app, &state.pool, &operator, &reviewer).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }
