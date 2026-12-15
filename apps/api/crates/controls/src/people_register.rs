@@ -402,3 +402,66 @@ pub async fn list(
         summary,
     }))
 }
+
+#[derive(Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgChartPerson {
+    pub id: String,
+    pub display_name: String,
+    #[schema(required = true)]
+    pub email: Option<String>,
+    #[schema(required = true)]
+    pub department: Option<String>,
+    #[schema(required = true)]
+    pub manager_id: Option<String>,
+    /// Page containing this person's peek in the unfiltered active register.
+    pub page: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgChart {
+    pub access: Member,
+    pub people: Vec<OrgChartPerson>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/people/org-chart",
+    operation_id = "peopleOrgChart",
+    responses(
+        (status = 200, description = "Active directory people and their active managers", body = OrgChart),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "People could not be read", body = ApiError)
+    )
+)]
+pub async fn org_chart(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<OrgChart>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    // Keep the same order as list, including its tie-breaker for duplicate names.
+    let people = sqlx::query_as::<_, OrgChartPerson>(
+        "SELECT p.id::text AS id, p.display_name, p.email, p.department,
+                manager.id::text AS manager_id,
+                1 + (row_number() OVER directory_order - 1) / $2::bigint AS page
+         FROM policy_directory_people p
+         LEFT JOIN policy_directory_people manager
+           ON (manager.workspace_id, manager.id) = (p.workspace_id, p.manager_id)
+          AND manager.active
+         WHERE p.workspace_id = $1 AND p.active
+         WINDOW directory_order AS (ORDER BY lower(p.display_name), p.id)
+         ORDER BY lower(p.display_name), p.id",
+    )
+    .bind(&member.workspace_id)
+    .bind(PAGE_SIZE)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(OrgChart {
+        access: member,
+        people,
+    }))
+}

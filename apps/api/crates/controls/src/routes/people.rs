@@ -14,6 +14,10 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), people_register::list),
         )
         .route(
+            "/program/people/org-chart",
+            route_guard::get(Members(MANAGE_PROGRAM), people_register::org_chart),
+        )
+        .route(
             "/program/trainings",
             route_guard::get(Members(MANAGE_PROGRAM), training::list)
                 .post(Members(MANAGE_PROGRAM), training::create)

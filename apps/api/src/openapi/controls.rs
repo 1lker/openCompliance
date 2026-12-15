@@ -272,6 +272,7 @@ define_openapi! {
         control_register::program_risks::snapshots::detail,
         control_register::program_risks::snapshots::export_download,
         people_register::list,
+        people_register::org_chart,
         training::list,
         training::create,
         training::detail,
