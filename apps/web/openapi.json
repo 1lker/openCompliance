@@ -144912,6 +144912,10 @@
           "id": {
             "type": "string"
           },
+          "openedAutomatically": {
+            "type": "boolean",
+            "description": "Opened for the failing test's owner by the job that follows failing tests, not by a\nperson. Left out for a task a person opened."
+          },
           "overdue": {
             "type": "boolean"
           },

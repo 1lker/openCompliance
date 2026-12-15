@@ -31085,8 +31085,10 @@ export interface components {
             /** @description Assignments, owner changes and recorded closures, oldest first. */
             history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
-            /** @description Opened for the failing test's owner by the job that follows failing tests, not by a
-             *     person. */
+            /**
+             * @description Opened for the failing test's owner by the job that follows failing tests, not by a
+             *     person. Left out for a task a person opened.
+             */
             openedAutomatically?: boolean;
             overdue: boolean;
             owner?: components["schemas"]["RemediationPerson"] | null;
