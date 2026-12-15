@@ -21,6 +21,7 @@ import {
 import type { ShellCommand } from "./ui/CommandMenu";
 import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
 import { AppearanceGlyph } from "./ui/nav-icons";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
@@ -616,24 +617,28 @@ export function AppearanceMenuItems({
 export function AppearanceDialogHost() {
   const [isOpen, close] = useAppearanceDialogOpen();
   const { appearance, setAppearance } = useAppearance();
+  // Mounted only while open (and through its closing transition), like the shell's other dialogs, so a
+  // closed appearance dialog leaves no <dialog> element on the page.
   return (
-    <AppearanceDialog
-      isOpen={isOpen}
-      onClose={close}
-      modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
-      mode={appearance.mode}
-      onModeChange={(mode) => {
-        if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
-      }}
-      accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
-        const [lightColor, darkColor] = accentColors(value);
-        return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
-      })}
-      accent={appearance.accent}
-      onAccentChange={(accent) => {
-        if (isAccent(accent)) setAppearance((current) => ({ ...current, accent }));
-      }}
-    />
+    <OverlayPresence value={isOpen}>
+      <AppearanceDialog
+        isOpen={isOpen}
+        onClose={close}
+        modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
+        mode={appearance.mode}
+        onModeChange={(mode) => {
+          if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
+        }}
+        accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+          const [lightColor, darkColor] = accentColors(value);
+          return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
+        })}
+        accent={appearance.accent}
+        onAccentChange={(accent) => {
+          if (isAccent(accent)) setAppearance((current) => ({ ...current, accent }));
+        }}
+      />
+    </OverlayPresence>
   );
 }
 
