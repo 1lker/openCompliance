@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { Selector } from "@astryxdesign/core/Selector";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -185,7 +184,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     meta: { shellBackground: true },
   });
   const urlParams = useMemo(() => new URLSearchParams(search), [search]);
-  const [status, setStatus] = useState<string | null>(null);
   const committedQuery = urlParams.get("q") ?? "";
   const category = parseCategory(urlParams.get("state"));
   const rawPeek = urlParams.get("peek") ?? "";
@@ -449,11 +447,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     </FilterBar>
   );
   const tabsRow = (
-    <ViewTabs label="Frameworks sections" tabs={frameworksSections()} currentId="frameworks" end={(
-      <Selector label="Framework status" isLabelHidden placeholder="Status" hasClear
-        value={status} onChange={setStatus}
-        options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Not active" }]} />
-    )} />
+    <ViewTabs label="Frameworks sections" tabs={frameworksSections()} currentId="frameworks" />
   );
 
   const overlays = (
@@ -504,7 +498,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         overlays={overlays}
       >
         <ContentStack as="section" aria-label="All frameworks">
-          {status !== "inactive" && <Region title="Active">
+          <Region title="Active">
             <RegisterTable
               aria-label="Frameworks"
               data={rows}
@@ -516,8 +510,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
                 No active frameworks
               </EmptyState>}
             />
-          </Region>}
-          {status !== "active" && <FrameworkCatalogue
+          </Region>
+          <FrameworkCatalogue
             packs={available}
             search={filters}
             category={category}
@@ -525,7 +519,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             onClear={clearFilters}
             filtered={filtered}
             onPreview={openPreview}
-          />}
+          />
         </ContentStack>
       </Page>
     </PageHostProvider>
