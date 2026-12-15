@@ -1692,6 +1692,7 @@ export function EngagementDetailSheet({
     pinnedPolicies.length > 0 ? pluralCount(pinnedPolicies.length, "policy", "policies") : false,
     pinnedPolicyRosters.length > 0 ? pluralCount(pinnedPolicyRosters.length, "policy roster") : false,
     detail.risks && detail.risks.length > 0 ? pluralCount(detail.risks.length, "risk") : false,
+    detail.vendorIds && detail.vendorIds.length > 0 ? pluralCount(detail.vendorIds.length, "vendor") : false,
     govRecordCount > 0 ? pluralCount(govRecordCount, "governance record") : false,
     scopeCount > 0 ? pluralCount(scopeCount, "scope entry", "scope entries") : false,
     assuranceChangeCount > 0 ? pluralCount(assuranceChangeCount, "assurance change") : false,
