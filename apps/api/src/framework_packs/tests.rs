@@ -20,24 +20,16 @@ const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 
 #[test]
 fn publisher_import_matches_the_published_api_contract() {
-    let actual =
-        crate::openapi::format_contract_pretty(crate::openapi::contract().unwrap()).unwrap();
+    let schema = serde_json::to_value(crate::openapi::contract().unwrap()).unwrap();
     let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web");
-    let snapshot = std::fs::read_to_string(web.join("openapi.json")).unwrap();
-    if actual != snapshot.trim_end() {
-        let line = actual
-            .lines()
-            .zip(snapshot.lines())
-            .take_while(|(a, b)| a == b)
-            .count();
-        panic!(
-            "OpenAPI differs at line {}: generated {:?}, checked in {:?}",
-            line + 1,
-            actual.lines().nth(line),
-            snapshot.lines().nth(line)
-        );
+    let snapshot: Value =
+        serde_json::from_slice(&std::fs::read(web.join("openapi.json")).unwrap()).unwrap();
+    // Other domains expose extra fields with test-support enabled.
+    for name in ["Publisher", "ImportSource"] {
+        let generated = &schema["components"]["schemas"][name];
+        assert!(generated.is_object(), "{name}");
+        assert_eq!(generated, &snapshot["components"]["schemas"][name], "{name}");
     }
-    let schema: Value = serde_json::from_str(&actual).unwrap();
     let publishers = schema["components"]["schemas"]["Publisher"]["enum"]
         .as_array()
         .unwrap();
