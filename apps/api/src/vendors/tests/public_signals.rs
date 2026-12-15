@@ -340,25 +340,28 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
     );
     let (status, signals) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{signals}");
+    let time = |value: &Value| {
+        value
+            .as_str()
+            .unwrap()
+            .parse::<chrono::DateTime<Utc>>()
+            .unwrap()
+    };
     let oldest = signals["domains"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|domain| domain["signals"]["readAt"].as_str().unwrap().to_owned())
+        .map(|domain| time(&domain["signals"]["readAt"]))
         .min()
         .unwrap();
-    assert_eq!(
-        kept["readAt"]
-            .as_str()
-            .unwrap()
-            .parse::<chrono::DateTime<Utc>>()
-            .unwrap(),
-        oldest.parse::<chrono::DateTime<Utc>>().unwrap(),
-        "the stale domain was read again, so the oldest read is fresh"
+    // The column keeps microseconds; the stored signals keep the reader's own clock.
+    assert!(
+        (time(&kept["readAt"]) - oldest).abs() < chrono::TimeDelta::milliseconds(1),
+        "the review keeps the oldest read: {kept} {oldest}"
     );
     assert!(
-        Utc::now() - oldest.parse::<chrono::DateTime<Utc>>().unwrap()
-            < chrono::TimeDelta::seconds(60)
+        Utc::now() - oldest < chrono::TimeDelta::seconds(60),
+        "the stale domain was read again, so the oldest read is fresh"
     );
 
     // The same request again is the same review: nothing is read, nothing changes.
