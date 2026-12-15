@@ -1,9 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
+import { NavigationRoot } from "../ui/layout/TextHelpers";
+import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "../ui/layout/rowClick";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import type { ReactNode } from "react";
 import { CatalogueCard, EmptyState, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { formatPackEdition, OriginLabel } from "./pack-display";
+import { formatPackEdition, OriginLabel, PackStatus } from "./pack-display";
 import { packKey, type PackSummary } from "./transport";
 
 const categories = ["Security", "Privacy", "AI", "Sector", "Regional"] as const;
@@ -63,11 +66,12 @@ type Props = {
   onCategory: (category?: Category) => void;
   onClear: () => void;
   filtered: boolean;
+  activationMenu: (pack: PackSummary) => ReactNode;
   onPreview: (pack: PackSummary) => void;
 };
 
 export function FrameworkCatalogue({
-  packs, search, category, onCategory, onClear, filtered, onPreview,
+  packs, search, category, onCategory, onClear, filtered, onPreview, activationMenu,
 }: Props) {
   return (
     <Region title="Available" actions={search}>
@@ -80,11 +84,15 @@ export function FrameworkCatalogue({
       {packs.length ? (
         <TileGrid maxColumns={2} aria-label="Available frameworks">
           {packs.map((pack) => (
+            <NavigationRoot key={packKey(pack)} onClick={(event) => {
+              if (!isPlainLinkClick(event) || hasActiveTextSelection() || !(event.target instanceof Element)
+                || event.target.closest(INTERACTIVE_ROW_TARGET)) return;
+              onPreview(pack);
+            }}>
             <CatalogueCard
-              key={packKey(pack)}
               mark={<Mark kind="framework" id={pack.framework}>{null}</Mark>}
               name={pack.name}
-              meta={formatPackEdition(pack)}
+              meta={<InlineFacts items={[formatPackEdition(pack), <PackStatus key="status" pack={pack} />]} />}
               description={(
                 <InlineFacts items={[
                   listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
@@ -95,9 +103,13 @@ export function FrameworkCatalogue({
                 ]} />
               )}
               action={(
-                <Button label={`View ${pack.name}`} variant="secondary" onClick={() => onPreview(pack)}>View</Button>
+                <InlineRow>
+                  <Button label={`View ${pack.name}`} variant="secondary" onClick={() => onPreview(pack)}>View</Button>
+                  {activationMenu(pack)}
+                </InlineRow>
               )}
             />
+            </NavigationRoot>
           ))}
         </TileGrid>
       ) : filtered ? (
