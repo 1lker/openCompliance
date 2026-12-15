@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 
-test("an administrator enables drafting and tests only the saved model", { tag: "@matrix" }, async ({ page }) => {
+test("an administrator enables drafting and tests only the saved model", async ({ page }) => {
   await mockOperatorWorkspace(page);
   let saved = false;
   await page.route("**/api/ai-drafting/settings", async (route) => {
