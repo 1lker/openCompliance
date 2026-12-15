@@ -4,14 +4,15 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { SCOPE_DESCRIPTION_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, CursorPagination, FilterBar, FilterSelector, Page, PageFailure } from "../ui/layout";
+import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import CorrectScopeFirstDayDialog from "./CorrectScopeFirstDayDialog";
@@ -429,9 +430,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   ) : undefined;
 
   const pageActions = isPaged ? (
-    <CursorPagination
+    <Pager
       label="Scope entry pages"
       page={records.pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={items.length}
       hasMore={records.hasMore}
       isDisabled={!records.settled}
       onChange={records.goTo}

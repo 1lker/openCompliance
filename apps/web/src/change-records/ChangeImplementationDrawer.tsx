@@ -9,6 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import {
   classificationLabels,
@@ -17,8 +18,9 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, CursorPagination, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
 import {
@@ -542,9 +544,11 @@ export function ChangeImplementationDrawer({
         )}
 
         {(docPage > 1 || olderDocuments !== null) && !docsError && (
-          <CursorPagination
+          <Pager
             label="Evidence document pages"
             page={docPage}
+            pageSize={REGISTER_PAGE_SIZE}
+            itemCount={documents?.length ?? 0}
             hasMore={olderDocuments !== null}
             isDisabled={busy || loadingDocs}
             onChange={handleDocumentPageChange}

@@ -484,7 +484,7 @@ test("an unknown check keeps the Evidence sections and offers no upload", async 
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
 
   await page.goto("/evidence?check=not-a-check");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
@@ -534,8 +534,8 @@ test("a framework link that cannot name a framework says so instead of showing t
   });
 
   await page.goto("/frameworks?pack=not-a-framework");
-  await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "All frameworks" })).toHaveAttribute("href", "/frameworks");
+  await expect(page.getByRole("heading", { name: "Framework not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to frameworks" })).toHaveAttribute("href", "/frameworks");
   await expect(page.getByRole("button", { name: "Import custom pack" })).toHaveCount(0);
   expect(packReads).toEqual([]);
 });

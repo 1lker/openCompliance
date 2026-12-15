@@ -716,9 +716,9 @@ test("creating a scope entry from page 2 resets to page 1 instead of merging int
   await expect(table.getByRole("row").filter({ hasText: page1Entry.name })).toBeVisible();
 
   const pagination = page.getByRole("navigation", { name: "Scope entry pages" });
-  await pagination.getByRole("button", { name: "Go to next page" }).click();
+  await pagination.getByRole("button", { name: "Next page" }).click();
   await expect(table.getByRole("row").filter({ hasText: page2Entry.name })).toBeVisible();
-  await expect(pagination.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pagination.getByRole("button", { name: "Previous page" })).toBeEnabled();
 
   const readsBeforeCreate = pageReads.length;
   await page.getByRole("button", { name: "Add scope entry", exact: true }).click();
@@ -738,7 +738,7 @@ test("creating a scope entry from page 2 resets to page 1 instead of merging int
   // Creating from page 2 reloads page 1 (before=null), resets Pagination to page 1,
   // shows the new entry on page 1, and does not mix it with page 2's older entry.
   expect(pageReads.slice(readsBeforeCreate)).toContain(null);
-  await expect(pagination.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pagination.getByRole("button", { name: "Previous page" })).toBeDisabled();
   await expect(table.getByRole("row").filter({ hasText: "Payments API" })).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: page1Entry.name })).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: page2Entry.name })).toHaveCount(0);

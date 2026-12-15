@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
@@ -7,7 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { policyRecordHref } from "./policyRoute";
@@ -204,12 +203,17 @@ export default function PolicyRegister({
   const isFiltered = activeQuery.length > 0 || hasFacetFilters;
   if (hasPage && policies.length === 0 && !isFiltered && query.trim().length === 0) {
     return (
-      <EmptyState title="No policies yet" headingLevel={2}
-        description={
+      <EmptyState
+        headingLevel={2}
+        variant="first-use"
+        hint={
           canManage
             ? "Create a policy to record who owns it, when it takes effect and when it is next reviewed."
             : "Policies added to the workspace appear here."
-        } />
+        }
+      >
+        No policies yet
+      </EmptyState>
     );
   }
 
@@ -219,15 +223,19 @@ export default function PolicyRegister({
       {searching && !hasPage ? (
         <RegionSkeleton label="Searching policies" rows={2} />
       ) : hasPage && policies.length === 0 ? (
-        <EmptyState title="No policies match" headingLevel={2}
-          description={hasFacetFilters ? "Change or clear the search or filters to see more policies." : "Change the search to see more policies."}
-          actions={(
+        <EmptyState
+          headingLevel={2}
+          variant="no-results"
+          action={(
             <Button
               label={hasFacetFilters ? "Clear filters" : "Clear search"}
               variant="secondary"
               onClick={onClearFilters}
             />
-          )} />
+          )}
+        >
+          No policies match
+        </EmptyState>
       ) : hasPage ? (
         <>
           <RegisterTable

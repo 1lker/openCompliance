@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   proportional,
@@ -95,6 +94,7 @@ import {
   type RequestKey,
   type RunCursor,
 } from "./transport";
+import { Pager } from "../ui/states";
 
 const SKIP_REASONS = {
   not_open: "It no longer waits for evidence.",
@@ -710,9 +710,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const onFirstPage = route.page === 1;
   const totalPages = Math.max(1, Math.ceil((page?.matching ?? 0) / REGISTER_PAGE_SIZE));
   const pagination = (totalPages > 1 || !onFirstPage) ? (
-    <Pagination label="Evidence request pages" page={route.page} totalPages={Math.max(totalPages, route.page)}
+    <Pager label="Evidence request pages" page={route.page} pageSize={REGISTER_PAGE_SIZE}
+      totalItems={page?.matching ?? 0} itemCount={rows.length} totalPages={Math.max(totalPages, route.page)}
       isDisabled={register.isFetching}
-      onChange={() => undefined}
       getPageHref={(target) => hrefForViewSearch(registerSearch(filters, Math.max(1, target)))} />
   ) : undefined;
 

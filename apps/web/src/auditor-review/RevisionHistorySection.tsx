@@ -1,6 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -10,7 +8,7 @@ import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineRow, PageFailure, Region, TimelineEntry } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, FoldedRows, InlineRow, MachineText, PageFailure, Region, TimelineEntry } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -26,7 +24,7 @@ function SnapshotSource({ evidence }: { evidence: Check }) {
   return (
     <MetadataListItem label={noun.label}>
       {noun.identifier
-        ? <Code size="inherit">{evidence.repository}</Code>
+        ? <MachineText as="span">{evidence.repository}</MachineText>
         : <Text>{evidence.source?.targetName ?? evidence.repository}</Text>}
     </MetadataListItem>
   );
@@ -78,10 +76,7 @@ export function HistoricalSnapshotBody({
         )}
       </Region>
 
-      <Collapsible
-        defaultIsOpen={false}
-        trigger={<Text as="span" type="label" weight="semibold">Details</Text>}
-      >
+      <FoldedRows label="Details">
         <Facts placement="page">
           <MetadataListItem label="Revision fingerprint">
             <Identifier value={receipt.evidenceRevisionDigest} label="revision fingerprint" />
@@ -93,7 +88,7 @@ export function HistoricalSnapshotBody({
           )}
           {observationIdentifierItems(evidence.observations)}
         </Facts>
-      </Collapsible>
+      </FoldedRows>
     </ContentStack>
   );
 }
@@ -162,15 +157,7 @@ export function RevisionHistorySection({
   return (
     <>
       {history.length > 0 && (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={
-            <Text as="span" type="label" weight="semibold">
-              Disposition history ({history.length}{" "}
-              {history.length === 1 ? "revision" : "revisions"})
-            </Text>
-          }
-        >
+        <FoldedRows label={`Disposition history (${history.length} ${history.length === 1 ? "revision" : "revisions"})`}>
           <DividerRows kind="log" aria-label="Disposition history">
             {history.map((revision) => (
               <TimelineEntry
@@ -206,7 +193,7 @@ export function RevisionHistorySection({
               </TimelineEntry>
             ))}
           </DividerRows>
-        </Collapsible>
+        </FoldedRows>
       )}
 
       {snapshot && (

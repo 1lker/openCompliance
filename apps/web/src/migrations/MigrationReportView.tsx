@@ -9,7 +9,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, CursorPagination, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -30,9 +30,10 @@ import {
 } from "./labels";
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
+import { MIGRATION_REPORT_PAGE_SIZE } from "./transport";
 import { useMigrationReport } from "./useMigrations";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 /**
  * DESIGN.md pattern 1 (record detail):
@@ -295,9 +296,11 @@ export default function MigrationReportView({
               sourcePlatform={summary.sourcePlatform}
               isBusy={vm.loadingLinks}
               pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
-                <CursorPagination
+                <Pager
                   label="Migrated record pages"
                   page={vm.linkPage}
+                  pageSize={MIGRATION_REPORT_PAGE_SIZE}
+                  itemCount={report.sourceLinks.length}
                   hasMore={vm.hasMoreLinks}
                   isDisabled={vm.loadingLinks}
                   onChange={vm.goToLinksPage}
@@ -335,9 +338,11 @@ export default function MigrationReportView({
               showCategory
               isBusy={vm.loadingUnresolved}
               pagination={vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? (
-                <CursorPagination
+                <Pager
                   label="Unresolved item pages"
                   page={vm.unresolvedPage}
+                  pageSize={MIGRATION_REPORT_PAGE_SIZE}
+                  itemCount={report.unresolvedItems.length}
                   hasMore={vm.hasMoreUnresolved}
                   isDisabled={vm.loadingUnresolved}
                   onChange={vm.goToUnresolvedPage}

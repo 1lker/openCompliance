@@ -7,11 +7,13 @@ import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
-import { ContentStack, CursorPagination, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement, EngagementListParams } from "./types";
+import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../shared/limits";
+import { Pager } from "../ui/states";
 
 /** The audit team as people counts, with removals kept visible as their own fact: `2 reviewers`, `1 removed`. */
 export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
@@ -229,9 +231,11 @@ export function EngagementList({
   ];
 
   const pagination = (page > 1 || hasMore) ? (
-    <CursorPagination
+    <Pager
       label="Audit engagement pages"
       page={page}
+      pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
+      itemCount={engagements.length}
       hasMore={hasMore}
       onChange={onPageChange}
       isDisabled={loadingPage}

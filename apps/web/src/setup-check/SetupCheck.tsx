@@ -333,28 +333,14 @@ function summary(probes: readonly SetupProbe[]) {
   return `${parts.join(", ")}.`;
 }
 
-function connectorSummary(probes: readonly SetupProbe[]): string {
-  const byConnector = new Map<string, ProbeStatus[]>();
-  for (const probe of probes) {
-    if (!connectorIds.includes(probe.id)) continue;
-    const key = connectorMarkIds[probe.id] ?? probe.id;
-    const statuses = byConnector.get(key);
-    if (statuses) statuses.push(probe.status);
-    else byConnector.set(key, [probe.status]);
-  }
-  let connected = 0;
-  let attention = 0;
-  for (const statuses of byConnector.values()) {
-    if (statuses.some((status) => status === "failed" || status === "warning")) {
-      attention += 1;
-    } else if (statuses.some((status) => status === "ok")) {
-      connected += 1;
-    }
-  }
-  if (connected === 0 && attention === 0) return "None connected";
-  if (attention === 0) return `${connected} connected`;
+function serverCredentialSummary(probes: readonly SetupProbe[]): string {
+  // Each connector has at most one credential probe. A *_workspace probe only checks that its destination exists.
+  const credentials = probes.filter((probe) => connectorIds.includes(probe.id) && !probe.id.endsWith("_workspace"));
+  const working = credentials.filter((probe) => probe.status === "ok").length;
+  const attention = credentials.filter(needsAttention).length;
+  if (attention === 0) return working === 0 ? "Not checked" : `${working} working`;
   const attentionText = `${attention} ${attention === 1 ? "needs" : "need"} attention`;
-  return connected === 0 ? attentionText : `${connected} connected, ${attentionText}`;
+  return working === 0 ? attentionText : `${working} working, ${attentionText}`;
 }
 
 // An item that needs attention comes before any other step, so "working" is only claimed when nothing needs it.
@@ -591,10 +577,10 @@ export default function SetupCheck({
                   : []),
                 ...(hasConnectorProbes
                   ? [{
-                    label: "Connectors",
+                    label: "Server credentials",
                     value: (
                       <Link href={views.connectors.href} hasUnderline>
-                        {connectorSummary(shown.probes)}
+                        {serverCredentialSummary(shown.probes)}
                       </Link>
                     ),
                   }]

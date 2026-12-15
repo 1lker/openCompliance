@@ -1632,19 +1632,19 @@ test("pages through three register pages, searches past page one, and loads ever
   const pager = page.getByRole("navigation", { name: "Internal audit pages" });
   const nextPage = pager.getByRole("button", { name: /next/i }).or(pager.getByRole("link", { name: /next/i }));
   const previousPage = pager.getByRole("button", { name: /previous/i }).or(pager.getByRole("link", { name: /previous/i }));
-  const currentPage = pager.locator('[aria-current="page"]');
+  const currentRows = pager.locator("xpath=..").getByRole("status").filter({ hasText: /\d/ });
 
   await nextPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
-  await expect(currentPage).toHaveText("2");
+  await expect(currentRows).toHaveText(/^31-60\b/);
 
   await nextPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 5", exact: true })).toBeVisible();
-  await expect(currentPage).toHaveText("3");
+  await expect(currentRows).toHaveText(/^61-65\b/);
 
   await previousPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
-  await expect(currentPage).toHaveText("2");
+  await expect(currentRows).toHaveText(/^31-60\b/);
   await expect(table.getByRole("link", { name: "Synthetic audit 65", exact: true })).toHaveCount(0);
 
   await page.getByLabel("Search internal audits").fill("Synthetic audit 2");
@@ -2167,24 +2167,24 @@ test("pages through revision history past thirty revisions using numbered pagina
   const pager = page.getByRole("navigation", { name: "Internal audit revision pages" });
   const nextPage = pager.getByRole("button", { name: /next/i }).or(pager.getByRole("link", { name: /next/i }));
   const previousPage = pager.getByRole("button", { name: /previous/i }).or(pager.getByRole("link", { name: /previous/i }));
-  const currentPage = pager.locator('[aria-current="page"]');
-  await expect(currentPage).toHaveText("1");
+  const currentRows = pager.locator("xpath=..").getByRole("status").filter({ hasText: /\d/ });
+  await expect(currentRows).toHaveText(/^1-30\b/);
 
   await nextPage.click();
   await expect(revisionList.getByText("Revision 35", { exact: true })).toBeVisible();
   await expect(revisionList.getByText("Revision 6", { exact: true })).toBeVisible();
   await expect(revisionList.getByText("Revision 65", { exact: true })).toHaveCount(0);
-  await expect(currentPage).toHaveText("2");
+  await expect(currentRows).toHaveText(/^31-60\b/);
 
   await nextPage.click();
   await expect(revisionList.getByText("Revision 5", { exact: true })).toBeVisible();
   await expect(revisionList.getByText("Revision 1", { exact: true })).toBeVisible();
   await expect(revisionList.getByText("Revision 35", { exact: true })).toHaveCount(0);
-  await expect(currentPage).toHaveText("3");
+  await expect(currentRows).toHaveText(/^61-65\b/);
 
   await previousPage.click();
   await expect(revisionList.getByText("Revision 35", { exact: true })).toBeVisible();
-  await expect(currentPage).toHaveText("2");
+  await expect(currentRows).toHaveText(/^31-60\b/);
   expect(revisionCursors).toEqual([null, "36", "6"]);
 });
 

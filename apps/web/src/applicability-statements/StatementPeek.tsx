@@ -111,15 +111,14 @@ export default function StatementPeek({
           isCompact
           headingLevel={3}
           title="Statement not found"
-          description="It may not exist in this workspace."
+          description="It may not exist in this workspace, or it may not be shared with you."
         />
       ) : detail.unavailable ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
+        <PageFailure
+          kind="denied"
           title="Statement unavailable"
-          description="Recheck access to reload this statement."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          description="Your access to this workspace changed while this page was open."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       ) : loadingControls && !statement ? (
         <PeekSkeleton label="Loading statement" />

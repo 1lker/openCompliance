@@ -29,11 +29,11 @@ function EntryBody({ entry }: { entry: StatementEntry }) {
     <>
       {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
       {entry.controlApplicabilityRationale && (
-        <WrittenText type="supporting" color="secondary">
+        <WrittenText color="secondary">
           {entry.rationale ? `Control rationale: ${entry.controlApplicabilityRationale}` : entry.controlApplicabilityRationale}
         </WrittenText>
       )}
-      <WrittenText type="supporting" color="secondary">Scope: {entry.controlScope}</WrittenText>
+      <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
     </>
   );
 }
