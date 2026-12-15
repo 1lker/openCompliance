@@ -190,7 +190,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
   }];
 
   return (
-    <Region title="ISMS registers" actions={add}>
+    <Region title="ISMS registers" headingId="isms-registers" isFocusTarget actions={add}>
       <FilterBar label="Register filters">
         <FilterSelector isScope label="Register" options={kinds.map(value => ({ value, label: registers[value].label }))}
           value={kind} onChange={value => {

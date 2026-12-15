@@ -3328,3 +3328,41 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
   await expect(updated).toHaveCount(0);
   await expect(page.getByText("First response time", { exact: true })).toBeVisible();
 });
+
+test("clause links reset register filters and keep list and history pages on reload", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const readiness = baseReadinessResponse(operator);
+  const clause = readiness.clauses.find(row => row.clause === "9")!;
+  clause.links.push({ label: "Measurement metrics", view: "iso27001-register", section: "metrics", count: 31 });
+  await page.route("**/api/iso-27001/readiness*", route => route.fulfill({ json: readiness }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/iso-27001/registers**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const history = params.has("history");
+    const first = params.get("page") === "0";
+    const record = {
+      kind: "metrics", id: history || !first ? "45" : "46", title: history && !first ? "Old target" : "Review time",
+      revision: history && !first ? 1 : 31, status: "active", owner: priya, actor: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2026-11-01", overdue: true,
+      details: "Average hours", response: "Review monthly", reviewNote: null,
+    };
+    const rows = params.get("kind") === "metrics" ? [record] : [];
+    return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
+  });
+  await page.goto("/iso-27001?section=clauses&tab=roles&q=lead&state=draft");
+  await page.getByRole("link", { name: "Measurement metrics (31)" }).click();
+  await expect(page).toHaveURL(/tab=metrics/);
+  await expect(page).not.toHaveURL(/[?&](q|state)=/);
+  const region = page.getByRole("region", { name: "ISMS registers" });
+  await region.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(region).toContainText("Overdue");
+  await region.getByText("Review time", { exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2&peek=45&historyPage=2/);
+  await page.reload();
+  await panel.getByText("Show full revision").click();
+  await expect(panel).toContainText("Old target");
+});

@@ -226,7 +226,11 @@ export default function ClausesSection({
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();
               onNavigate(next);
-              document.getElementById("isms-registers")?.scrollIntoView();
+              requestAnimationFrame(() => {
+                const target = document.getElementById("isms-registers");
+                target?.focus({ preventScroll: true });
+                target?.scrollIntoView({ block: "center" });
+              });
             }}>{link.label} ({link.count})</Link>
           </Text>
         );
@@ -369,9 +373,7 @@ export default function ClausesSection({
       </ContentStack>
 
       {canManageObjectives && (
-        <div id="isms-registers">
-          <Registers access={access} route={route} onNavigate={onNavigate} onAccessChange={onAccessChange} />
-        </div>
+        <Registers access={access} route={route} onNavigate={onNavigate} onAccessChange={onAccessChange} />
       )}
 
       <Region
