@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -15,7 +14,19 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, PageFailure, RequirementCode, Rows, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  Facts,
+  FoldedRows,
+  InlineFact,
+  InlineFacts,
+  InlineRow,
+  MachineText,
+  PageFailure,
+  RequirementCode,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -243,22 +254,17 @@ export default function TestPeek({
                   <Text type="supporting" color="secondary">No active framework</Text>
                 )}
                 {inactiveRequirements.length > 0 && (
-                  <Collapsible
-                    defaultIsOpen={false}
-                    trigger={(
-                      <Text as="span" type="supporting" color="secondary">
-                        {shownRequirements.length > 0
-                          ? `Show ${inactiveRequirements.length} other ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`
-                          : `Show ${inactiveRequirements.length} inactive ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`}
-                      </Text>
-                    )}
+                  <FoldedRows
+                    label={shownRequirements.length > 0
+                      ? `Show ${inactiveRequirements.length} other ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`
+                      : `Show ${inactiveRequirements.length} inactive ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`}
                   >
                     <TightStack>
                       {inactiveRequirements.map((group) => (
                         <PeekRequirementGroup key={group.key} group={group} />
                       ))}
                     </TightStack>
-                  </Collapsible>
+                  </FoldedRows>
                 )}
               </TightStack>
             </MetadataListItem>
