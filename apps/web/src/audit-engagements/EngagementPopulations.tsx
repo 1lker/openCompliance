@@ -372,10 +372,17 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
               { label: "Control", value: population.controlTitle ?? undefined },
               { label: "Generated", value: <InlineFacts items={[<Person person={population.generatedBy} inline />, <DateText value={population.generatedAt} withTime />]} /> },
               { label: "Shared with audit team", value: population.releasedAt ? <DateText value={population.releasedAt} withTime /> : "Not shared" },
+              { label: "Digest", value: <Identifier value={population.digest} label="population digest" /> },
             ]}
           />
           <Text as="p" color="secondary">{population.rule}</Text>
-          <Text type="supporting" color="secondary">Digest <Identifier value={population.digest} label="population digest" /></Text>
+          {reviewer && population.rowCount === population.sampleCount && (
+            <Text as="p" color="secondary">
+              {population.rowCount === 0
+                ? "Nothing to sample: no items fall in the period."
+                : "Every row is sampled. Nothing is left to draw."}
+            </Text>
+          )}
         </PeekBlock>
         {population.gaps.length > 0 && (
           <PeekBlock title="Gaps">
@@ -402,7 +409,11 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                     <DateText value={draw.drawnAt} withTime />,
                   ]} />
                   {draw.seed && (
-                    <Text type="supporting" color="secondary">Seed <Identifier value={draw.seed} label="seed" /> · {draw.algorithm}</Text>
+                    <InlineRow>
+                      <Text type="supporting" color="secondary">Seed</Text>
+                      <Identifier value={draw.seed} label="seed" />
+                      <Text type="supporting" color="secondary">{draw.algorithm}</Text>
+                    </InlineRow>
                   )}
                 </TightStack>
               ))}
@@ -508,7 +519,9 @@ export default function EngagementPopulations({ access, engagement, controls, lo
           headingLevel={3}
           title={operator ? "No populations yet" : "No populations shared yet"}
           description={operator
-            ? "Generate the list an auditor samples from, such as every pull request merged in the period."
+            ? (sources.some((source) => source.kind === "github_merged_pull_requests")
+              ? "Generate the list an auditor samples from, such as every pull request merged in the period."
+              : "Generate the list an auditor samples from, such as everyone who joined in the period.")
             : "The organization has not shared a population with you yet."}
         />
       ) : (

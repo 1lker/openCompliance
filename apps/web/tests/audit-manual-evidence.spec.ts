@@ -196,7 +196,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   expect(reads).toEqual([]);
   const openFeedback = () =>
     page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
-      .getByRole("link", { name: /^Reviewer feedback/ })
+      .getByRole("link", { name: /^Feedback/ })
       .click();
   await openFeedback();
   const ledger = page.getByRole("region", { name: "Reviewer feedback" });
@@ -331,7 +331,7 @@ test("pinned manual evidence with no checksum omits the fingerprint row and supp
   expect(feedbackWrites[0]?.selection).toEqual(target);
 
   await page.getByRole("navigation", { name: "Audit engagement sections", exact: true })
-    .getByRole("link", { name: /^Reviewer feedback/ })
+    .getByRole("link", { name: /^Feedback/ })
     .click();
   const ledger = page.getByRole("region", { name: "Reviewer feedback" });
   await expect(ledger.getByText(followUp.message)).toBeVisible();

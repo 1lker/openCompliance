@@ -1615,7 +1615,7 @@ export function EngagementDetailSheet({
       }]
       : []),
     ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
-    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback" }] : []),
+    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Feedback" }] : []),
     { id: "details", label: "Details" },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
