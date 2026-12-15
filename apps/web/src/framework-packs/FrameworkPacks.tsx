@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -10,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { workspaceHref } from "../routes/paths";
+import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -63,18 +62,20 @@ type Props = {
   additions: number;
 };
 
-type StateFilter = "all" | "active" | "inactive";
+type CatalogueTab = "active" | "available";
 type PackRow = PackSummary & { key: string };
 
 const PEEK_PACK_PREFIX = "pack:";
 
-function parseStateFilter(value: string | null): StateFilter {
-  return value === "active" || value === "inactive" ? value : "all";
+function catalogueTab(params: URLSearchParams): CatalogueTab {
+  // Keep bookmarked links from the former status filter.
+  return params.get("tab") === "available" || (!params.has("tab") && params.get("state") === "inactive")
+    ? "available" : "active";
 }
 
-function catalogueSearch(q: string, state: StateFilter, peekPack?: string): string {
+function catalogueSearch(q: string, tab: CatalogueTab, peekPack?: string): string {
   const params = new URLSearchParams({ view: "frameworks" });
-  if (state !== "all") params.set("state", state);
+  if (tab === "available") params.set("tab", tab);
   if (q.trim()) params.set("q", q.trim());
   if (peekPack) params.set("peek", `${PEEK_PACK_PREFIX}${peekPack}`);
   return `?${params}`;
@@ -85,11 +86,6 @@ const COLUMN_WIDTHS = {
   title: proportional(3.2, { minWidth: 0 }),
   readiness: proportional(1.2, { minWidth: 0 }),
 } as const;
-
-const STATUS_OPTIONS: { value: Exclude<StateFilter, "all">; label: string }[] = [
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Not active" },
-];
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
   const params = new URLSearchParams(search);
@@ -111,18 +107,7 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   if (params.has("pack")) {
     return <FrameworkNotFound />;
   }
-  const activeTab: "frameworks" | "applicability" =
-    params.get("tab") === "applicability" ? "applicability" : "frameworks";
-  const frameworksTabs = (
-    <AreaNav
-      label="Frameworks sections"
-      currentId={activeTab}
-      hasDivider={false}
-      items={frameworksSections()}
-    />
-  );
-
-  if (activeTab === "applicability") {
+  if (params.get("tab") === "applicability") {
     return (
       <PageHostProvider
         areaBreadcrumbs={[
@@ -142,17 +127,19 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   }
 
   return (
-    <PageHostProvider areaTabs={frameworksTabs}>
+    <PageHostProvider areaTabs={(
+      <AreaNav label="Frameworks sections" currentId={catalogueTab(params)} items={frameworksSections(params.get("q") ?? "")} />
+    )}>
       <PackCatalogue access={access} search={search} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange}
         onAddStarter={onAddStarter} />
     </PageHostProvider>
   );
 }
 
-/** The two tabs of the Frameworks page: the catalogue and the workspace's applicability statements. */
-function frameworksSections() {
+function frameworksSections(q = "") {
   return [
-    { id: "frameworks", label: "All frameworks", href: workspaceHref("frameworks") },
+    { id: "active", label: "Active", href: hrefForViewSearch(catalogueSearch(q, "active")) },
+    { id: "available", label: "Available", href: hrefForViewSearch(catalogueSearch(q, "available")) },
     { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref() },
   ];
 }
@@ -165,9 +152,9 @@ function formatNameList(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-function resultCount(shown: number, total: number, active: number) {
+function resultCount(matches: number | undefined, total: number, active: number) {
   const noun = total === 1 ? "framework" : "frameworks";
-  const base = shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+  const base = matches === undefined ? `${total} ${noun}` : `${matches} of ${total} ${noun}`;
   return `${base}, ${active} active`;
 }
 
@@ -184,7 +171,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   });
   const urlParams = useMemo(() => new URLSearchParams(search), [search]);
   const committedQuery = urlParams.get("q") ?? "";
-  const stateFilter = parseStateFilter(urlParams.get("state"));
+  const tab = catalogueTab(urlParams);
   const rawPeek = urlParams.get("peek") ?? "";
   const peekedPackKey = rawPeek.startsWith(PEEK_PACK_PREFIX) ? rawPeek.slice(PEEK_PACK_PREFIX.length) : "";
   const [activating, setActivating] = useState<PackSummary>();
@@ -194,8 +181,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const toastFrame = useRef<number | null>(null);
 
   const commitQuery = useCallback((nextQuery: string) => {
-    onNavigateSearch(catalogueSearch(nextQuery, stateFilter, peekedPackKey || undefined), { replace: true, settled: true });
-  }, [onNavigateSearch, peekedPackKey, stateFilter]);
+    onNavigateSearch(catalogueSearch(nextQuery, tab, peekedPackKey || undefined), { replace: true, settled: true });
+  }, [onNavigateSearch, peekedPackKey, tab]);
   const searchField = useDebouncedSearch(committedQuery, commitQuery);
 
   useEffect(() => () => {
@@ -248,7 +235,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       onSuccess: (updated) => {
         setActivating(undefined);
         if (peekedPackKey === packKey(updated)) {
-          onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft(), stateFilter), { unwindPeek: true, settled: true });
+          onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft(), tab), { unwindPeek: true, settled: true });
         }
         showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`, { href: packHref(updated) }));
       },
@@ -300,31 +287,35 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
 
   const all = packs.data;
   const needle = searchField.draft.trim().toLowerCase();
-  const rows: PackRow[] = all
-    .filter((pack) => stateFilter === "all" || (stateFilter === "active") === pack.active)
+  const inTab = all.filter((pack) => (tab === "active") === pack.active);
+  const rows: PackRow[] = inTab
     .filter((pack) => !needle || `${pack.name} ${pack.edition} ${formatPackEdition(pack)}`.toLowerCase().includes(needle))
     .map((pack) => ({ ...pack, key: packKey(pack) }));
   const peekedPack = peekedPackKey
     ? all.find((pack) => packKey(pack) === peekedPackKey)
     : undefined;
-  const updateStateFilter = (nextState: StateFilter) => {
+  const selectTab = (id: string) => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, nextState, peekedPackKey || undefined), { replace: true, settled: true });
+    if (id === "active" || id === "available") {
+      onNavigateSearch(catalogueSearch(q, id), { replace: true, settled: true });
+    } else {
+      onNavigateSearch("?view=frameworks&tab=applicability");
+    }
   };
   const clearFilters = () => {
     searchField.reset("");
-    onNavigateSearch(catalogueSearch("", "all", peekedPackKey || undefined), { replace: true, settled: true });
+    onNavigateSearch(catalogueSearch("", tab, peekedPackKey || undefined), { replace: true, settled: true });
   };
   const openPreview = (pack: PackSummary) => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, stateFilter, packKey(pack)), {
+    onNavigateSearch(catalogueSearch(q, tab, packKey(pack)), {
       replace: Boolean(peekedPackKey),
       settled: true,
     });
   };
   const closePreview = () => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, stateFilter), { unwindPeek: true, settled: true });
+    onNavigateSearch(catalogueSearch(q, tab), { unwindPeek: true, settled: true });
   };
 
   const name = (pack: PackSummary) => (
@@ -444,11 +435,11 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     </ContentStack>
   ) : (staleNotice ?? mappingsNotice);
 
-  const activeCount = all.filter((pack) => pack.active).length;
+  const activeCount = tab === "active" ? inTab.length : all.length - inTab.length;
   const filters = (
     <FilterBar
       label="Filter frameworks"
-      count={resultCount(rows.length, all.length, activeCount)}
+      count={resultCount(needle ? rows.length : undefined, all.length, activeCount)}
     >
       <TextInput
         label="Search frameworks"
@@ -460,19 +451,11 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         onChange={searchField.onChange}
         onKeyDown={searchField.onKeyDown}
       />
-      <Selector
-        label="Framework status"
-        isLabelHidden
-        options={STATUS_OPTIONS}
-        value={stateFilter === "all" ? null : stateFilter}
-        placeholder="Status"
-        hasClear
-        onChange={(value) => updateStateFilter(parseStateFilter(value))}
-      />
     </FilterBar>
   );
   const tabsRow = (
-    <ViewTabs label="Frameworks sections" tabs={frameworksSections()} currentId="frameworks" end={filters} />
+    <ViewTabs label="Frameworks sections" tabs={frameworksSections(searchField.draft)} currentId={tab}
+      onSelect={selectTab} end={filters} />
   );
 
   const overlays = (
@@ -531,12 +514,19 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             aria-label="Frameworks"
             data={rows}
             idKey="key"
-            columns={columns}
+            columns={tab === "active" ? columns : narrowColumns}
             narrowColumns={narrowColumns}
             isOneColumnList
-            emptyState={<EmptyState title="No frameworks match" headingLevel={3} isCompact
-              description="Change or clear the search and filters to see more frameworks."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+            emptyState={needle ? (
+              <EmptyState title="No frameworks match" headingLevel={3} isCompact
+                description="Change or clear the search to see more frameworks."
+                actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />
+            ) : (
+              <EmptyState title={tab === "active" ? "No active frameworks" : "No available frameworks"} headingLevel={3} isCompact
+                actions={tab === "active" && all.length > 0
+                  ? <Button label="Browse available frameworks" variant="secondary" onClick={() => selectTab("available")} />
+                  : undefined} />
+            )}
           />
         </ContentStack>
       </Page>
