@@ -1211,7 +1211,10 @@ test("external finding remediation tab supports recording, replacing, sending ba
       return route.fulfill({ json: { findings: [sampleFinding1], nextAfter: null } });
     }
     return route.fulfill({
-      json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null },
+      json: {
+        ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null,
+        reportFileLimits: { maxBytes: 1024, contentTypes: ["application/pdf"] },
+      },
     });
   });
 
@@ -1316,9 +1319,20 @@ test("external finding remediation tab supports recording, replacing, sending ba
   const section = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(section).toBeVisible();
 
-  // 1. Assignee records initial fix document.
+  // 1. Assignee records initial fix document. An empty or oversized file is refused in the drawer, before any upload.
   await page.getByRole("button", { name: "Record fix", exact: true }).click();
   const fixDrawer = page.getByRole("dialog", { name: "Record fix" });
+  const fileInput = fixDrawer.locator("input[type=file]");
+  for (const [buffer, problem] of [
+    [Buffer.alloc(0), /empty/],
+    [Buffer.alloc(2048, 1), /limit/],
+  ] as const) {
+    await fileInput.setInputFiles({ name: "tls-fix.pdf", mimeType: "application/pdf", buffer });
+    await fixDrawer.getByLabel("Document title").fill("TLS ingress config diff");
+    await fixDrawer.getByRole("button", { name: "Record fix", exact: true }).click();
+    await expect(fixDrawer.locator('[data-type="error"]').filter({ hasText: problem })).toBeVisible();
+    expect(uploadVersion).toBe(0);
+  }
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "tls-fix.pdf",
     mimeType: "application/pdf",
@@ -1365,11 +1379,18 @@ test("external finding remediation tab supports recording, replacing, sending ba
     { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, reason: sendBackReason },
   ]);
   await expect(section.getByText("Open", { exact: true })).toBeVisible();
+  // The region dates the send-back while the task waits for a new fix.
+  await expect(section.getByText(/^Fix sent back \d/)).toBeVisible();
   // Owned open task keeps Change owner in MoreMenu rather than a visible button (DESIGN-GATE check 3).
   await expect(section.getByRole("button", { name: "Change owner" })).toHaveCount(0);
   await section.getByRole("button", { name: "More actions for remediation", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Change owner", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.getByRole("menuitem", { name: "Change owner", exact: true }).click();
+  // The drawer starts with the task's owner and only saves another one.
+  const changeOwner = page.getByRole("dialog", { name: "Change owner" });
+  await expect(chosenPerson(changeOwner, "Owner")).toHaveAccessibleName(/Oskar Two/);
+  await expectBlockedWithReason(changeOwner, changeOwner.getByRole("button", { name: "Change owner", exact: true }));
+  await changeOwner.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(changeOwner).toHaveCount(0);
   const history = section.getByRole("region", { name: "Task history", exact: true });
   await expect(history.getByText("Fix sent back", { exact: true })).toBeVisible();
   await expect(history.getByText(sendBackReason, { exact: true })).toBeVisible();
