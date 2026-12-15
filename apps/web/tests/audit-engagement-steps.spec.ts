@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { mockOperatorWorld, northwindWorld } from "./support/auditTeamMocks";
+import { mockOperatorWorld, northwindWorld, operator } from "./support/auditTeamMocks";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { continueToEvidence, fillEngagementScope, openEngagementDrawer, trayCount } from "./support/engagementPicker";
 import { chosenPerson } from "./support/personPicker";
@@ -142,6 +142,68 @@ test("a create refused for the person's role keeps the drawer and its input, and
   await expect(drawer).toHaveCount(0);
   expect(posts).toBe(2);
   expect(world.writes.filter(({ path }) => path === "/api/audit-engagements")).toHaveLength(1);
+});
+
+test("a retry that fails for another reason keeps the refusal, so Back still waits, and a retry that saves closes the drawer", async ({ page }) => {
+  const { world, drawer } = await openDrawer(page);
+  let answer: 403 | 503 | "save" = 403;
+  await page.route("**/api/audit-engagements", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    if (answer === "save") return route.fallback();
+    return route.fulfill({ status: answer, json: { error: answer === 403 ? "role_not_allowed" : "unavailable" } });
+  });
+
+  await fillEngagementScope(page);
+  await continueToEvidence(drawer);
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  await createButton(drawer).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: "permission" })).toBeVisible();
+  await expectBlockedWithDescribedReason(backButton(drawer));
+
+  // The server is down for the retry: the refusal it retried still stands, so Back keeps waiting.
+  answer = 503;
+  await createButton(drawer).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
+  await expectBlockedWithDescribedReason(backButton(drawer));
+  await expect(drawer.getByRole("checkbox", { name: "Production change approval", exact: true })).toBeChecked();
+
+  answer = "save";
+  await createButton(drawer).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+  expect(world.writes.filter(({ path }) => path === "/api/audit-engagements")).toHaveLength(1);
+});
+
+test("Back comes back once a refusal ends without closing the drawer", async ({ page }) => {
+  const { drawer } = await openDrawer(page);
+  let signedIn = true;
+  await page.route("**/api/session", (route) => signedIn
+    ? route.fulfill({ json: operator })
+    : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.route("**/api/audit-engagements", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 401, json: { error: "sign_in_required" } })
+    : route.fallback());
+
+  await fillEngagementScope(page);
+  await continueToEvidence(drawer);
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  signedIn = false;
+  await createButton(drawer).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: "Your session ended" })).toBeVisible();
+  await expectBlockedWithDescribedReason(backButton(drawer));
+
+  // Signed in again in another tab: the next session check ends the refusal, and the drawer keeps what was chosen.
+  signedIn = true;
+  await expect.poll(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    return backButton(drawer).isEnabled();
+  }).toBe(true);
+  await expect(drawer.getByRole("alert").filter({ hasText: "Your session ended" })).toHaveCount(0);
+  await backButton(drawer).click();
+  await expect(drawer.getByLabel("Engagement title")).toHaveValue("Northwind December sample");
+  await continueToEvidence(drawer);
+  await expect(drawer.getByRole("checkbox", { name: "Production change approval", exact: true })).toBeChecked();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
 });
 
 test("a refusal that names a first-step field sends the person back to the first step with what was entered", async ({ page }) => {
