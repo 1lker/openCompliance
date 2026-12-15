@@ -6,6 +6,7 @@ use crate::{
     people_register, prowler_imports, restore_drills, security_questionnaires, training,
     vulnerabilities,
 };
+use open_compliance_controls::evidence_forms;
 
 define_openapi! {
     pub(super) struct ControlsApi("controls");
@@ -153,6 +154,10 @@ define_openapi! {
         check_review::request_follow_up,
         check_review::respond,
         check_review::resolve,
+        external_findings::templates::list_templates,
+        external_findings::templates::create_template,
+        external_findings::templates::update_template,
+        external_findings::templates::delete_template,
         external_findings::list,
         external_findings::create,
         external_findings::read,
@@ -160,6 +165,7 @@ define_openapi! {
         external_findings::record_report,
         external_findings::report_files::upload,
         external_findings::report_files::download,
+        evidence_forms::submit,
         evidence_documents::list,
         evidence_documents::upload,
         evidence_documents::detail,

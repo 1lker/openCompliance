@@ -1,5 +1,5 @@
 -- Accounts in the asset inventory carry a person's email, name and organizational unit, in the
--- asset row and in its history. They are people records (PR.13): a people_records retention
+-- asset row and in its history. They are people records (PR.14): a people_records retention
 -- rule deletes an account the given number of days after a sync last listed it, and a data
 -- subject erasure deletes it by its `account_asset:<id>` record ID. Either one deletes the
 -- account's history with it and leaves a digest tombstone. Repositories, devices and manual

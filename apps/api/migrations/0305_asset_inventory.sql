@@ -73,8 +73,9 @@ CREATE TABLE asset_syncs (
     CHECK (NOT complete OR completed_at IS NOT NULL)
 );
 
--- Restate access_events_kind_check with the exact union of 0275_program_profile.sql
--- plus the member decisions on assets.
+-- Restate access_events_kind_check with the exact union of 0275_program_profile.sql and the
+-- message template kinds 0303_finding_recurrence_and_templates.sql added, plus the member
+-- decisions on assets.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -200,5 +201,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_request_message_posted', 'audit_request_answer_prepared', 'audit_request_answer_sent',
     'audit_request_accepted', 'audit_request_returned', 'audit_request_withdrawn',
     'audit_request_attachment_read', 'fleet_collected', 'fleet_schedule_configured',
-    'program_profile_updated', 'asset_recorded', 'asset_updated', 'asset_retired'
+    'program_profile_updated', 'finding_template_created', 'finding_template_updated',
+    'finding_template_deleted', 'asset_recorded', 'asset_updated', 'asset_retired'
 ));

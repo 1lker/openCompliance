@@ -96,7 +96,7 @@ pub fn document_limits(contract: &mut utoipa::openapi::OpenApi) {
 ///   `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,
 ///   `gitlab_identity:<project_id>:<username_lower>`,
 ///   `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
-///   `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion
+///   `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
 ///   snapshots (`training_snapshot:<provider>`), people-joins import rows
 ///   (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
 ///   in the asset inventory (`account_asset:<asset_id>`). When a
@@ -372,7 +372,9 @@ pub enum CanonicalLockKey {
     PeopleJoinsScreeningImport(i64),
     /// `PR.12`: `people_joins_training_imports` — `(id ASC)`
     PeopleJoinsTrainingImport(i64),
-    /// `PR.13`: `assets` of kind `account` — `(id ASC)`
+    /// `PR.13`: `vendor_contacts` — `(id ASC)`
+    VendorContact(i64),
+    /// `PR.14`: `assets` of kind `account` — `(id ASC)`
     AccountAsset(i64),
     /// `AL.0`: `access_events` — `(id ASC)`
     ActivityLog(i64),
@@ -398,8 +400,8 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 
 /// Parsed `people_records` identifier covering member profiles, Google Workspace admin accounts,
 /// HR rosters, the six code-host identity tables (`0162`), training completion snapshots,
-/// people-joins screening/training imports (`0191`), and accounts in the asset inventory
-/// (`0301`):
+/// people-joins screening/training imports (`0191`), vendor contacts (`0299`), and accounts in
+/// the asset inventory (`0306`):
 /// - `member:<member_id>`
 /// - `google_admin:<user_id>`
 /// - `hr_roster:<provider>`
@@ -412,6 +414,7 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 /// - `training_snapshot:<provider>`
 /// - `people_joins_screening_import:<id>`
 /// - `people_joins_training_import:<id>`
+/// - `vendor_contact:<id>`
 /// - `account_asset:<asset_id>`
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeopleRecordRef<'a> {
@@ -439,6 +442,7 @@ pub enum PeopleRecordRef<'a> {
     TrainingSnapshot(&'a str),
     PeopleJoinsScreeningImport(i64),
     PeopleJoinsTrainingImport(i64),
+    VendorContact(i64),
     AccountAsset(i64),
 }
 
@@ -459,7 +463,9 @@ pub fn parse_people_record_id(record_id: &str) -> Option<PeopleRecordRef<'_>> {
     {
         return None;
     }
-    if let Some(member_id) = record_id.strip_prefix("member:") {
+    if let Some(id) = record_id.strip_prefix("vendor_contact:") {
+        parse_positive_id(id).map(PeopleRecordRef::VendorContact)
+    } else if let Some(member_id) = record_id.strip_prefix("member:") {
         (!member_id.is_empty()).then_some(PeopleRecordRef::Member(member_id))
     } else if let Some(user_id) = record_id.strip_prefix("google_admin:") {
         (!user_id.is_empty()).then_some(PeopleRecordRef::GoogleAdmin(user_id))
@@ -788,7 +794,7 @@ pub struct PlaceLegalHoldRequest {
     /// `hr_roster:<provider>`, `azure_devops_identity:<key>`,
     /// `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
     /// `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
-    /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
+    /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
     /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and
     /// `account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).
     #[serde(default)]
@@ -1020,6 +1026,8 @@ mod tests {
             CanonicalLockKey::ActivityLog(2),
             CanonicalLockKey::AccountAsset(10),
             CanonicalLockKey::AccountAsset(2),
+            CanonicalLockKey::VendorContact(10),
+            CanonicalLockKey::VendorContact(2),
             CanonicalLockKey::PeopleJoinsTrainingImport(10),
             CanonicalLockKey::PeopleJoinsTrainingImport(2),
             CanonicalLockKey::PeopleJoinsScreeningImport(10),
@@ -1075,6 +1083,8 @@ mod tests {
                 CanonicalLockKey::PeopleJoinsScreeningImport(10),
                 CanonicalLockKey::PeopleJoinsTrainingImport(2),
                 CanonicalLockKey::PeopleJoinsTrainingImport(10),
+                CanonicalLockKey::VendorContact(2),
+                CanonicalLockKey::VendorContact(10),
                 CanonicalLockKey::AccountAsset(2),
                 CanonicalLockKey::AccountAsset(10),
                 CanonicalLockKey::ActivityLog(2),

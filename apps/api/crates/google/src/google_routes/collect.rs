@@ -205,7 +205,7 @@ pub(crate) async fn record_with_consent_event(
     let check_id = store::record(connection, workspace, &assessment.result)
         .await
         .map_err(|_| RecordError::Check)?;
-    // Record `google_admin_accounts` (PR.2), then the accounts of the asset inventory (PR.13),
+    // Record `google_admin_accounts` (PR.2), then the accounts of the asset inventory (PR.14),
     // strictly after all `checks` (CR.0) writes and strictly before any `access_events` (AL.0)
     // insert per `open_compliance_audit::evidence_retention::engine`.
     if let Ok(accounts) = &collection.accounts {

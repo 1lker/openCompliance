@@ -33705,7 +33705,7 @@
         "tags": [
           "data_subject_requests"
         ],
-        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -36708,6 +36708,147 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/evidence-forms": {
+      "post": {
+        "tags": [
+          "evidence_forms"
+        ],
+        "operationId": "submitEvidenceForm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitEvidenceForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original submission for the same request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFormReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Private form pinned to all selected controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFormReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid answers, reason, date or control selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, ownership or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed or retired control, or conflicting request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Form exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Plain text documents are disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evidence date is after upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Form could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/example/roster": {
       "get": {
         "tags": [
@@ -36980,6 +37121,292 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/external-findings/message-templates": {
+      "get": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "listFindingMessageTemplates",
+        "responses": {
+          "200": {
+            "description": "Workspace reply templates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MessageTemplate"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "createFindingMessageTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Previously saved reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Saved workspace reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template or duplicate title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/external-findings/message-templates/{id}": {
+      "put": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "updateFindingMessageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template or duplicate title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "deleteFindingMessageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted workspace reply"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/external-findings/{id}": {
@@ -66291,7 +66718,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
-        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -66643,7 +67070,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -77346,6 +77773,42 @@
           }
         }
       },
+      "AccessReviewDisposition": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "change",
+          "revoke"
+        ]
+      },
+      "AccessReviewEntry": {
+        "type": "object",
+        "required": [
+          "account",
+          "system",
+          "role",
+          "permissions",
+          "decision"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessReviewDisposition"
+          },
+          "permissions": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AccessReviewPage": {
         "type": "object",
         "description": "A page of access reviews, newest first.",
@@ -79061,6 +79524,7 @@
           "idMax",
           "titleMax",
           "textMax",
+          "reviewMessageMax",
           "externalCodeMax",
           "emailMax",
           "bodyLimit1k",
@@ -79157,6 +79621,12 @@
             "default": 64,
             "maximum": 64,
             "minimum": 64
+          },
+          "reviewMessageMax": {
+            "type": "integer",
+            "default": 1000,
+            "maximum": 1000,
+            "minimum": 1000
           },
           "textMax": {
             "type": "integer",
@@ -93963,6 +94433,13 @@
               "remediationOwnerMemberId"
             ],
             "properties": {
+              "regressionOf": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Start a new occurrence of a resolved or verified finding."
+              },
               "remediationOwnerMemberId": {
                 "type": "string"
               },
@@ -94526,6 +95003,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreateMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "CreateMigrationUploadRequest": {
         "type": "object",
@@ -98928,6 +99427,25 @@
             "type": "string"
           }
         }
+      },
+      "DeleteMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
       },
       "DeletionTrigger": {
         "type": "string",
@@ -105819,7 +106337,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -107361,6 +107879,35 @@
           "unavailable"
         ]
       },
+      "EvidenceFormKind": {
+        "type": "string",
+        "enum": [
+          "board_minutes",
+          "incident_tabletop",
+          "access_request",
+          "access_review"
+        ]
+      },
+      "EvidenceFormReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "documentId",
+          "version"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "EvidenceInterval": {
         "type": "string",
         "description": "Calendar-aligned collection intervals: months, quarters, half years and years.",
@@ -108599,7 +109146,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -109672,6 +110219,12 @@
                 ],
                 "format": "int32"
               },
+              "recurrences": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FindingRecurrence"
+                }
+              },
               "reportFileLimits": {
                 "oneOf": [
                   {
@@ -109745,6 +110298,30 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "FindingRecurrence": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "earlier",
+          "recordedAt"
+        ],
+        "properties": {
+          "earlier": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -110589,6 +111166,207 @@
           "waiting_on_reviewer",
           "resolved"
         ]
+      },
+      "FormAccessDecision": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "denied"
+        ]
+      },
+      "FormAnswers": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "attendees",
+              "agenda",
+              "decisions",
+              "actions",
+              "kind"
+            ],
+            "properties": {
+              "actions": {
+                "type": "string"
+              },
+              "agenda": {
+                "type": "string"
+              },
+              "attendees": {
+                "type": "string"
+              },
+              "decisions": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "board_minutes"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "scenario",
+              "participants",
+              "response",
+              "findings",
+              "actions",
+              "kind"
+            ],
+            "properties": {
+              "actions": {
+                "type": "string"
+              },
+              "findings": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "incident_tabletop"
+                ]
+              },
+              "participants": {
+                "type": "string"
+              },
+              "response": {
+                "type": "string"
+              },
+              "scenario": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "requester",
+              "system",
+              "role",
+              "justification",
+              "approver",
+              "decision",
+              "kind"
+            ],
+            "properties": {
+              "approver": {
+                "type": "string"
+              },
+              "decision": {
+                "$ref": "#/components/schemas/FormAccessDecision"
+              },
+              "justification": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "access_request"
+                ]
+              },
+              "requester": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "system": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reviewer",
+              "rows",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "access_review"
+                ]
+              },
+              "reviewer": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AccessReviewEntry"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "form",
+              "reason",
+              "kind"
+            ],
+            "properties": {
+              "form": {
+                "$ref": "#/components/schemas/EvidenceFormKind"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_applicable"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "FormControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FormEvidence": {
+        "type": "object",
+        "required": [
+          "evidenceOn",
+          "controls",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/FormAnswers"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormControl"
+            }
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
       },
       "Framework": {
         "type": "string",
@@ -127532,6 +128310,30 @@
         },
         "additionalProperties": false
       },
+      "MessageTemplate": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "MicrosoftDefenderEndpointAssessment": {
         "type": "object",
         "description": "Full assessment produced by [`assess`] and persisted inside the run's receipt.",
@@ -139653,7 +140455,7 @@
               "string",
               "null"
             ],
-            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
             "maxLength": 256,
             "minLength": 1
           },
@@ -163419,6 +164221,30 @@
         },
         "additionalProperties": false
       },
+      "SubmitEvidenceForm": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/FormEvidence"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SubmitEvidenceRequest": {
         "type": "object",
         "required": [
@@ -168628,6 +169454,25 @@
         },
         "additionalProperties": false
       },
+      "UpdateMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CreateMessageTemplate"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
       "UpdateMyNotificationPreferencesRequest": {
         "type": "object",
         "required": [
@@ -169777,6 +170622,14 @@
             "$ref": "#/components/schemas/VendorChange",
             "description": "What the latest revision changed."
           },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorContact"
+            },
+            "description": "Internal operators only. Erased records disappear from every revision.",
+            "maxItems": 50
+          },
           "contractReference": {
             "type": [
               "string",
@@ -169925,6 +170778,9 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/VendorRisk"
           },
           "securityPageUrl": {
             "type": [
@@ -170077,6 +170933,89 @@
           "reopened"
         ]
       },
+      "VendorContact": {
+        "type": "object",
+        "required": [
+          "recordId",
+          "name",
+          "role",
+          "email",
+          "phone",
+          "primary"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "recordId": {
+            "type": "string",
+            "description": "Target this people record for holds or erasure."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          }
+        }
+      },
+      "VendorContactInput": {
+        "type": "object",
+        "description": "Supply an email address, a phone number, or both.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "VendorDetail": {
         "type": "object",
         "required": [
@@ -170132,6 +171071,17 @@
           "country"
         ],
         "properties": {
+          "contacts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/VendorContactInput"
+            },
+            "description": "Replace all contacts, at most one primary. Omit to preserve, send [] to clear.",
+            "maxItems": 50
+          },
           "contractReference": {
             "type": [
               "string",
@@ -170189,6 +171139,17 @@
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VendorRiskInput",
+                "description": "Operator assessment, independent of the computed tier."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "securityPageUrl": {
             "type": [
@@ -170694,6 +171655,63 @@
             }
           }
         }
+      },
+      "VendorRisk": {
+        "type": "object",
+        "required": [
+          "inherent",
+          "residual"
+        ],
+        "properties": {
+          "inherent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VendorRiskInput": {
+        "type": "object",
+        "properties": {
+          "inherent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "Before controls. Omit to preserve or send null to clear."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "After controls. Requires an inherent level at least as high."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "VendorSignalDomain": {
         "type": "object",
@@ -173252,6 +174270,7 @@
     "emailMax": 254,
     "externalCodeMax": 64,
     "idMax": 64,
+    "reviewMessageMax": 1000,
     "textMax": 2000,
     "titleMax": 160
   },

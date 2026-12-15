@@ -107,6 +107,7 @@ async fn class_stats(
                  + (SELECT count(*) FROM training_completion_snapshots WHERE workspace_id = $1)
                  + (SELECT count(*) FROM people_joins_screening_imports WHERE workspace_id = $1)
                  + (SELECT count(*) FROM people_joins_training_imports WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM vendor_contacts WHERE workspace_id = $1)
                  + (SELECT count(*) FROM assets WHERE workspace_id = $1 AND kind = 'account')
              )::bigint AS record_count,
              (SELECT min(due_at) FROM (
@@ -145,6 +146,9 @@ async fn class_stats(
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM people_joins_training_imports
+                 WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM vendor_contacts
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM assets
@@ -248,6 +252,9 @@ async fn max_class_anchor(
                  WHERE workspace_id = $1
                  UNION ALL
                  SELECT max(imported_at) AS anchor FROM people_joins_training_imports
+                 WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(inactive_at) AS anchor FROM vendor_contacts
                  WHERE workspace_id = $1
                  UNION ALL
                  SELECT max(last_seen_at) AS anchor FROM assets
@@ -634,6 +641,28 @@ async fn bulk_update_retention_due_at(
             .await?
             .rows_affected();
 
+            let contacts = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM vendor_contacts
+                     WHERE workspace_id = $1 AND inactive_at IS NOT NULL
+                     ORDER BY id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE vendor_contacts t
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE t.inactive_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.id = locked.id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
             let account_assets = sqlx::query(
                 "WITH locked AS MATERIALIZED (
                      SELECT id
@@ -668,6 +697,7 @@ async fn bulk_update_retention_due_at(
                 + training_snapshots
                 + pj_screening
                 + pj_training
+                + contacts
                 + account_assets) as i64)
         }
         EvidenceRetentionClass::ActivityLog => {

@@ -9,6 +9,7 @@ export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdB
   /** Latest recorded report outcome; null/absent while awaiting the original report. */
   latestOutcome?: ReportOutcome | null;
 };
+
 export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"] | "reports">
   & { reports: Report[] };
 export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings" | "total"> & {
@@ -109,6 +110,9 @@ function isFindingPage(value: unknown): value is FindingPage {
 
 function hasFindingDetailsFields(value: Record<string, unknown>): boolean {
   return (value.reportFileLimits === null || isRecord(value.reportFileLimits))
+    && (value.recurrences === undefined || (Array.isArray(value.recurrences)
+      && value.recurrences.every((link) => isRecord(link) && isNonEmptyString(link.id)
+        && isNonEmptyString(link.title) && typeof link.earlier === "boolean" && isTimestamp(link.recordedAt))))
     && Array.isArray(value.reports)
     && value.reports.every(isReport)
     && (value.nextBeforeRevision == null || isPositiveSafeInteger(value.nextBeforeRevision));

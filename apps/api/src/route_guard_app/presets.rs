@@ -211,6 +211,49 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
     .await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
 
+    let form = |id: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"omar","requestId":"minutes",
+            "evidence":{"evidenceOn":"2026-01-01","controls":[{"id":id,"revision":1}],
+                "answers":{"kind":"not_applicable","form":"board_minutes","reason":"No meeting"}}
+        })
+    };
+    let path = "/api/evidence-forms";
+    assert_eq!(
+        call(&app, Method::POST, path, &owner, Some(form(&other))).await,
+        wrong_role()
+    );
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign_manager = sign_in_as(
+        &pool,
+        &app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+        &[],
+    )
+    .await;
+    let foreign = control(
+        &app,
+        &foreign_workspace,
+        ("priya", &foreign_manager),
+        "priya",
+    )
+    .await;
+    let missing = send(
+        &app,
+        Method::POST,
+        path,
+        &owner,
+        Some(form("9223372036854775807")),
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        send(&app, Method::POST, path, &owner, Some(form(&foreign))).await,
+        missing
+    );
+
     // Reads the other control, and is refused changing it or adding evidence to it.
     let (status, read) = call(
         &app,

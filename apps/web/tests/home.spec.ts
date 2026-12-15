@@ -579,6 +579,13 @@ test("keeps the whole Home when framework counts are not offered in this scope",
     if (pathname === "/api/session" || pathname === "/api/framework-packs") reads.push(pathname);
   });
   await page.route("**/api/framework-packs", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  // The shell probes privacy records only after the packs request settles. Hold the lazy Home
+  // chunk until then so an in-flight request cannot mask a second fetch on mount.
+  const shellSettled = page.waitForRequest(/\/api\/data-subject-requests(?:\?|$)/);
+  await page.route(/OverviewScreen(?:-[^/]+)?\.(?:js|tsx)(?:\?|$)/, async (route) => {
+    await shellSettled;
+    await route.continue();
+  });
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
