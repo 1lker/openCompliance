@@ -733,13 +733,17 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
     assert_eq!(page["links"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(page["links"][0], restored["link"]);
 
-    // Activity keeps the unlink and the restore, each naming the control.
+    // Activity keeps the link, the unlink and the restore, each naming the control; the restore
+    // reads as a restore, not as a second link.
     assert_eq!(setup.events("policy_control_unlinked").await, 1);
     let linked_events = setup.activity("policy_control_linked").await;
-    assert_eq!(linked_events.len(), 2, "{linked_events:?}");
+    assert_eq!(linked_events.len(), 1, "{linked_events:?}");
+    let restored_events = setup.activity("policy_control_link_restored").await;
+    assert_eq!(restored_events.len(), 1, "{restored_events:?}");
     assert!(
         linked_events
             .iter()
+            .chain(&restored_events)
             .all(|event| event["controlId"] == rules.as_str()
                 && event["policyId"] == policy.as_str())
     );
@@ -750,7 +754,8 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
         (status, &again["link"]),
         (StatusCode::OK, &restored["link"])
     );
-    assert_eq!(setup.events("policy_control_linked").await, 2);
+    assert_eq!(setup.events("policy_control_linked").await, 1);
+    assert_eq!(setup.events("policy_control_link_restored").await, 1);
 
     // Ended again by a later unlink, the first undo no longer applies.
     let (status, ended) = setup.unlink(&policy, &link, "unlink-2").await;
@@ -771,7 +776,8 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
             .await,
         (StatusCode::CONFLICT, json!({"error":"link_changed"}))
     );
-    assert_eq!(setup.events("policy_control_linked").await, 2);
+    assert_eq!(setup.events("policy_control_linked").await, 1);
+    assert_eq!(setup.events("policy_control_link_restored").await, 1);
 
     // Once the control is linked again, the old link is not brought back beside it.
     let (status, relinked) = setup.link(&policy, "link-2", &[&rules]).await;
@@ -783,7 +789,7 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
             json!({"error":"control_already_linked"})
         )
     );
-    assert_eq!(setup.events("policy_control_linked").await, 3);
+    assert_eq!(setup.events("policy_control_linked").await, 2);
 
     // Another workspace's link answers exactly like a missing one and changes nothing.
     let elsewhere = access::random_token().unwrap();
@@ -1501,14 +1507,28 @@ fn listed_titles(page: &Value) -> Vec<(String, String)> {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn packs_without_policies_add_no_row_and_shared_rows_ignore_activation_order() {
-    // Essential Eight and KVKK list no policy: the list stays empty with them active.
+    // Essential Eight lists no policy: the list stays empty with it active.
     let only = setup().await;
-    for pack in [ESSENTIAL_EIGHT, KVKK] {
-        only.set_active(pack, true).await;
-        let page = only.required_page().await;
-        assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
-        assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
-    }
+    only.set_active(ESSENTIAL_EIGHT, true).await;
+    let page = only.required_page().await;
+    assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
+    assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
+    // KVKK adds only its own three policies beside it.
+    only.set_active(KVKK, true).await;
+    let page = only.required_page().await;
+    let entries: Vec<String> = listed_titles(&page)
+        .into_iter()
+        .map(|(entry, _)| entry)
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            "breach-notification",
+            "data-storage-and-disposal-governance",
+            "special-category-data-security"
+        ],
+        "{page}"
+    );
 
     // The guide lists four policies on starter controls ISO/IEC 27001 lists too (acceptable-use,
     // access-control-rules, backup-policy, incident-response); each row reads the same whichever

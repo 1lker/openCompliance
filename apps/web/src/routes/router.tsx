@@ -261,6 +261,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("show", "entry"),
     ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
   });
+  const responsibilitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.responsibilities,
+    validateSearch: searchParams(),
+    ...screenOptions("responsibilities", () => import("./screens/ResponsibilitiesScreen")),
+  });
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
@@ -642,7 +648,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "page", "peek", "tab"),
+    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "owner", "page", "peek", "tab"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const prowlerScansRoute = createRoute({
@@ -862,6 +868,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,
+      responsibilitiesRoute,
       riskRegisterRoute,
       peopleRoute,
       incidentsRoute,

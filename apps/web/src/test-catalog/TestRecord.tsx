@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,6 +27,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  CursorPagination,
   DetailRegion,
   Facts,
   InlineFact,
@@ -40,8 +40,8 @@ import {
   RegisterTable,
   RequirementCode,
   TechnicalDetails,
-  useTabPanelIds,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -73,11 +73,13 @@ import {
 } from "./route";
 import type { TestSetting } from "./settings";
 import { testMappingsCount } from "./TestPeek";
+import { TestOwnerFact } from "./TestOwnerFact";
 import { changesSettings, TestSettingsSection } from "./TestSettings";
 import {
   readRule,
   type TestCatalogEntry,
   type TestDetachedControl,
+  type TestOwner,
   type TestRuleDetail,
   type TestRuleVersion,
   type TestRun,
@@ -260,8 +262,7 @@ function Runs({
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
-        <Pagination
-          variant="none"
+        <CursorPagination
           label="Run pages"
           page={page}
           hasMore={hasMore}
@@ -567,6 +568,8 @@ export default function TestRecord({
   const runsRequestId = useRef(0);
   /** The settings a change returned, until the test is read again. */
   const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
+  /** The owner a change returned, until the test is read again. */
+  const [ownerChanged, setOwnerChanged] = useState<{ loadedAt: Date; owner: TestOwner | null } | null>(null);
   const loaded = detail.data?.value;
   const detailLoadedAt = detail.data?.loadedAt;
   const runHref = useRunHref(
@@ -637,6 +640,7 @@ export default function TestRecord({
   const summary = current ? firstSentence(current.checks) : "";
   const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
+  const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
   const activeTab: TestTab = (tab === "settings" && settings.length === 0) || (tab === "comments" && !readsComments) ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
@@ -769,6 +773,18 @@ export default function TestRecord({
       <MetadataListItem label="Last complete run">
         {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
       </MetadataListItem>
+      {!reviewer && (
+        <MetadataListItem label="Owner">
+          <TestOwnerFact
+            access={access}
+            ruleId={entry.ruleId}
+            owner={owner}
+            onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
+            onReload={() => void detail.load()}
+            onAccessChange={onAccessChange}
+          />
+        </MetadataListItem>
+      )}
       <MetadataListItem label="Source">{providerDisplay[entry.provider].label}</MetadataListItem>
       <MetadataListItem label="Runs">{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
       <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>

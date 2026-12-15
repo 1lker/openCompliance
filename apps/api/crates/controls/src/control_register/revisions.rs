@@ -174,9 +174,9 @@ pub struct SkippedControlOwner {
 /// retry answers the same. Controls, Policies and Risks each keep their own record types.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct OwnerBatchResult<Updated, Skipped> {
-    pub(crate) updated: Vec<Updated>,
-    pub(crate) skipped: Vec<Skipped>,
+pub struct OwnerBatchResult<Updated, Skipped> {
+    pub updated: Vec<Updated>,
+    pub skipped: Vec<Skipped>,
 }
 
 impl<Updated, Skipped> Default for OwnerBatchResult<Updated, Skipped> {
@@ -514,7 +514,7 @@ pub async fn append(
 }
 
 /// The record IDs of an owner batch: 1 to [`PAGE_SIZE`] distinct positive IDs, in request order.
-pub(crate) fn batch_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
+pub fn batch_ids(raw: &[String]) -> Result<Vec<i64>, AppError> {
     if raw.is_empty() || raw.len() > PAGE_SIZE {
         return Err(invalid());
     }
@@ -581,7 +581,7 @@ pub(super) async fn current_head(
 }
 
 /// The digest an owner batch is recorded under: the new owner and the record IDs in request order.
-pub(crate) fn owner_batch_digest(owner_member_id: &str, ids: &[i64]) -> Result<Vec<u8>, AppError> {
+pub fn owner_batch_digest(owner_member_id: &str, ids: &[i64]) -> Result<Vec<u8>, AppError> {
     Ok(
         Sha256::digest(serde_json::to_vec(&(owner_member_id, ids)).map_err(|_| invalid())?)
             .to_vec(),
@@ -594,7 +594,7 @@ type RecordedOwnerBatch<Updated, Skipped> = (Vec<u8>, DbJson<OwnerBatchResult<Up
 /// The answer an earlier owner batch of `register` recorded under `request_id`, if any. It holds
 /// a lock on the request until the transaction ends, so a concurrent retry waits for the first
 /// attempt. A request ID reused for a different batch is refused.
-pub(crate) async fn replay_owner_batch<Updated, Skipped>(
+pub async fn replay_owner_batch<Updated, Skipped>(
     connection: &mut PgConnection,
     member: &Member,
     register: &str,
@@ -635,7 +635,7 @@ where
 }
 
 /// Records an owner batch's answer for [`replay_owner_batch`].
-pub(crate) async fn record_owner_batch<Updated, Skipped>(
+pub async fn record_owner_batch<Updated, Skipped>(
     connection: &mut PgConnection,
     member: &Member,
     register: &str,

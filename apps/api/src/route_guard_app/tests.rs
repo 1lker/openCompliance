@@ -2572,8 +2572,8 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
         .expect("ImportSource must remain the framework-pack oneOf union");
     assert_eq!(
         variants.len(),
-        2,
-        "ImportSource must have JSON and CSV arms"
+        3,
+        "ImportSource must have JSON, CSV and publisher-file arms"
     );
     let json_arm = variants
         .iter()
@@ -2595,6 +2595,15 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
             "licenceNote",
             "format"
         ])
+    );
+
+    let publisher_arm = variants
+        .iter()
+        .find(|variant| variant["properties"]["format"]["enum"] == json!(["publisher"]))
+        .expect("ImportSource must include the publisher variant");
+    assert_eq!(
+        publisher_arm["required"],
+        json!(["publisher", "content", "format"])
     );
 
     let import_pack = schemas

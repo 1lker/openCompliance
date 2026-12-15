@@ -319,6 +319,11 @@ pub(crate) const LATEST_UTC_OFFSET_SECONDS: i32 = 14 * 60 * 60;
 
 /// SQL predicate: a due or review date that is before today in UTC. Every overdue list
 /// uses this one definition so the same record is overdue everywhere.
+///
+/// `date` is a column or SQL expression the caller writes, never a value from a request; values
+/// always travel as bind parameters. It stays `&str` rather than `&'static str` (as the Trust
+/// Center's `listed_subprocessor_condition` takes) because some callers compose the expression
+/// from other SQL fragments first, such as the vendor review and certificate states.
 pub fn date_overdue(date: &str) -> String {
     format!("{date} < {TODAY_UTC}")
 }
@@ -475,6 +480,7 @@ pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
 pub mod readiness;
+pub mod responsibilities;
 pub mod retirement;
 pub mod reviews;
 pub mod revisions;

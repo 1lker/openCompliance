@@ -1,9 +1,14 @@
 use std::path::Path;
 
-use axum::{Router, http::StatusCode};
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
 use chrono::{Days, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use crate::{
     AppState,
@@ -12,6 +17,7 @@ use crate::{
 };
 
 const READINESS: &str = "/api/gdpr/readiness";
+const PROFILE: &str = "/api/gdpr/profile";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 fn router(pool: &PgPool) -> Router {
@@ -28,6 +34,7 @@ fn router(pool: &PgPool) -> Router {
 }
 
 struct Fixture {
+    pool: PgPool,
     app: Router,
     workspace: String,
     operator: String,
@@ -41,6 +48,7 @@ async fn fixture() -> Fixture {
     let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
     let participant = sign_in(&pool, &app, &workspace, "sam", Role::Participant).await;
     Fixture {
+        pool,
         app,
         workspace,
         operator,
@@ -84,6 +92,8 @@ async fn an_empty_workspace_reads_as_nothing_recorded_not_as_healthy() {
     assert!(body["requestRetentionDays"].is_null());
     assert_eq!(body["breaches"]["totalIncidents"], 0);
     assert_eq!(body["processors"]["personalDataVendors"], 0);
+    assert_eq!(body["reviews"]["open"], 0);
+    assert!(body["reviews"]["latestOpen"].is_null());
 
     let uk = f.read("?framework=uk-gdpr").await;
     assert_eq!(uk["framework"], "uk-gdpr");
@@ -157,21 +167,45 @@ async fn each_register_is_counted_as_its_own_page_counts_it() {
     .await;
 
     // A proposed processor receiving personal data, with no agreement recorded yet.
-    f.post(
-        "/api/vendors",
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "requestId": "vendor-1",
-            "name": "Mail relay",
-            "service": "Transactional email",
-            "ownerMemberId": "priya",
-            "dataShared": "personal",
-            "processingRole": "processor",
-            "country": "Ireland"
-        }),
-    )
-    .await;
+    let vendor = f
+        .post(
+            "/api/vendors",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "vendor-1",
+                "name": "Mail relay",
+                "service": "Transactional email",
+                "ownerMemberId": "priya",
+                "dataShared": "personal",
+                "processingRole": "processor",
+                "country": "Ireland"
+            }),
+        )
+        .await;
+    let vendor_id = vendor["vendor"]["id"].as_str().unwrap().to_owned();
+
+    // A GDPR review, where a reviewer inspects the processor's record.
+    sign_in(&f.pool, &f.app, &workspace, "daniel", Role::Reviewer).await;
+    let review = f
+        .post(
+            "/api/audit-engagements",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "review-1",
+                "title": "Article 30 review",
+                "assuranceType": "gdpr_review",
+                "reviewerMemberId": "daniel",
+                "periodFrom": "2026-01-01",
+                "periodUntil": "2026-12-31",
+                "accessStartsOn": "2026-01-01",
+                "accessEndsOn": "2099-12-31",
+                "selections": [],
+                "vendorIds": [vendor_id]
+            }),
+        )
+        .await;
 
     // A request received seventy days ago is past its one-month deadline today.
     let received_on = Utc::now()
@@ -244,6 +278,11 @@ async fn each_register_is_counted_as_its_own_page_counts_it() {
     assert_eq!(processors["activitiesWithTransfers"], 1);
     assert_eq!(processors["transfersWithoutSafeguard"], 1);
 
+    assert_eq!(body["reviews"]["open"], 1);
+    assert_eq!(body["reviews"]["closed"], 0);
+    assert_eq!(body["reviews"]["latestOpen"]["id"], review["id"]);
+    assert_eq!(body["reviews"]["latestOpen"]["title"], "Article 30 review");
+
     // The register pages count the same records.
     let (_, requests) = call(
         &f.app,
@@ -258,4 +297,94 @@ async fn each_register_is_counted_as_its_own_page_counts_it() {
         incidents["summary"]["breachesPastDeadline"],
         body["breaches"]["pastDeadline"]
     );
+}
+
+async fn put(app: &Router, cookie: &str, body: Value) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put(PROFILE)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_processor_only_workspace_has_controller_obligations_hidden() {
+    let f = fixture().await;
+    let before = f.read("").await;
+    assert!(before["profile"].is_null());
+    // Nothing recorded yet: every obligation stays in view.
+    assert_eq!(before["controllerObligationsApply"], true);
+
+    let profile = json!({
+        "workspaceId": f.workspace,
+        "memberId": "priya",
+        "role": "processor",
+        "dpoContact": "  Data protection officer, dpo@example.invalid  ",
+        "representativeContact": "",
+        "leadSupervisoryAuthority": "Data Protection Commission (Ireland)"
+    });
+    let (status, body) = put(&f.app, &f.operator, profile.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["profile"]["role"], "processor");
+    assert_eq!(
+        body["profile"]["dpoContact"],
+        "Data protection officer, dpo@example.invalid"
+    );
+    assert!(body["profile"]["representativeContact"].is_null());
+    assert_eq!(body["profile"]["updatedBy"]["id"], "priya");
+
+    let after = f.read("").await;
+    assert_eq!(after["profile"]["role"], "processor");
+    assert_eq!(after["controllerObligationsApply"], false);
+
+    let mut both = profile.clone();
+    both["role"] = json!("controller_and_processor");
+    let (status, _) = put(&f.app, &f.operator, both).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(f.read("").await["controllerObligationsApply"], true);
+
+    let mut unknown = profile.clone();
+    unknown["role"] = json!("joint_controller");
+    assert_eq!(
+        put(&f.app, &f.operator, unknown).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut long = profile.clone();
+    long["leadSupervisoryAuthority"] = json!("x".repeat(161));
+    assert_eq!(
+        put(&f.app, &f.operator, long).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut two_lines = profile.clone();
+    two_lines["dpoContact"] = json!("Name\nSecond line");
+    assert_eq!(
+        put(&f.app, &f.operator, two_lines).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let mut elsewhere = profile.clone();
+    elsewhere["workspaceId"] = json!("another-workspace");
+    assert_eq!(
+        put(&f.app, &f.operator, elsewhere).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let mut as_participant = profile;
+    as_participant["memberId"] = json!("sam");
+    let (status, body) = put(&f.app, &f.participant, as_participant).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }

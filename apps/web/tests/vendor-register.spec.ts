@@ -634,3 +634,54 @@ test("orders vendors on the server from the sort menu, keeps the order in the ad
   expect(queries.at(-1)?.get("sort")).toBeNull();
   expect(queries.at(-1)?.get("page")).toBeNull();
 });
+
+test("an operator reassigns the selected vendors in one batch and is told which ended or already-owned vendors were left unchanged", async ({ page }) => {
+  let vendors = [...allVendors];
+  await mockFilteredRegister(page, vendors);
+  await page.unroute(listPath);
+  await page.route(listPath, (route) => route.fulfill({
+    json: { access: operator, tiering, vendors, total: vendors.length, nextBefore: null, hasMore: false, owners: [omar, priya] } satisfies VendorPage,
+  }));
+  const writes: unknown[] = [];
+  await page.route("**/api/vendors/reassign-owner", (route) => {
+    writes.push(route.request().postDataJSON());
+    vendors = vendors.map((vendor) => (vendor.id === courier.id || vendor.id === payroll.id
+      ? { ...vendor, ownerMemberId: omar.id, owner: omar }
+      : vendor));
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        updated: [{ id: courier.id }, { id: payroll.id }],
+        skipped: [{ id: vault.id, reason: "unchanged" }, { id: legacyFax.id, reason: "ended" }],
+      },
+    });
+  });
+
+  await page.goto("/vendors");
+  const table = page.getByRole("table", { name: "Vendors" });
+  for (const vendor of allVendors) await table.getByRole("checkbox", { name: vendor.name }).check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected vendors" });
+  await toolbar.getByRole("button", { name: "Reassign owner", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Reassign vendor owner" });
+  const submit = dialog.getByRole("button", { name: "Reassign 4 vendors", exact: true });
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+  await submit.click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(toolbar).toHaveCount(0);
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^vendor-owner/),
+    vendorIds: [courier.id, payroll.id, vault.id, legacyFax.id],
+    ownerMemberId: omar.id,
+  }]);
+  await expect(table.getByRole("row").filter({ hasText: courier.name })).toContainText(omar.displayName);
+  const notice = page.getByRole("status").filter({ hasText: vault.name });
+  await expect(notice).toContainText(legacyFax.name);
+  await expect(notice).not.toContainText(courier.name);
+});

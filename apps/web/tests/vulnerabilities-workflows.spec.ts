@@ -508,6 +508,37 @@ test("fixing on time vs fixing late records permanent late state even after reop
   await expect(page.getByText(/previously closed late|late/i).first()).toBeVisible();
 });
 
+test("on a phone a closure facts list with a long label puts every label over its value, and beside it again on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await routeBaseSession(page, operatorA);
+  const fixed = {
+    ...makeVulnerability({ id: "303", title: "Outdated TLS 1.1 cipher suite", timeliness: "late" }),
+    status: "fixed",
+    closedTimeliness: "late",
+    everClosedLate: true,
+    closedAt: "2026-12-06T12:05:00Z",
+    closedByMemberId: operatorA.memberId,
+    closedBy: priya,
+    closureEvidenceNote: "Disabled TLS 1.1 across load balancers.",
+  } as ReturnType<typeof makeVulnerability>;
+  await page.route(/\/api\/vulnerabilities\/303$/, (route) => route.fulfill({ json: makeDetail(operatorA, fixed) }));
+
+  await page.goto("/vulnerabilities/303");
+  await expect(page.getByRole("heading", { name: fixed.title, level: 1 })).toBeVisible();
+  await page.getByRole("tab", { name: /^Closure/ }).or(page.getByRole("button", { name: /^Closure/ })).click();
+  const closure = page.locator(".oc-region").filter({ has: page.getByText("Fix & closure evidence", { exact: true }) }).last();
+  const facts = closure.locator(".oc-facts").first();
+  await expect(facts).toContainText("Fixed late");
+  // "Closure timeliness" would take more than three tenths of the 360 px list, so every label sits over its value.
+  await expect(facts).toHaveAttribute("data-oc-facts-labels-top", "true");
+  const label = await facts.locator("dt").first().boundingBox();
+  const value = await facts.locator("dd").first().boundingBox();
+  expect(value!.y).toBeGreaterThanOrEqual(label!.y + label!.height - 1);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(facts).not.toHaveAttribute("data-oc-facts-labels-top", "true");
+});
+
 test("marking false positive is refused without a reason and requires a second person", async ({ page }) => {
   let currentAccess = operatorA;
   let proposal: FalsePositiveProposal | null = null;

@@ -8,6 +8,7 @@ export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type Fil
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
+export { TimelineEntry, type TimelineChange, type TimelineEntryProps } from "./TimelineEntry";
 export { Page, type PageProps, type PageType } from "./Page";
 export {
   InsidePageContext,
@@ -18,7 +19,7 @@ export {
   type ShellPageContextValue,
 } from "./PageContext";
 export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDetails";
-export { RecordPages, type RecordPagesProps } from "./RecordPages";
+export { CursorPagination, RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
 export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
 export {

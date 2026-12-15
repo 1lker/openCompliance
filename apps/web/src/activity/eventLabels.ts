@@ -121,6 +121,16 @@ const labels = new Map<string, string>([
   ["audit_population_read", "Audit population viewed"],
   ["audit_population_exported", "Audit population exported"],
   ["audit_population_sample_drawn", "Audit samples drawn"],
+  ["audit_request_created", "Audit request made"],
+  ["audit_requests_imported", "Audit requests imported"],
+  ["audit_request_assigned", "Audit request assigned"],
+  ["audit_request_message_posted", "Audit request message posted"],
+  ["audit_request_answer_prepared", "Audit request answer prepared"],
+  ["audit_request_answer_sent", "Audit request answer sent"],
+  ["audit_request_accepted", "Audit request answer accepted"],
+  ["audit_request_returned", "Audit request answer returned"],
+  ["audit_request_withdrawn", "Audit request withdrawn"],
+  ["audit_request_attachment_read", "Audit request attachment downloaded"],
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
@@ -283,6 +293,7 @@ const labels = new Map<string, string>([
   ["connector_settings_saved", "Connector settings saved"],
   ["connector_turned_off", "Connector turned off"],
   ["connector_turned_on", "Connector turned on"],
+  ["gdpr_profile_updated", "GDPR role updated"],
   ["dsr_created", "Data subject request created"],
   ["dsr_updated", "Data subject request updated"],
   ["dsr_identity_updated", "Data subject request identity updated"],
@@ -384,6 +395,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_iso27001_soa_read",
   "audit_risk_snapshot_read",
   "audit_population_read",
+  "audit_request_attachment_read",
 ]);
 
 /** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */

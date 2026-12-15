@@ -519,6 +519,8 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
       const pack = parsePackKey(item.parentId);
       return pack ? workspaceHref("frameworks", { pack: packKey(pack) }) : workspaceHref("frameworks");
     }
+    case "responsibilities_assigned":
+      return workspaceHref("responsibilities");
     case "reviews_scheduled":
     case "evidence_collected":
       return workspaceHref("controls");

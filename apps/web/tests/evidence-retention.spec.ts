@@ -1591,7 +1591,8 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_ORIG);
-  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(1);
+  // A list row shows the fingerprint as plain monospace text; its copy button is in the redacted copy's panel.
+  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(0);
   await expect(checkRedactionsList.getByRole("button", { name: /View redacted copy red-chk-1/ })).toBeVisible();
   await expect(checkRedactionsList.getByRole("button", { name: "Download redacted copy red-chk-1" })).toHaveCount(0);
   await checkRedactionsList.getByRole("button", { name: "Actions for redacted copy red-chk-1", exact: true }).click();

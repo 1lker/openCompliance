@@ -7,6 +7,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { viewPaths } from "../src/routes/paths";
 import { arrangeActions, PageHeaderMenu, type ActionNode } from "../src/ui/pageHeaderActions";
 import { connector, routeInventory } from "./support/connectorInventory";
+import { mockNotificationChoices } from "./support/notificationChoices";
 import {
   connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, peopleJoins, routeOpenedCheck,
 } from "./support/headerViews";
@@ -348,7 +349,10 @@ const operatorViews: ViewCase[] = [
     actions: ["Import CSV", "More change register actions", "New change"],
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
-  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
+  {
+    name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"],
+    mock: (page) => mockNotificationChoices(page, () => operator),
+  },
   { name: "Connector coverage", path: viewPaths["connector-coverage"] },
   {
     name: "Vulnerabilities",
@@ -456,42 +460,57 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   const title = header.getByRole("heading", { level: 1, name: "Frameworks", exact: true });
   const primary = header.getByRole("button", { name: "Add starter controls", exact: true });
   const menu = header.getByRole("button", { name: "More framework actions", exact: true });
-  await expect(primary).toBeVisible();
-  // Measure once the framework list has loaded: before that the page shows its loading skeleton.
-  await waitForPageSettled(page);
-  const [headerBox, titleBox, primaryBox] = await Promise.all([settledBox(header), settledBox(title), settledBox(primary)]);
   if (width >= 640) {
+    await expect(primary).toBeVisible();
+    // Measure once the framework list has loaded: before that the page shows its loading skeleton.
+    await waitForPageSettled(page);
+    const [titleBox, primaryBox] = await Promise.all([settledBox(title), settledBox(primary)]);
     await expect(menu, "no menu from 640 px up").toHaveCount(0);
     expect(await actionLabels(header.locator(".oc-header-actions")), "secondary, then the primary last").toEqual(["Import custom pack", "Add starter controls"]);
     expect(Math.abs((primaryBox.y + primaryBox.height / 2) - (titleBox.y + titleBox.height / 2)), "primary level with the title")
       .toBeLessThanOrEqual(titleBox.height);
     return;
   }
-  // "Frameworks" and "Add starter controls" do not fit one 360 px line: the title keeps its whole word and the "..."
-  // and the primary wrap under it together, at the end of the header, the primary at its own width.
-  await expect(menu, "the menu sits beside the primary").toBeVisible();
-  const menuBox = await settledBox(menu);
+  // "Frameworks" and "Add starter controls" do not fit one 360 px line: both actions go into one "..." beside the
+  // title, so the header keeps one line and the area tabs sit where the Applicability statements tab puts them.
+  await expect(menu).toBeVisible();
+  await waitForPageSettled(page);
+  await expect(primary, "Add starter controls is a menu item, not a second line").toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item").toHaveCount(0);
+  const [titleBox, menuBox] = await Promise.all([settledBox(title), settledBox(menu)]);
   expect(titleBox.height, "the title keeps one line").toBeLessThan(48);
-  expect(menuBox.y, "menu shares the primary's line").toBeLessThan(primaryBox.y + primaryBox.height);
-  expect(menuBox.y + menuBox.height, "menu shares the primary's line").toBeGreaterThan(primaryBox.y);
-  expect(primaryBox.x, "primary is last in the row").toBeGreaterThan(menuBox.x);
-  expect(Math.abs(primaryBox.x + primaryBox.width - (headerBox.x + headerBox.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
-  expect(primaryBox.width, `primary keeps its own width (${Math.round(primaryBox.width)} vs ${Math.round(headerBox.width)})`)
-    .toBeLessThan(headerBox.width - 40);
-  await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
+  expect(Math.abs((menuBox.y + menuBox.height / 2) - (titleBox.y + titleBox.height / 2)), "menu level with the title")
+    .toBeLessThanOrEqual(2);
+  const tabs = page.getByRole("navigation", { name: "Frameworks sections", exact: true });
+  const catalogueTabs = await settledBox(tabs);
   await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Add starter controls", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
+  // Closing a flow the "..." opened returns focus to the "...".
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Add starter controls", exact: true }).click();
+  const starter = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(starter).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(starter).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await tabs.getByRole("link", { name: "Applicability statements", exact: true }).click();
+  await expect(header.getByRole("button", { name: "New statement", exact: true })).toBeVisible();
+  await waitForPageSettled(page);
+  const applicabilityTabs = await settledBox(tabs);
+  expect(Math.abs(applicabilityTabs.y - catalogueTabs.y), "the area tabs stay put between All frameworks and Applicability statements")
+    .toBeLessThanOrEqual(1);
 });
 
 test("at the default text size a header's primary sits on a line one title line tall, level with the title beside it", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
   const width = page.viewportSize()?.width ?? 1440;
   await mockOperatorWorkspace(page);
-  // Audits: "New engagement" fits beside the title. Frameworks below 640 px: the "..." and the primary take the line under it.
+  // Audits: "New engagement" fits beside the title. Frameworks folds its primary into the "..." below 640 px.
   for (const view of [
     { path: viewPaths.engagements, title: "Audits", primary: "New engagement", besideTitle: true },
-    { path: viewPaths.frameworks, title: "Frameworks", primary: "Add starter controls", besideTitle: width >= 640 },
+    ...(width >= 640 ? [{ path: viewPaths.frameworks, title: "Frameworks", primary: "Add starter controls", besideTitle: true }] : []),
   ]) {
     await page.goto(view.path);
     const header = pageHeader(page);

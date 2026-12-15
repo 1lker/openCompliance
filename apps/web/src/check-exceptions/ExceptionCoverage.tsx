@@ -5,8 +5,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { truncateMiddle } from "../ui/truncate";
+import { Actions, ContentStack, Facts, InlineRow, ListRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
@@ -109,7 +109,9 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
             body={(
               <InlineRow>
                 <Text type="supporting" color="secondary">Rule version {run.ruleVersion}</Text>
-                <Identifier value={run.evidenceRevisionDigest} label="run fingerprint" />
+                <MachineText type="supporting" color="secondary" title={run.evidenceRevisionDigest}>
+                  {truncateMiddle(run.evidenceRevisionDigest)}
+                </MachineText>
               </InlineRow>
             )}
           />

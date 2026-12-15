@@ -38,6 +38,8 @@ export type CatalogFilters = {
   status: TestStatusFilter[];
   framework: string[];
   allFrameworks: boolean;
+  /** Only the tests this member owns (`owner=<member ID>`). */
+  owner: string | null;
   /** Every built-in test is listed, also those that wait for their source to be connected (`show=all`). */
   showAll: boolean;
   /** The Custom rules tab lists the retired rules (`status=archived`) in place of the rules in use. */
@@ -51,6 +53,7 @@ export const EMPTY_FILTERS: CatalogFilters = {
   status: [],
   framework: [],
   allFrameworks: false,
+  owner: null,
   showAll: false,
   archived: false,
   page: 1,
@@ -109,6 +112,7 @@ export function parseTestsRoute(search: string): TestsRoute {
     ),
     framework,
     allFrameworks,
+    owner: params.get("owner")?.trim() || null,
     showAll: params.get("show") === SHOW_ALL,
     archived: listParam(params, "status").includes(ARCHIVED_STATUS),
     page: parsePage(params.get("page")),
@@ -134,6 +138,7 @@ function appendFilters(params: URLSearchParams, filters?: Partial<CatalogFilters
   for (const framework of filters?.framework ?? []) {
     if (framework !== ALL_FRAMEWORKS_PARAM) params.append("framework", framework);
   }
+  if (filters?.owner) params.set("owner", filters.owner);
   if (filters?.showAll) params.set("show", SHOW_ALL);
   if ((filters?.page ?? 1) > 1) params.set("page", String(filters!.page));
 }

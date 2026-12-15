@@ -940,7 +940,7 @@ pub async fn restore(
                 &member,
                 (id, policy_revision),
                 (control, control_revision),
-                "policy_control_linked",
+                "policy_control_link_restored",
             )
             .await?;
         }

@@ -1,14 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, CursorPagination, Region, Rows, TightStack } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
@@ -121,8 +120,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
             />
           )}
           {(page > 1 || hasMore) && (
-            <Pagination
-              variant="none"
+            <CursorPagination
               page={page}
               hasMore={hasMore}
               onChange={goTo}

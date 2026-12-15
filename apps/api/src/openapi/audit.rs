@@ -1,8 +1,9 @@
 //! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
 use crate::{
-    access_reviews, audit_engagement, data_subject_requests, evidence_retention, governance,
-    handoff_package, incidents, platform_migration, processing_activities, trust_center, vendors,
+    access_reviews, audit_engagement, data_subject_requests, evidence_retention, gdpr_profile,
+    governance, handoff_package, incidents, platform_migration, processing_activities,
+    trust_center, vendors,
 };
 
 define_openapi! {
@@ -73,6 +74,7 @@ define_openapi! {
         vendors::start_use,
         vendors::offboard,
         vendors::change_owner,
+        vendors::bulk::reassign_owner,
         vendors::reopen,
         vendors::reviews::record,
         vendors::reviews::for_risk,
@@ -113,6 +115,7 @@ define_openapi! {
         governance::nonconformities::list_revisions,
         governance::nonconformities::append_revision,
         governance::nonconformities::record_effectiveness_review,
+        gdpr_profile::update,
         processing_activities::routes::list,
         processing_activities::routes::create,
         processing_activities::routes::detail,
@@ -143,6 +146,7 @@ define_openapi! {
         incidents::routes::update,
         incidents::routes::change_state,
         incidents::routes::change_owner,
+        incidents::bulk::reassign_owner,
         incidents::routes::change_severity,
         incidents::routes::list_timeline,
         incidents::routes::append_timeline,
@@ -202,6 +206,18 @@ define_openapi! {
         audit_engagement::populations::release,
         audit_engagement::populations::draw_samples,
         audit_engagement::populations::export,
+        audit_engagement::requests::list,
+        audit_engagement::requests::create,
+        audit_engagement::requests::import,
+        audit_engagement::requests::read,
+        audit_engagement::requests::assign,
+        audit_engagement::requests::post_message,
+        audit_engagement::requests::withdraw,
+        audit_engagement::requests::prepare_answer,
+        audit_engagement::requests::send_answer,
+        audit_engagement::requests::discard_answer,
+        audit_engagement::requests::decide_answer,
+        audit_engagement::requests::download_attachment,
         access_reviews::list,
         access_reviews::start,
         access_reviews::read,

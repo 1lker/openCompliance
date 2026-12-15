@@ -1,11 +1,10 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { CalendarDate } from "../WorkspaceOverview";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
+import { ContentStack, CursorPagination, InlineFacts, Rows, TightStack } from "../ui/layout";
 import { accessEndFacts } from "./EngagementList";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
@@ -106,8 +105,7 @@ export function ReviewerStartList({
         </Rows>
       )}
       {(page > 1 || hasMore) && (
-        <Pagination
-          variant="none"
+        <CursorPagination
           label="Your engagement pages"
           page={page}
           hasMore={hasMore}

@@ -1,10 +1,8 @@
-import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { Facts, InlineRow, TightStack, TimelineEntry, type TimelineChange } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { WrittenText } from "../ui/WrittenText";
@@ -34,12 +32,7 @@ import type {
   NonconformityRevision,
 } from "./types";
 
-type FieldChange = {
-  key: string;
-  label: string;
-  before?: ReactNode;
-  after: ReactNode;
-};
+type FieldChange = TimelineChange;
 
 type SnapshotFact = {
   key: string;
@@ -122,56 +115,20 @@ function formatInputItem(item: ManagementReviewInputItem | undefined): string {
     : REVIEW_INPUT_STATUS_LABELS.not_applicable;
 }
 
-function RevisionChanges({
-  changes,
-  showNoChange,
-  hasUnseenFields,
-}: {
-  changes: readonly FieldChange[];
-  showNoChange: boolean;
-  hasUnseenFields: boolean;
-}) {
-  if (changes.length === 0) {
-    if (!showNoChange) return null;
-    return hasUnseenFields
-      ? <Text color="secondary">No visible field changes.</Text>
-      : <Text color="secondary">No fields changed.</Text>;
-  }
+function noChangesText(showNoChange: boolean, hasUnseenFields: boolean): string | undefined {
+  if (!showNoChange) return undefined;
+  return hasUnseenFields ? "No visible field changes." : "No fields changed.";
+}
+
+function FullRevisionFacts({ facts }: { facts: readonly SnapshotFact[] }) {
   return (
-    <Facts placement="stack" aria-label="Changed fields">
-      {changes.map((change) => (
-        <MetadataListItem key={change.key} label={change.label}>
-          {change.before !== undefined ? (
-            <TightStack>
-              <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                <Text type="supporting" color="secondary">Was</Text>
-                {change.before}
-              </InlineRow>
-              <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                <Text type="supporting" color="secondary">Now</Text>
-                {change.after}
-              </InlineRow>
-            </TightStack>
-          ) : (
-            change.after
-          )}
+    <Facts placement="stack" aria-label="Full revision">
+      {facts.map((fact) => (
+        <MetadataListItem key={fact.key} label={fact.label}>
+          {fact.value}
         </MetadataListItem>
       ))}
     </Facts>
-  );
-}
-
-function FullRevisionCollapsible({ facts }: { facts: readonly SnapshotFact[] }) {
-  return (
-    <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-      <Facts placement="stack" aria-label="Full revision">
-        {facts.map((fact) => (
-          <MetadataListItem key={fact.key} label={fact.label}>
-            {fact.value}
-          </MetadataListItem>
-        ))}
-      </Facts>
-    </Collapsible>
   );
 }
 
@@ -229,6 +186,7 @@ function diffAuditRevisions(
       changes.push({
         key: "scope",
         label: "Scope",
+        isProse: true,
         before: <WrittenText>{previous.scope}</WrittenText>,
         after: <WrittenText>{rev.scope}</WrittenText>,
       });
@@ -237,6 +195,7 @@ function diffAuditRevisions(
       changes.push({
         key: "criteria",
         label: "Criteria",
+        isProse: true,
         before: <WrittenText>{previous.criteria}</WrittenText>,
         after: <WrittenText>{rev.criteria}</WrittenText>,
       });
@@ -245,6 +204,7 @@ function diffAuditRevisions(
       changes.push({
         key: "independenceNote",
         label: "Independence note",
+        isProse: true,
         before: <WrittenText>{previous.independenceNote}</WrittenText>,
         after: <WrittenText>{rev.independenceNote}</WrittenText>,
       });
@@ -253,6 +213,7 @@ function diffAuditRevisions(
       changes.push({
         key: "independenceConflictReason",
         label: "Independence conflict reason",
+        isProse: true,
         before: previous.independenceConflictReason ? <WrittenText>{previous.independenceConflictReason}</WrittenText> : <Absent />,
         after: rev.independenceConflictReason ? <WrittenText>{rev.independenceConflictReason}</WrittenText> : <Absent />,
       });
@@ -315,6 +276,7 @@ function diffAuditRevisions(
       changes.push({
         key: "testingGuardrails",
         label: "Safe testing boundaries",
+        isProse: true,
         before: previous.testingGuardrails ? <WrittenText>{previous.testingGuardrails}</WrittenText> : <Absent />,
         after: rev.testingGuardrails ? <WrittenText>{rev.testingGuardrails}</WrittenText> : <Absent />,
       });
@@ -323,6 +285,7 @@ function diffAuditRevisions(
       changes.push({
         key: "areasCovered",
         label: "Areas covered",
+        isProse: true,
         before: previous.areasCovered ? <WrittenText>{previous.areasCovered}</WrittenText> : <Absent />,
         after: rev.areasCovered ? <WrittenText>{rev.areasCovered}</WrittenText> : <Absent />,
       });
@@ -331,6 +294,7 @@ function diffAuditRevisions(
       changes.push({
         key: "evidenceReviewed",
         label: "Evidence reviewed",
+        isProse: true,
         before: previous.evidenceReviewed ? <WrittenText>{previous.evidenceReviewed}</WrittenText> : <Absent />,
         after: rev.evidenceReviewed ? <WrittenText>{rev.evidenceReviewed}</WrittenText> : <Absent />,
       });
@@ -339,6 +303,7 @@ function diffAuditRevisions(
       changes.push({
         key: "summary",
         label: "Summary",
+        isProse: true,
         before: previous.summary ? <WrittenText>{previous.summary}</WrittenText> : <Absent />,
         after: rev.summary ? <WrittenText>{rev.summary}</WrittenText> : <Absent />,
       });
@@ -425,26 +390,17 @@ export function InternalAuditRevisionItem({
   ];
 
   return (
-    <ListItem
-      label={(
-        <InlineRow>
-          <Text type="label">Revision {rev.revision}</Text>
-          <AuditStatusText status={rev.status} />
-          {rev.revision === 1 && <Text type="supporting" color="secondary">Created</Text>}
-        </InlineRow>
-      )}
-      description={(
-        <ContentStack>
-          <InlineFacts>
-            <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
-            <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
-          </InlineFacts>
-          {rev.revision > 1 && (
-            <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={hasUnseenFields} />
-          )}
-          <FullRevisionCollapsible facts={snapshot} />
-        </ContentStack>
-      )}
+    <TimelineEntry
+      title={`Revision ${rev.revision}`}
+      status={<AuditStatusText status={rev.status} />}
+      meta={[
+        rev.revision === 1 && "Created",
+        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        <DateText key="at" value={rev.revisedAt} withTime />,
+      ]}
+      changes={rev.revision > 1 ? changes : undefined}
+      noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, hasUnseenFields) : undefined}
+      full={<FullRevisionFacts facts={snapshot} />}
     />
   );
 }
@@ -481,6 +437,7 @@ function diffReviewRevisions(
     changes.push({
       key: "summary",
       label: "Summary",
+      isProse: true,
       before: previous.summary ? <WrittenText>{previous.summary}</WrittenText> : <Absent />,
       after: rev.summary ? <WrittenText>{rev.summary}</WrittenText> : <Absent />,
     });
@@ -508,6 +465,7 @@ function diffReviewRevisions(
       changes.push({
         key: `input:${canonical.key}`,
         label: canonical.topic,
+        isProse: true,
         before: <WrittenText>{beforeText}</WrittenText>,
         after: <WrittenText>{afterText}</WrittenText>,
       });
@@ -520,6 +478,7 @@ function diffReviewRevisions(
     changes.push({
       key: "decisions",
       label: "Decisions",
+      isProse: true,
       before: prevDecisions ? <WrittenText>{prevDecisions}</WrittenText> : <Absent />,
       after: nextDecisions ? <WrittenText>{nextDecisions}</WrittenText> : <Absent />,
     });
@@ -646,27 +605,18 @@ export function ManagementReviewRevisionItem({
   ];
 
   return (
-    <ListItem
-      label={(
-        <InlineRow>
-          <Text type="label">Revision {rev.revision}</Text>
-          <ReviewStatusText status={rev.status} />
-          {rev.revision === 1 && <Text type="supporting" color="secondary">Created</Text>}
-        </InlineRow>
-      )}
-      description={(
-        <ContentStack>
-          <InlineFacts>
-            <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
-            <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
-            <InlineFact>{coveredCount} of {MANAGEMENT_REVIEW_INPUTS.length} topics covered</InlineFact>
-          </InlineFacts>
-          {rev.revision > 1 && (
-            <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={hasUnseenFields} />
-          )}
-          <FullRevisionCollapsible facts={snapshot} />
-        </ContentStack>
-      )}
+    <TimelineEntry
+      title={`Revision ${rev.revision}`}
+      status={<ReviewStatusText status={rev.status} />}
+      meta={[
+        rev.revision === 1 && "Created",
+        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        <DateText key="at" value={rev.revisedAt} withTime />,
+        `${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} topics covered`,
+      ]}
+      changes={rev.revision > 1 ? changes : undefined}
+      noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, hasUnseenFields) : undefined}
+      full={<FullRevisionFacts facts={snapshot} />}
     />
   );
 }
@@ -719,6 +669,7 @@ function diffNonconformityRevisions(
       changes.push({
         key: "dueReason",
         label: "Due date note",
+        isProse: true,
         before: previous.dueReason ? <WrittenText>{previous.dueReason}</WrittenText> : <Absent />,
         after: rev.dueReason ? <WrittenText>{rev.dueReason}</WrittenText> : <Absent />,
       });
@@ -735,6 +686,7 @@ function diffNonconformityRevisions(
       changes.push({
         key: "description",
         label: "Description",
+        isProse: true,
         before: <WrittenText>{previous.description}</WrittenText>,
         after: <WrittenText>{rev.description}</WrittenText>,
       });
@@ -743,6 +695,7 @@ function diffNonconformityRevisions(
       changes.push({
         key: "correction",
         label: "Immediate correction",
+        isProse: true,
         before: previous.correction ? <WrittenText>{previous.correction}</WrittenText> : <Absent />,
         after: rev.correction ? <WrittenText>{rev.correction}</WrittenText> : <Absent />,
       });
@@ -751,6 +704,7 @@ function diffNonconformityRevisions(
       changes.push({
         key: "rootCause",
         label: "Root cause",
+        isProse: true,
         before: previous.rootCause ? <WrittenText>{previous.rootCause}</WrittenText> : <Absent />,
         after: rev.rootCause ? <WrittenText>{rev.rootCause}</WrittenText> : <Absent />,
       });
@@ -759,6 +713,7 @@ function diffNonconformityRevisions(
       changes.push({
         key: "correctiveAction",
         label: "Corrective action",
+        isProse: true,
         before: previous.correctiveAction ? <WrittenText>{previous.correctiveAction}</WrittenText> : <Absent />,
         after: rev.correctiveAction ? <WrittenText>{rev.correctiveAction}</WrittenText> : <Absent />,
       });
@@ -821,29 +776,21 @@ export function NonconformityRevisionItem({
   ];
 
   return (
-    <ListItem
-      label={(
-        <InlineRow>
-          <Text type="label">Revision {rev.revision}</Text>
-          <NonconformityStatusText status={rev.status} />
-          {rev.revision === 1 && <Text type="supporting" color="secondary">Created</Text>}
-          {rev.handover && <Text type="supporting" color="secondary">Handed over</Text>}
-        </InlineRow>
-      )}
-      description={(
-        <ContentStack>
-          <InlineFacts>
-            <InlineFact>{rev.revisedBy ? personName(rev.revisedBy) : "Recorded"}</InlineFact>
-            <InlineFact><DateText value={rev.revisedAt} withTime /></InlineFact>
-            <InlineFact>Due <DateText value={rev.dueOn} /></InlineFact>
-          </InlineFacts>
-          {rev.revision > 1 && (
-            <RevisionChanges changes={changes} showNoChange={previous !== undefined} hasUnseenFields={false} />
-          )}
-          {rev.handover && <WrittenText as="p">{rev.handover.reason}</WrittenText>}
-          <FullRevisionCollapsible facts={snapshot} />
-        </ContentStack>
-      )}
-    />
+    <TimelineEntry
+      title={`Revision ${rev.revision}`}
+      status={<NonconformityStatusText status={rev.status} />}
+      meta={[
+        rev.revision === 1 && "Created",
+        rev.handover && "Handed over",
+        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        <DateText key="at" value={rev.revisedAt} withTime />,
+        <Fragment key="due">Due <DateText value={rev.dueOn} /></Fragment>,
+      ]}
+      changes={rev.revision > 1 ? changes : undefined}
+      noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, false) : undefined}
+      full={<FullRevisionFacts facts={snapshot} />}
+    >
+      {rev.handover && <WrittenText as="p">{rev.handover.reason}</WrittenText>}
+    </TimelineEntry>
   );
 }

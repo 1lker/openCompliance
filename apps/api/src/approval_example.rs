@@ -15,8 +15,10 @@ use crate::{
     github_store, members::example_roster as roster, oidc_store,
 };
 
+mod audit_requests;
 mod connectors;
 pub(crate) mod content;
+mod privacy;
 mod program;
 mod program_content;
 mod samples;

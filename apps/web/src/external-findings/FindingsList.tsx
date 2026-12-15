@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -11,7 +10,7 @@ import { type MemberViewer, SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../p
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, CursorPagination, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -176,8 +175,7 @@ export function FindingsList({
   }];
 
   const pagination = (route.after !== null || nextAfter !== null) ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label="External findings pages"
       page={pageNumber}
       hasMore={nextAfter !== null}
