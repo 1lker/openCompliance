@@ -229,6 +229,15 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     };
     let (router, tasks) =
         schedulers::start_and_layer(&state, router, extensions, hr_connectors).await?;
+    // The public example keeps its heavy reads once answered; read them now, while nobody waits.
+    let warming = state.access.read_only.then(|| {
+        let (state, router) = (state.clone(), router.clone());
+        tokio::spawn(async move {
+            if let Err(error) = approval_example::content::warm(&state, &router).await {
+                tracing::warn!(%error, "Could not read the public example's heavy reads ahead");
+            }
+        })
+    });
     let metrics_server = metrics_listener.map(|listener| listener.spawn(state));
     let signal = tokio::spawn({
         let stop = stop.clone();
@@ -243,6 +252,9 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     }
     let site = finish_site(trust_center_server, &stop).await;
     signal.abort();
+    if let Some(warming) = warming {
+        warming.abort();
+    }
     tasks.abort_all().await;
     result?;
     site?;

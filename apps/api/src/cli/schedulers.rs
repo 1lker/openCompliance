@@ -73,20 +73,30 @@ pub(super) async fn start_and_layer(
     } else {
         None
     };
-    let evidence_schedule =
-        tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
-    let evidence_retention_job = tokio::spawn(evidence_retention::job::run(
-        state.pool.clone(),
-        state.evidence_store.clone(),
-    ));
-    let policy_distribution_schedule = tokio::spawn(
-        control_register::policies::distribution::run_schedule(state.pool.clone()),
-    );
+    // The public example refuses every change and holds only synthetic data that never ages out,
+    // so nothing runs in its background: on the small machine it runs on, these jobs only competed
+    // with visitors for the database.
+    let background = !state.access.read_only;
+    let evidence_schedule = background
+        .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
+    let evidence_retention_job = background.then(|| {
+        tokio::spawn(evidence_retention::job::run(
+            state.pool.clone(),
+            state.evidence_store.clone(),
+        ))
+    });
+    let policy_distribution_schedule = background.then(|| {
+        tokio::spawn(control_register::policies::distribution::run_schedule(
+            state.pool.clone(),
+        ))
+    });
     let dns = email_domain::system_resolver();
-    let email_domains = tokio::spawn(email_domain::run_scheduled(
-        state.pool.clone(),
-        Arc::clone(&dns),
-    ));
+    let email_domains = background.then(|| {
+        tokio::spawn(email_domain::run_scheduled(
+            state.pool.clone(),
+            Arc::clone(&dns),
+        ))
+    });
     let google = enabled_or_off(
         "Google Workspace",
         google_routes::Config::load(&state.access, oidc),
@@ -355,11 +365,13 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
-    let notifier = tokio::spawn(notifications::worker::run(
-        state.clone(),
-        notifier_config.clone(),
-        startup.notification_seal.clone(),
-    ));
+    let notifier = background.then(|| {
+        tokio::spawn(notifications::worker::run(
+            state.clone(),
+            notifier_config.clone(),
+            startup.notification_seal.clone(),
+        ))
+    });
 
     router = router
         .layer(Extension(dns))
@@ -517,14 +529,14 @@ pub(super) async fn start_and_layer(
 
     let handles = [
         scheduler,
-        Some(evidence_schedule),
-        Some(evidence_retention_job),
-        Some(policy_distribution_schedule),
-        Some(email_domains),
+        evidence_schedule,
+        evidence_retention_job,
+        policy_distribution_schedule,
+        email_domains,
         google_scheduler,
         google_cloud_schedule,
         slack_schedule,
-        Some(notifier),
+        notifier,
         azure_schedule,
         aws_schedule,
         entra_schedule,

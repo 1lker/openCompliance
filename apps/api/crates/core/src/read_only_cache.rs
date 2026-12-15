@@ -1,0 +1,129 @@
+//! The public example's heavy reads, kept once answered. The public example refuses every change
+//! (`AccessPolicy::read_only`), so what these reads answer a member stays the same until the
+//! server restarts; on the small machine it runs on, answering them again for every visitor kept
+//! the database busy for tens of seconds. Nothing else is ever cached: a server that is not
+//! read-only never enters this module's cache.
+
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
+
+use axum::{
+    body::{Body, Bytes, to_bytes},
+    extract::{Request, State},
+    http::{HeaderMap, Method, StatusCode, header},
+    middleware::Next,
+    response::Response,
+};
+
+use crate::AppState;
+
+/// The reads that read every connector's results across the workspace. Each answers per member
+/// and query string.
+pub const CACHED_PATHS: [&str; 3] = [
+    "/api/connector-coverage",
+    "/api/connectors/inventory",
+    "/api/test-catalog",
+];
+
+/// The largest answer kept, and the most answers: one per member, path and query string.
+const BODY_LIMIT: usize = 8 * 1024 * 1024;
+const MAX_ENTRIES: usize = 128;
+
+#[derive(Clone)]
+struct Answer {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Bytes,
+}
+
+impl Answer {
+    fn response(&self) -> Response {
+        let mut response = Response::new(Body::from(self.body.clone()));
+        *response.status_mut() = self.status;
+        *response.headers_mut() = self.headers.clone();
+        response
+    }
+}
+
+/// Answers by member and path with query.
+static ANSWERS: LazyLock<Mutex<HashMap<(String, String), Answer>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Whether the read at `path` is kept once answered on a read-only server.
+pub fn cached_path(path: &str) -> bool {
+    CACHED_PATHS.contains(&path)
+}
+
+/// The member a current session belongs to, without opening the route's guard: a request whose
+/// session cannot be read goes to the route, which answers it as it always does.
+async fn session_member(state: &AppState, headers: &HeaderMap) -> Option<String> {
+    let digest = state.access.session_digest(headers)?;
+    sqlx::query_scalar::<_, String>(
+        "SELECT member_id FROM sessions
+         WHERE digest = $1 AND expires_at > statement_timestamp()",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&state.pool)
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Serves a kept answer to the same member's same read, and keeps each successful answer of a
+/// cached read on a read-only server. Every other request passes through untouched.
+pub async fn layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if !state.access.read_only
+        || request.method() != Method::GET
+        || !cached_path(request.uri().path())
+    {
+        return next.run(request).await;
+    }
+    let Some(member) = session_member(&state, request.headers()).await else {
+        return next.run(request).await;
+    };
+    let key = (member, request.uri().to_string());
+    if let Some(answer) = ANSWERS
+        .lock()
+        .ok()
+        .and_then(|answers| answers.get(&key).cloned())
+    {
+        return answer.response();
+    }
+    let response = next.run(request).await;
+    if response.status() != StatusCode::OK || response.headers().contains_key(header::SET_COOKIE) {
+        return response;
+    }
+    let (parts, body) = response.into_parts();
+    let Ok(body) = to_bytes(body, BODY_LIMIT).await else {
+        return Response::builder()
+            .status(StatusCode::INTERNAL_SERVER_ERROR)
+            .body(Body::empty())
+            .unwrap_or_default();
+    };
+    let answer = Answer {
+        status: parts.status,
+        headers: parts.headers,
+        body,
+    };
+    if let Ok(mut answers) = ANSWERS.lock()
+        && answers.len() < MAX_ENTRIES
+    {
+        answers.insert(key, answer.clone());
+    }
+    answer.response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_heavy_reads_are_kept() {
+        assert!(cached_path("/api/connector-coverage"));
+        assert!(cached_path("/api/test-catalog"));
+        assert!(!cached_path("/api/test-catalog/rules/aws-s3-public-access"));
+        assert!(!cached_path("/api/session"));
+    }
+}
