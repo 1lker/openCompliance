@@ -77196,13 +77196,6 @@
           "organization"
         ],
         "properties": {
-          "apiBaseUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Test-only loopback override; absent in production builds."
-          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -77236,13 +77229,6 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
-          },
-          "tokenEndpointUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -78828,13 +78814,6 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
-          },
-          "apiBaseUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -133793,7 +133772,6 @@
           "owner",
           "createdBy",
           "reviewIntervalMonths",
-          "template",
           "inForceRevision",
           "effectiveFrom",
           "nextReviewOn",
@@ -133885,7 +133863,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PolicyTemplateOrigin",
-                "description": "The starter template this policy was started from, if any."
+                "description": "The starter template this policy was started from; absent for a policy written from scratch."
               },
               {
                 "type": "null"
