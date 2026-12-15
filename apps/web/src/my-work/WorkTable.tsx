@@ -1,6 +1,6 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
@@ -23,7 +23,10 @@ import {
   type WorkItem,
   type WorkKind,
 } from "./transport";
-import { workTitleId } from "./useMyWork";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { FailedChecksPeek, type FailedGroup } from "./FailedChecksPeek";
+import { useCheckAccounts, workTitleId } from "./useMyWork";
 
 export const kindLabels: Record<WorkKind, string> = {
   control_review: "Control review",
@@ -325,10 +328,51 @@ export function WorkRows({
   selection?: WorkRowSelection;
   isBusy?: boolean;
 }) {
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
+    && rows.some((row) => row.kind === "failed_check" && row.checkId && !row.selfReported));
+  const groups = new Map<string, FailedGroup>();
+  const byRow = new Map<string, FailedGroup>();
+  for (const row of rows) {
+    if (row.kind !== "failed_check" || !row.checkId || row.selfReported || isBulkSelectable(row)) continue;
+    const account = accounts?.get(row.checkId);
+    if (!account) continue;
+    const key = JSON.stringify([account.provider, account.targetId]);
+    const group = groups.get(key) ?? { ...account, checks: [] as QueueRow[] };
+    group.checks.push(row);
+    groups.set(key, group);
+    byRow.set(row.rowKey, group);
+  }
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const opened = openKey && !activePeekKey ? byRow.get(openKey) : undefined;
+  if (openKey && !byRow.has(openKey)) setOpenKey(null);
   const groupHasSelectableRows = Boolean(selection) && rows.some(isBulkSelectable);
-  return (
+  const list = (
     <Rows aria-labelledby={headingId} aria-busy={isBusy}>
       {rows.map((item) => {
+        const account = byRow.get(item.rowKey);
+        if (account && account.checks.length > 1) {
+          if (account.checks[0] !== item) return null;
+          const connector = providerDisplay[account.provider].label;
+          return (
+            <ListRow
+              key={item.rowKey}
+              titleId={workTitleId(item.rowKey)}
+              title={<Mark inline kind="connector" id={account.provider}>{account.checks.length} failed checks</Mark>}
+              meta={<InlineFacts items={[connector, item.detail || account.targetId]} />}
+              isCurrent={account === opened || account.checks.some((row) => row.rowKey === activePeekKey)}
+              selection={selection ? null : undefined}
+              onActivate={() => {
+                if (activePeekKey) {
+                  const params = new URLSearchParams(search);
+                  params.delete("peek");
+                  onNavigateSearch(`?${params}`, { unwindPeek: true, settled: true });
+                }
+                setOpenKey(item.rowKey);
+              }}
+            />
+          );
+        }
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
         const peekable = isPeekableWorkItem(item, access);
@@ -387,5 +431,19 @@ export function WorkRows({
         );
       })}
     </Rows>
+  );
+  return (
+    <>
+      {list}
+      {opened && opened.checks.length > 1 && (
+        <FailedChecksPeek
+          key={openKey}
+          group={opened}
+          access={access}
+          onOpen={onOpen}
+          onClose={() => setOpenKey(null)}
+        />
+      )}
+    </>
   );
 }
