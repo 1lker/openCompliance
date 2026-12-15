@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 186] {
+fn writers() -> [Writer; 187] {
     [
         Writer {
             name: "drafting settings",
@@ -1797,6 +1797,13 @@ fn writers() -> [Writer; 186] {
                 })
             },
             event: Some("trust_center_document_updated"),
+        },
+        Writer {
+            name: "create a HIPAA security risk assessment",
+            method: Method::POST,
+            path: "/api/hipaa-sra/assessments",
+            body: |_, _| json!({ "title": "Policy lock assessment", "requestId": "sra-lock" }),
+            event: Some("hipaa_sra_assessment_created"),
         },
     ]
 }

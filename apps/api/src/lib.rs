@@ -69,6 +69,7 @@ mod google_routes;
 mod governance;
 mod handoff_package;
 mod heroku_connector;
+mod hipaa_sra;
 mod incidents;
 mod intune;
 mod jamf_pro;

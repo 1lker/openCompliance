@@ -701,6 +701,23 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("isms_objective_recorded", "ISMS objective recorded"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
+        "hipaa_sra_assessment_created",
+        "HIPAA security risk assessment created",
+    ),
+    (
+        "hipaa_sra_version_completed",
+        "HIPAA security risk assessment version completed",
+    ),
+    (
+        "hipaa_sra_version_started",
+        "HIPAA security risk assessment version started",
+    ),
+    ("hipaa_sra_risk_linked", "HIPAA threat linked to a risk"),
+    (
+        "hipaa_sra_exported",
+        "HIPAA security risk assessment exported",
+    ),
+    (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
     ),

@@ -2,6 +2,7 @@
 
 mod controls;
 mod evidence;
+mod hipaa_sra;
 mod people;
 mod policies;
 mod program;
@@ -15,6 +16,7 @@ pub fn routes() -> ApiRoutes {
         .merge(controls::routes())
         .merge(policies::routes())
         .merge(program::routes())
+        .merge(hipaa_sra::routes())
         .merge(evidence::routes())
         .merge(registers::routes())
         .merge(people::routes())
