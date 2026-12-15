@@ -755,7 +755,7 @@ async fn a_workspace_keeps_at_most_the_active_trainings_its_list_shows() {
         .create("one-too-many", json!({ "title": "One too many" }))
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-    assert_eq!(refused["code"], "training_limit");
+    assert_eq!(refused["error"], "training_limit");
     // Every active training is on the list.
     let (status, list) = fixture.get(TRAININGS, &fixture.priya).await;
     assert_eq!(status, StatusCode::OK, "{list}");

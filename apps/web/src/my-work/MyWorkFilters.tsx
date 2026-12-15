@@ -1,10 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { FilterBar, ViewTabs } from "../ui/layout";
+import { FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
   workGroupKeys,
@@ -215,18 +214,9 @@ export function MyWorkFilterBar({
   const filterBar = hasFilterControls ? (
     <FilterBar label="Filter work queue" count={countNode}>
       {hasSecondaryControls && (narrow ? (
-        <Collapsible
-          defaultIsOpen={secondaryCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {secondaryCount > 0 ? `Filters (${secondaryCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {secondaryControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={secondaryCount}>
+{secondaryControls}
+</NarrowFilters>
       ) : secondaryControls)}
       {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
     </FilterBar>

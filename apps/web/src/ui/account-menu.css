@@ -31,3 +31,25 @@
     min-block-size: var(--spacing-11);
   }
 }
+
+/* The sidebar account row keeps its role and its workspace on a line each, cut with an ellipsis instead of wrapping,
+ * so the row stays three lines high whatever the role says. The trigger's name says them in full. */
+.oc-account-trigger .oc-person,
+.oc-account-trigger .oc-person-text,
+.oc-account-trigger > span,
+.oc-account-trigger > span > span:first-child {
+  min-inline-size: 0;
+}
+
+.oc-account-trigger .oc-facts-line > .oc-fact {
+  display: block;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-account-trigger .oc-facts-line > .oc-fact::before {
+  content: none;
+}

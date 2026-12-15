@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -25,6 +24,7 @@ import {
   RegisterTable,
   RowSummary,
   ViewTabs,
+  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -635,18 +635,9 @@ export default function IncidentsRegister({
     >
       {searchInput}
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={activeFacetCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetSelectors}
+</NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   ) : undefined;
@@ -771,7 +762,7 @@ export default function IncidentsRegister({
         ) : page && filtered ? (
           <EmptyState
             isCompact
-            headingLevel={3}
+            headingLevel={2}
             title={`No ${noun} match`}
             description="Change or clear the filters to see more records."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
@@ -779,7 +770,7 @@ export default function IncidentsRegister({
         ) : page && (
           <EmptyState
             isCompact
-            headingLevel={3}
+            headingLevel={2}
             title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
             description={isExercises
               ? (canManage

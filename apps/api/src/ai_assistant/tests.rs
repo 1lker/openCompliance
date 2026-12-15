@@ -518,10 +518,21 @@ async fn every_active_token_stays_listed_so_it_can_be_revoked() {
         .await;
         assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
     }
-    let read = send(&app, Method::GET, ACCESS, Credentials::Session(&admin), None).await;
+    let read = send(
+        &app,
+        Method::GET,
+        ACCESS,
+        Credentials::Session(&admin),
+        None,
+    )
+    .await;
     let listed = read.body["tokens"].as_array().unwrap();
     assert_eq!(listed.len(), 50);
-    assert_eq!(listed[0]["id"], json!(oldest), "the active token is listed first");
+    assert_eq!(
+        listed[0]["id"],
+        json!(oldest),
+        "the active token is listed first"
+    );
 
     // A member holds at most MAX_ACTIVE_TOKENS active tokens at once.
     for index in 1..MAX_ACTIVE_TOKENS {
@@ -529,9 +540,12 @@ async fn every_active_token_stays_listed_so_it_can_be_revoked() {
     }
     let refused = create_token(&app, &admin, "one-too-many").await;
     assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
-    assert_eq!(refused.body["code"], json!("ai_assistant_token_limit"));
+    assert_eq!(refused.body["error"], json!("ai_assistant_token_limit"));
     // Repeating a request that already made a token still answers it.
-    assert_eq!(create_token(&app, &admin, "active-1").await.status, StatusCode::OK);
+    assert_eq!(
+        create_token(&app, &admin, "active-1").await.status,
+        StatusCode::OK
+    );
     // Revoking one makes room again.
     let revoked = send(
         &app,
