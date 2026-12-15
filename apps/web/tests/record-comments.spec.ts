@@ -315,7 +315,9 @@ test("a comment that is too long is not sent and stays in the box to be shortene
 test("a mention of someone who is no longer among the readers is neither sent nor put back as a member ID", () => {
   const draft = "Ask <@gone-member> and <@lena-park> to confirm";
   const sent = draftToComment(draft, [lena]);
-  expect(sent).toEqual({ body: "Ask  and @Lena Park to confirm", mentionMemberIds: ["lena-park"] });
+  // The composer is told a mention was dropped, so it keeps the draft and says so instead of sending it.
+  expect(sent).toEqual({ body: "Ask  and @Lena Park to confirm", mentionMemberIds: ["lena-park"], droppedMentions: 1 });
+  expect(draftToComment("<@gone-member>", [lena])).toEqual({ body: "", mentionMemberIds: [], droppedMentions: 1 });
   const restored = draftParts(draft, [lena]).map((part) => ("mention" in part ? `@${part.mention.displayName}` : part.text)).join("");
   expect(restored).toBe(sent.body);
 });

@@ -18,6 +18,7 @@ use crate::{
     github_routes::tests::harness::skewed_pool,
 };
 
+mod bulk_owner;
 mod sort;
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";

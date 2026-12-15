@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { PeopleJoinsStatus } from "../src/people-joins/transport";
 import { revealFilterCombobox } from "./support/filterBar";
+import { memberPage } from "./support/personPicker";
 import { expectSelectedTabPanel } from "./support/tabs";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -1610,4 +1611,80 @@ test("a screenless connector other than people joins shows its own disconnected 
     await expect(main).not.toContainText("Needs HR roster and imports");
   }
   expect(peopleJoinsReads).toBe(0);
+});
+
+const priyaPerson = { id: "priya-shah", displayName: "Priya Shah", active: true };
+const samPerson = { id: "sam-reyes", displayName: "Sam Reyes", active: true };
+const ownedByControl: NonNullable<Entry["owner"]> = {
+  person: priyaPerson, source: "control", control: { controlId: "12", title: "Independent change approval" },
+  chosenBy: null, chosenAt: null,
+};
+
+test("a test's owner shows on its row and narrows the list, and an operator changes it on the test's page", async ({ page }) => {
+  const owned: Entry = { ...github, owner: ownedByControl };
+  const chosenAws: Entry = {
+    ...awsRootMfa,
+    owner: { person: samPerson, source: "chosen", control: null, chosenBy: priyaPerson, chosenAt: "2026-12-10T09:00:00Z" },
+  };
+  await mockCatalog(page, operator, [owned, google, chosenAws]);
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: memberPage(operator, [[priyaPerson.id, priyaPerson.displayName], [samPerson.id, samPerson.displayName]]),
+  }));
+  const writes: unknown[] = [];
+  await page.route("**/api/test-catalog/github.change-approval/owner", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const body = route.request().postDataJSON() as { ownerMemberId: string | null };
+    writes.push(body);
+    const owner = body.ownerMemberId === null
+      ? ownedByControl
+      : { ...ownedByControl, person: samPerson, source: "chosen", chosenBy: priyaPerson, chosenAt: "2026-12-15T10:00:00Z" };
+    return route.fulfill({ json: { access: operator, ruleId: github.ruleId, owner } });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("row").filter({ hasText: "Change approval" })).toContainText("Priya Shah");
+  await expect(testsTable.getByRole("row").filter({ hasText: "Root user MFA" })).toContainText("Sam Reyes");
+
+  await (await revealFilterCombobox(page, "Owner")).click();
+  await page.getByRole("option", { name: "Sam Reyes", exact: true }).click();
+  await expect(page).toHaveURL(/owner=sam-reyes/);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveCount(0);
+  await page.reload();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveCount(0);
+
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("link", { name: "Independent change approval" }).first()).toBeVisible();
+  await expect(page.getByText("Owner of Independent change approval")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use the control's owner" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("option", { name: /^Sam Reyes/ }).click();
+  await expect.poll(() => writes).toEqual([{ ownerMemberId: "sam-reyes" }]);
+  await expect(page.getByRole("combobox", { name: "Owner: Sam Reyes" })).toBeVisible();
+  await expect(page.getByText("Chosen by Priya Shah")).toBeVisible();
+
+  await page.getByRole("button", { name: "Use the control's owner" }).click();
+  await expect.poll(() => writes).toEqual([{ ownerMemberId: "sam-reyes" }, { ownerMemberId: null }]);
+  await expect(page.getByRole("combobox", { name: "Owner: Priya Shah" })).toBeVisible();
+  await expect(page.getByText("Owner of Independent change approval")).toBeVisible();
+});
+
+test("a test nobody owns says so on its page, and a reviewer reads no owner", async ({ page }) => {
+  await mockCatalog(page, operator, [github]);
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: memberPage(operator, [[priyaPerson.id, priyaPerson.displayName]]),
+  }));
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("combobox", { name: "Owner: No owner" })).toBeVisible();
+  await expect(page.getByText("No control names this test")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockCatalog(page, reviewer, [github]);
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await expect(page.getByText("No control names this test")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: /^Owner/ })).toHaveCount(0);
 });

@@ -23,7 +23,8 @@ type ReadinessView = components["schemas"]["ReadinessView"];
 export type ReadinessReading = Pick<ReadinessView, "readiness" | "period" | "periods" | "evidencePeriods">;
 type ImportSource =
   | { format: "json"; content: string }
-  | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
+  | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string }
+  | { format: "publisher"; publisher: "bsi_c5" | "vda_isa"; content: string };
 
 export type PackKey = Pick<PackSummary, "origin" | "framework" | "edition">;
 

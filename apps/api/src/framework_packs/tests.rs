@@ -1674,6 +1674,109 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
+    use base64::Engine;
+    use open_compliance_controls::framework_packs::publisher::fixtures;
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let body = |request_id: &str, publisher: &str, bytes: &[u8]| {
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": request_id,
+            "format": "publisher",
+            "publisher": publisher,
+            "content": base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    };
+
+    let c5 = fixtures::c5_archive();
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(body("preview-c5", "bsi_c5", &c5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["problems"], json!([]));
+    assert_eq!(preview["framework"], "bsi-c5");
+    assert_eq!(preview["edition"], "2026-en-1.0.2");
+    assert_eq!(preview["requirements"].as_array().unwrap().len(), 5);
+
+    for (request_id, publisher, bytes, framework, count) in [
+        ("import-c5", "bsi_c5", c5.clone(), "bsi-c5", 3),
+        (
+            "import-isa",
+            "vda_isa",
+            fixtures::isa_workbook(),
+            "vda-isa",
+            4,
+        ),
+    ] {
+        let (status, imported) = call(
+            &app,
+            &format!("{PACKS}/imports"),
+            Some(&operator),
+            Some(body(request_id, publisher, &bytes)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+        assert_eq!(imported["pack"]["origin"], "custom");
+        assert_eq!(imported["pack"]["framework"], framework);
+        assert_eq!(imported["pack"]["requirementCount"], count);
+        assert!(
+            imported["pack"]["licenceNote"]
+                .as_str()
+                .unwrap()
+                .contains("Read from the operator's own copy"),
+            "{imported}"
+        );
+    }
+
+    // A file that is not the publisher's names the part it could not read; bad base64 is malformed.
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(body("preview-wrong", "vda_isa", &c5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["problems"],
+        json!([{"code": "unreadable_publisher_file", "line": null, "identifier": null, "field": "ISA workbook"}])
+    );
+    let mut broken = body("preview-broken", "bsi_c5", &c5);
+    broken["content"] = json!("not base64!");
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(broken),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["problems"][0]["code"], "malformed_file");
+}
+
 async fn delete_call(app: &axum::Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     use axum::{
         body::{Body, to_bytes},

@@ -517,9 +517,9 @@ async fn load_settings(
 
 /// The `WHERE` condition that selects the vendors a Trust Center lists as subprocessors from
 /// `vendor_current v`: the workspace's subprocessors that are in use. `workspace` is an SQL
-/// expression for the workspace ID. The page lists exactly these ([`load_subprocessors`]) and the
+/// expression for the workspace ID, a literal in the code (`'static`), never request input. The page lists exactly these ([`load_subprocessors`]) and the
 /// sitemaps ask whether there is one, so the two cannot drift apart.
-pub(crate) fn listed_subprocessor_condition(workspace: &str) -> String {
+pub(crate) fn listed_subprocessor_condition(workspace: &'static str) -> String {
     format!(
         "v.workspace_id = {workspace}
            AND v.processing_role = 'subprocessor'

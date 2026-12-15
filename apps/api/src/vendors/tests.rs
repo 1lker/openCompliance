@@ -21,6 +21,7 @@ use crate::{
     my_work,
 };
 
+mod bulk_owner;
 mod comments;
 mod reviewer_reads;
 mod sort;

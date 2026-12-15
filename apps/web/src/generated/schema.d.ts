@@ -6053,6 +6053,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignIncidentOwners"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/settings": {
         parameters: {
             query?: never;
@@ -9741,6 +9757,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog/{ruleId}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeTestOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog/{ruleId}/settings/{parameter}": {
         parameters: {
             query?: never;
@@ -10087,6 +10119,22 @@ export interface paths {
         get: operations["listVendorCatalog"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vendors/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignVendorOwners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13271,6 +13319,14 @@ export interface components {
             access: components["schemas"]["Member"];
             requests: components["schemas"]["EvidenceRequest"][];
         };
+        /** @description The answer of a bulk owner change. */
+        BulkIncidentOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The incidents left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedIncidentOwner"][];
+            /** @description The incidents that moved to the new owner, in the order they were sent. */
+            updated: components["schemas"]["ReassignedIncident"][];
+        };
         /** @description Moves the due date of up to 30 open work items in a single transaction. */
         BulkMoveWorkDueDate: {
             /** Format: date */
@@ -13323,6 +13379,16 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/incidents/reassign-owner`. */
+        BulkReassignIncidentOwner: {
+            /** @description 1 to 30 distinct incident IDs. */
+            incidentIds: string[];
+            memberId: string;
+            /** @description A workspace member who may own an incident. */
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         BulkReassignPolicyOwner: {
             memberId: string;
             /** @description An active operator in the same workspace. */
@@ -13340,6 +13406,13 @@ export interface components {
             /** @description 1 to 30 distinct risk IDs. */
             riskIds: string[];
             workspaceId: string;
+        };
+        /** @description Request body for `POST /api/vendors/reassign-owner`. */
+        BulkReassignVendorOwner: components["schemas"]["VendorWriteBinding"] & {
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            /** @description 1 to 30 distinct vendor IDs. */
+            vendorIds: string[];
         };
         /** @description Request body for `POST /api/vulnerabilities/reassign-owner`. */
         BulkReassignVulnerabilityOwner: {
@@ -13361,6 +13434,14 @@ export interface components {
          * @enum {string}
          */
         BulkSkipReason: "not_open" | "unchanged" | "not_movable";
+        /** @description The answer of a bulk owner change. */
+        BulkVendorOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The vendors left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedVendorOwner"][];
+            /** @description The vendors that moved to the new owner, in the order they were sent. */
+            updated: components["schemas"]["ReassignedVendor"][];
+        };
         /** @description The answer of a bulk change. */
         BulkVulnerabilityOutcome: {
             access: components["schemas"]["Member"];
@@ -13696,6 +13777,11 @@ export interface components {
             access: components["schemas"]["Member"];
             nextAfter: string | null;
             systems: components["schemas"]["ChangeSystemChoice"][];
+        };
+        /** @description Request body for `PUT /api/test-catalog/{ruleId}/owner`. */
+        ChangeTestOwner: {
+            /** @description A member who may own remediation work; null returns the test to its main control's owner. */
+            ownerMemberId: string | null;
         };
         /** @enum {string} */
         ChangeType: "standard" | "normal" | "emergency";
@@ -21541,6 +21627,11 @@ export interface components {
             licenceNote: string;
             name: string;
             sourceNote: string;
+        } | {
+            content: string;
+            /** @enum {string} */
+            format: "publisher";
+            publisher: components["schemas"]["Publisher"];
         };
         /** @description One stretch of days a scope entry is in scope, as the scope register states it. */
         InScopeDates: {
@@ -21701,6 +21792,11 @@ export interface components {
         IncidentFollowUpStatus: "open" | "completed";
         /** @enum {string} */
         IncidentKind: "security" | "personal_data_breach" | "both";
+        /**
+         * @description Why a selected incident was left as it was.
+         * @enum {string}
+         */
+        IncidentOwnerSkipReason: "unchanged" | "closed";
         IncidentPage: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
@@ -28728,7 +28824,7 @@ export interface components {
         /** @enum {string} */
         ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
-        ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
+        ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement" | "unreadable_publisher_file";
         /** @description One processing activity revision (current or historical). */
         ProcessingActivity: {
             categoriesOfDataSubjects: string[];
@@ -29465,6 +29561,11 @@ export interface components {
             version?: number | null;
             workspaceId: string;
         };
+        /**
+         * @description Whose file an import reads.
+         * @enum {string}
+         */
+        Publisher: "bsi_c5" | "vda_isa";
         PushResult: {
             coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];
@@ -29879,6 +29980,9 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        ReassignedIncident: {
+            id: string;
+        };
         ReassignedPolicy: {
             id: string;
         };
@@ -29886,6 +29990,9 @@ export interface components {
             id: string;
             /** Format: int32 */
             revision: number;
+        };
+        ReassignedVendor: {
+            id: string;
         };
         Receipt: {
             captureDigest?: string | null;
@@ -33380,6 +33487,10 @@ export interface components {
             parentId?: string | null;
             reason: components["schemas"]["HandoverSkipReason"];
         };
+        SkippedIncidentOwner: {
+            id: string;
+            reason: components["schemas"]["IncidentOwnerSkipReason"];
+        };
         SkippedPolicyOwner: {
             id: string;
             reason: components["schemas"]["PolicyOwnerSkipReason"];
@@ -33392,6 +33503,10 @@ export interface components {
         SkippedRiskOwner: {
             id: string;
             reason: components["schemas"]["RiskOwnerSkipReason"];
+        };
+        SkippedVendorOwner: {
+            id: string;
+            reason: components["schemas"]["VendorOwnerSkipReason"];
         };
         SkippedVulnerability: {
             id: string;
@@ -34758,6 +34873,11 @@ export interface components {
             /** @description The latest recorded health of the source connection, separate from any result. */
             connectorHealth: components["schemas"]["ConnectorHealth"];
             howToFix: string;
+            /**
+             * @description Who answers for the test's failures: the member an operator chose, else the owner of the
+             *     test's main control. Left out when it has neither, and always for a reviewer.
+             */
+            owner?: components["schemas"]["TestOwner"];
             permissions: string[];
             provider: components["schemas"]["ConnectorProvider"];
             requirements: components["schemas"]["TestRequirement"][];
@@ -34798,6 +34918,31 @@ export interface components {
             ruleVersion: string;
             title: string;
         };
+        /** @description A test's owner and where the owner comes from. */
+        TestOwner: {
+            /** Format: date-time */
+            chosenAt: string | null;
+            chosenBy: components["schemas"]["PersonRef"] | null;
+            control: components["schemas"]["TestOwnerControl"] | null;
+            person: components["schemas"]["PersonRef"];
+            source: components["schemas"]["TestOwnerSource"];
+        };
+        /** @description The control whose owner owns a test. */
+        TestOwnerControl: {
+            controlId: string;
+            title: string;
+        };
+        /** @description A test's owner after a change. */
+        TestOwnerResponse: {
+            access: components["schemas"]["Member"];
+            owner: components["schemas"]["TestOwner"] | null;
+            ruleId: string;
+        };
+        /**
+         * @description Where a test's owner comes from.
+         * @enum {string}
+         */
+        TestOwnerSource: "chosen" | "control";
         /** @description Inclusive provider-documented numeric bounds for a `days`, `count`, `hours`, or `range` parameter. */
         TestParameterBounds: {
             /** Format: int32 */
@@ -36170,6 +36315,11 @@ export interface components {
             riskTitle: string | null;
             title: string;
         };
+        /**
+         * @description Why a selected vendor was left as it was.
+         * @enum {string}
+         */
+        VendorOwnerSkipReason: "unchanged" | "ended";
         VendorPage: {
             access: components["schemas"]["Member"];
             /** @description Whether another page follows under the active view, search, filters and sort. */
@@ -63109,7 +63259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Privacy capability or session binding required; or the route does not admit the member's role */
+            /** @description role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -67522,6 +67672,93 @@ export interface operations {
                 };
             };
             /** @description Follow-ups could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignIncidentOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignIncidentOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkIncidentOwnerOutcome"];
+                };
+            };
+            /** @description Each open incident with a different owner moved to the new owner and recorded in Activity; incidents that are closed or already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkIncidentOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or incident list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An incident or the requested owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -87744,7 +87981,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Privacy capability required; or the route does not admit the member's role */
+            /** @description role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -87813,7 +88050,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Privacy capability required; or the route does not admit the member's role */
+            /** @description role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -88916,6 +89153,78 @@ export interface operations {
                 };
             };
             /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeTestOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule identifier, such as github.change-approval */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeTestOwner"];
+            };
+        };
+        responses: {
+            /** @description The test's owner after the change: the chosen member, or the main control's owner when none is chosen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOwnerResponse"];
+                };
+            };
+            /** @description Invalid owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such test, or the owner may not own remediation work in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The owner could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -90805,6 +91114,93 @@ export interface operations {
                 };
             };
             /** @description Vendor catalog could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignVendorOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignVendorOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVendorOwnerOutcome"];
+                };
+            };
+            /** @description Each vendor in use or proposed with a different owner moved to the new owner in a new revision; vendors that are ended or already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVendorOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or vendor list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A vendor or the requested owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch, or a vendor reached its revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

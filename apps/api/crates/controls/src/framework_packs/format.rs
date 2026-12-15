@@ -320,6 +320,8 @@ pub(crate) enum ProblemCode {
     InvalidReviewInterval,
     UnknownRequirement,
     AmbiguousRequirement,
+    /// A publisher's file is not in the form this version reads; `field` names the part.
+    UnreadablePublisherFile,
 }
 
 impl PackProblem {

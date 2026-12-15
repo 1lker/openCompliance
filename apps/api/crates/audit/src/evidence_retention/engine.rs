@@ -3505,7 +3505,7 @@ pub async fn preview(
         (status = 200, description = "Retention run completed, or idempotent replay for the same requestId", body = RetentionRunResponse),
         (status = 400, description = "Invalid request fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Privacy capability required", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration)", body = ApiError),
         (status = 404, description = "Workspace does not match session", body = ApiError),
         (status = 409, description = "Another retention run is already in progress for this workspace, or requestId was already used for a different retention run", body = ApiError),
         (status = 500, description = "Retention run failed", body = ApiError)

@@ -2,12 +2,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode, type RefObject } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -18,6 +18,7 @@ import {
   PageFailure,
   RegisterTable,
   RowSummary,
+  SelectionToolbarSlot,
   ViewTabs,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -65,6 +66,10 @@ export function VendorList({
   overlays,
   recentlySavedRowId,
   onRecentlySavedEnd,
+  tableRef,
+  tablePlugins,
+  selectionToolbar,
+  batchNotice,
   onRetry,
   onRoute,
 }: {
@@ -76,10 +81,17 @@ export function VendorList({
   overlays?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
+  tableRef?: RefObject<HTMLTableElement | null>;
+  /** Row selection for Reassign owner, when the member may change owners in a batch. */
+  tablePlugins?: { selection: TablePlugin<Vendor> };
+  selectionToolbar?: ReactNode;
+  /** The notice naming selected vendors a batch left as they were. */
+  batchNotice?: ReactNode;
   onRetry: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
 }) {
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const page = state.data;
   const vendors = page?.vendors ?? [];
   const noun = route.view === "subprocessors" ? "subprocessors" : "vendors";
@@ -247,7 +259,7 @@ export function VendorList({
     />
   );
 
-  const notice = state.status === "failed" ? (
+  const failure = state.status === "failed" ? (
     <PageFailure
       kind={page ? "refresh" : "load"}
       announcement="alert"
@@ -256,12 +268,23 @@ export function VendorList({
       onRetry={onRetry}
     />
   ) : undefined;
+  const notice = failure && batchNotice ? (
+    <ContentStack>
+      {failure}
+      {batchNotice}
+    </ContentStack>
+  ) : (failure ?? batchNotice);
+
+  // While vendors are selected, their toolbar takes the place of the lists row (DESIGN.md 4.3, bulk actions).
+  const listToolbar = (
+    <SelectionToolbarSlot filterBar={tabs} selectionToolbar={!isAutoHeight ? selectionToolbar : undefined} />
+  );
 
   return (
     <Page
       type="register"
       primaryAction={primaryAction}
-      tabs={tabs}
+      toolbar={listToolbar}
       notice={notice}
       overlays={overlays}
     >
@@ -269,14 +292,17 @@ export function VendorList({
         {!page && state.status === "loading" ? (
           <RegionSkeleton label="Loading vendors" rows={3} />
         ) : vendors.length > 0 ? (
+          <>
           <RegisterTable
             kind="records"
             aria-label={route.view === "subprocessors" ? "Subprocessors" : "Vendors"}
             aria-busy={state.status === "loading"}
+            tableRef={tableRef}
             data={vendors}
             idKey="id"
             columns={columns}
             isOneColumnList
+            plugins={tablePlugins}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={(pastFirstPage || hasMore) ? (
@@ -291,6 +317,8 @@ export function VendorList({
               />
             ) : undefined}
           />
+          {isAutoHeight && selectionToolbar}
+          </>
         ) : page && pastFirstPage && page.total > 0 ? (
           <EmptyState
             isCompact
