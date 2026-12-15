@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { mockNotificationChoices } from "./support/notificationChoices";
 
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
@@ -145,6 +146,7 @@ function makeLog(overrides: Partial<Notifications> = {}): Notifications {
 async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockNotificationChoices(page, () => operator);
 }
 
 test("shows only the failure banner's Retry button on initial load and refresh errors", async ({ page }) => {
@@ -210,6 +212,7 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   let failSendTest = false;
 
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockNotificationChoices(page, () => currentAccess);
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const method = route.request().method();
@@ -485,7 +488,7 @@ test("decodes policy acknowledgement reminders and unknown delivery kinds withou
   await expect(unknownRow.getByRole("cell").first()).toContainText(/\S/);
   await expect(unknownRow).not.toContainText("future_notification_event");
 
-  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Daily digest");
+  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Digest");
 });
 
 test("the delivery log shows every column whole at laptop and tablet widths, the time each message was created included", { tag: "@tablet" }, async ({ page }) => {

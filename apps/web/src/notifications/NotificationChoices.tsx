@@ -95,7 +95,7 @@ function emailNote(preferences: MyNotificationPreferences) {
 }
 
 /**
- * Settings, Notifications, for every member (IAN-237): how each kind of event that can reach their role reaches them,
+ * Settings, Notifications, for every member: how each kind of event that can reach their role reaches them,
  * as it happens, in their digest or not at all, and how often their digest comes. DESIGN.md pattern 16, one event per
  * row; each change saves on its own and says so in a toast.
  */

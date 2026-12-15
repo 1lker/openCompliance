@@ -1199,7 +1199,7 @@ Use for which events reach each member and how, the workspace's defaults for mem
 
 - States: skeleton line per region while loading; a region that fails to load shows its own failure with Retry and leaves the rest of the page working; denied hides the administrator's regions for everyone else.
 - Focus: each `Selector` is labelled with its event (`Failed checks: how it reaches you`); focus stays on the `Selector` after a save.
-- Reference: Linear's and GitHub's notification settings (one row per event kind, saved on change); first built by IAN-237.
+- Reference: Linear's and GitHub's notification settings (one row per event kind, saved on change).
 
 ### 17. Activity log
 

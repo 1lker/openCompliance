@@ -1,4 +1,4 @@
-//! Each member chooses how each kind of event reaches them (IAN-237): routing by those choices,
+//! Each member chooses how each kind of event reaches them: routing by those choices,
 //! role defaults, workspace defaults, the digest, and the delivery log's record of the choice.
 
 use axum::http::{Method, StatusCode};
