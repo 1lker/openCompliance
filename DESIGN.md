@@ -133,6 +133,7 @@ One component, `FormDrawer`, for every create and edit.
 In short:
 - **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
 - **Stay `default`:** `FormDrawer`s with only a few short fields (such as adding a domain, editing a schedule, or rotating a secret).
+- **Fields stop at 40rem.** Inside a `wide` `FormDrawer` the drawer keeps its width for tables, pickers and long text, but each field (`.astryx-field`) is at most 40rem (640 px) wide, so a name or email box never stretches across a 760 px drawer. `ui/ui.css` (`.oc-form-drawer-content`) alone sets this.
 
 No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40` and `WIDE_DRAWER_WIDTH`, which stops growing at the cap of 760 px so a peek on a large screen never covers the list titles beside it (the panel is 760 wide from 1520 px up). The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
 

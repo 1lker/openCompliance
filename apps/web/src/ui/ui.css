@@ -1705,6 +1705,14 @@ a:has(.oc-break-at-separators) {
   overflow-wrap: anywhere;
 }
 
+/*
+ * DESIGN.md 1.6: a wide form drawer keeps its width for tables, pickers and long text, but a field stops at the
+ * 40rem field width, so a name or email box never stretches across a 760 px drawer.
+ */
+.oc-form-drawer-content .astryx-field {
+  max-inline-size: 40rem;
+}
+
 .oc-peek-header-stacked {
   min-inline-size: 0;
   padding-inline: var(--spacing-4);
