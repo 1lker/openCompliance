@@ -11,6 +11,7 @@ use crate::{
     control_register::tests::{ORIGIN, call, sign_in},
 };
 
+mod editor;
 mod official_headings_data;
 mod official_headings_migration;
 mod readiness;
