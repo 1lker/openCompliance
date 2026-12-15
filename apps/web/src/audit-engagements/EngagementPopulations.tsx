@@ -493,7 +493,7 @@ export default function EngagementPopulations({ access, engagement, controls, lo
       level={2}
       description={operator
         ? "Complete lists of items in the audit period. Share one with the audit team and they draw their own samples from it."
-        : "Complete lists of items in the audit period, shared by the organisation. Draw your samples from them."}
+        : "Complete lists of items in the audit period, shared by the organization. Draw your samples from them."}
       actions={operator && !locked && sources.length > 0
         ? <Button label="Generate population" variant="secondary" onClick={() => setGenerating(true)} />
         : undefined}
@@ -509,7 +509,7 @@ export default function EngagementPopulations({ access, engagement, controls, lo
           title={operator ? "No populations yet" : "No populations shared yet"}
           description={operator
             ? "Generate the list an auditor samples from, such as every pull request merged in the period."
-            : "The organisation has not shared a population with you yet."}
+            : "The organization has not shared a population with you yet."}
         />
       ) : (
         <Rows aria-label="Populations">

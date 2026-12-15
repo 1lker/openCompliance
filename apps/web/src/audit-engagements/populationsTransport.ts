@@ -29,6 +29,10 @@ const COMPLETENESS: ReadonlySet<unknown> = new Set(["complete", "incomplete", "u
 const GAP_STATES: ReadonlySet<unknown> = new Set(["incomplete", "not_collected", "not_connected", "evidence_unavailable"]);
 const DRAW_METHODS: ReadonlySet<unknown> = new Set(["manual", "random"]);
 
+function isPerson(value: unknown): boolean {
+  return isRecord(value) && isNonEmptyString(value.id) && isPersonOf(value, value.id);
+}
+
 function isGap(value: unknown): value is PopulationGap {
   return isRecord(value) && isTimestamp(value.from) && isTimestamp(value.until) && GAP_STATES.has(value.state)
     && (value.reason === undefined || typeof value.reason === "string");
@@ -42,7 +46,7 @@ function isSummary(value: unknown): value is PopulationSummary {
     && isNonNegativeSafeInteger(value.rowCount) && typeof value.digest === "string" && isValidSha256(value.digest)
     && COMPLETENESS.has(value.completeness) && Array.isArray(value.gaps) && value.gaps.every(isGap)
     && (value.completeness === "incomplete") === (value.gaps.length > 0)
-    && isPersonOf(value.generatedBy, null) && isTimestamp(value.generatedAt) && isNullableTimestamp(value.releasedAt)
+    && isPerson(value.generatedBy) && isTimestamp(value.generatedAt) && isNullableTimestamp(value.releasedAt)
     && isNonNegativeSafeInteger(value.sampleCount) && isNonNegativeSafeInteger(value.outstandingSamples)
     && value.outstandingSamples <= value.sampleCount;
 }
@@ -66,7 +70,7 @@ function isDraw(value: unknown): value is PopulationDraw {
     && isNullableString(value.seed) && isNullableString(value.algorithm)
     && (value.method === "random") === (value.seed !== null)
     && typeof value.populationDigest === "string" && isValidSha256(value.populationDigest)
-    && isPositiveSafeInteger(value.size) && isPersonOf(value.drawnBy, null) && isTimestamp(value.drawnAt)
+    && isPositiveSafeInteger(value.size) && isPerson(value.drawnBy) && isTimestamp(value.drawnAt)
     && Array.isArray(value.ordinals) && value.ordinals.length === value.size && value.ordinals.every(isPositiveSafeInteger);
 }
 
