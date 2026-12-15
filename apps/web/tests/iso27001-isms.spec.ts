@@ -3058,13 +3058,13 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // Narrow overflowing tab strip (/controls/101): roving focus, clipped-tab alignment, manual scroll, and resize reset.
   await page.goto("/controls/101");
-  const controlNav = page.getByRole("navigation", { name: "Control sections" });
-  const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
-  const historyTab = controlNav.getByRole("button", { name: "History", exact: true });
-  const activityTab = controlNav.getByRole("button", { name: "Activity", exact: true });
+  const controlNav = page.getByRole("tablist", { name: "Control sections" }).locator("..");
+  const evidenceTab = controlNav.getByRole("tab", { name: "Evidence", exact: true });
+  const historyTab = controlNav.getByRole("tab", { name: "History", exact: true });
+  const activityTab = controlNav.getByRole("tab", { name: "Activity", exact: true });
 
   // 1. Roving focus right after mount stays where the user put it (355-54).
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expect(evidenceTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "start");
   await evidenceTab.focus();
   for (let i = 0; i < 3; i += 1) {
@@ -3080,11 +3080,11 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
   // and roving focus right after a tab switch stays where the user put it (355-54).
   await page.keyboard.press("Enter");
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
 
   await evidenceTab.click();
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expect(evidenceTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "start");
   await evidenceTab.focus();
   for (let i = 0; i < 3; i += 1) {
@@ -3099,7 +3099,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // 3. Switching to the clipped end tab aligns it clear of the start arrow; Home moves focus back to start.
   await activityTab.click();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
 
   await activityTab.focus();
@@ -3127,7 +3127,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   // 5. ResizeObserver guards while overflowing: realigns active end tab on resize when untouched,
   //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone.
   await activityTab.click();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
   const at360 = await readTabGeometry(controlNav);
 
@@ -3179,7 +3179,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows.
   await historyTab.click();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
   await page.evaluate(() => {
     const link = document.createElement("a");
@@ -3190,15 +3190,15 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   });
   await page.locator('a[data-test-tab-link="1"]').click();
   await page.evaluate(() => document.querySelector('a[data-test-tab-link="1"]')?.remove());
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
   await scrollTabsToStart(controlNav);
   await page.goBack();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
   await scrollTabsToStart(controlNav);
   await page.goForward();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
 
   // 7. Narrow -> wide (no overflow) -> narrow resize realigns the end tab.

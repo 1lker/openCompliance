@@ -16,7 +16,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, PageFailure, PageHeaderMenu } from "../ui/layout";
+import { Page, PageFailure, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -187,6 +187,7 @@ export default function FocusedControl({
   const controlId = focus?.controlId;
   const expectedRevision = focus?.expectedRevision;
   const activeTab: ControlTab = focus?.tab ?? "evidence";
+  const { tabId, panelId } = useTabPanelIds<ControlTab>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -504,12 +505,13 @@ export default function FocusedControl({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={activeTab}
       onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
       aria-label="Control sections"
     >
       {CONTROL_TABS.map((item) => (
-        <Tab key={item} value={item} label={CONTROL_TAB_LABELS[item]} />
+        <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
       ))}
     </TabList>
   );
@@ -619,6 +621,7 @@ export default function FocusedControl({
         <PageHeaderMenu label="More control actions" items={menuItems} presentation="adaptive" />
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={<ControlFactsStrip control={control} />}
       notice={notice}
       overlays={(

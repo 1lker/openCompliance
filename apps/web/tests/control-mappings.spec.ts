@@ -301,7 +301,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await page.getByRole("dialog", { name: control.title, exact: true })
     .getByRole("link", { name: "Open full record", exact: true })
     .click();
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
 
   const section = page.getByRole("region", { name: "Framework requirements", exact: true });
   const mappedList = section.getByRole("group", { name: "Mapped framework requirements", exact: true });
@@ -340,7 +340,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await page.getByRole("dialog", { name: control.title, exact: true })
     .getByRole("link", { name: "Open full record", exact: true })
     .click();
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   const cc61Row = mappedList.getByRole("listitem").filter({ hasText: "CC6.1" });
   await cc61Row.getByRole("button", { name: "Unmap CC6.1", exact: true }).click();
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
@@ -362,7 +362,7 @@ test("maps and unmaps active framework requirements from the Mappings tab and re
   await page.getByRole("dialog", { name: control.title, exact: true })
     .getByRole("link", { name: "Open full record", exact: true })
     .click();
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   await mappedList.getByRole("listitem").filter({ hasText: "CC6.1" })
     .getByRole("button", { name: "Unmap CC6.1", exact: true }).click();
   await expect(mappedList.getByRole("listitem")).toHaveCount(1);
