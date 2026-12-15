@@ -13,6 +13,8 @@
 //!   A named member confirms each removal with the day and a reference, and a leaver never
 //!   confirms their own. A connected system the connector could not prove may be confirmed the
 //!   same way.
+//! - workspace checklist tasks, each with its own owner and due offset. A member confirms
+//!   completion with the same audit trail. Only explicitly optional tasks can omit a reference.
 //!
 //! Access is due to be removed by the end of the end date plus the removal days (UTC), a workspace
 //! setting that mirrors the access policy, 1 day by default. Each system is then removed on time,
@@ -96,6 +98,8 @@ pub enum OffboardingSystemKind {
     System,
     /// A shared or service account whose credentials are rotated, confirmed by hand.
     SharedAccount,
+    /// A non-access task confirmed by hand.
+    Checklist,
 }
 
 /// What proves, or fails to prove, one item.
@@ -104,7 +108,7 @@ pub enum OffboardingSystemKind {
 pub enum OffboardingEvidence {
     /// A complete connector run on or after the end date found no account or an inactive one.
     Observed,
-    /// A member confirmed the removal by hand, with a reference.
+    /// A member confirmed completion, with a reference when required.
     Confirmed,
     /// The latest complete connector run on or after the end date found the account active.
     StillActive,
@@ -119,6 +123,9 @@ pub struct OffboardingSystem {
     pub id: String,
     pub name: String,
     pub kind: OffboardingSystemKind,
+    pub owner: Option<PersonRef>,
+    pub due_offset_days: Option<i32>,
+    pub evidence_required: bool,
     pub created_at: DateTime<Utc>,
     #[schema(required = true)]
     pub archived_at: Option<DateTime<Utc>>,
@@ -159,7 +166,7 @@ pub struct OffboardingConfirmation {
     pub confirmed_at: DateTime<Utc>,
 }
 
-/// One system of one leaver.
+/// One access removal or checklist task for a leaver.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OffboardingItem {
@@ -175,9 +182,13 @@ pub struct OffboardingItem {
     /// For a system tracked by hand: its ID.
     #[schema(required = true)]
     pub system_id: Option<String>,
+    pub owner: Option<PersonRef>,
+    pub due_offset_days: Option<i32>,
+    pub evidence_required: bool,
+    pub deadline_on: NaiveDate,
     pub state: OffboardingState,
     pub evidence: OffboardingEvidence,
-    /// The day the removal counts on.
+    /// The day the removal or checklist completion counts on.
     #[schema(required = true)]
     pub removed_on: Option<NaiveDate>,
     /// When the connector run that proves the removal finished.
@@ -206,7 +217,7 @@ pub struct OffboardingPerson {
     pub department: Option<String>,
 }
 
-/// How many of a leaver's systems stand where.
+/// Counts across access removals and checklist items.
 #[derive(Clone, Copy, Debug, Default, Serialize, ToSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OffboardingCounts {
@@ -322,8 +333,12 @@ pub struct CreateOffboardingSystem {
     pub member_id: String,
     /// Up to 160 characters, unique among the active systems.
     pub name: String,
-    /// `system` or `shared_account`.
+    /// `system`, `shared_account` or `checklist`. Only checklist items take the next three fields.
     pub kind: OffboardingSystemKind,
+    pub owner_member_id: Option<String>,
+    /// Calendar days after the end date, 0 through 365.
+    pub due_offset_days: Option<i32>,
+    pub evidence_required: Option<bool>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -333,9 +348,10 @@ pub struct ConfirmOffboardingRemoval {
     pub member_id: String,
     /// The item's key: `system:<id>` or `connector:<provider/rule/target>`.
     pub item_key: String,
-    /// The day access was removed (UTC), not in the future.
+    /// The day access was removed or the item completed (UTC), not in the future.
     pub removed_on: NaiveDate,
-    /// A ticket number, a link or another reference, up to 300 characters.
+    /// A ticket number, link or other reference. Optional only when the checklist permits it.
+    #[serde(default)]
     pub reference: String,
 }
 
@@ -458,6 +474,10 @@ struct SystemRow {
     id: i64,
     name: String,
     kind: OffboardingSystemKind,
+    #[sqlx(json(nullable))]
+    owner: Option<PersonRef>,
+    due_offset_days: Option<i32>,
+    evidence_required: bool,
     created_at: DateTime<Utc>,
     archived_at: Option<DateTime<Utc>>,
 }
@@ -468,22 +488,34 @@ impl From<SystemRow> for OffboardingSystem {
             id: row.id.to_string(),
             name: row.name,
             kind: row.kind,
+            owner: row.owner,
+            due_offset_days: row.due_offset_days,
+            evidence_required: row.evidence_required,
             created_at: row.created_at,
             archived_at: row.archived_at,
         }
     }
 }
 
+const SYSTEM_COLUMNS: &str = concat!(
+    "id, name, kind, created_at, archived_at, due_offset_days, evidence_required, ",
+    person_sql!(
+        "offboarding_systems.workspace_id",
+        "offboarding_systems.owner_member_id"
+    ),
+    " AS owner"
+);
+
 async fn systems(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<SystemRow>, AppError> {
-    sqlx::query_as::<_, SystemRow>(
-        "SELECT id, name, kind, created_at, archived_at
+    sqlx::query_as::<_, SystemRow>(&format!(
+        "SELECT {SYSTEM_COLUMNS}
          FROM offboarding_systems
          WHERE workspace_id = $1
-         ORDER BY archived_at IS NOT NULL, lower(name), id",
-    )
+         ORDER BY archived_at IS NOT NULL, lower(name), id"
+    ))
     .bind(workspace)
     .fetch_all(connection)
     .await
@@ -861,6 +893,10 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: Some(connector.view.target_name.clone()),
             provider: Some(connector.view.provider),
             system_id: None,
+            owner: None,
+            due_offset_days: None,
+            evidence_required: true,
+            deadline_on: deadline,
             state: item_state(removed_on, deadline, today),
             evidence: evidence_kind,
             removed_on,
@@ -878,6 +914,9 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         if !system_applies(system, departure.left_on) && confirmation.is_none() {
             continue;
         }
+        let deadline = system
+            .due_offset_days
+            .map_or(deadline, |days| deadline_on(departure.left_on, days));
         let removed_on = confirmation.map(|row| row.removed_on);
         items.push(OffboardingItem {
             key: format!("system:{}", system.id),
@@ -886,6 +925,10 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             target_name: None,
             provider: None,
             system_id: Some(system.id.to_string()),
+            owner: system.owner.clone(),
+            due_offset_days: system.due_offset_days,
+            evidence_required: system.evidence_required,
+            deadline_on: deadline,
             state: item_state(removed_on, deadline, today),
             evidence: if confirmation.is_some() {
                 OffboardingEvidence::Confirmed
@@ -1160,8 +1203,28 @@ pub async fn create_system(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
     let name = validation::single_line_text(&input.name, TITLE_MAX).ok_or_else(errors::invalid)?;
-    if input.kind == OffboardingSystemKind::Connector {
-        return Err(errors::invalid());
+    match (
+        input.kind,
+        input.owner_member_id.as_deref(),
+        input.due_offset_days,
+        input.evidence_required,
+    ) {
+        (OffboardingSystemKind::Checklist, Some(owner), Some(0..=365), Some(_)) => {
+            access::require_admitted_member(
+                &mut tx,
+                &member.workspace_id,
+                owner,
+                &open_compliance_core::route_guard::MANAGE_PROGRAM,
+            )
+            .await?;
+        }
+        (
+            OffboardingSystemKind::System | OffboardingSystemKind::SharedAccount,
+            None,
+            None,
+            None,
+        ) => {}
+        _ => return Err(errors::invalid()),
     }
     // One writer at a time per workspace, so the limit and the name stay true.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('offboarding_systems:' || $1, 0))")
@@ -1185,15 +1248,19 @@ pub async fn create_system(
     if active >= MAX_ACTIVE_SYSTEMS {
         return Err(errors::invalid_code(ErrorCode::OffboardingSystemLimit));
     }
-    let row = sqlx::query_as::<_, SystemRow>(
-        "INSERT INTO offboarding_systems (workspace_id, name, kind, created_by_member_id)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, name, kind, created_at, archived_at",
-    )
+    let row = sqlx::query_as::<_, SystemRow>(&format!(
+        "INSERT INTO offboarding_systems (workspace_id, name, kind, created_by_member_id,
+             owner_member_id, due_offset_days, evidence_required)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING {SYSTEM_COLUMNS}"
+    ))
     .bind(&member.workspace_id)
     .bind(&name)
     .bind(input.kind)
     .bind(&member.member_id)
+    .bind(&input.owner_member_id)
+    .bind(input.due_offset_days)
+    .bind(input.evidence_required.unwrap_or(true))
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1214,7 +1281,7 @@ pub async fn create_system(
     params(("id" = String, Path, description = "System ID")),
     request_body = OffboardingActor,
     responses(
-        (status = 200, description = "System archived; it no longer applies to people who leave from today, and its confirmations stay", body = OffboardingSystemResponse),
+        (status = 200, description = "System archived; it no longer applies to people who leave after today, and its confirmations stay", body = OffboardingSystemResponse),
         (status = 400, description = "Invalid ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
@@ -1232,12 +1299,12 @@ pub async fn archive_system(
     let id = validation::positive_id(&id)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    let row = sqlx::query_as::<_, SystemRow>(
+    let row = sqlx::query_as::<_, SystemRow>(&format!(
         "UPDATE offboarding_systems
          SET archived_at = statement_timestamp(), archived_by_member_id = $3
          WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
-         RETURNING id, name, kind, created_at, archived_at",
-    )
+         RETURNING {SYSTEM_COLUMNS}"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -1250,6 +1317,13 @@ pub async fn archive_system(
         access: member,
         system: row.into(),
     }))
+}
+
+fn completion_reference(value: &str, required: bool) -> Result<String, AppError> {
+    if !required && value.trim().is_empty() {
+        return Ok(String::new());
+    }
+    validation::single_line_text(value, REFERENCE_MAX).ok_or_else(errors::invalid)
 }
 
 /// Locks a leaver's departure for a change and reads it.
@@ -1324,8 +1398,6 @@ pub async fn confirm(
     let id = validation::positive_id(&id)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    let reference = validation::single_line_text(&input.reference, REFERENCE_MAX)
-        .ok_or_else(errors::invalid)?;
     let today = today_utc(&mut tx).await?;
     if input.removed_on > today || input.removed_on.year() < 2000 {
         return Err(errors::invalid_code(
@@ -1336,33 +1408,33 @@ pub async fn confirm(
     if is_leaver(&mut tx, &member, &row).await? {
         return Err(errors::forbidden(ErrorCode::OffboardingSelfConfirmation));
     }
-    let (system_id, connector_key) = if let Some(raw) = input.item_key.strip_prefix("system:") {
-        let system = validation::positive_id(raw)?;
-        let applies = systems(&mut tx, &member.workspace_id)
-            .await?
-            .iter()
-            .any(|candidate| candidate.id == system && system_applies(candidate, row.left_on));
-        if !applies {
-            return Err(errors::not_found());
-        }
-        (Some(system), None)
-    } else if let Some(key) = input.item_key.strip_prefix("connector:") {
-        let known = connectors(&mut tx, &member.workspace_id, &leaver_rules())
-            .await?
-            .into_iter()
-            .any(|connector| connector.key == key);
-        if !known {
-            return Err(errors::not_found());
-        }
-        (None, Some(key.to_owned()))
-    } else {
-        return Err(errors::invalid());
-    };
+    let (system_id, connector_key, evidence_required) =
+        if let Some(raw) = input.item_key.strip_prefix("system:") {
+            let system = validation::positive_id(raw)?;
+            let definition = systems(&mut tx, &member.workspace_id)
+                .await?
+                .into_iter()
+                .find(|candidate| candidate.id == system && system_applies(candidate, row.left_on))
+                .ok_or_else(errors::not_found)?;
+            (Some(system), None, definition.evidence_required)
+        } else if let Some(key) = input.item_key.strip_prefix("connector:") {
+            let known = connectors(&mut tx, &member.workspace_id, &leaver_rules())
+                .await?
+                .into_iter()
+                .any(|connector| connector.key == key);
+            if !known {
+                return Err(errors::not_found());
+            }
+            (None, Some(key.to_owned()), true)
+        } else {
+            return Err(errors::invalid());
+        };
+    let reference = completion_reference(&input.reference, evidence_required)?;
     let inserted = sqlx::query(
         "INSERT INTO offboarding_confirmations
              (workspace_id, departure_id, system_id, connector_key, removed_on, reference,
-              confirmed_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+              confirmed_by_member_id, evidence_required)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT DO NOTHING",
     )
     .bind(&member.workspace_id)
@@ -1372,6 +1444,7 @@ pub async fn confirm(
     .bind(input.removed_on)
     .bind(&reference)
     .bind(&member.member_id)
+    .bind(evidence_required)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1442,8 +1515,10 @@ pub async fn withdraw(
     }))
 }
 
-fn state_label(state: OffboardingState) -> &'static str {
+fn state_label(state: OffboardingState, checklist: bool) -> &'static str {
     match state {
+        OffboardingState::OnTime if checklist => "Completed on time",
+        OffboardingState::Late if checklist => "Late",
         OffboardingState::OnTime => "Removed on time",
         OffboardingState::Late => "Removed late",
         OffboardingState::Open => "Open",
@@ -1453,6 +1528,7 @@ fn state_label(state: OffboardingState) -> &'static str {
 
 fn kind_label(kind: OffboardingSystemKind) -> &'static str {
     match kind {
+        OffboardingSystemKind::Checklist => "Checklist item",
         OffboardingSystemKind::Connector => "Connected system",
         OffboardingSystemKind::System => "System tracked by hand",
         OffboardingSystemKind::SharedAccount => "Shared account (rotate credentials)",
@@ -1472,11 +1548,15 @@ fn evidence_text(item: &OffboardingItem) -> String {
                 } else {
                     row.confirmed_by.display_name.as_str()
                 };
-                format!(
-                    "Confirmed by {who} on {}: {}",
-                    row.confirmed_at.format("%Y-%m-%d %H:%M UTC"),
-                    row.reference
-                )
+                let mut text = format!(
+                    "Confirmed by {who} on {}",
+                    row.confirmed_at.format("%Y-%m-%d %H:%M UTC")
+                );
+                if !row.reference.is_empty() {
+                    text.push_str(": ");
+                    text.push_str(&row.reference);
+                }
+                text
             })
         }
         OffboardingEvidence::StillActive => item.last_active_at.map_or_else(String::new, |at| {
@@ -1503,30 +1583,37 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
             "Department",
             "End date",
             "Deadline",
-            "Removal days",
+            "Due offset days",
             "Leaver state",
-            "System",
+            "Item",
             "Kind",
-            "System state",
-            "Removed on",
+            "Item state",
+            "Completed on",
             "Observed at",
             "Evidence",
+            "Owner",
+            "Evidence required",
         ])
         .map_err(fail)?;
-    let days = removal_days.to_string();
     for record in records {
-        let leaver = [
-            csv_safe_cell(&record.person.display_name),
-            csv_safe_cell(record.person.email.as_deref().unwrap_or("")),
-            csv_safe_cell(record.person.department.as_deref().unwrap_or("")),
-            record.left_on.to_string(),
-            record.deadline_on.to_string(),
-            days.clone(),
-            state_label(record.state).to_owned(),
-        ];
+        let checklist = record
+            .items
+            .iter()
+            .any(|item| item.kind == OffboardingSystemKind::Checklist);
+        let leaver = |deadline: NaiveDate, days: i32| {
+            vec![
+                csv_safe_cell(&record.person.display_name),
+                csv_safe_cell(record.person.email.as_deref().unwrap_or("")),
+                csv_safe_cell(record.person.department.as_deref().unwrap_or("")),
+                record.left_on.to_string(),
+                deadline.to_string(),
+                days.to_string(),
+                state_label(record.state, checklist).to_owned(),
+            ]
+        };
         if record.items.is_empty() {
-            let mut row = leaver.to_vec();
-            row.extend(["", "", "", "", "", "No system applies"].map(str::to_owned));
+            let mut row = leaver(record.deadline_on, removal_days);
+            row.extend(["", "", "", "", "", "No system applies", "", ""].map(str::to_owned));
             writer.write_record(&row).map_err(fail)?;
         }
         for item in &record.items {
@@ -1534,11 +1621,14 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
                 Some(target) => format!("{} ({target})", item.name),
                 None => item.name.clone(),
             };
-            let mut row = leaver.to_vec();
+            let mut row = leaver(
+                item.deadline_on,
+                item.due_offset_days.unwrap_or(removal_days),
+            );
             row.extend([
                 csv_safe_cell(&name),
                 kind_label(item.kind).to_owned(),
-                state_label(item.state).to_owned(),
+                state_label(item.state, item.kind == OffboardingSystemKind::Checklist).to_owned(),
                 item.removed_on
                     .map(|day| day.to_string())
                     .unwrap_or_default(),
@@ -1546,6 +1636,12 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
                     .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string())
                     .unwrap_or_default(),
                 csv_safe_cell(&evidence_text(item)),
+                csv_safe_cell(
+                    item.owner
+                        .as_ref()
+                        .map_or("", |owner| owner.display_name.as_str()),
+                ),
+                item.evidence_required.to_string(),
             ]);
             writer.write_record(&row).map_err(fail)?;
         }
@@ -1604,6 +1700,90 @@ mod tests {
 
     fn day(text: &str) -> NaiveDate {
         NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn only_optional_completions_allow_blank_references() {
+        for blank in ["", "  ", "\t"] {
+            assert!(completion_reference(blank, true).is_err());
+            assert_eq!(completion_reference(blank, false).unwrap(), "");
+        }
+        for required in [false, true] {
+            assert_eq!(
+                completion_reference("  Receipt 42 ", required).unwrap(),
+                "Receipt 42"
+            );
+            assert!(completion_reference("one\ntwo", required).is_err());
+            assert!(completion_reference(&"x".repeat(REFERENCE_MAX + 1), required).is_err());
+        }
+    }
+
+    #[test]
+    fn checklist_deadlines_drive_the_record_independently_of_access_policy() {
+        let left_on = day("2026-12-30");
+        let departure = DepartureRow {
+            id: 1,
+            person_id: 2,
+            member_id: None,
+            external_ref: None,
+            display_name: "Avery Example".into(),
+            email: None,
+            department: None,
+            left_on,
+            left_at: day_start(left_on),
+            reason: String::new(),
+        };
+        let owner = PersonRef {
+            id: "owner".into(),
+            display_name: "Morgan Example".into(),
+            active: Some(true),
+        };
+        let mut evidence = Evidence {
+            settings: OffboardingSettings {
+                removal_days: 10,
+                is_default: false,
+            },
+            today: day("2027-01-01"),
+            systems: vec![SystemRow {
+                id: 3,
+                name: "Laptop return".into(),
+                kind: OffboardingSystemKind::Checklist,
+                owner: Some(owner.clone()),
+                due_offset_days: Some(2),
+                evidence_required: true,
+                created_at: day_start(left_on),
+                archived_at: None,
+            }],
+            connectors: vec![],
+            found: BTreeMap::new(),
+            confirmations: vec![],
+        };
+        let record = build(&evidence, &departure);
+        assert_eq!(record.deadline_on, day("2027-01-09"));
+        assert_eq!(record.items[0].deadline_on, evidence.today);
+        assert_eq!(record.state, OffboardingState::Open);
+        evidence.today = day("2027-01-02");
+        assert_eq!(build(&evidence, &departure).counts.overdue, 1);
+        evidence.confirmations.push(ConfirmationRow {
+            id: 4,
+            departure_id: 1,
+            system_id: Some(3),
+            connector_key: None,
+            removed_on: evidence.today,
+            reference: "Receipt 42".into(),
+            confirmed_by: owner,
+            confirmed_at: day_start(evidence.today),
+        });
+        let record = build(&evidence, &departure);
+        assert_eq!(record.state, OffboardingState::Late);
+        let csv = String::from_utf8(render_csv(&[record], 10).unwrap()).unwrap();
+        assert!(csv.contains("2027-01-01,2,Late,Laptop return,Checklist item"));
+        assert!(csv.contains("Receipt 42,Morgan Example,true"));
+        evidence.confirmations.clear();
+        assert_eq!(
+            build(&evidence, &departure).state,
+            OffboardingState::Overdue
+        );
     }
 
     #[test]

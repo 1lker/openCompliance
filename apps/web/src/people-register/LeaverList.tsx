@@ -23,8 +23,7 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import LeaverPeek from "./LeaverPeek";
+import LeaverPeek, { OffboardingStatus } from "./LeaverPeek";
 import { removalText, type OffboardingRecord } from "./offboardingTransport";
 import { leaversPageQuery } from "./queries";
 import {
@@ -47,11 +46,16 @@ const PERIOD_OPTIONS = [
 
 const STATE_OPTIONS = [
   { value: "all", label: "Every state" },
-  { value: "unresolved", label: "Not removed yet" },
+  { value: "unresolved", label: "Incomplete" },
   { value: "overdue", label: "Overdue" },
-  { value: "late", label: "Removed late" },
-  { value: "on_time", label: "Removed on time" },
+  { value: "late", label: "Late" },
+  { value: "on_time", label: "On time" },
 ];
+
+function nextDeadline(record: OffboardingRecord): string {
+  return record.items.filter((item) => item.state === "open")
+    .map((item) => item.deadlineOn ?? record.deadlineOn).sort()[0] ?? record.deadlineOn;
+}
 
 /**
  * The Leavers tab (DESIGN.md pattern 1, register, as one-column list rows): everyone who left in the period, newest end
@@ -75,6 +79,7 @@ export default function LeaverList({
   const filters = { period: route.period, state: route.leaverState, page: route.page };
   const query = useQuery(leaversPageQuery(access, filters));
   const data = query.data;
+  const hasChecklist = data?.systems.some((system) => system.kind === "checklist");
   const records = data?.records ?? [];
   const hasFilters = route.period !== "all" || route.leaverState !== "all";
   const peeked = route.peek ? records.find((record) => record.id === route.peek) : undefined;
@@ -115,7 +120,7 @@ export default function LeaverList({
             <bdi>{record.person.displayName}</bdi>
           </Link>
         )}
-        status={<LifecycleText kind="offboarding" state={record.state} />}
+        status={<OffboardingStatus entry={record} />}
         meta={<InlineFacts items={[
           <Fragment key="left">Left <DateText value={record.leftOn} /></Fragment>,
           record.person.email,
@@ -123,7 +128,7 @@ export default function LeaverList({
         ]} />}
         metaTitle={[record.person.email, record.person.department].filter(Boolean).join(" · ")}
         date={record.state === "open"
-          ? <InlineFacts items={[removalText(record), <Fragment key="due">Due <DateText value={record.deadlineOn} /></Fragment>]} />
+          ? <InlineFacts items={[removalText(record), <Fragment key="due">Due <DateText value={nextDeadline(record)} /></Fragment>]} />
           : removalText(record)}
       />
     ),
@@ -137,8 +142,8 @@ export default function LeaverList({
           items={[
             { id: "overdue", label: <Text color="secondary">Overdue</Text>, count: data.summary.overdue, ...showState("overdue") },
             { id: "open", label: <Text color="secondary">Not due yet</Text>, count: data.summary.open, ...showState("open") },
-            { id: "late", label: <Text color="secondary">Removed late</Text>, count: data.summary.late, ...showState("late") },
-            { id: "on_time", label: <Text color="secondary">Removed on time</Text>, count: data.summary.onTime, ...showState("on_time") },
+            { id: "late", label: <Text color="secondary">{hasChecklist ? "Late" : "Removed late"}</Text>, count: data.summary.late, ...showState("late") },
+            { id: "on_time", label: <Text color="secondary">{hasChecklist ? "Completed on time" : "Removed on time"}</Text>, count: data.summary.onTime, ...showState("on_time") },
           ]}
         />
       )}
@@ -180,9 +185,9 @@ export default function LeaverList({
           </EmptyState>
         ) : (
           <EmptyState variant="first-use"
-            action={<Button label="Systems & deadline" variant="secondary" onClick={onOpenSetup} />}>
+            action={<Button label="Offboarding settings" variant="secondary" onClick={onOpenSetup} />}>
             When someone leaves the directory, through the HR roster or the workspace, they appear here with each
-            system their access must be removed from and the proof that it was.
+            access removal and checklist item.
           </EmptyState>
         )
       ) : (
