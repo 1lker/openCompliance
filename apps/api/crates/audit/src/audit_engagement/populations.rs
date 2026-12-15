@@ -141,6 +141,9 @@ pub struct PopulationGap {
 
 /// A population as it was built, before it is stored.
 struct Built {
+    /// The end of the period the rows cover: the requested end, or for a period still in
+    /// progress, the end of the latest collection.
+    until: DateTime<Utc>,
     source_key: String,
     source_label: String,
     rule: String,
@@ -625,6 +628,7 @@ pub async fn generate(
             &repository,
             from,
             until,
+            until == now,
         )
         .await?
         .ok_or_else(not_found)?,
@@ -635,6 +639,7 @@ pub async fn generate(
     if built.rows.len() > MAX_ROWS {
         return Err(conflict(ErrorCode::PopulationTooLarge));
     }
+    let until = built.until;
     let digest = digest(input.kind, &built.source_key, from, until, &built.rows);
     let gaps = serde_json::to_value(&built.gaps).map_err(|_| invalid())?;
     let population_id: i64 = sqlx::query_scalar(

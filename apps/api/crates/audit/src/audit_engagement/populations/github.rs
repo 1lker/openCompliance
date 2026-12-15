@@ -82,8 +82,9 @@ pub(super) async fn build(
     repository_id: &str,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
+    in_progress: bool,
 ) -> Result<Option<Built>, AppError> {
-    let Some((_, source_label)) = sources(&mut *connection, workspace)
+    let Some((_, mut source_label)) = sources(&mut *connection, workspace)
         .await?
         .into_iter()
         .find(|(id, _)| id == repository_id)
@@ -116,6 +117,20 @@ pub(super) async fn build(
         reason,
     })
     .collect::<Vec<_>>();
+    // While the period is in progress, GitHub has been read up to its latest collection; what
+    // merged since then arrives with the next run. The population ends there instead of
+    // reporting the time since as a gap.
+    let until = if in_progress {
+        windows
+            .iter()
+            .filter(|window| window.complete)
+            .map(|window| window.until)
+            .max()
+            .filter(|latest| *latest > from)
+            .map_or(until, |latest| latest.min(until))
+    } else {
+        until
+    };
     // Before its first health event GitHub was never set up: not connected.
     let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
@@ -187,6 +202,9 @@ pub(super) async fn build(
     .map_err(errors::database_unavailable)?;
 
     let mut unavailable = 0usize;
+    // The repository's name as a capture records it, for a repository the workspace never
+    // listed by name.
+    let mut named: Option<String> = None;
     // The latest capture of each pull request merged in the period.
     let mut merged: BTreeMap<u64, (DateTime<Utc>, String, DateTime<Utc>, serde_json::Value)> =
         BTreeMap::new();
@@ -199,6 +217,22 @@ pub(super) async fn build(
             unavailable += 1;
             continue;
         };
+        if named.is_none() {
+            named = document
+                .get("repository")
+                .and_then(serde_json::Value::as_str)
+                .filter(|name| {
+                    name.len() <= 256
+                        && name.split('/').count() == 2
+                        && name.split('/').all(|part| {
+                            !part.is_empty()
+                                && part
+                                    .chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+                        })
+                })
+                .map(str::to_owned);
+        }
         let Ok((identity, _)) = github_store::capture_identity(document.clone()) else {
             unavailable += 1;
             continue;
@@ -253,6 +287,11 @@ pub(super) async fn build(
             reason: None,
         });
     }
+    if source_label == format!("Repository {repository_id}")
+        && let Some(name) = named
+    {
+        source_label = name;
+    }
     let mut rows: Vec<NewRow> = merged
         .into_iter()
         .map(|(pull_request, (_, _, merged_at, facts))| NewRow {
@@ -269,6 +308,7 @@ pub(super) async fn build(
         PopulationCompleteness::Incomplete
     };
     Ok(Some(Built {
+        until,
         source_key: format!("repository:{repository_id}"),
         source_label,
         rule: "Every pull request merged into this repository during the period, from the GitHub \

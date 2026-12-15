@@ -825,6 +825,17 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     // The audit team has shared populations to sample, and has drawn from one.
     assert!(workspace_count(&pool, "audit_engagement_populations").await >= 2);
     assert!(workspace_count(&pool, "audit_engagement_population_draws").await >= 1);
+    // The pull request population is named and covers the period up to the last collection.
+    let (label, completeness): (String, String) = sqlx::query_as(
+        "SELECT source_label, completeness FROM audit_engagement_populations
+         WHERE workspace_id = $1 AND kind = 'github_merged_pull_requests'",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!label.starts_with("Repository "), "{label}");
+    assert_eq!(completeness, "complete");
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;

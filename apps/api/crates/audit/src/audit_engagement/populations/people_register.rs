@@ -56,6 +56,7 @@ pub(super) async fn build(
     })
     .collect();
     Ok(Built {
+        until,
         source_key: "people_register".to_owned(),
         source_label: "People register".to_owned(),
         rule: rule.to_owned(),
