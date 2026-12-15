@@ -884,7 +884,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0261_audit_requests.sql");
+        include_str!("../../../../migrations/0262_audit_requests.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
