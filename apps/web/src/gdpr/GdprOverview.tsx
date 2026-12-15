@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -188,7 +189,22 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
 
 const NOT_RECORDED = <Text color="secondary">Not recorded</Text>;
 
-function RoleFacts({ profile }: { profile: GdprProfile | null }) {
+function reviewsFact(reviews: GdprReadinessResponse["reviews"]): ReactNode {
+  if (reviews.open === 1 && reviews.latestOpen) {
+    return (
+      <Link href={workspaceHref("engagements", { engagement: reviews.latestOpen.id })} hasUnderline>
+        {reviews.latestOpen.title}
+      </Link>
+    );
+  }
+  if (reviews.open > 0 || reviews.closed > 0) {
+    const label = reviews.open > 0 ? `${reviews.open} open` : `${reviews.closed} closed`;
+    return <Link href={workspaceHref("engagements")} hasUnderline>{label}</Link>;
+  }
+  return <Text color="secondary">None yet</Text>;
+}
+
+function RoleFacts({ profile, reviews }: { profile: GdprProfile | null; reviews: GdprReadinessResponse["reviews"] }) {
   const text = (value: string | null | undefined) => (value ? <Text>{value}</Text> : NOT_RECORDED);
   return (
     <Facts
@@ -199,6 +215,7 @@ function RoleFacts({ profile }: { profile: GdprProfile | null }) {
         { label: "Data protection officer", value: text(profile?.dpoContact) },
         { label: "Representative in the Union", value: text(profile?.representativeContact) },
         { label: "Lead supervisory authority", value: text(profile?.leadSupervisoryAuthority) },
+        { label: "GDPR review", value: reviewsFact(reviews) },
       ]}
     />
   );
@@ -254,7 +271,7 @@ export default function GdprOverview({
           }}
         />
       ) : undefined}
-      facts={data ? <RoleFacts profile={data.profile} /> : undefined}
+      facts={data ? <RoleFacts profile={data.profile} reviews={data.reviews} /> : undefined}
       overlays={(
         <OverlayPresence value={editing && data ? data : null}>
           {(opened) => (

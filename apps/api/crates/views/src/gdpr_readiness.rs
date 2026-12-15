@@ -15,6 +15,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_audit::{
+    audit_engagement,
     data_subject_requests::{self as dsr, types::DsrQueueCounts},
     gdpr_profile::{self, GdprProfile},
     incidents::{self, types::IncidentRegisterSummary},
@@ -128,6 +129,25 @@ pub struct GdprProcessorSummary {
     pub transfers_without_safeguard: i64,
 }
 
+/// GDPR review engagements, where a reviewer or data protection officer inspects selected records.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GdprReviewSummary {
+    /// Reviews in every state but completed and access ended.
+    pub open: i64,
+    pub closed: i64,
+    /// The open review created last, or `null` when none is open.
+    #[schema(required = true)]
+    pub latest_open: Option<GdprReviewRef>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GdprReviewRef {
+    pub id: String,
+    pub title: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GdprReadinessResponse {
@@ -155,6 +175,7 @@ pub struct GdprReadinessResponse {
     pub request_retention_days: Option<u16>,
     pub breaches: GdprBreachSummary,
     pub processors: GdprProcessorSummary,
+    pub reviews: GdprReviewSummary,
 }
 
 #[utoipa::path(
@@ -232,6 +253,16 @@ pub async fn read(
 
     let processors = read_processor_summary(&mut tx, &member.workspace_id).await?;
     let profile = gdpr_profile::read(&mut tx, &member.workspace_id).await?;
+    let review_counts = audit_engagement::gdpr_review_counts(&mut tx, &member.workspace_id)
+        .await
+        .map_err(database_unavailable)?;
+    let reviews = GdprReviewSummary {
+        open: review_counts.open,
+        closed: review_counts.closed,
+        latest_open: review_counts
+            .latest_open
+            .map(|(id, title)| GdprReviewRef { id, title }),
+    };
     let controller_obligations_apply = profile
         .as_ref()
         .is_none_or(|profile| profile.role.is_controller());
@@ -251,6 +282,7 @@ pub async fn read(
         request_retention_days: request_settings.retention_days,
         breaches: breaches.into(),
         processors,
+        reviews,
     }))
 }
 

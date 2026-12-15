@@ -41,6 +41,7 @@ function emptyOverview(): Overview {
       personalDataVendors: 0, withoutAgreement: 0, reviewOverdue: 0, subprocessorsInUse: 0, activitiesWithTransfers: 0,
       transfersWithoutSafeguard: 0,
     },
+    reviews: { open: 0, closed: 0, latestOpen: null },
   };
 }
 
@@ -53,6 +54,7 @@ function recordedOverview(): Overview {
     requestRetentionDays: 365,
     breaches: { totalIncidents: 1, openBreaches: 1, decisionPending: 1, pastDeadline: 1, dueSoon: 0 },
     processors: { ...overview.processors, personalDataVendors: 2, withoutAgreement: 1, activitiesWithTransfers: 1, transfersWithoutSafeguard: 1 },
+    reviews: { open: 1, closed: 2, latestOpen: { id: "eng-gdpr-1", title: "Article 30 review" } },
   };
 }
 
@@ -104,6 +106,9 @@ test("each GDPR tile opens the register it counts", async ({ page }) => {
     .toHaveAttribute("href", "/incidents?kind=personal_data_breach");
   await expect(summary(page).getByRole("link", { name: /^Processors and transfers, 1 without agreement/ }))
     .toHaveAttribute("href", "/vendors");
+  // The open GDPR review sits beside the role, linking to the engagement a reviewer works in.
+  await expect(page.getByRole("link", { name: "Article 30 review", exact: true }))
+    .toHaveAttribute("href", /engagement=eng-gdpr-1$/);
 });
 
 test("the Requirements tab of a GDPR page stays on Requirements", async ({ page }) => {

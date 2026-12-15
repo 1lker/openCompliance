@@ -34,6 +34,7 @@ fn router(pool: &PgPool) -> Router {
 }
 
 struct Fixture {
+    pool: PgPool,
     app: Router,
     workspace: String,
     operator: String,
@@ -47,6 +48,7 @@ async fn fixture() -> Fixture {
     let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
     let participant = sign_in(&pool, &app, &workspace, "sam", Role::Participant).await;
     Fixture {
+        pool,
         app,
         workspace,
         operator,
@@ -90,6 +92,8 @@ async fn an_empty_workspace_reads_as_nothing_recorded_not_as_healthy() {
     assert!(body["requestRetentionDays"].is_null());
     assert_eq!(body["breaches"]["totalIncidents"], 0);
     assert_eq!(body["processors"]["personalDataVendors"], 0);
+    assert_eq!(body["reviews"]["open"], 0);
+    assert!(body["reviews"]["latestOpen"].is_null());
 
     let uk = f.read("?framework=uk-gdpr").await;
     assert_eq!(uk["framework"], "uk-gdpr");
@@ -163,21 +167,45 @@ async fn each_register_is_counted_as_its_own_page_counts_it() {
     .await;
 
     // A proposed processor receiving personal data, with no agreement recorded yet.
-    f.post(
-        "/api/vendors",
-        json!({
-            "workspaceId": workspace,
-            "memberId": "priya",
-            "requestId": "vendor-1",
-            "name": "Mail relay",
-            "service": "Transactional email",
-            "ownerMemberId": "priya",
-            "dataShared": "personal",
-            "processingRole": "processor",
-            "country": "Ireland"
-        }),
-    )
-    .await;
+    let vendor = f
+        .post(
+            "/api/vendors",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "vendor-1",
+                "name": "Mail relay",
+                "service": "Transactional email",
+                "ownerMemberId": "priya",
+                "dataShared": "personal",
+                "processingRole": "processor",
+                "country": "Ireland"
+            }),
+        )
+        .await;
+    let vendor_id = vendor["vendor"]["id"].as_str().unwrap().to_owned();
+
+    // A GDPR review, where a reviewer inspects the processor's record.
+    sign_in(&f.pool, &f.app, &workspace, "daniel", Role::Reviewer).await;
+    let review = f
+        .post(
+            "/api/audit-engagements",
+            json!({
+                "workspaceId": workspace,
+                "memberId": "priya",
+                "requestId": "review-1",
+                "title": "Article 30 review",
+                "assuranceType": "gdpr_review",
+                "reviewerMemberId": "daniel",
+                "periodFrom": "2026-01-01",
+                "periodUntil": "2026-12-31",
+                "accessStartsOn": "2026-01-01",
+                "accessEndsOn": "2099-12-31",
+                "selections": [],
+                "vendorIds": [vendor_id]
+            }),
+        )
+        .await;
 
     // A request received seventy days ago is past its one-month deadline today.
     let received_on = Utc::now()
@@ -249,6 +277,11 @@ async fn each_register_is_counted_as_its_own_page_counts_it() {
     assert_eq!(processors["withoutAgreement"], 1);
     assert_eq!(processors["activitiesWithTransfers"], 1);
     assert_eq!(processors["transfersWithoutSafeguard"], 1);
+
+    assert_eq!(body["reviews"]["open"], 1);
+    assert_eq!(body["reviews"]["closed"], 0);
+    assert_eq!(body["reviews"]["latestOpen"]["id"], review["id"]);
+    assert_eq!(body["reviews"]["latestOpen"]["title"], "Article 30 review");
 
     // The register pages count the same records.
     let (_, requests) = call(

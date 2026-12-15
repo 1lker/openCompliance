@@ -47,6 +47,18 @@ function optionalText(value: unknown, field: string): string | null {
   return value;
 }
 
+function decodeReviews(value: unknown): GdprReadinessResponse["reviews"] {
+  if (!isRecord(value)) throw new ControlScopeError("Invalid reviews");
+  const latest = value.latestOpen;
+  if (latest !== null && !(isRecord(latest) && typeof latest.id === "string" && typeof latest.title === "string")) {
+    throw new ControlScopeError("Invalid latest review");
+  }
+  return {
+    ...counts(value, ["open", "closed"] as const),
+    latestOpen: latest === null ? null : { id: latest.id as string, title: latest.title as string },
+  };
+}
+
 function decodeProfile(value: unknown): GdprProfile | null {
   if (value === null) return null;
   if (!isRecord(value) || !GDPR_ROLES.includes(value.role as GdprWorkspaceRole) || !isTimestamp(value.updatedAt)) {
@@ -124,6 +136,7 @@ export async function readGdprReadiness(
       "personalDataVendors", "withoutAgreement", "reviewOverdue", "subprocessorsInUse", "activitiesWithTransfers",
       "transfersWithoutSafeguard",
     ] as const),
+    reviews: decodeReviews(payload.reviews),
   };
 }
 
