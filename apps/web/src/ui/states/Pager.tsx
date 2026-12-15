@@ -2,7 +2,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
+import type { MouseEvent } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { isPlainLinkClick } from "../plainLinkClick";
 
 type PagerBase = {
   /** The current page, 1-based. */
@@ -11,8 +13,12 @@ type PagerBase = {
   pageSize: number;
   /** The nav landmark's name, for example `Tests pages`. */
   label: string;
-  /** Called when the page changes. A register that links each page leaves it empty and passes `getPageHref`. */
-  onChange: (page: number) => void;
+  /**
+   * Called when the page changes. A register that links each page passes `getPageHref` and leaves this out: the link
+   * navigates. A register that passes both (cursor paging that keeps its own trail) gets a plain click here instead
+   * of the link, so a click navigates once; a click that opens a new tab still follows the link.
+   */
+  onChange?: (page: number) => void;
   /** The address of a page, so each one opens in a new tab and Back returns to it. */
   getPageHref?: (page: number) => string;
   /** More pages follow this one (cursor paging, where the total is not known). */
@@ -59,7 +65,7 @@ function hasOnePage(props: PagerProps): boolean {
 }
 
 /**
- * Pages through a register longer than one page (pagination.md): the range as muted text at the left of the content
+ * Pages through a register longer than one page (DESIGN.md 4.3): the range as muted text at the left of the content
  * line, previous and next as ghost icon buttons at the right, under the last row. Only a register with more than one
  * page draws it, so a short one keeps its count in the toolbar. Previous is disabled, not hidden, on the first page and
  * next on the last, so the buttons never move; each carries a tooltip with its accessible name. It follows the
@@ -74,18 +80,27 @@ export function Pager(props: PagerProps) {
   const hasPrevious = page > 1;
   const hasNext = hasMore === true || (last !== undefined && page < last);
   const range = pagerRange(props);
-  const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => (
-    <IconButton
-      label={name}
-      tooltip={name}
-      icon={<Icon icon={icon} size="sm" />}
-      variant="ghost"
-      size={narrow ? "md" : "sm"}
-      isDisabled={!enabled || isDisabled}
-      href={enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined}
-      onClick={() => onChange(target)}
-    />
-  );
+  const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => {
+    const href = enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined;
+    return (
+      <IconButton
+        label={name}
+        tooltip={name}
+        icon={<Icon icon={icon} size="sm" />}
+        variant="ghost"
+        size={narrow ? "md" : "sm"}
+        isDisabled={!enabled || isDisabled}
+        href={href}
+        onClick={onChange ? (event: MouseEvent) => {
+          if (href !== undefined) {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+          }
+          onChange(target);
+        } : undefined}
+      />
+    );
+  };
   return (
     <HStack gap={3} vAlign="center" justify={range ? "between" : "end"}>
       {range && <Text type="supporting" color="secondary" hasTabularNumbers role="status">{range}</Text>}

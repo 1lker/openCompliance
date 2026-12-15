@@ -56,6 +56,11 @@ const stepWords: Partial<Record<StepKey, { one: string; several: string; none: s
     none: "No control in a statement yet",
   },
   requirements_mapped: { one: "requirement has a control", several: "requirements have a control", none: "No requirement to map yet" },
+  responsibilities_assigned: {
+    one: "responsibility has a holder",
+    several: "responsibilities have a holder",
+    none: "No responsibility yet",
+  },
   owners_assigned: { one: "control has an owner", several: "controls have an owner", none: "No control yet" },
   reviews_scheduled: {
     one: "applicable control has a next review date",
@@ -180,6 +185,8 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
       return { label: "Record program scope", view: "program-scope", href: workspaceHref("program-scope") };
     case "applicability_recorded":
       return { label: "Record applicability", view: "applicability-statements", href: workspaceHref("applicability-statements") };
+    case "responsibilities_assigned":
+      return { label: "Name who is accountable", view: "responsibilities", href: workspaceHref("responsibilities") };
     case "owners_assigned":
       return { label: "Assign owners", view: "controls", href: workspaceHref("controls") };
     case "reviews_scheduled":

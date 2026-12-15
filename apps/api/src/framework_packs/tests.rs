@@ -1408,9 +1408,12 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "Information classification and handling policy",
             "Information security policy",
             "Logging and monitoring policy",
+            "Personal data breach response plan",
+            "Personal data storage and disposal policy",
             "Physical and environmental security policy",
             "Remote working policy",
             "Risk management policy",
+            "Special categories of personal data security policy",
             "Supplier security policy"
         ]
     );

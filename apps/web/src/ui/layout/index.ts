@@ -18,7 +18,7 @@ export {
   type ShellPageContextValue,
 } from "./PageContext";
 export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDetails";
-export { RecordPages, type RecordPagesProps } from "./RecordPages";
+export { CursorPagination, RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
 export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
 export {
@@ -43,6 +43,7 @@ export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
   AccentSwatch,
+  CommaList,
   ContentStack,
   FormRow,
   IndentedRow,

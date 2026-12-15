@@ -39,6 +39,7 @@ import {
 } from "./transport";
 import { useConnectorRows, type ConnectorRow } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type StatusFilter = "all" | "connected" | "attention" | "not_connected";
 type CategoryFilter = "all" | ConnectorCategory;
@@ -306,13 +307,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   if (vm.status === "unavailable") {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Connectors unavailable"
-          description="Could not confirm operator access to this workspace. Ask an operator of this workspace for access."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

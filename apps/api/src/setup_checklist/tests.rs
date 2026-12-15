@@ -84,6 +84,37 @@ impl Fixture {
         json!({"workspaceId":self.workspace,"memberId":member,"requestId":request})
     }
 
+    /// Gives every program responsibility to the operator.
+    async fn assign_every_responsibility(&self) {
+        for key in [
+            "program",
+            "information_security",
+            "infrastructure",
+            "people_operations",
+            "privacy",
+        ] {
+            let mut body = self.actor("operator", &format!("hold-{key}"));
+            body["expectedRevision"] = json!(0);
+            body["name"] = json!(key);
+            body["description"] = json!("Held by the operator.");
+            body["holderMemberId"] = json!("operator");
+            let response = self
+                .app
+                .clone()
+                .oneshot(
+                    Request::put(format!("/api/program/responsibilities/{key}"))
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::COOKIE, &self.operator)
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{key}");
+        }
+    }
+
     async fn checklist(&self) -> Value {
         let (status, checklist) = call(&self.app, CHECKLIST, Some(&self.operator), None).await;
         assert_eq!(status, StatusCode::OK, "{checklist}");
@@ -731,6 +762,7 @@ impl Fixture {
             .await;
         self.create_scope_entry("scope-env", "environment", "Production", today)
             .await;
+        self.assign_every_responsibility().await;
         let control = self.create_control("complete-ctrl", "applicable").await;
         self.create_statement("complete-soa", &[&control]).await;
         self.map_requirement(CUSTOM_PACK, "OPS-1", &control, "map-ops-1")

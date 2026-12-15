@@ -43,7 +43,10 @@ fn require_non_demo(member: &Member) -> Result<(), AppError> {
     Ok(())
 }
 
-fn runtime_config(state: &AppState, config: Option<Extension<Arc<Config>>>) -> Arc<Config> {
+pub(super) fn runtime_config(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+) -> Arc<Config> {
     config
         .map(|Extension(config)| config)
         .unwrap_or_else(|| Arc::new(Config::default_for_origin(state.access.origin())))

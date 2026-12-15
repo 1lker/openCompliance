@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +15,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   ItemLines,
@@ -637,8 +637,7 @@ export function ProwlerFrameworkSuggestionsRegion({
             verticalAlign="top"
             emptyState={emptyState}
             pagination={showPagination ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Framework suggestion pages"
                 page={suggestions.pageNumber}
                 hasMore={suggestions.hasMore}

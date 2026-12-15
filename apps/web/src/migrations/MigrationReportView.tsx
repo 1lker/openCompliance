@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -10,7 +9,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, CursorPagination, Facts, ItemLines, Page, PageFailure, Region, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -32,6 +31,8 @@ import {
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { useMigrationReport } from "./useMigrations";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 /**
  * DESIGN.md pattern 1 (record detail):
@@ -68,11 +69,7 @@ export default function MigrationReportView({
   if (!importId || vm.status === "not_found") {
     return (
       <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <EmptyState
-          headingLevel={2}
-          title="Import report unavailable"
-          description="This import report was not found in this workspace."
-        />
+        <RecordNotFound title="Import report not found" description="This import report was not found in this workspace." />
       </Page>
     );
   }
@@ -80,13 +77,7 @@ export default function MigrationReportView({
   if (vm.status === "unavailable") {
     return (
       <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Import report unavailable"
-          description="Could not confirm program management access for this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable back={{ href: migrationHref({ kind: "list" }), label: "Back to Import" }} />
       </Page>
     );
   }
@@ -304,8 +295,7 @@ export default function MigrationReportView({
               sourcePlatform={summary.sourcePlatform}
               isBusy={vm.loadingLinks}
               pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
-                <Pagination
-                  variant="none"
+                <CursorPagination
                   label="Migrated record pages"
                   page={vm.linkPage}
                   hasMore={vm.hasMoreLinks}
@@ -345,8 +335,7 @@ export default function MigrationReportView({
               showCategory
               isBusy={vm.loadingUnresolved}
               pagination={vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? (
-                <Pagination
-                  variant="none"
+                <CursorPagination
                   label="Unresolved item pages"
                   page={vm.unresolvedPage}
                   hasMore={vm.hasMoreUnresolved}

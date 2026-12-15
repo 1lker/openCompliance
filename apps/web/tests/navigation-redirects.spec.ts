@@ -203,6 +203,22 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   await expect(page.getByRole("dialog", { name: statement.title })).toBeVisible();
 });
 
+test("the old applicability statements address moves to the Frameworks tab without waiting for the framework read", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+  // The framework list fails: the redirect does not depend on it, so the reader still lands on the tab.
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [statement], nextBefore: null } }),
+  );
+  await page.goto("/applicability-statements?q=FY2026");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
+  const landed = new URL(page.url());
+  expect(landed.searchParams.get("tab")).toBe("applicability");
+  expect(landed.searchParams.get("q")).toBe("FY2026");
+  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
+});
+
 test("cold-loading moved legacy paths reads /api/session once without Page not found flash and SPA-intercepts legacy links", async ({ page }) => {
   let sessionReads = 0;
   await page.addInitScript(() => {

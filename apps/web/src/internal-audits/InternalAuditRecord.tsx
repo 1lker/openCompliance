@@ -48,6 +48,7 @@ import { governanceHref, internalAuditHref, nonconformityHref, type AuditRecordT
 import { AuditStatusText, FindingGradeText } from "./StatusBadges";
 import { listInternalAuditRevisions } from "./transport";
 import type { InternalAudit, InternalAuditDetail, InternalAuditFinding, PinnedGovernanceRead } from "./types";
+import { RecordNotFound } from "../ui/states";
 
 const TABS: readonly AuditRecordTab[] = ["overview", "findings", "history"];
 
@@ -280,16 +281,8 @@ export default function InternalAuditRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Internal audit not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to internal audits" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Internal audit" breadcrumbs={crumbs} overlays={overlays}>
+        <RecordNotFound title="Internal audit not found" back={{ href: listHref, label: "Back to internal audits" }} />
       </Page>
     );
   }

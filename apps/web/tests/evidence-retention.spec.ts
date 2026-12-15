@@ -1591,7 +1591,8 @@ test("CheckDetail displays retention due date and active holders and creates a c
   await expect(checkRedactionsList).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_REDACTED);
   await expect(checkRedactionsList).not.toContainText(DIGEST_CHECK_ORIG);
-  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(1);
+  // A list row shows the fingerprint as plain monospace text; its copy button is in the redacted copy's panel.
+  await expect(checkRedactionsList.getByRole("button", { name: "Copy redacted copy fingerprint" })).toHaveCount(0);
   await expect(checkRedactionsList.getByRole("button", { name: /View redacted copy red-chk-1/ })).toBeVisible();
   await expect(checkRedactionsList.getByRole("button", { name: "Download redacted copy red-chk-1" })).toHaveCount(0);
   await checkRedactionsList.getByRole("button", { name: "Actions for redacted copy red-chk-1", exact: true }).click();
@@ -4151,7 +4152,7 @@ test("compliance manager without workspace administration only sees readable ret
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(configDrawer).toHaveCount(0);
   await expect(rulesList).toBeVisible();
-  await expect(page.getByRole("heading", { name: /View unavailable|Evidence retention unavailable/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /View unavailable/ })).toHaveCount(0);
 
   // 3. Deletion preview: Run retention now is omitted on All classes, Activity log, and People records,
   // and offered only on a readable class.
@@ -4190,7 +4191,7 @@ test("compliance manager without workspace administration only sees readable ret
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(runDialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Eligible for deletion", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /View unavailable|Evidence retention unavailable/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /View unavailable/ })).toHaveCount(0);
 
   // 5. Administrator + ComplianceManager regains all 4 Configure triggers and all-class Run retention now.
   activeAccess = fullOperator;

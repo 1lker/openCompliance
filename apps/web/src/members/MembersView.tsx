@@ -1,13 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { EMAIL_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
+import { ContentStack, CursorPagination, FilterBar, Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -26,6 +25,7 @@ import {
 } from "./transport";
 import { useHandover } from "./useHandover";
 import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
@@ -448,13 +448,7 @@ export default function MembersView({
   if (vm.status === "unavailable") {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Members unavailable"
-          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -506,8 +500,7 @@ export default function MembersView({
     />
   ) : undefined;
   const pagination = isPaged ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       page={vm.page}
       hasMore={vm.hasMore}
       onChange={handlePageChange}

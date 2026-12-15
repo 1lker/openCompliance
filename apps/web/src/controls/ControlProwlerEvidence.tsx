@@ -6,7 +6,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -19,6 +18,7 @@ import { Identifier } from "../ui/Identifier";
 import {
   Actions,
   ContentStack,
+  CursorPagination,
   DividerRows,
   Facts,
   FilterBar,
@@ -516,8 +516,7 @@ export default function ControlProwlerEvidence({
               )}
 
               {showFindingsPagination && (
-                <Pagination
-                  variant="none"
+                <CursorPagination
                   label="Prowler scan findings pagination"
                   page={vm.findingsPageNumber}
                   hasMore={vm.findingsHasMore}

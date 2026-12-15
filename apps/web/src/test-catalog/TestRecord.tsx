@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,6 +27,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  CursorPagination,
   DetailRegion,
   Facts,
   InlineFact,
@@ -40,8 +40,8 @@ import {
   RegisterTable,
   RequirementCode,
   TechnicalDetails,
-  useTabPanelIds,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -260,8 +260,7 @@ function Runs({
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
-        <Pagination
-          variant="none"
+        <CursorPagination
           label="Run pages"
           page={page}
           hasMore={hasMore}

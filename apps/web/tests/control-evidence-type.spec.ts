@@ -791,7 +791,7 @@ test("withdraws the register when the list can no longer be read after a save be
   server.listAnswer = (read) => (read === 2 ? 404 : 200);
   await edit(recurring);
   await form.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("heading", { name: "Controls unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
 });
 

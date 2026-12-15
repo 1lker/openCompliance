@@ -36719,6 +36719,159 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/gdpr/profile": {
+      "put": {
+        "tags": [
+          "gdpr_profile"
+        ],
+        "operationId": "updateGdprProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGdprProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace's GDPR role was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GdprProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid role or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The GDPR role could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/gdpr/readiness": {
+      "get": {
+        "tags": [
+          "gdpr_readiness"
+        ],
+        "operationId": "readGdprReadiness",
+        "parameters": [
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "The GDPR pack the overview is for: `eu-gdpr` (default) or `uk-gdpr`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GDPR overview: the pack's readiness figure beside the records of processing, data subject requests, personal data breaches, processors and transfers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GdprReadinessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown framework",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The GDPR overview could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/governance/cadence": {
       "get": {
         "tags": [
@@ -41717,6 +41870,146 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/me/notifications/preferences": {
+      "get": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "getMyNotificationPreferences",
+        "responses": {
+          "200": {
+            "description": "The signed-in member's notification choices for the kinds of events that can reach them, and their digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNotificationPreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Notification choices could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "put": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "putMyNotificationPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationPreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Notification choices saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown, repeated or out-of-role category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Notification choices could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/members": {
       "get": {
         "tags": [
@@ -44665,6 +44958,146 @@
           },
           "500": {
             "description": "The delivery log could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/defaults": {
+      "get": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "getWorkspaceNotificationDefaults",
+        "responses": {
+          "200": {
+            "description": "What members get for each kind of event until they choose for themselves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotificationDefaults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Workspace notification defaults could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "putWorkspaceNotificationDefaults",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceNotificationDefaultsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace notification defaults saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotificationDefaults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown or repeated category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Workspace notification defaults could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -53495,6 +53928,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/{id}/template-comparison": {
+      "get": {
+        "tags": [
+          "control_register::policies::comparison"
+        ],
+        "operationId": "compareProgramPolicyWithTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Line changes from the policy's current text to the starter template text this release ships",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyTemplateComparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope, not started from a template, or its template is no longer shipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
     "/api/program/policies/{id}/timeline": {
       "get": {
         "tags": [
@@ -54652,6 +55167,250 @@
           },
           "500": {
             "description": "Leaver update could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/responsibilities": {
+      "get": {
+        "tags": [
+          "control_register::responsibilities"
+        ],
+        "operationId": "listProgramResponsibilities",
+        "responses": {
+          "200": {
+            "description": "The program responsibilities, each with its holder, and every change newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResponsibilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The responsibilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/responsibilities/{key}": {
+      "put": {
+        "tags": [
+          "control_register::responsibilities"
+        ],
+        "operationId": "updateProgramResponsibility",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The responsibility",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResponsibilityKey"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProgramResponsibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The responsibility after the change, or the change already recorded for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResponsibilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, description, holder or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Responsibility or holder unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The responsibility changed since it was read, or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The change could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/responsibilities/{key}/open-items": {
+      "get": {
+        "tags": [
+          "control_register::responsibilities"
+        ],
+        "operationId": "listProgramResponsibilityOpenItems",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The responsibility",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResponsibilityKey"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "description": "The member whose open items to list",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The controls the member owns that carry this responsibility, and those controls' evidence requests waiting for the member's submission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsibilityOpenItems"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid member ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Responsibility unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The open items could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -82638,6 +83397,24 @@
           }
         }
       },
+      "Choice": {
+        "type": "string",
+        "description": "How events of one kind reach a member.",
+        "enum": [
+          "immediate",
+          "digest",
+          "off"
+        ]
+      },
+      "ChoiceSource": {
+        "type": "string",
+        "description": "Whose choice applied to a message.",
+        "enum": [
+          "member",
+          "workspace",
+          "role"
+        ]
+      },
       "CitationState": {
         "type": "string",
         "description": "Whether every citation points to a source the model was given.",
@@ -88128,6 +88905,17 @@
           "requestId": {
             "type": "string"
           },
+          "template": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TemplateStart",
+                "description": "The shipped starter template and the version of it the draft was started from. The version\nmust be the one this release ships."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string",
             "maxLength": 160
@@ -92109,6 +92897,20 @@
             "type": "string",
             "description": "`email`, `webhook`, `slack` or `teams`."
           },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recipient's choice that caused this message: `immediate`, `digest` or `off` (a\nsuppressed message the member turned off). Null for workspace alerts and tests."
+          },
+          "choiceSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose choice it was: `member`, `workspace` (the workspace default) or `role` (the\nproduct's default for the member's role)."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -92204,6 +93006,15 @@
           "android",
           "chromeos",
           "other"
+        ]
+      },
+      "DigestCadence": {
+        "type": "string",
+        "description": "How often a member's digest is sent.",
+        "enum": [
+          "daily",
+          "weekly",
+          "off"
         ]
       },
       "DigitaloceanAppDomain": {
@@ -103730,6 +104541,350 @@
           }
         }
       },
+      "GdprBreachSummary": {
+        "type": "object",
+        "description": "Personal data breaches, from the incident register's own counts. Exercises never count.",
+        "required": [
+          "totalIncidents",
+          "openBreaches",
+          "decisionPending",
+          "pastDeadline",
+          "dueSoon"
+        ],
+        "properties": {
+          "decisionPending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Breaches whose authority or data subject notification decision is not recorded."
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openBreaches": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pastDeadline": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Breaches past the 72-hour authority notification mark without a notification."
+          },
+          "totalIncidents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incidents recorded, personal data breaches or not, exercises left out."
+          }
+        }
+      },
+      "GdprPackReadiness": {
+        "type": "object",
+        "description": "The pack's headline figure, as Frameworks shows it.",
+        "required": [
+          "asOf",
+          "judgedOn",
+          "figure",
+          "evidenceNotDefinedCount"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceNotDefinedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mapped controls with no evidence item, check or evidence defined."
+          },
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "judgedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "GdprProcessorSummary": {
+        "type": "object",
+        "description": "Vendors that receive personal data, and transfers recorded on processing activities.",
+        "required": [
+          "personalDataVendors",
+          "withoutAgreement",
+          "reviewOverdue",
+          "subprocessorsInUse",
+          "activitiesWithTransfers",
+          "transfersWithoutSafeguard"
+        ],
+        "properties": {
+          "activitiesWithTransfers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active processing activities that record a transfer outside the EEA or UK."
+          },
+          "personalDataVendors": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors not ended that receive personal data or special category data."
+          },
+          "reviewOverdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, vendors whose next review date has passed."
+          },
+          "subprocessorsInUse": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors marked as subprocessors and in use."
+          },
+          "transfersWithoutSafeguard": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, activities with no transfer safeguard recorded."
+          },
+          "withoutAgreement": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, vendors with no data processing agreement reference or link and no recorded\nreason there is none."
+          }
+        }
+      },
+      "GdprProfile": {
+        "type": "object",
+        "required": [
+          "role",
+          "dpoContact",
+          "representativeContact",
+          "leadSupervisoryAuthority",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "dpoContact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The data protection officer's name and contact, when one is designated (Article 37)."
+          },
+          "leadSupervisoryAuthority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lead supervisory authority (Article 56), when known."
+          },
+          "representativeContact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The representative in the Union, when one is designated (Article 27)."
+          },
+          "role": {
+            "$ref": "#/components/schemas/GdprWorkspaceRole"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "GdprProfileResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "profile"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/GdprProfile"
+          }
+        }
+      },
+      "GdprReadinessResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "framework",
+          "edition",
+          "packActivated",
+          "profile",
+          "controllerObligationsApply",
+          "readiness",
+          "processing",
+          "recordsOfProcessingKept",
+          "requests",
+          "requestRetentionDays",
+          "breaches",
+          "processors",
+          "reviews"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "breaches": {
+            "$ref": "#/components/schemas/GdprBreachSummary"
+          },
+          "controllerObligationsApply": {
+            "type": "boolean",
+            "description": "False only for a processor-only workspace: the overview then hides the obligations only a\ncontroller has (the lawful basis of processing and answering data subject requests)."
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string",
+            "description": "The pack this overview is for, as `framework` and `edition` of a shipped pack."
+          },
+          "packActivated": {
+            "type": "boolean"
+          },
+          "processing": {
+            "$ref": "#/components/schemas/ProcessingRegisterSummary"
+          },
+          "processors": {
+            "$ref": "#/components/schemas/GdprProcessorSummary"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GdprProfile",
+                "description": "The workspace's GDPR role, or `null` while nothing is recorded."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GdprPackReadiness",
+                "description": "Absent while the pack is not active."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recordsOfProcessingKept": {
+            "type": "boolean",
+            "description": "Records of processing (Article 30) count as kept only when at least one activity is active\nand every active activity was reviewed within its interval."
+          },
+          "requestRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The workspace's retention period for closed requests, in days, or `null` when not set.",
+            "minimum": 0
+          },
+          "requests": {
+            "$ref": "#/components/schemas/GdprRequestSummary"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/GdprReviewSummary"
+          }
+        }
+      },
+      "GdprRequestSummary": {
+        "type": "object",
+        "description": "Data subject requests by deadline, from the register's own queue counts.",
+        "required": [
+          "total",
+          "open",
+          "dueSoon",
+          "overdue",
+          "closedLate"
+        ],
+        "properties": {
+          "closedLate": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open requests past their statutory deadline on today's UTC date."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GdprReviewRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GdprReviewSummary": {
+        "type": "object",
+        "description": "GDPR review engagements, where a reviewer or data protection officer inspects selected records.",
+        "required": [
+          "open",
+          "closed",
+          "latestOpen"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latestOpen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GdprReviewRef",
+                "description": "The open review created last, or `null` when none is open."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviews in every state but completed and access ended."
+          }
+        }
+      },
+      "GdprWorkspaceRole": {
+        "type": "string",
+        "description": "Whether the organisation acts as a controller, a processor, or both (GDPR Articles 4(7), 4(8)).",
+        "enum": [
+          "controller",
+          "processor",
+          "controller_and_processor"
+        ]
+      },
       "GenerateCheckDraft": {
         "allOf": [
           {
@@ -106774,6 +107929,13 @@
             },
             "description": "Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package."
           },
+          "populations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffPopulation"
+            },
+            "description": "Populations the operator released to the audit team, oldest first, each with its draws\nand the package paths of its rows as canonical JSON (whose SHA-256 is `digest`) and CSV.\nUnreleased populations are left out."
+          },
           "prowlerEvidence": {
             "type": "array",
             "items": {
@@ -107048,6 +108210,39 @@
           }
         }
       },
+      "HandoffPopulation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PopulationSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "draws",
+              "jsonFile",
+              "csvFile"
+            ],
+            "properties": {
+              "csvFile": {
+                "type": "string",
+                "description": "Package path of the same rows as CSV, each with the draw that sampled it."
+              },
+              "draws": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PopulationDraw"
+                },
+                "description": "Every draw on this population, oldest first."
+              },
+              "jsonFile": {
+                "type": "string",
+                "description": "Package path of the population's canonical JSON. Its SHA-256 is `digest`."
+              }
+            }
+          }
+        ],
+        "description": "A population the operator released to the audit team, as the handoff package carries it."
+      },
       "HandoffPreview": {
         "type": "object",
         "description": "Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on.",
@@ -107149,7 +108344,9 @@
           "nonconformities",
           "scopeEntries",
           "feedback",
-          "auditTeam"
+          "auditTeam",
+          "populations",
+          "populationSamples"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -107225,6 +108422,18 @@
           "policyRosters": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "populationSamples": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows the audit team sampled from those populations.",
+            "minimum": 0
+          },
+          "populations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Populations released to the audit team.",
             "minimum": 0
           },
           "prowlerEvidence": {
@@ -123678,6 +124887,80 @@
           }
         }
       },
+      "MyNotificationChoice": {
+        "type": "object",
+        "description": "How one kind of event reaches the member.",
+        "required": [
+          "category",
+          "choice",
+          "source",
+          "defaultChoice"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          },
+          "defaultChoice": {
+            "$ref": "#/components/schemas/Choice",
+            "description": "What applies when the member has no choice of their own."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChoiceSource",
+            "description": "`member` when the member chose it; otherwise whose default applies."
+          }
+        }
+      },
+      "MyNotificationPreferences": {
+        "type": "object",
+        "description": "The member's notification choices: only the kinds of events that can reach their role.",
+        "required": [
+          "access",
+          "categories",
+          "digest",
+          "digestHourUtc",
+          "weeklyDigestDay",
+          "emailConfigured",
+          "hasContactEmail"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyNotificationChoice"
+            }
+          },
+          "digest": {
+            "$ref": "#/components/schemas/DigestCadence",
+            "description": "How often the member's digest of due work and chosen updates is sent."
+          },
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour from which digests are sent.",
+            "minimum": 0
+          },
+          "emailConfigured": {
+            "type": "boolean",
+            "description": "True when the server can send email."
+          },
+          "hasContactEmail": {
+            "type": "boolean",
+            "description": "True when the member has a contact email on file."
+          },
+          "weeklyDigestDay": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ISO weekday (`1` = Monday) of the weekly digest.",
+            "minimum": 0
+          }
+        }
+      },
       "MyTraining": {
         "type": "object",
         "description": "A training assigned to the signed-in member.",
@@ -124738,6 +126021,22 @@
           "work_digest"
         ]
       },
+      "NotificationChoiceInput": {
+        "type": "object",
+        "required": [
+          "category",
+          "choice"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          }
+        },
+        "additionalProperties": false
+      },
       "NotificationDecision": {
         "type": "string",
         "enum": [
@@ -125580,6 +126879,17 @@
               "evidence": {
                 "$ref": "#/components/schemas/EvidenceSchedule",
                 "description": "How a control adopted from this entry is evidenced."
+              },
+              "responsibility": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResponsibilityKey",
+                    "description": "The program responsibility the entry carries; its holder owns a control adopted from it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "status": {
                 "$ref": "#/components/schemas/EntryStatus"
@@ -133789,6 +135099,17 @@
             ],
             "format": "int32"
           },
+          "template": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyTemplateOrigin",
+                "description": "The starter template this policy was started from; absent for a policy written from scratch."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string"
           }
@@ -133815,6 +135136,7 @@
         "required": [
           "id",
           "title",
+          "version",
           "purpose",
           "scope",
           "ownerRole",
@@ -133824,6 +135146,7 @@
           "starterControls",
           "frameworkMappings",
           "placeholders",
+          "guidance",
           "sources",
           "content"
         ],
@@ -133836,6 +135159,13 @@
             "items": {
               "$ref": "#/components/schemas/TemplateFrameworkMapping"
             }
+          },
+          "guidance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notes for the person adapting the template. They are shown while drafting and are never\npart of the policy text."
           },
           "id": {
             "type": "string",
@@ -133885,6 +135215,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by a release that changes the template's text. A policy started from a template keeps\nthe version it came from; a newer one is offered as a comparison, never applied.",
+            "minimum": 1
           }
         },
         "additionalProperties": false
@@ -133912,6 +135248,70 @@
             "items": {
               "$ref": "#/components/schemas/PolicyTemplate"
             }
+          }
+        }
+      },
+      "PolicyTemplateComparison": {
+        "type": "object",
+        "description": "The policy's current text beside the text of the starter template it was started from, as this\nrelease ships it.",
+        "required": [
+          "access",
+          "revision",
+          "template",
+          "changes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyTextChange"
+            },
+            "description": "Line changes from the current revision's text to the template text this release ships. Nothing\nis applied to the policy."
+          },
+          "revision": {
+            "$ref": "#/components/schemas/PolicyRevision",
+            "description": "The policy's current revision."
+          },
+          "template": {
+            "$ref": "#/components/schemas/PolicyTemplateOrigin"
+          }
+        }
+      },
+      "PolicyTemplateOrigin": {
+        "type": "object",
+        "description": "The starter template a policy was started from, and the version this release ships of it.",
+        "required": [
+          "id",
+          "version",
+          "title",
+          "latestVersion"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version this release ships; null when this release no longer ships the template. Higher\nthan `version` when a newer template text is available to compare."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template's title in this release; null when this release no longer ships the template."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The template version the policy was started from."
           }
         }
       },
@@ -135244,6 +136644,114 @@
           "processor",
           "subprocessor"
         ]
+      },
+      "ProgramResponsibilities": {
+        "type": "object",
+        "required": [
+          "access",
+          "responsibilities",
+          "history"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityChange"
+            },
+            "description": "Every change, newest first (at most 500)."
+          },
+          "responsibilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgramResponsibility"
+            }
+          }
+        }
+      },
+      "ProgramResponsibility": {
+        "type": "object",
+        "description": "One responsibility as it stands.",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "revision",
+          "holderMemberId",
+          "holder",
+          "heldSince",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Controls in the workspace adopted from starter entries that carry this responsibility."
+          },
+          "description": {
+            "type": "string"
+          },
+          "heldSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the current holder took it."
+          },
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number of changes; 0 while it was never changed."
+          }
+        }
+      },
+      "ProgramResponsibilityResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "responsibility",
+          "history"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityChange"
+            },
+            "description": "This responsibility's changes, newest first."
+          },
+          "responsibility": {
+            "$ref": "#/components/schemas/ProgramResponsibility"
+          }
+        }
       },
       "ProgramRisk": {
         "type": "object",
@@ -144199,6 +145707,148 @@
           }
         ]
       },
+      "ResponsibilityChange": {
+        "type": "object",
+        "description": "One change of a responsibility: a new holder, a new name or description, or both.",
+        "required": [
+          "key",
+          "revision",
+          "name",
+          "holderMemberId",
+          "holder",
+          "previousHolderMemberId",
+          "previousHolder",
+          "holderChanged",
+          "changedAt",
+          "changedByMemberId",
+          "changedBy"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "changedByMemberId": {
+            "type": "string"
+          },
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holderChanged": {
+            "type": "boolean",
+            "description": "The holder changed in this revision."
+          },
+          "holderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "name": {
+            "type": "string"
+          },
+          "previousHolder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previousHolderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ResponsibilityKey": {
+        "type": "string",
+        "description": "A standing part of the security program someone is accountable for.",
+        "enum": [
+          "program",
+          "information_security",
+          "infrastructure",
+          "people_operations",
+          "privacy"
+        ]
+      },
+      "ResponsibilityOpenItem": {
+        "type": "object",
+        "description": "An open item a member holds in a responsibility, named the way the member handover names it.",
+        "required": [
+          "kind",
+          "id",
+          "parentId",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`control` or `evidence_request`, the handover's kinds."
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence request belongs to."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ResponsibilityOpenItems": {
+        "type": "object",
+        "description": "The open items a member holds in a responsibility: the controls they own that carry it, and\nthe evidence requests of those controls waiting for their submission.",
+        "required": [
+          "access",
+          "key",
+          "memberId",
+          "items"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityOpenItem"
+            }
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
       "RestoreDrill": {
         "type": "object",
         "description": "A recorded workspace restore drill.",
@@ -150348,6 +151998,7 @@
           "scope_recorded",
           "applicability_recorded",
           "requirements_mapped",
+          "responsibilities_assigned",
           "owners_assigned",
           "reviews_scheduled",
           "policies_in_force",
@@ -154397,6 +156048,25 @@
           },
           "url": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TemplateStart": {
+        "type": "object",
+        "description": "The starter template a new policy draft is started from.",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
           }
         },
         "additionalProperties": false
@@ -158481,6 +160151,44 @@
         ],
         "description": "The fields of a finding that change; a field left out keeps its value, and no field is null. Title and scope\nchange only until the first report is recorded, because that report was written against them. The tester and\nthe remediation owner change at any time. A recorded report revision never changes."
       },
+      "UpdateGdprProfile": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "role"
+        ],
+        "properties": {
+          "dpoContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leadSupervisoryAuthority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "representativeContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/GdprWorkspaceRole"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateGovernanceCadence": {
         "type": "object",
         "required": [
@@ -158757,6 +160465,26 @@
         },
         "additionalProperties": false
       },
+      "UpdateMyNotificationPreferencesRequest": {
+        "type": "object",
+        "required": [
+          "categories",
+          "digest"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationChoiceInput"
+            },
+            "description": "Choices for some or all of the member's categories; a category left out keeps its choice."
+          },
+          "digest": {
+            "$ref": "#/components/schemas/DigestCadence"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateNotificationDestinationRequest": {
         "type": "object",
         "properties": {
@@ -158903,6 +160631,57 @@
             ],
             "format": "int32",
             "description": "Months between reviews; null clears the interval. Used by the server to compute the next\nreview date for an in-force revision."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateProgramResponsibility": {
+        "type": "object",
+        "description": "Changes a responsibility's holder, name or description.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "name",
+          "description",
+          "holderMemberId"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision the change was made on; 0 for a responsibility never changed.",
+            "minimum": 0
+          },
+          "holderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member who holds it from now on; null leaves it without a holder."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -159351,6 +161130,21 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateWorkspaceNotificationDefaultsRequest": {
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationChoiceInput"
+            }
           }
         },
         "additionalProperties": false
@@ -162909,6 +164703,46 @@
           "displayName": {
             "type": "string",
             "description": "The name saved, as stored."
+          }
+        }
+      },
+      "WorkspaceNotificationDefault": {
+        "type": "object",
+        "description": "The workspace default for one kind of event.",
+        "required": [
+          "category",
+          "choice",
+          "productDefault"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          },
+          "productDefault": {
+            "$ref": "#/components/schemas/Choice",
+            "description": "The product's default, which applies when the workspace sets none."
+          }
+        }
+      },
+      "WorkspaceNotificationDefaults": {
+        "type": "object",
+        "description": "What members get for each kind of event until they choose for themselves.",
+        "required": [
+          "access",
+          "categories"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceNotificationDefault"
+            }
           }
         }
       },

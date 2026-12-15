@@ -4,7 +4,6 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   EmptyState,
   InlineFacts,
   Page,
@@ -72,6 +72,7 @@ import {
   type QueueRow,
   type WorkRowSelection,
 } from "./WorkTable";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
@@ -357,8 +358,7 @@ function WorkGroupSection({
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
   const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label={`${title} pages`}
       page={view.page}
       hasMore={view.group.nextCursor !== null}
@@ -1023,7 +1023,7 @@ export default function MyWork({
     // The overlays stay: an action drawer that holds a refused save keeps what was entered.
     return (
       <Page type="overview" description={scopeDescription} headingRef={headingRef} overlays={overlays}>
-        <PageFailure kind="denied" title="My work is not available in this workspace" />
+        <PageUnavailable />
       </Page>
     );
   }

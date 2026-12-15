@@ -50,6 +50,7 @@ import {
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type Props = {
   access: WorkspaceAccess;
@@ -278,9 +279,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   if (scopeFailure) {
     return (
       <Page type="register">
-        <EmptyState title="Frameworks unavailable" headingLevel={2}
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+        <PageUnavailable />
       </Page>
     );
   }

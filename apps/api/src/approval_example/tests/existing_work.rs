@@ -54,6 +54,8 @@ where
                     document: false,
                     connectors: false,
                     samples: false,
+                    privacy: false,
+                    templates: false,
                 },
             )
             .await
@@ -437,6 +439,8 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
             document: false,
             connectors: false,
             samples: false,
+            privacy: false,
+            templates: false,
         };
 
         content::run(&example.state, program_only).await.unwrap();

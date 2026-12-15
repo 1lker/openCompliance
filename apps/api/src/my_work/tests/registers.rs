@@ -1683,7 +1683,8 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
     );
     let mut conn = pool.acquire().await.unwrap();
     let work = due_work(&mut conn, &member, Some(7), None).await.unwrap();
-    let message = Message::digest(work).expect("Priya has due and overdue items across registers");
+    let message = Message::digest(work, Vec::new(), 0)
+        .expect("Priya has due and overdue items across registers");
     let (subject, email_body) = message.email(ORIGIN);
     let webhook_text =
         String::from_utf8(message.webhook(ORIGIN, &ws, 1, Some("priya-shah"))).unwrap();
@@ -1830,7 +1831,7 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
         contrib_work.items.is_empty(),
         "Contributor must not receive register items in due_work"
     );
-    assert!(Message::digest(contrib_work).is_none());
+    assert!(Message::digest(contrib_work, Vec::new(), 0).is_none());
 
     // A workspace with breach_due_soon_hours unset (NULL) keeps pre-deadline breaches out of the
     // digest even when due_soon_days = 7.
@@ -1873,7 +1874,7 @@ async fn daily_digest_includes_all_five_registers_and_incident_follow_ups_withou
         unset_work.items.is_empty(),
         "Pre-deadline breach with unset breach_due_soon_hours must stay out of digest"
     );
-    assert!(Message::digest(unset_work).is_none());
+    assert!(Message::digest(unset_work, Vec::new(), 0).is_none());
 }
 
 #[tokio::test]

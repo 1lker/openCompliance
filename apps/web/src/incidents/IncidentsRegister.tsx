@@ -3,7 +3,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -15,16 +14,17 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   MachineText,
+  NarrowFilters,
   Page,
   PageFailure,
   PageHeaderMenu,
   RegisterTable,
   RowSummary,
   ViewTabs,
-  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -79,6 +79,7 @@ import {
   type IncidentState,
   type IncidentSummary,
 } from "./types";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type ActiveDrawer =
   | { kind: "create"; defaultExercise: boolean }
@@ -560,12 +561,7 @@ export default function IncidentsRegister({
   if (list.unavailable) {
     return (
       <Page type="register" overlays={drawer !== null ? overlays : undefined}>
-        <EmptyState
-          title="Incidents unavailable"
-          headingLevel={2}
-          description="Your workspace access changed while loading incidents."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -729,8 +725,7 @@ export default function IncidentsRegister({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(pastFirstPage || hasMore) ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Incident pages"
                 page={currentPageNumber}
                 hasMore={hasMore}

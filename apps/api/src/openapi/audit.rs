@@ -1,8 +1,9 @@
 //! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
 use crate::{
-    access_reviews, audit_engagement, data_subject_requests, evidence_retention, governance,
-    handoff_package, incidents, platform_migration, processing_activities, trust_center, vendors,
+    access_reviews, audit_engagement, data_subject_requests, evidence_retention, gdpr_profile,
+    governance, handoff_package, incidents, platform_migration, processing_activities,
+    trust_center, vendors,
 };
 
 define_openapi! {
@@ -113,6 +114,7 @@ define_openapi! {
         governance::nonconformities::list_revisions,
         governance::nonconformities::append_revision,
         governance::nonconformities::record_effectiveness_review,
+        gdpr_profile::update,
         processing_activities::routes::list,
         processing_activities::routes::create,
         processing_activities::routes::detail,

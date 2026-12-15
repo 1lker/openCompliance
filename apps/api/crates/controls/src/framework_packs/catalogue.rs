@@ -365,7 +365,8 @@ mod tests {
 
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
-    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["tr-kvkk", "ccpa-cpra"];
+    /// KVKK lists only the three templates written for it.
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 1] = ["ccpa-cpra"];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED

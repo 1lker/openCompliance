@@ -26,6 +26,27 @@ pub(super) fn routes() -> ApiRoutes {
             )),
         )
         .route(
+            "/program/responsibilities",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::responsibilities::list,
+            ),
+        )
+        .route(
+            "/program/responsibilities/{key}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::responsibilities::update,
+            ),
+        )
+        .route(
+            "/program/responsibilities/{key}/open-items",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::responsibilities::open_items,
+            ),
+        )
+        .route(
             "/program/scope/{id}",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

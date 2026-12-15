@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -22,6 +21,7 @@ import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import {
   ContentStack,
+  CursorPagination,
   Facts,
   InlineFact,
   InlineFacts,
@@ -594,8 +594,7 @@ export function DsrDetailRetentionSection({
                   </Rows>
                 )}
                 {(pageNumber > 1 || nextBefore !== null) && (
-                  <Pagination
-                    variant="none"
+                  <CursorPagination
                     label="Audit trail pages"
                     page={pageNumber}
                     hasMore={nextBefore !== null}

@@ -4,7 +4,6 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,10 +28,12 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFact,
   InlineFacts,
   InlineRow,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
@@ -40,7 +41,6 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   useBulkSelection,
-  NarrowFilters,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -98,6 +98,7 @@ import { VulnerabilityFormDrawer } from "./VulnerabilityFormDrawer";
 import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -784,13 +785,7 @@ export default function VulnerabilitiesView({
   if (list.unavailable) {
     return (
       <Page type="register" overlays={modalActive ? overlays : undefined}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Vulnerabilities unavailable"
-          description="Could not confirm workspace access for vulnerabilities."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -860,8 +855,7 @@ export default function VulnerabilitiesView({
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || hasMore) ? (
-                <Pagination
-                  variant="none"
+                <CursorPagination
                   label="Vulnerability pages"
                   page={route.page}
                   hasMore={hasMore}
