@@ -1,0 +1,353 @@
+use super::*;
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requests() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let beta = access::random_token().unwrap();
+    let app = crate::handoff_package::signed_app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let second = sign_in(&app, &pool, &workspace, "second", Role::Operator, None).await;
+    let reviewer = sign_in(&app, &pool, &workspace, "reviewer", Role::Reviewer, None).await;
+    let unassigned = sign_in(&app, &pool, &workspace, "unassigned", Role::Reviewer, None).await;
+    let foreign = sign_in(&app, &pool, &beta, "operator", Role::Operator, None).await;
+
+    let checked = capture(&pool, &workspace, 71, Some("2026-01-01T10:00:00Z")).await;
+    let selected = check_selection(&app, &operator, &checked).await;
+    let input = json!({"workspaceId":workspace,"memberId":"operator","requestId":"request-engagement",
+        "title":"Request audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01",
+        "periodUntil":"2026-01-03","accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
+        "selections":[selected]});
+    let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = release(&app, &operator, &engagement).await;
+    let id = engagement["id"].as_str().unwrap();
+    let requests = format!("{ENGAGEMENTS}/{id}/requests");
+    let by = |member: &str| json!({"workspaceId":workspace,"memberId":member});
+    let with = |member: &str, extra: Value| {
+        let mut body = by(member);
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        body
+    };
+
+    // The audit team asks; the request is numbered within the engagement.
+    let (status, made) = call(
+        &app,
+        &requests,
+        &reviewer,
+        Some(with(
+            "reviewer",
+            json!({"title":"  Access review evidence ","detail":"Q1 access review sign-off",
+                   "auditorDueOn":"2026-02-01"}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["request"]["number"], 1);
+    assert_eq!(made["request"]["title"], "Access review evidence");
+    assert_eq!(made["request"]["state"], "open");
+    assert_eq!(made["request"]["requestedByRole"], "reviewer");
+    assert_eq!(made["request"]["owner"], Value::Null);
+    let request = made["request"]["id"].as_str().unwrap().to_owned();
+    let one = format!("{requests}/{request}");
+
+    // A control outside the engagement and a sample that was never drawn are refused.
+    let (status, refused) = call(
+        &app,
+        &requests,
+        &reviewer,
+        Some(with("reviewer", json!({"title":"Other","controlId":"999999"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    let (status, _) = call(
+        &app,
+        &requests,
+        &reviewer,
+        Some(with(
+            "reviewer",
+            json!({"title":"Sample","populationId":"999999","sampleOrdinal":1}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Importing a list twice adds each key once.
+    let rows = json!({"rows":[
+        {"key":"PBC-1","title":"Org chart"},
+        {"key":"PBC-2","title":"Change policy","detail":"Current version","auditorDueOn":"2026-02-10"}
+    ]});
+    let (status, imported) = call(
+        &app,
+        &format!("{requests}/import"),
+        &operator,
+        Some(with("operator", rows.clone())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{imported}");
+    assert_eq!((imported["created"].clone(), imported["skipped"].clone()), (json!(2), json!(0)));
+    let (status, imported) = call(
+        &app,
+        &format!("{requests}/import"),
+        &reviewer,
+        Some(with("reviewer", rows)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{imported}");
+    assert_eq!((imported["created"].clone(), imported["skipped"].clone()), (json!(0), json!(2)));
+    let (status, _) = call(
+        &app,
+        &format!("{requests}/import"),
+        &operator,
+        Some(with(
+            "operator",
+            json!({"rows":[{"key":"X","title":"a"},{"key":"X","title":"b"}]}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // The organization assigns an owner, talks internally, and prepares an answer.
+    let (status, assigned) = call(
+        &app,
+        &format!("{one}/assign"),
+        &operator,
+        Some(with(
+            "operator",
+            json!({"ownerMemberId":"second","internalDueOn":"2026-01-25"}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{assigned}");
+    assert_eq!(assigned["request"]["owner"]["id"], "second");
+    let (status, _) = call(
+        &app,
+        &format!("{one}/assign"),
+        &operator,
+        Some(with("operator", json!({"ownerMemberId":"reviewer"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "an owner must be an operator");
+    for (cookie, member, thread, body) in [
+        (&second, "second", "internal", "Pulling the sign-off from the drive"),
+        (&reviewer, "reviewer", "shared", "Include the reviewer names"),
+    ] {
+        let (status, posted) = call(
+            &app,
+            &format!("{one}/messages"),
+            cookie,
+            Some(with(member, json!({"thread":thread,"body":body}))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{posted}");
+    }
+    let (status, _) = call(
+        &app,
+        &format!("{one}/messages"),
+        &reviewer,
+        Some(with("reviewer", json!({"thread":"internal","body":"peek"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, prepared) = call(
+        &app,
+        &format!("{one}/answers"),
+        &second,
+        Some(with(
+            "second",
+            json!({"note":"Signed access review for Q1","sourceReference":"https://drive.example/q1"}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{prepared}");
+    assert_eq!(prepared["request"]["state"], "in_review");
+    let answer = prepared["answers"][0]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        &format!("{one}/answers"),
+        &operator,
+        Some(with("operator", json!({"note":"A second draft"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "one answer waits at a time");
+
+    // The audit team sees neither the draft nor the internal thread, and reads the request as open.
+    let (status, seen) = call(&app, &one, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    assert_eq!(seen["request"]["state"], "open");
+    assert_eq!(seen["request"]["owner"], Value::Null);
+    assert_eq!(seen["request"]["internalDueOn"], Value::Null);
+    assert_eq!(seen["answers"], json!([]));
+    assert_eq!(seen["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(seen["messages"][0]["thread"], "shared");
+    let (status, _) = call(
+        &app,
+        &format!("{one}/answers/{answer}/decision"),
+        &reviewer,
+        Some(with("reviewer", json!({"decision":"accepted"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "an unsent answer cannot be decided");
+
+    // The preparer cannot send their own answer unless they say they are the only operator.
+    let send = format!("{one}/answers/{answer}/send");
+    let (status, refused) = call(&app, &send, &second, Some(by("second"))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["code"], "answer_sender_is_preparer");
+    let (status, _) = call(
+        &app,
+        &send,
+        &operator,
+        Some(with("operator", json!({"singleOperator":true}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, sent) = call(&app, &send, &operator, Some(by("operator"))).await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["request"]["state"], "submitted");
+    assert_eq!(sent["answers"][0]["sentBy"]["id"], "operator");
+
+    // The audit team returns it with a reason; the organization answers again; the team accepts.
+    let decide = format!("{one}/answers/{answer}/decision");
+    let (status, _) = call(
+        &app,
+        &decide,
+        &reviewer,
+        Some(with("reviewer", json!({"decision":"returned"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a return needs a reason");
+    let (status, returned) = call(
+        &app,
+        &decide,
+        &reviewer,
+        Some(with(
+            "reviewer",
+            json!({"decision":"returned","reason":"Missing the reviewer names"}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{returned}");
+    assert_eq!(returned["request"]["state"], "returned");
+    let (status, again) = call(
+        &app,
+        &format!("{one}/answers"),
+        &operator,
+        Some(with("operator", json!({"note":"With reviewer names"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{again}");
+    let second_answer = again["answers"][1]["id"].as_str().unwrap().to_owned();
+    let (status, sent) = call(
+        &app,
+        &format!("{one}/answers/{second_answer}/send"),
+        &operator,
+        Some(with("operator", json!({"singleOperator":true}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["answers"][1]["singleOperator"], true);
+    let (status, accepted) = call(
+        &app,
+        &format!("{one}/answers/{second_answer}/decision"),
+        &reviewer,
+        Some(with("reviewer", json!({"decision":"accepted"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["request"]["state"], "accepted");
+    assert_eq!(accepted["answers"].as_array().unwrap().len(), 2);
+    assert_eq!(accepted["answers"][0]["decision"], "returned");
+    let (status, _) = call(
+        &app,
+        &format!("{one}/withdraw"),
+        &reviewer,
+        Some(by("reviewer")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "an accepted request stays accepted");
+
+    // A discarded draft returns the request to open; the audit team may withdraw it.
+    let other = format!("{requests}/{}", {
+        let (_, listed) = call(&app, &requests, &operator, None).await;
+        listed["requests"][1]["id"].as_str().unwrap().to_owned()
+    });
+    let (status, drafted) = call(
+        &app,
+        &format!("{other}/answers"),
+        &operator,
+        Some(with("operator", json!({"note":"Org chart v3"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{drafted}");
+    let draft = drafted["answers"][0]["id"].as_str().unwrap().to_owned();
+    let (status, discarded) = call(
+        &app,
+        &format!("{other}/answers/{draft}/discard"),
+        &operator,
+        Some(by("operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{discarded}");
+    assert_eq!(discarded["request"]["state"], "open");
+    assert!(discarded["answers"][0]["discardedAt"].is_string());
+    let (status, withdrawn) = call(
+        &app,
+        &format!("{other}/withdraw"),
+        &reviewer,
+        Some(by("reviewer")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(withdrawn["request"]["state"], "withdrawn");
+    assert_eq!(withdrawn["answers"], json!([]));
+
+    // Messages and answers are kept.
+    let message_update = sqlx::query(
+        "UPDATE audit_engagement_request_messages SET body = 'edited' WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await;
+    assert!(message_update.is_err());
+    let answer_update = sqlx::query(
+        "UPDATE audit_engagement_request_answers SET note = 'edited' WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await;
+    assert!(answer_update.is_err());
+
+    // Nobody outside the engagement reads its requests.
+    for cookie in [&unassigned, &foreign] {
+        let (status, _) = call(&app, &requests, cookie, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = call(&app, &one, cookie, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    let (status, listed) = call(&app, &requests, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["requests"].as_array().unwrap().len(), 3);
+    assert!(
+        listed["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|request| request["importKey"].is_null())
+    );
+}

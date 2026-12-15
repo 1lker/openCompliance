@@ -29,6 +29,7 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_iso27001_soa_read",
     "audit_risk_snapshot_read",
     "audit_population_read",
+    "audit_request_attachment_read",
 ];
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
@@ -704,6 +705,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_population_read", "Audit population viewed"),
     ("audit_population_exported", "Audit population exported"),
     ("audit_population_sample_drawn", "Audit samples drawn"),
+    ("audit_request_created", "Audit request made"),
+    ("audit_requests_imported", "Audit requests imported"),
+    ("audit_request_assigned", "Audit request assigned"),
+    ("audit_request_message_posted", "Audit request message posted"),
+    ("audit_request_answer_prepared", "Audit request answer prepared"),
+    ("audit_request_answer_sent", "Audit request answer sent"),
+    ("audit_request_accepted", "Audit request answer accepted"),
+    ("audit_request_returned", "Audit request answer returned"),
+    ("audit_request_withdrawn", "Audit request withdrawn"),
+    ("audit_request_attachment_read", "Audit request attachment downloaded"),
     ("jira_collected", "Jira Cloud check run"),
     ("jira_schedule_configured", "Jira Cloud schedule updated"),
     ("linear_collected", "Linear check run"),
@@ -864,7 +875,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0259_connector_settings.sql");
+        include_str!("../../../../migrations/0261_audit_requests.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
