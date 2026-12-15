@@ -10,7 +10,7 @@ import { Facts, MachineText } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
+import { ActivityIdsCopyable, ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
 import {
   actionLabel,
   eventActor,
@@ -158,13 +158,15 @@ function ActivityEventPeekBody({
       </PeekBlock>
 
       <PeekBlock title="Record and details">
-        <ActivityRecordDetails
-          event={event}
-          renderPerson={renderPerson}
-          empty={<Text color="secondary">Workspace</Text>}
-          showExpandableDetails={false}
-          omitLinkHref={primaryLink?.href ?? null}
-        />
+        <ActivityIdsCopyable.Provider value>
+          <ActivityRecordDetails
+            event={event}
+            renderPerson={renderPerson}
+            empty={<Text color="secondary">Workspace</Text>}
+            showExpandableDetails={false}
+            omitLinkHref={primaryLink?.href ?? null}
+          />
+        </ActivityIdsCopyable.Provider>
       </PeekBlock>
 
       {event.signInThrottle !== null && (
