@@ -114,11 +114,13 @@ test("framework register identifies official vs Open Compliance identifiers and 
   expect(files.some((file) => file.framework === assigned)).toBe(true);
   await mockSession(page);
   await mockShipped(page, files, []);
-  await page.goto("/frameworks?tab=available");
+  await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: `${files.length} frameworks` })).toBeVisible();
 
   for (const file of files) {
-    const row = page.getByRole("row").filter({ has: page.getByText(file.name, { exact: true }) });
+    const card = page.getByRole("link", { name: file.name, exact: true });
+    await expect(card).toBeAttached();
+    const row = card.locator("..");
     const own = file.framework === assigned;
     await expect(row.getByText("Open Compliance identifiers", { exact: true }), file.framework).toHaveCount(own ? 1 : 0);
     await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(0);
@@ -129,7 +131,7 @@ test("framework register identifies official vs Open Compliance identifiers and 
   expect(wanted.length).toBe(2);
   await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${files.length} frameworks` })).toBeVisible();
   for (const file of files) {
-    await expect(page.getByRole("row").filter({ has: page.getByText(file.name, { exact: true }) })).toHaveCount(wanted.includes(file) ? 1 : 0);
+    await expect(page.getByRole("link", { name: file.name, exact: true })).toHaveCount(wanted.includes(file) ? 1 : 0);
   }
 });
 
@@ -174,9 +176,8 @@ test("activates shipped packs with mappable parents and assigned identifiers and
     const mappable = file.requirements.filter((item) => !isSection(file, item));
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
 
-    await page.goto("/frameworks?tab=available");
-    await page.getByRole("button", { name: `Actions for ${file.name}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+    await page.goto("/?view=frameworks");
+    await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
     await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: `Activate ${file.name}` }).click();
     await notifications(page).getByRole("link", { name: "View" }).click();
     await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${file.framework}%2F${escape(file.edition)}(&|$)`));
