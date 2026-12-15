@@ -1083,7 +1083,7 @@ test("focused evidence request keeps its way back to Controls while it loads and
   await expect(backToControls).toHaveAttribute("href", "/controls");
 
   await answer!();
-  await expect(page.getByRole("heading", { name: "Could not load the evidence request." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load the evidence request" })).toBeVisible();
   await expect(backToControls).toHaveAttribute("href", "/controls");
 });
 
