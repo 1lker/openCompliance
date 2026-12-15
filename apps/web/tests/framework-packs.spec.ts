@@ -1395,7 +1395,14 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
     return route.fulfill({ status: 201, json: { access: operator, pack: { ...custom, framework: "vda-isa", edition: "2027.1-en", name: "VDA ISA" } } });
   });
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
+  await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
+  const open = page.getByRole("button", { name: "Import custom pack", exact: true });
+  if (await open.isVisible()) {
+    await open.click();
+  } else {
+    await page.getByRole("button", { name: "More framework actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Import custom pack", exact: true }).click();
+  }
   const drawer = page.getByRole("dialog", { name: "Import custom pack" });
 
   // A C5 archive goes as base64 bytes, and a part the API cannot read is named.
