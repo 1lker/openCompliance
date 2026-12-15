@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,7 +13,17 @@ import { summarizeConnectorCoverage, type ConnectorCoverageSummary } from "../co
 import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector } from "../connector-coverage/transport";
 import type { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, FilterBar, FilterSelector, InlineRow, Page, PageFailure, Region } from "../ui/layout";
+import {
+  ContentStack,
+  DividerRows,
+  FilterBar,
+  FilterSelector,
+  InlineRow,
+  MachineText,
+  Page,
+  PageFailure,
+  Region,
+} from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -148,7 +157,7 @@ function ValidationResult({ result }: { result: Result }) {
         <DividerRows kind="log">
           {result.resources.map((check) => (
             <InlineRow key={check.resource}>
-              <Text><Code size="inherit">{check.resource}</Code></Text>
+              <MachineText>{check.resource}</MachineText>
               <LifecycleText
                 kind="resource_check"
                 state={check.reachable ? "reachable" : (check.problem ?? "unreachable")}

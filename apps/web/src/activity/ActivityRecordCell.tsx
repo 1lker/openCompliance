@@ -1,4 +1,3 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -738,9 +737,9 @@ export function ActivityRecordDetails({
         content: (
           <>
             Repository:{" "}
-            <Code size="inherit">
+            <MachineText as="span">
               <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
-            </Code>
+            </MachineText>
           </>
         ),
       });
@@ -935,9 +934,9 @@ export function ActivityRecordDetails({
       {event.githubRepositoryName !== null && (
         <Text>
           Repository:{" "}
-          <Code size="inherit">
+          <MachineText as="span">
             <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
-          </Code>
+          </MachineText>
         </Text>
       )}
       {event.actorMemberId !== null && renderPerson(eventPerson(event.member, event.memberId), "Member")}
