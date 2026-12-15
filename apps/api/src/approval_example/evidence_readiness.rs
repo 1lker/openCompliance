@@ -31,9 +31,9 @@ struct Evidence {
 
 /// How many documents the evidence adds.
 #[cfg(test)]
-pub(super) const DOCUMENTS: usize = EVIDENCE.len();
+pub(super) const DOCUMENTS: usize = EVIDENCE.len() + DISCLOSURES.len();
 
-const EVIDENCE: [Evidence; 8] = [
+const EVIDENCE: [Evidence; 12] = [
     Evidence {
         key: "org-chart",
         title: "Organisation chart and security roles",
@@ -107,6 +107,91 @@ const EVIDENCE: [Evidence; 8] = [
             "vulnerability-management/vulnerability-exceptions",
         ],
     },
+    Evidence {
+        key: "dispatch-oversight",
+        title: "Dispatch quarterly operations review",
+        content: "Larkfen Dispatch (synthetic) — quarterly review minutes\n\
+                  Operations and security leads reviewed 28 shifts and two missed handovers.\n\
+                  The steering group approved a deputy for every shift and funded two spare tablets.\n\
+                  The duty lead will report missed handovers at the next monthly meeting.\n",
+        items: &[
+            "leadership-oversight/management-review-records",
+            "leadership-oversight/oversight-body-records",
+            "leadership-oversight/monitoring-results",
+            "leadership-oversight/leadership-commitment",
+        ],
+    },
+    Evidence {
+        key: "dispatch-roles",
+        title: "Duty appointments and handover review",
+        content: "Larkfen Dispatch (synthetic) — appointments approved by operations\n\
+                  Neri Vellin, duty lead, records incidents and coordinates device recovery.\n\
+                  Tavi Orlen, deputy, checks outstanding alerts and covers missed handovers.\n\
+                  Both completed the handover drill. The deputy took over within ten minutes.\n",
+        items: &[
+            "roles-and-responsibilities/job-descriptions",
+            "roles-and-responsibilities/role-appointments",
+            "roles-and-responsibilities/accountability-reviews",
+        ],
+    },
+    Evidence {
+        key: "dispatch-notices",
+        title: "Privacy notice release log",
+        content: "Larkfen Dispatch (synthetic) — notice revision 2\n\
+                  Signup displays the contact notice before the email field. Invitations now\n\
+                  name the inviting dispatcher and show how to decline before joining.\n\
+                  Revision 1 covered signup only. Both entry points checked on mobile and desktop.\n",
+        items: &[
+            "privacy-notices/indirect-collection-notices",
+            "privacy-notices/notice-version-history",
+            "privacy-notices/collection-point-evidence",
+        ],
+    },
+    Evidence {
+        key: "dispatch-processing",
+        title: "Dispatch processing inventory and review",
+        content: "Larkfen Dispatch (synthetic) — privacy team review\n\
+                  Controller: account email for sign-in, erased on closure.\n\
+                  Processor: delivery windows on operator instructions, removed after 30 days.\n\
+                  Both are routine activities, so the team keeps records for both.\n\
+                  The quarterly review matched both entries to the deletion schedule.\n",
+        items: &[
+            "processing-records/records-of-processing-controller",
+            "processing-records/records-of-processing-processor",
+            "processing-records/record-exemption-assessment",
+            "processing-records/record-review",
+        ],
+    },
+];
+
+// Only these purpose-written files can be shared. Never select a workspace file by title.
+const DISCLOSURES: [(Evidence, &str, &str); 2] = [
+    (
+        Evidence {
+            key: "dispatch-contact",
+            title: "Dispatch contact privacy notice",
+            content: "Larkfen Dispatch (synthetic example)\n\
+                  We use your email to sign you in and send route updates. A dispatcher can\n\
+                  also invite you by email. Decline the invitation to remove your address.\n\
+                  We delete account addresses on closure. Contact privacy@example.org for help.\n",
+            items: &["privacy-notices/privacy-notices"],
+        },
+        "public",
+        "How Dispatch uses email for invitations and route updates.",
+    ),
+    (
+        Evidence {
+            key: "dispatch-recovery",
+            title: "Service recovery exercise summary",
+            content: "Larkfen Dispatch (synthetic example)\n\
+                  The operations team restored 120 sample routes in an isolated environment.\n\
+                  All route counts matched after 18 minutes against a 30-minute target.\n\
+                  The team added a check for duplicate notifications to the next exercise.\n",
+            items: &["backups/restore-tests"],
+        },
+        "on_request",
+        "Restore time, record counts and follow-up from the latest exercise.",
+    ),
 ];
 
 /// Collected monthly; its last results are older than a month, so the request reads stale.
@@ -290,9 +375,28 @@ pub(super) async fn seed(
         .await?;
     }
 
-    for evidence in &EVIDENCE {
+    for (evidence, disclosure) in DISCLOSURES
+        .iter()
+        .map(|(file, access, summary)| (file, Some((access, summary))))
+        .chain(EVIDENCE.iter().map(|file| (file, None)))
+    {
         let uploaded = upload_document(app, operator, evidence).await?;
         let document = string(&uploaded["document"], "id")?;
+        if let Some((access, summary)) = disclosure {
+            send(
+                app,
+                operator,
+                "/api/trust-center/documents",
+                json!({
+                    "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                    "requestId": format!("{REQUEST_PREFIX}-publish-{}", evidence.key),
+                    "documentId": document, "version": uploaded["version"]["version"],
+                    "publicTitle": evidence.title, "publicSummary": summary,
+                    "access": access, "confirmNonPublicDisclosure": true,
+                }),
+            )
+            .await?;
+        }
         let evidence_on = if evidence.items.contains(&MONTHLY_ITEM) {
             first_day
                 .checked_sub_days(Days::new(STALE_DAYS))
