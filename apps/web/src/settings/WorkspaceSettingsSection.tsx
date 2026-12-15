@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
-import { ContentStack, InlineRow, PageFailure, SettingRow, SettingRows } from "../ui/layout";
+import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -27,7 +27,8 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
-  const coordinated = useWorkspaceRead("auth", {
+  // A failed read is the Workspace page's one banner; the row says only that the method is not available.
+  useWorkspaceRead("auth", {
     failed: authQuery.isError,
     hasResult: authQuery.data !== undefined,
     isRetrying: authQuery.isFetching,
@@ -80,16 +81,6 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {nameRow}
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
         </SettingRows>
-        {authQuery.isError && !coordinated && (
-          <PageFailure
-            kind="load"
-            headingLevel={3}
-            title="Could not load sign-in method"
-            description="Try again to check how this workspace signs members in."
-            isRetrying={authQuery.isFetching}
-            onRetry={retry}
-          />
-        )}
       </ContentStack>
       {nameDialog}
     </>

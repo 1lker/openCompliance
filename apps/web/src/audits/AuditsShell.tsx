@@ -57,7 +57,7 @@ export function auditsListTabs(access: WorkspaceAccess, view: AuditsView, end: R
  * - List views for a member who reaches more than one section: the page title is `"Audits"` and the
  *   sections are tabs under it, each at the address its view always had; no breadcrumb. A list page
  *   replaces these tabs with `auditsListTabs`, which adds its filters at the end of the same row.
- * - Single-section roles (Control owner, Tester): no tabs; the section keeps its own title and a
+ * - A member who reaches one section only: no tabs; the section keeps its own title and a
  *   non-link `Audits / <Section>` breadcrumb.
  * - Record details (`?engagement=`, `?audit=`, `?review=`, `?nonconformity=`, `?finding=`): no area
  *   tabs and a linkless `Audits` breadcrumb prefix, so the record's own tabs are its only row.

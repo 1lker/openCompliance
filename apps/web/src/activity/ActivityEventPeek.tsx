@@ -91,6 +91,7 @@ function ActivityEventPeekBody({
     return (
       <PeekPanel
         isOpen
+        size="default"
         title="Activity event"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
@@ -126,6 +127,8 @@ function ActivityEventPeekBody({
   return (
     <PeekPanel
       isOpen
+      // An event is a few facts, not a record: the standard width leaves the log beside it readable.
+      size="default"
       title={actionLabel(event)}
       subtitle={(
         <Tooltip content={event.recordedAt}>
