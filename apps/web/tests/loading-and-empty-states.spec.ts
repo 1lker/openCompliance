@@ -405,6 +405,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/audit-engagements/AddEvidenceDrawer.tsx": { count: 1, reason: "Bulk evidence selection refusal summary warning." },
   "src/audit-engagements/CreateEngagementForm.tsx": { count: 1, reason: "Engagement creation evidence refusal summary warning." },
   "src/audit-engagements/CreateEngagementWindow.tsx": { count: 2, reason: "Pinned window date-range and sample validation warnings." },
+  "src/audit-engagements/EngagementRequests.tsx": { count: 1, reason: "Request answer or status change action error." },
   "src/audit-engagements/EngagementDetailSheet.tsx": { count: 3, reason: "Engagement revoke and lifecycle command action errors and revoked-status warning." },
   "src/audit-engagements/EngagementEvidencePicker.tsx": { count: 1, reason: "Manual evidence selection validation error." },
   "src/audit-engagements/EngagementGitHubWindow.tsx": { count: 2, reason: "Optimistic-concurrency conflict warning and attach action error." },
