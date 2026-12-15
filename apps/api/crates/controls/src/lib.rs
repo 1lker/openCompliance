@@ -39,6 +39,7 @@ use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_email_domain::email_domain;
 use open_compliance_entra::entra;
+use open_compliance_fleet::fleet;
 use open_compliance_github::{github_remediation_store, github_store, github_tests};
 use open_compliance_github_client::github_approval;
 use open_compliance_gitlab::gitlab;

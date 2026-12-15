@@ -2,6 +2,7 @@
 //! `core` and `connectors`.
 
 pub mod email_domain;
+pub mod public_signals;
 mod routes;
 
 use open_compliance_connectors::connector_contract;

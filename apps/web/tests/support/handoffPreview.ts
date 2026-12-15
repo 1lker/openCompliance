@@ -43,6 +43,7 @@ const EMPTY_SECTIONS: HandoffPreviewSections = {
   auditTeam: 0,
   populations: 0,
   populationSamples: 0,
+  requests: 0,
 };
 
 function escapeRegExp(value: string): string {

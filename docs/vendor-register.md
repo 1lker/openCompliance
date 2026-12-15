@@ -60,6 +60,16 @@ Overdue and due-soon vendor reviews and expiring and expired certificates of app
 
 The **Subprocessors** tab lists exactly the vendors in use whose processing role is subprocessor.
 
+## Public signals
+
+The **Public signals** tab, shown to those who manage vendors, lists up to five domains of a vendor and what anyone can read about each from outside, without asking the vendor. Adding a domain reads it at once; **Read again** reads every domain whose last read is older than a minute. Each domain shows:
+
+- **Email protection**: the SPF and DMARC tests of Email domains (SPF record published, SPF fails unapproved senders, DMARC record published, DMARC policy set to reject), read and worded the same way. DKIM is left out, because its keys sit under selectors only the domain's owner knows.
+- **TLS**: whether the website on port 443 serves TLS 1.2 or 1.3 with a certificate a public authority issued for the domain, and when that certificate expires.
+- **security.txt**: whether `/.well-known/security.txt` is published with a contact and an expiry date that has not passed, and the contacts it lists.
+
+The vendor's trust or security page, from Details, is the fourth signal. The register row says how many of the four signals every listed domain meets ("2 of 4 signals"). These are facts with the time they were read, never a score or rating. A read contacts nothing beyond public DNS and HTTPS to the domain itself: addresses that are not public are refused before any connection, redirects are followed only to other public HTTPS addresses, and no network is scanned. Only the latest read of each domain is kept. Reviewers, testers and participants never see the tab.
+
 ## Access
 
 Operators of the workspace read and change vendors. A reviewer reads only the vendors selected in one of their audit engagements that is not revoked; any other vendor answers `404`, exactly like a missing one, and reviewers never change vendors. Each time a reviewer opens a vendor, a page of its history or a page of its comments, the read is recorded in Activity once for every open engagement of theirs that selects the vendor (`audit_vendor_read`, `audit_vendor_revisions_read`, `audit_vendor_comments_read`), naming the engagement and the vendor; reading the register list is not recorded. A reviewer reads the comments of a vendor their engagement selects, and only reads them: they take no part in a thread. Risk titles on findings are shown to operators only. A reviewer sees a document a review examined only while that document version is shared, and not withdrawn, in an open engagement they review; the others are left out and only counted (`documentsNotShared`). Testers and participants receive `403`. A vendor of another workspace answers exactly like a missing one (`404`). An audit engagement's selection can only name vendors of its own workspace.

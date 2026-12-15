@@ -25,6 +25,8 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { connectorRowHealth } from "./connectionState";
 import { CONNECTOR_RELOAD_WAIT_MS, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
+import { ConnectorConnect } from "./ConnectorConnect";
+import type { ScreenlessConnectorProvider } from "./sections";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { hasSecretReference, NextRun, SecretReference, type ConnectorAction } from "./ConnectorTable";
 import {
@@ -182,6 +184,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
+  const [connecting, setConnecting] = useState<ScreenlessConnectorProvider | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
@@ -350,6 +353,9 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
 
   const overlays = (
     <>
+      <OverlayPresence value={connecting}>
+        {(provider) => <ConnectorConnect provider={provider} access={access} onClose={() => setConnecting(null)} />}
+      </OverlayPresence>
       <OverlayPresence value={activeCoverage}>
         {(active) => {
           const activeIndex = inspectableProviders.indexOf(active.provider);
@@ -457,6 +463,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onInspectCoverage={coverageConnectorByProvider.size > 0 ? setInspectedProvider : undefined}
             onAction={act}
             onTurnOff={(provider) => void turnOff(provider)}
+            onConnect={access.workspaceId === "demo" ? undefined : setConnecting}
             emptyState={(
               <EmptyState
                 title="No connectors match"

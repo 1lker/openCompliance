@@ -21,8 +21,9 @@ use super::{
     AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     applicability_statement, assurance::AssuranceChange, controls, document_versions,
     engagement_in_scope, event, feedback, github_window_sample, governance_records, iso27001_soa,
-    manual_evidence, policies, policy_rosters, populations, prowler, receipt_error, risk_snapshots,
-    risks, selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
+    manual_evidence, policies, policy_rosters, populations, prowler, receipt_error, requests,
+    risk_snapshots, risks, selected_check_meta, selected_report, selected_report_withdrawal,
+    selections, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -97,6 +98,8 @@ pub struct HandoffPreviewSections {
     pub populations: u32,
     /// Rows the audit team sampled from those populations.
     pub population_samples: u32,
+    /// Requests on the audit team's request list.
+    pub requests: u32,
 }
 
 /// Selected records left out of a successful export (payloads/bytes omitted while digest markers stay).
@@ -179,6 +182,7 @@ struct CollectedHandoff {
     github_repositories: Option<crate::github_repositories::Report>,
     audit_team: Vec<team::EngagementReviewer>,
     populations: Vec<populations::PopulationSummary>,
+    requests: Vec<requests::HandoffAuditRequest>,
 }
 
 /// One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
@@ -293,6 +297,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     populations: Vec<populations::HandoffPopulation>,
+    /// The audit team's request list as the audit team sees it: each request with its sent
+    /// answers and decisions, and the shared thread. Internal owners, dates and notes stay out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    requests: Vec<requests::HandoffAuditRequest>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -471,6 +480,7 @@ async fn collect_handoff(
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
+    let requests = requests::for_handoff(tx, &engagement).await?;
     let scope_entry_count = engagement.scope_entries.as_ref().map_or(0, Vec::len);
     if selected.len()
         + manual_selections.len()
@@ -1038,6 +1048,7 @@ async fn collect_handoff(
             .sum::<i64>(),
     )
     .unwrap_or(u32::MAX);
+    sections.requests = count_u32(requests.len());
 
     let blocking = HandoffPreviewBlocking {
         awaiting_redaction: count_u32(missing_redactions.len()),
@@ -1074,6 +1085,7 @@ async fn collect_handoff(
         github_repositories,
         audit_team,
         populations,
+        requests,
     })
 }
 
@@ -1170,6 +1182,7 @@ pub async fn export(
         github_repositories,
         audit_team,
         populations,
+        requests,
         ..
     } = collect_handoff(&state, &mut tx, &member, engagement, true).await?;
 
@@ -1229,6 +1242,7 @@ pub async fn export(
         redacted: !redactions.is_empty(),
         policy_rosters: !frozen_rosters.is_empty(),
         populations: !populations.is_empty(),
+        requests: !requests.is_empty(),
         withheld_feedback_attachments,
     };
     let mut artifacts =
@@ -1354,6 +1368,7 @@ pub async fn export(
         iso27001_soa,
         risk_snapshots,
         populations: handoff_populations,
+        requests,
     };
     // Everything but the streamed evidence document bytes shares the 8 MiB download budget
     // (handoff.json plus all generated policy and roster artifacts).

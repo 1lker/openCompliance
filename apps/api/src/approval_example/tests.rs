@@ -744,7 +744,8 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 50] = [
+const SEEDED_TABLES: [&str; 51] = [
+    "vendor_signal_domains",
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",

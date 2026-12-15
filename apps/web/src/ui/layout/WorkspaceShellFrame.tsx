@@ -281,13 +281,26 @@ function WorkspaceRailHeader({
       headerEndContent={
         showInlineCollapse ? (
           <HStack gap={0} vAlign="center" className="oc-rail-heading-actions">
+            {inbox ? (
+              // With the inbox in the row there is no room for a third button beside the product name, so Collapse
+              // sits over the brand mark and shows when the heading row is hovered or the button has focus.
+              <span className="oc-rail-collapse-over-mark">
+                <Tooltip content="Collapse sidebar" placement="below">
+                  <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
+                    <SidebarToggleIcon isCollapsed={false} />
+                  </SideNavCollapseButton>
+                </Tooltip>
+              </span>
+            ) : null}
             {inbox && <InboxTrigger item={inbox} onNavigate={onNavigate} />}
             {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
-            <Tooltip content="Collapse sidebar" placement="below">
-              <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
-                <SidebarToggleIcon isCollapsed={false} />
-              </SideNavCollapseButton>
-            </Tooltip>
+            {inbox ? null : (
+              <Tooltip content="Collapse sidebar" placement="below">
+                <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
+                  <SidebarToggleIcon isCollapsed={false} />
+                </SideNavCollapseButton>
+              </Tooltip>
+            )}
           </HStack>
         ) : undefined
       }

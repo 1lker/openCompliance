@@ -360,6 +360,11 @@ pub(crate) struct Vendor {
     revised_at: DateTime<Utc>,
     created_by_member_id: String,
     created_at: DateTime<Utc>,
+    /// How many of the vendor's public signals hold, while it lists a domain for them.
+    #[schema(required = false)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    public_signals: Option<super::public_signals::VendorSignalSummary>,
 }
 
 impl NamesPeople for Vendor {

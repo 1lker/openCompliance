@@ -37,6 +37,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("intune", "Microsoft Intune"),
     ("jamf_pro", "Jamf Pro"),
     ("kandji", "Kandji (Iru)"),
+    ("fleet", "Fleet"),
     ("azure_devops", "Azure DevOps"),
     ("bitbucket", "Bitbucket Cloud"),
     ("gitlab", "GitLab"),

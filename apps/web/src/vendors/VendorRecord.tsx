@@ -66,6 +66,7 @@ import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, NO_DOCUMENT, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
+import { VendorSignals } from "./VendorSignals";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -228,6 +229,8 @@ export function VendorRecord({
       {headerMenu}
     </Actions>
   ) : (questionnaireLink ?? headerMenu ?? undefined);
+  // Public signals are read for those who manage vendors; anyone else opening that tab sees the reviews.
+  const tab: VendorTab = route.tab === "signals" && !canManage ? "reviews" : route.tab;
 
   const summaryFacts = (
     <ContentStack as="section" aria-label="Vendor summary">
@@ -267,10 +270,11 @@ export function VendorRecord({
   );
 
   const tabs = (
-    <TabList role="tablist" value={route.tab} onChange={(value) => onTab(value as VendorTab)} aria-label="Vendor sections">
+    <TabList role="tablist" value={tab} onChange={(value) => onTab(value as VendorTab)} aria-label="Vendor sections">
       <Tab id={tabId("reviews")} panelId={panelId("reviews")} value="reviews" label="Reviews"
         endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
       <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      {canManage && <Tab id={tabId("signals")} panelId={panelId("signals")} value="signals" label="Public signals" />}
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
       <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
@@ -300,12 +304,12 @@ export function VendorRecord({
       ) : undefined}
       secondaryActions={secondaryActions}
       tabs={tabs}
-      tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={summaryFacts}
       notice={notice}
       overlays={overlays}
     >
-      {route.tab === "reviews" && (
+      {tab === "reviews" && (
         <Reviews
           detail={detail}
           access={access}
@@ -317,12 +321,15 @@ export function VendorRecord({
           onAccessChange={onAccessChange}
         />
       )}
-      {route.tab === "details" && <Details access={access} vendor={vendor} tiering={detail.tiering} />}
-      {route.tab === "history" && (
+      {tab === "details" && <Details access={access} vendor={vendor} tiering={detail.tiering} />}
+      {tab === "signals" && (
+        <VendorSignals key={`signals:${vendor.id}`} access={access} vendor={vendor} onAccessChange={onAccessChange} />
+      )}
+      {tab === "history" && (
         <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
           nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
       )}
-      {route.tab === "comments" && (
+      {tab === "comments" && (
         <RecordComments key={`comments:${vendor.id}`} access={access} kind="vendor" recordId={vendor.id}
           onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)} />
       )}

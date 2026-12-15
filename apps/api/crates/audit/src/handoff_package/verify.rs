@@ -1235,6 +1235,19 @@ fn check_artifact_links(
         }
     }
 
+    if handoff
+        .get("requests")
+        .and_then(Value::as_array)
+        .is_some_and(|requests| !requests.is_empty())
+        && !manifest.sections.iter().any(|section| {
+            section.name == "requestList" && section.status == SectionStatus::Included
+        })
+    {
+        report.problem(format!(
+            "{HANDOFF_FILE}: requests are present but {MANIFEST_FILE} does not include requestList"
+        ));
+    }
+
     if let Some(populations) = handoff.get("populations").and_then(Value::as_array) {
         let included = manifest.sections.iter().any(|section| {
             section.name == "populationsAndSampling" && section.status == SectionStatus::Included

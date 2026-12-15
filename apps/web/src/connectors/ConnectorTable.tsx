@@ -19,6 +19,7 @@ import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/Co
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState, connectorRowHealth } from "./connectionState";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
+import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -123,6 +124,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   // Deel's settings name no organization, so the inventory lists its fixed target.
   deel: () => providerDisplay.deel.resources,
   sophos_central: () => providerDisplay.sophos_central.resources,
+  fleet: ({ resources }) => resources[0] ?? providerDisplay.fleet.resources,
   snowflake: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.snowflake.resources),
   tenable_vm: ({ resources }) => (resources.length > 0 ? count(resources.length, "deployment", "deployments") : providerDisplay.tenable_vm.resources),
   qualys_vmdr: ({ resources }) => (resources.length > 0 ? count(resources.length, "platform", "platforms") : providerDisplay.qualys_vmdr.resources),
@@ -358,6 +360,7 @@ export default function ConnectorTable({
   onInspectCoverage,
   onAction,
   onTurnOff,
+  onConnect,
   emptyState,
 }: {
   rows: ConnectorRow[];
@@ -368,12 +371,19 @@ export default function ConnectorTable({
   onAction: (connector: Connector, action: ConnectorAction) => void;
   /** Turns a connected connector off, from its row's "⋯"; absent where the viewer cannot. */
   onTurnOff?: (provider: ConnectorProvider) => void;
+  /** Opens the Connect form of a connector without its own page that the server has not connected, from its row's "⋯". */
+  onConnect?: (provider: ScreenlessConnectorProvider) => void;
   emptyState?: ReactNode;
 }) {
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
-    // A row still reading its state offers nothing yet; one the server has not connected is turned off from its page.
+    // A connector without its own page is connected from its row; one with a page is connected and turned off there.
+    if (onConnect && row.kind === "not_enabled" && isScreenless(row.provider)) {
+      const provider = row.provider;
+      return [{ label: "Connect", onClick: () => onConnect(provider) }];
+    }
+    // A row still reading its state offers nothing yet.
     if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider) || connectorRowHealth(row) === "loading") return own;
     return [
       ...own,

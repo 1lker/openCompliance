@@ -115,6 +115,27 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
+            "/vendors/{id}/public-signals",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::public_signals::read),
+        )
+        .route(
+            "/vendors/{id}/public-signals/domains",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::public_signals::add_domain)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/vendors/{id}/public-signals/domains/{domain}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                vendors::public_signals::remove_domain,
+            ),
+        )
+        .route(
+            "/vendors/{id}/public-signals/read",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::public_signals::read_again)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/program/risks/{id}/vendor-findings",
             route_guard::get(Members(MANAGE_PROGRAM), vendors::reviews::for_risk),
         )

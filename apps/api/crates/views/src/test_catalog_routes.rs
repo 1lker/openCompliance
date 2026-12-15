@@ -20,10 +20,10 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
-    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji,
-    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, fleet,
+    github_inventory as github, gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, people, qualys_vmdr, render_connector, rippling, snowflake, snyk,
     sophos_central, supabase, tenable_vm,
@@ -60,6 +60,7 @@ pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connecto
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
+pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -96,6 +97,7 @@ pub struct PlatformConfigs {
     pub intune: IntuneConfig,
     pub jamf_pro: JamfProConfig,
     pub kandji: KandjiConfig,
+    pub fleet: FleetConfig,
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
@@ -179,6 +181,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             kandji: parts
                 .extensions
                 .get::<Arc<kandji::Config>>()
+                .cloned()
+                .map(Extension),
+            fleet: parts
+                .extensions
+                .get::<Arc<fleet::Config>>()
                 .cloned()
                 .map(Extension),
             azure_devops: parts
@@ -742,6 +749,14 @@ pub(crate) async fn sources(
         Provider::Kandji,
         kandji::routes::configured_for(&platforms.kandji, workspace).is_some(),
         "kandji_check_schedules",
+    )
+    .await?;
+    let (fleet, fleet_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Fleet,
+        fleet::routes::configured_for(&platforms.fleet, workspace).is_some(),
+        "fleet_check_schedules",
     )
     .await?;
     let azure_devops_row =
@@ -1329,6 +1344,7 @@ pub(crate) async fn sources(
             (Provider::PeopleJoins, people_joins),
             (Provider::TenableVm, tenable_vm),
             (Provider::QualysVmdr, qualys_vmdr),
+            (Provider::Fleet, fleet),
         ],
         github_installation,
         github_interval_hours,
@@ -1369,6 +1385,7 @@ pub(crate) async fn sources(
         snowflake_interval_hours,
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
+        fleet_interval_hours,
     };
     if state.access.approval_example {
         let mut recorded = Vec::new();

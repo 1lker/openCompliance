@@ -39,6 +39,7 @@ export type VendorChange = components["schemas"]["VendorChange"];
 export type DataDisposition = components["schemas"]["DataDisposition"];
 export type ReviewDecision = components["schemas"]["VendorReviewDecision"];
 export type VendorFields = components["schemas"]["VendorFields"];
+export type VendorSignalSummary = components["schemas"]["VendorSignalSummary"];
 export type VendorView = "all" | "subprocessors";
 export type VendorCatalog = components["schemas"]["VendorCatalogResponse"];
 export type CatalogVendor = components["schemas"]["CatalogVendor"];
@@ -300,7 +301,17 @@ function decodeVendor(value: unknown): Vendor {
     tierAssessedOn: value.tierAssessedOn,
     trustPageUrl: value.trustPageUrl,
     website: value.website,
+    ...(value.publicSignals != null ? { publicSignals: decodeSignalSummary(value.publicSignals) } : {}),
   };
+}
+
+/** Decodes a vendor's signal summary, or undefined when the payload carries none. */
+export function decodeSignalSummary(value: unknown): VendorSignalSummary | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.met) || !isNonNegativeSafeInteger(value.total) || value.met > value.total) {
+    throw new ApiError(500);
+  }
+  return { met: value.met, total: value.total };
 }
 
 function decodeTierOption(value: unknown): components["schemas"]["TierOption"] {

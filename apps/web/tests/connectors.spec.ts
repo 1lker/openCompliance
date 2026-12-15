@@ -30,7 +30,7 @@ const peopleJoinsPath = /\/api\/people-joins$/;
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
 }).components.schemas.ConnectorProvider.enum;
-const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr"]);
+const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet"]);
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 
@@ -638,8 +638,8 @@ test("lists every connector with its state, and its name opens its own page", as
   }
   // Every connector with no live connection says "Not connected", whether this server has its keys or not: only GitHub and Google Cloud are connected.
   await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 2);
-  // Only a connector the inventory reports on carries its actions here; the others are set up on their own page.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3);
+  // A connector the inventory reports on carries its actions here, and one without its own page its Connect; the others are set up on their own page.
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3 + screenlessProviders.size);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();
@@ -1086,7 +1086,7 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // Screenless connectors (Sophos Central, Snowflake, Tenable VM, Qualys VMDR) have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  // Screenless connectors (Sophos Central, Snowflake, Tenable VM, Qualys VMDR, Fleet) have no standalone connection screen yet, so they render plain text with no /connectors self-link.
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
   expect(connectorPages.size).toBe(contractProviders.length - screenlessProviders.size);
@@ -1807,6 +1807,48 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await page.getByRole("button", { name: "Actions for Heroku" }).click();
   await expect(page.getByRole("menuitem", { name: "Turn off" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Disconnect/i })).toHaveCount(0);
+});
+
+test("a connector without its own page is connected from its row, and the key is sent once", async ({ page }) => {
+  await openInventory(page, [github]);
+  const saves: unknown[] = [];
+  const settings = {
+    access: operator,
+    provider: "fleet",
+    fields: [
+      { key: "OPEN_COMPLIANCE_FLEET_URL", label: "Server address", hint: "", secret: false, optional: false, source: "unset" },
+      { key: "OPEN_COMPLIANCE_FLEET_TEAM_ID", label: "Team ID", hint: "", secret: false, optional: true, source: "unset" },
+      { key: "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE", label: "API token", hint: "", secret: true, optional: false, source: "unset" },
+    ],
+    turnedOff: false,
+    canSaveSecrets: true,
+    singleSignOn: true,
+    unreadable: [],
+  };
+  await page.route("**/api/connectors/fleet/settings", async (route) => {
+    if (route.request().method() === "PUT") saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: settings });
+  });
+
+  await expect(connectorRow(page, "Fleet").getByText(notEnabled, { exact: true })).toBeVisible();
+  await openMenu(page, "Fleet");
+  await expect(page.getByRole("menuitem")).toHaveText(["Connect"]);
+  await page.getByRole("menuitem", { name: "Connect" }).click();
+  const drawer = page.getByRole("dialog", { name: "Connect Fleet" });
+  await drawer.getByLabel("Server address").fill("https://fleet.example.com");
+  await drawer.getByLabel("API token").fill("fleet-example-token");
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer).toBeHidden();
+  expect(saves).toEqual([{
+    changes: [
+      { key: "OPEN_COMPLIANCE_FLEET_URL", value: "https://fleet.example.com" },
+      { key: "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE", value: "fleet-example-token" },
+    ],
+  }]);
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText("Fleet settings saved. The server is connecting it.")).toBeVisible();
+
+  // A connector with its own page is still connected there, so its row offers no Connect.
+  await expect(page.getByRole("button", { name: "Actions for Kandji" })).toHaveCount(0);
 });
 
 test("People joins reports local HR roster and import sources and links its name to its screen on Connectors", async ({ page }) => {

@@ -129,6 +129,8 @@ pub struct Selected {
     pub policy_rosters: bool,
     /// Populations released to the audit team, with their draws.
     pub populations: bool,
+    /// The audit team's request list, with sent answers and the shared thread.
+    pub requests: bool,
     pub withheld_feedback_attachments: u32,
 }
 
@@ -187,6 +189,7 @@ fn sections(selected: &Selected) -> Vec<Section> {
                 ("populationsAndSampling", None) if !selected.populations => {
                     (SectionStatus::NotSelected, None)
                 }
+                ("requestList", None) if !selected.requests => (SectionStatus::NotSelected, None),
                 ("dispositionsAndFollowUps", None)
                     if selected.withheld_feedback_attachments > 0 =>
                 {

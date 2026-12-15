@@ -1,0 +1,177 @@
+{
+  "github.com": {
+    "email": {
+      "state": "not_met",
+      "checks": [
+        {
+          "outcome": "passed",
+          "summary": "One SPF record is published at github.com.",
+          "title": "SPF record published"
+        },
+        {
+          "outcome": "passed",
+          "summary": "SPF record at github.com ends in ~all, failing unapproved senders.",
+          "title": "SPF fails unapproved senders"
+        },
+        {
+          "outcome": "passed",
+          "summary": "DMARC record published at github.com (p=quarantine).",
+          "title": "DMARC record published"
+        },
+        {
+          "outcome": "failed",
+          "summary": "DMARC record at github.com fails: policy is quarantine instead of reject.",
+          "title": "DMARC policy set to reject"
+        }
+      ]
+    },
+    "tls": {
+      "state": "met",
+      "protocol": "TLS 1.3",
+      "certificateExpiresAt": "2027-01-27T23:59:59Z",
+      "problem": null
+    },
+    "securityTxt": {
+      "state": "met",
+      "url": "https://github.com/.well-known/security.txt",
+      "contacts": [
+        "https://hackerone.com/github"
+      ],
+      "policy": "https://bounty.github.com",
+      "expiresAt": "2027-01-14T15:02:16Z",
+      "problem": null
+    },
+    "readAt": "2026-12-15T15:02:16Z"
+  },
+  "oracle.com": {
+    "email": {
+      "state": "met",
+      "checks": [
+        {
+          "outcome": "passed",
+          "summary": "One SPF record is published at oracle.com.",
+          "title": "SPF record published"
+        },
+        {
+          "outcome": "passed",
+          "summary": "SPF record at oracle.com ends in ~all, failing unapproved senders.",
+          "title": "SPF fails unapproved senders"
+        },
+        {
+          "outcome": "passed",
+          "summary": "DMARC record published at oracle.com (p=reject).",
+          "title": "DMARC record published"
+        },
+        {
+          "outcome": "passed",
+          "summary": "DMARC record at oracle.com enforces reject.",
+          "title": "DMARC policy set to reject"
+        }
+      ]
+    },
+    "tls": {
+      "state": "met",
+      "protocol": "TLS 1.3",
+      "certificateExpiresAt": "2027-06-06T23:59:59Z",
+      "problem": null
+    },
+    "securityTxt": {
+      "state": "not_met",
+      "url": null,
+      "contacts": [],
+      "policy": null,
+      "expiresAt": null,
+      "problem": "No security.txt is published at /.well-known/security.txt."
+    },
+    "readAt": "2026-12-15T15:02:18Z"
+  },
+  "vercel.com": {
+    "email": {
+      "state": "not_met",
+      "checks": [
+        {
+          "outcome": "passed",
+          "summary": "One SPF record is published at vercel.com.",
+          "title": "SPF record published"
+        },
+        {
+          "outcome": "passed",
+          "summary": "SPF record at vercel.com ends in ~all, failing unapproved senders.",
+          "title": "SPF fails unapproved senders"
+        },
+        {
+          "outcome": "passed",
+          "summary": "DMARC record published at vercel.com (p=quarantine).",
+          "title": "DMARC record published"
+        },
+        {
+          "outcome": "failed",
+          "summary": "DMARC record at vercel.com fails: policy is quarantine instead of reject.",
+          "title": "DMARC policy set to reject"
+        }
+      ]
+    },
+    "tls": {
+      "state": "met",
+      "protocol": "TLS 1.3",
+      "certificateExpiresAt": "2027-02-25T03:47:19Z",
+      "problem": null
+    },
+    "securityTxt": {
+      "state": "met",
+      "url": "https://vercel.com/.well-known/security.txt",
+      "contacts": [
+        "https://hackerone.com/vercel",
+        "mailto:responsible.disclosure@vercel.com"
+      ],
+      "policy": "https://security.vercel.com/",
+      "expiresAt": "2027-09-28T12:00:00Z",
+      "problem": null
+    },
+    "readAt": "2026-12-15T15:02:18Z"
+  },
+  "linear.app": {
+    "email": {
+      "state": "met",
+      "checks": [
+        {
+          "outcome": "passed",
+          "summary": "One SPF record is published at linear.app.",
+          "title": "SPF record published"
+        },
+        {
+          "outcome": "passed",
+          "summary": "SPF record at linear.app ends in ~all, failing unapproved senders.",
+          "title": "SPF fails unapproved senders"
+        },
+        {
+          "outcome": "passed",
+          "summary": "DMARC record published at linear.app (p=reject).",
+          "title": "DMARC record published"
+        },
+        {
+          "outcome": "passed",
+          "summary": "DMARC record at linear.app enforces reject.",
+          "title": "DMARC policy set to reject"
+        }
+      ]
+    },
+    "tls": {
+      "state": "met",
+      "protocol": "TLS 1.3",
+      "certificateExpiresAt": "2027-03-11T11:25:11Z",
+      "problem": null
+    },
+    "securityTxt": {
+      "state": "met",
+      "url": "https://linear.app/.well-known/security.txt",
+      "contacts": [
+        "mailto:security@linear.app"
+      ],
+      "policy": "https://linear.app/security/vulnerability",
+      "expiresAt": "2027-12-31T23:59:00Z",
+      "problem": null
+    },
+    "readAt": "2026-12-15T15:02:18Z"
+  }
+}

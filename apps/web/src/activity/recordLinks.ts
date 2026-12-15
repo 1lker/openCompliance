@@ -54,6 +54,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "linear_",
   "snyk_",
   "sophos_central_",
+  "fleet_",
   "snowflake_",
   "tenable_vm_",
   "qualys_vmdr_",
