@@ -10,7 +10,7 @@ import { controlRecordHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
+import { CommaList, DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -113,26 +113,27 @@ export default function RequirementControlTests({
                 )}
                 <Text type="supporting" color="secondary">
                   Checks{" "}
-                  {test.controls.map((control, index) => (
-                    <Fragment key={control.controlId}>
-                      {index > 0 && ", "}
-                      {canOpenControls ? (
-                        <Link
-                          href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
-                          type="inherit"
-                          color="inherit"
-                          aria-current={peekedControlId === control.controlId ? "true" : undefined}
-                          onClick={onOpenControl ? (event) => {
-                            if (!isPlainLinkClick(event)) return;
-                            event.preventDefault();
-                            onOpenControl(control.controlId, { revision: control.controlRevision });
-                          } : undefined}
-                        >
-                          {control.title}
-                        </Link>
-                      ) : control.title}
-                    </Fragment>
-                  ))}
+                  <CommaList>
+                    {test.controls.map((control) => (
+                      <Fragment key={control.controlId}>
+                        {canOpenControls ? (
+                          <Link
+                            href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
+                            type="inherit"
+                            color="inherit"
+                            aria-current={peekedControlId === control.controlId ? "true" : undefined}
+                            onClick={onOpenControl ? (event) => {
+                              if (!isPlainLinkClick(event)) return;
+                              event.preventDefault();
+                              onOpenControl(control.controlId, { revision: control.controlRevision });
+                            } : undefined}
+                          >
+                            {control.title}
+                          </Link>
+                        ) : control.title}
+                      </Fragment>
+                    ))}
+                  </CommaList>
                 </Text>
               </TightStack>
             );

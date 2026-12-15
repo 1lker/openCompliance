@@ -1667,6 +1667,9 @@ test("a snapshot's Export JSON in its row menu says it is busy, then downloads t
   await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
   await expect.poll(() => exports).toEqual(["11"]);
 
+  // While the file is made, the row's menu button reads as busy.
+  await expect(rowMenu).toHaveAttribute("aria-busy", "true");
+
   // Until the file is made, the row says so and offers no second export.
   await rowMenu.click();
   await expect(page.getByRole("menuitem", { name: "Exporting…", exact: true })).toBeDisabled();
@@ -1675,6 +1678,7 @@ test("a snapshot's Export JSON in its row menu says it is busy, then downloads t
   releaseExport();
   expect((await download).suggestedFilename()).toBe("risk-assessment-snapshot-11.json");
   await expect(notifications(page)).toContainText("Risk assessment snapshot exported.");
+  await expect(rowMenu).not.toHaveAttribute("aria-busy", "true");
   await rowMenu.click();
   await expect(page.getByRole("menuitem", { name: "Export JSON", exact: true })).toBeEnabled();
   expect(exports).toEqual(["11"]);
