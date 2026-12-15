@@ -1325,10 +1325,9 @@ mod tests {
     #[test]
     fn wrapped_lines_stay_inside_their_width_and_split_only_overlong_words() {
         let fonts = Fonts::load().expect("fonts");
-        let spans = plain(
-            Style::Regular,
-            "Short words wrap here; averyveryveryveryveryveryverylongwordwithoutspaces ends.",
-        );
+        let source =
+            "Short words wrap here; averyveryveryveryveryveryverylongwordwithoutspaces ends.";
+        let spans = plain(Style::Regular, source);
         let lines = wrap(&fonts, &spans, BODY_SIZE, 120.0);
         assert!(lines.len() > 2);
         for line in &lines {
@@ -1343,8 +1342,14 @@ mod tests {
                     .collect()
             })
             .collect();
-        assert_eq!(text[0], "Short words wrap");
-        assert!(text.last().unwrap().ends_with("ends."));
+        assert_eq!(text.concat().replace(' ', ""), source.replace(' ', ""));
+        for word in ["Short", "words", "wrap", "here;", "ends."] {
+            assert!(
+                text.iter()
+                    .any(|line| line.split(' ').any(|piece| piece == word)),
+                "{word} was split: {text:?}"
+            );
+        }
     }
 
     #[test]
