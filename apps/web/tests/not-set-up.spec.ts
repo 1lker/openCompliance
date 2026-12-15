@@ -873,7 +873,7 @@ test("server setup retries a failed lookup before offering installation commands
   await expect(steps).toContainText("sudo opencompliance update");
 });
 
-test("setup moves focus, resumes after a failed probe and clears only on verification", { tag: "@matrix" }, async ({ page }) => {
+test("setup moves focus and lets an operator retry a failed verification", { tag: "@matrix" }, async ({ page }) => {
   await mockOperatorBase(page);
   await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
   const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
@@ -896,16 +896,16 @@ test("setup moves focus, resumes after a failed probe and clears only on verific
   const probe = steps.getByRole("button", { name: "Test connection" });
   await probe.click();
   await expect(steps.getByRole("alert")).toBeVisible();
-  await page.reload();
-  await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Reload AWS connection" })).toHaveCount(0);
   await probe.click();
   await expect(steps).toContainText("Connection verified");
-  await page.reload();
+  await steps.getByRole("button", { name: "Reload AWS connection" }).click();
+  await page.waitForLoadState();
   await openTurnOnSteps(page);
   await expect(current).toContainText("Step 1 of 4");
 });
 
-test("server settings alone do not verify an account or reset its setup step", async ({ page }) => {
+test("server settings alone do not verify an account", async ({ page }) => {
   await mockOperatorBase(page);
   await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
   const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
@@ -918,28 +918,39 @@ test("server settings alone do not verify an account or reset its setup step", a
   await steps.getByRole("button", { name: "Test connection" }).click();
   await expect(steps).toContainText("Server settings found");
   await expect(steps.getByText("Connected", { exact: true })).toHaveCount(0);
-  configured = false;
+  await expect(steps.getByRole("button", { name: "Reload Slack connection" })).toBeVisible();
+});
+
+test("setup resumes from the current workspace settings, and starts over when turned off", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  let turnedOff = false;
+  let source = "unset";
+  await page.route("**/api/connectors/aws/settings", (route) => route.fulfill({
+    json: {
+      access: operator, provider: "aws", turnedOff, canSaveSecrets: true, singleSignOn: false, unreadable: [],
+      fields: [
+        { key: "OPEN_COMPLIANCE_AWS_ACCOUNT_ID", label: "Account ID", hint: "", optional: false, secret: false, source },
+        { key: "OPEN_COMPLIANCE_AWS_REGIONS", label: "Regions", hint: "", optional: true, secret: false, source: "app" },
+      ],
+    },
+  }));
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  const current = steps.locator('[aria-current="step"]');
+  await expect(current).toContainText("Step 2 of 4");
+  await steps.getByRole("button", { name: "Continue" }).click();
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 2 of 4");
+  source = "environment";
   await page.reload();
   await openTurnOnSteps(page);
   await expect(steps.getByRole("button", { name: "Test connection" })).toBeVisible();
-});
-
-test("setup progress stays with the member and workspace that saved it", async ({ page }) => {
-  await mockOperatorBase(page);
-  let access = operator;
-  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
-  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({
-    json: { access, origin: "https://compliance.example.com", hostInstall: false },
-  }));
-  await page.route(aws.apiPath, (route) => route.fulfill({ json: { ...aws.payload, access } }));
-  await page.goto(aws.path);
-  const steps = await openTurnOnSteps(page);
-  await steps.getByRole("button", { name: "Continue" }).click();
-  for (const other of [{ ...operator, memberId: "other" }, { ...operator, workspaceId: "other" }, operator]) {
-    access = other;
-    await page.reload();
-    await openTurnOnSteps(page);
-    await expect(steps.locator('[aria-current="step"]')).toContainText(other === operator ? "Step 2 of 4" : "Step 1 of 4");
-  }
+  turnedOff = true;
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 1 of 4");
 });

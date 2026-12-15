@@ -8,9 +8,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
+import { GuardedReloadButton } from "../routes/GuardedReloadButton";
 import { Actions, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { connectorSettingsQueryOptions } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import {
   HOST_SECRETS_DIRECTORY, HOST_SETTINGS_FILE, connectorComposeLines, connectorCredentialOverlays, connectorRedirectPath,
@@ -29,46 +31,26 @@ const CREDENTIAL_STEPS: Partial<Record<ConnectorProvider, string>> = {
 
 type Instruction = { label: string; code?: string };
 
-function savedStep(key: string, last: number) {
-  try {
-    const index = Number(localStorage.getItem(key));
-    return Number.isInteger(index) && index >= 0 && index <= last ? index : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function saveStep(key: string, index: number) {
-  try {
-    if (index === 0) localStorage.removeItem(key);
-    else localStorage.setItem(key, String(index));
-  } catch {
-    // Storage may be disabled. The current page still supports Back and Continue.
-  }
-}
-
-function SetupGuide({ access, provider, storageKey, steps }: {
+function SetupGuide({ access, provider, initialStep, steps }: {
   access: WorkspaceAccess;
   provider: ConnectorProvider;
-  storageKey: string;
+  initialStep: number;
   steps: Instruction[];
 }) {
   const label = providerDisplay[provider].label;
   const last = steps.length - 1;
-  const [current, setCurrent] = useState(() => savedStep(storageKey, last));
+  const [current, setCurrent] = useState(initialStep);
   const headings = useRef<(HTMLHeadingElement | null)[]>([]);
   const client = useQueryClient();
   const test = useMutation({
     mutationFn: () => testSetupConnection(access, provider),
-    onSuccess: (result) => {
-      if (result.state === "verified") saveStep(storageKey, 0);
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
     },
   });
 
   function move(index: number) {
     test.reset();
-    saveStep(storageKey, index);
     setCurrent(index);
     headings.current[index]?.focus();
   }
@@ -116,9 +98,9 @@ function SetupGuide({ access, provider, storageKey, steps }: {
               : test.data.state === "not_configured" ? "Check the settings and restart the server, then try again."
                 : "Review the credentials and read permissions on the connection page.")}</Text>
           </InlineRow>
-          <Actions>
-            <Button variant="secondary" label={`Open ${label} connection`} onClick={() => window.location.reload()} />
-          </Actions>
+          {(test.data.state === null || test.data.state === "verified") && (
+            <Actions><GuardedReloadButton label={`Reload ${label} connection`} /></Actions>
+          )}
         </TightStack>
       )}
     </Region>
@@ -138,7 +120,8 @@ function SetupGuide({ access, provider, storageKey, steps }: {
 export function ConnectorTurnOnSteps({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
   const label = providerDisplay[provider].label;
   const server = useQuery(serverSetupQueryOptions(access));
-  if (server.isPending) return <RegionSkeleton label="Loading server setup" />;
+  const settings = useQuery(connectorSettingsQueryOptions(access, provider));
+  if (server.isPending || settings.isPending) return <RegionSkeleton label="Loading server setup" />;
   if (server.isError) {
     return (
       <Region title={TURN_ON_TITLE}>
@@ -163,6 +146,7 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
   if (redirectPath && !refused) {
     steps.push({ label: `Add this redirect address to the ${label} app:`, code: origin + redirectPath });
   }
+  const settingsStep = steps.length;
   if (hostInstall) {
     if (secretFile) {
       steps.push({
@@ -197,6 +181,13 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
   }
   steps.push({ label: `Test the ${label} connection after the server restarts.` });
 
-  const storageKey = JSON.stringify(["connector-setup", access.workspaceId, access.memberId, provider, origin, hostInstall]);
-  return <SetupGuide key={storageKey} storageKey={storageKey} steps={steps} provider={provider} access={access} />;
+  // Only server-observable changes count as progress. Reading an instruction cannot prove
+  // that an operator created a credential or restarted the server.
+  const saved = settings.data;
+  const started = saved && !saved.turnedOff && saved.fields.some((field) => field.source !== "unset");
+  const ready = started && !saved.refusal && saved.unreadable.length === 0
+    && saved.fields.every((field) => field.optional || field.source !== "unset");
+  const initialStep = ready ? steps.length - 1 : started ? settingsStep : 0;
+  const key = JSON.stringify([access.workspaceId, access.memberId, provider, origin, hostInstall, initialStep]);
+  return <SetupGuide key={key} initialStep={initialStep} steps={steps} provider={provider} access={access} />;
 }

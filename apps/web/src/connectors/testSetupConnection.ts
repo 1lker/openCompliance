@@ -5,8 +5,9 @@ import { loadInventory, validateConnector, type ConnectorProvider } from "./tran
 
 type SetupResult = ConnectionState | { state: null; detail: string };
 
-function probeResult({ health }: { health: unknown }): ConnectionState {
+function probeResult({ health }: { health: unknown }): SetupResult {
   if (!isConnectorHealth(health)) throw new Error("Invalid verification health");
+  if (health === "configured") return { state: null, detail: "Settings saved. Access has not been tested yet." };
   return { state: health };
 }
 
@@ -73,7 +74,8 @@ export async function testSetupConnection(access: WorkspaceAccess, provider: Con
       if (connector.actions.validate) {
         const result = await validateConnector(access, provider);
         if (result.connector.provider !== provider) throw new Error("Unexpected connector");
-        return connectionState(result.connector);
+        const resultState = connectionState(result.connector);
+        return resultState.state === "configured" ? probeResult({ health: "configured" }) : resultState;
       }
       // Inventory health can reflect a previous run. Only a new probe may confirm this setup.
       if (connector.collection !== "connected" || connector.secretProblem) return connectionState(connector);
