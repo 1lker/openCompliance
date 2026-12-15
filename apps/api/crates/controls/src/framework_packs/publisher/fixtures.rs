@@ -20,7 +20,7 @@ pub fn c5_archive() -> Vec<u8> {
     zip(&[
         (
             "C5_2026_Machine-Readable_en/version_and_license.yml",
-            "version: '1.0.2'\ndocument_history:\n  - version: 1.0.0\n    date: 07.04.2026\nsource: |\n  Example Publisher\n  Example Street 1\nlicense:\n  name: Example Licence 4.0\n  uri: https://example.test/licence\n",
+            "version: '1.0.2'\ndocument_history:\n  - version: 1.0.0\n    date: 07.04.2026\nsource: 'Example Publisher\n\nExample Street 1'\nlicense:\n  name: Example Licence 4.0\n  uri: https://example.test/licence\n",
         ),
         (
             "C5_2026_Machine-Readable_en/GC.yml",
@@ -28,7 +28,7 @@ pub fn c5_archive() -> Vec<u8> {
         ),
         (
             "C5_2026_Machine-Readable_en/OIS.yml",
-            "- identifier: '01'\n  name: Example management criterion\n  basic:\n    - &ID_Criterion_OIS_01B\n      identifier: 01B\n      criterion: The provider runs an example process.\n  additional_sharpen:\n    - identifier: 01AS\n      sharpened_basic_criterion: *ID_Criterion_OIS_01B\n      criterion: The process runs every week.\n  additional_complement: null\n  information: null\n  corresponding: null\n- identifier: '02'\n  name: Second example criterion\n  basic:\n    - identifier: 02B\n      criterion: |\n        The provider keeps\n        an example record.\n  additional_sharpen: null\n  additional_complement:\n    - identifier: 02AC\n      criterion: The record is reviewed.\n  information: null\n  corresponding: null\n",
+            "- identifier: '01'\r\n  name: Example management criterion\r\n  basic:\r\n    - &ID_Criterion_OIS_01B\r\n      identifier: 01B\r\n      criterion: 'The provider runs an\r\nexample process.'\r\n  additional_sharpen:\n    - identifier: 01AS\n      sharpened_basic_criterion: *ID_Criterion_OIS_01B\n      criterion: The process runs every week.\n  additional_complement: null\n  information: null\n  corresponding: null\n- identifier: '02'\n  name: Second example criterion\n  basic:\n    - identifier: 02B\n      criterion: |\n        The provider keeps\n        an example record.\n  additional_sharpen: null\n  additional_complement:\n    - identifier: 02AC\n      criterion: The record is reviewed.\n  information: null\n  corresponding: null\n",
         ),
         (
             "C5_2026_Machine-Readable_en/SP.yml",
@@ -184,7 +184,13 @@ pub fn isa_workbook() -> Vec<u8> {
             vec![
                 (1, vec![("B", "© 2026 Example Association")]),
                 (2, vec![("B", "The data tab is owned by Example e.V.")]),
-                (5, vec![("B", "This work is licensed under CC BY-ND 4.0.")]),
+                (
+                    5,
+                    vec![(
+                        "B",
+                        "This work has been licensed under Creative Commons Attribution - No Derivative Works 4.0 International.",
+                    )],
+                ),
             ],
         ),
     ])

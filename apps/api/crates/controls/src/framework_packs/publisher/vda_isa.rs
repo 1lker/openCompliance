@@ -232,7 +232,12 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
     let licence_text = licence
         .values()
         .flat_map(|row| row.values())
-        .find(|text| text.contains("BY-ND"))
+        .find(|text| {
+            let lower = text.to_lowercase();
+            ["by-nd", "no derivative", "noderivatives", "keine bearbeitung"]
+                .iter()
+                .any(|name| lower.contains(name))
+        })
         .map(|_| "Licensed under Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0), https://creativecommons.org/licenses/by-nd/4.0/, with the additional terms in the workbook's licence sheet.")
         .ok_or(licence_sheet)?;
 

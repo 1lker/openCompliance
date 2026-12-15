@@ -130,10 +130,111 @@ impl MarkedEventReceiver for Builder {
     }
 }
 
+/// Where a quoted scalar's text starts on `line`: after `- ` items and a `key: `, the position of
+/// its opening quote and the column its key starts at.
+fn quoted_value_start(line: &str) -> Option<(usize, usize)> {
+    let mut rest = line.trim_start_matches(' ');
+    let mut column = line.len() - rest.len();
+    while let Some(after) = rest.strip_prefix("- ") {
+        let trimmed = after.trim_start_matches(' ');
+        column += rest.len() - trimmed.len();
+        rest = trimmed;
+    }
+    let key_column = column;
+    if !rest.starts_with(['\'', '"']) {
+        let colon = rest.find(": ")?;
+        if rest[..colon].contains(['\'', '"', '#', '{', '[']) {
+            return None;
+        }
+        let value = rest[colon + 2..].trim_start_matches(' ');
+        column += rest.len() - value.len();
+        rest = value;
+    }
+    rest.starts_with(['\'', '"'])
+        .then_some((column, key_column))
+}
+
+/// Whether a quoted scalar opened with `quote` is still open after `text`.
+fn still_open(quote: char, text: &str) -> bool {
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        match (quote, character) {
+            ('"', '\\') => {
+                characters.next();
+            }
+            ('\'', '\'') if characters.peek() == Some(&'\'') => {
+                characters.next();
+            }
+            (open, close) if open == close => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Indents the continuation lines of multi-line quoted scalars past their key. Some publishers
+/// (the BSI's C5 files among them) start those lines at column 0, which YAML parsers that follow
+/// the specification refuse; a scalar's continuation lines lose their leading spaces when it is
+/// folded, so its value does not change. Line endings become `\n`.
+fn indent_quoted_continuations(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + text.len() / 8);
+    // The quote of the scalar still open, and the indentation its continuation lines need.
+    let mut open: Option<(char, usize)> = None;
+    // The indentation of the key whose block scalar (`|` or `>`) is being read, if any.
+    let mut block: Option<usize> = None;
+    for line in text.lines() {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        if let Some(key_indent) = block {
+            if line.trim().is_empty() || indent > key_indent {
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            }
+            block = None;
+        }
+        match open {
+            Some((quote, indent)) => {
+                let content = line.trim_start_matches([' ', '\t']);
+                if !content.is_empty() {
+                    out.extend(std::iter::repeat_n(' ', indent));
+                }
+                out.push_str(content);
+                if !still_open(quote, content) {
+                    open = None;
+                }
+            }
+            None => {
+                out.push_str(line);
+                let value = line.split(" #").next().unwrap_or(line).trim_end();
+                if value.ends_with([':', ' '])
+                    || value
+                        .rsplit(' ')
+                        .next()
+                        .is_some_and(|last| last.starts_with(['|', '>']) && last.len() <= 3)
+                {
+                    block = value
+                        .rsplit(' ')
+                        .next()
+                        .filter(|last| last.starts_with(['|', '>']))
+                        .map(|_| indent);
+                } else if let Some((start, key_column)) = quoted_value_start(line) {
+                    let quote = line[start..].chars().next().unwrap_or('\'');
+                    if still_open(quote, &line[start + 1..]) {
+                        open = Some((quote, key_column + 1));
+                    }
+                }
+            }
+        }
+        out.push('\n');
+    }
+    out
+}
+
 /// The single document of `text`, or `None` when it is not YAML this reader accepts.
 pub(super) fn load(text: &str) -> Option<Node> {
+    let text = indent_quoted_continuations(text);
     let mut builder = Builder::default();
-    Parser::new_from_str(text).load(&mut builder, true).ok()?;
+    Parser::new_from_str(&text).load(&mut builder, true).ok()?;
     if builder.failed || builder.documents > 1 {
         return None;
     }
@@ -162,6 +263,34 @@ mod tests {
             first.get("sharp").unwrap().items()[0].get("ref"),
             Some(&Node::Alias)
         );
+    }
+
+    #[test]
+    fn quoted_values_continued_at_column_zero_read_as_folded_text() {
+        let text = "source: 'Example Office\r\nPost box 1\r\n\r\n  It''s here'\r\nlist:\r\n  - identifier: 01B\r\n    criterion: 'The provider\r\nkeeps \"a\" record: always.'\r\n  - text: \"two\\\" \r\nlines\"\r\n";
+        let node = load(text).unwrap();
+        assert_eq!(
+            node.get("source").and_then(Node::text),
+            Some("Example Office Post box 1\nIt's here")
+        );
+        let items = node.get("list").unwrap().items();
+        assert_eq!(
+            items[0].get("criterion").and_then(Node::text),
+            Some("The provider keeps \"a\" record: always.")
+        );
+        assert_eq!(
+            items[1].get("text").and_then(Node::text),
+            Some("two\" lines")
+        );
+        let block = load("a: |\n  b: 'not a quote\n  c\nd: 'x\ny'\n").unwrap();
+        assert_eq!(
+            block.get("a").and_then(Node::text),
+            Some("b: 'not a quote\nc\n")
+        );
+        assert_eq!(block.get("d").and_then(Node::text), Some("x y"));
+        assert_eq!(quoted_value_start("  - name: 'x"), Some((10, 4)));
+        assert_eq!(quoted_value_start("key: plain"), None);
+        assert_eq!(quoted_value_start("'quoted key': x"), Some((0, 0)));
     }
 
     #[test]
