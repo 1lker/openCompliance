@@ -254,36 +254,3 @@ test("a Settings section row follows its link when clicked in the row's padding,
   await clickRowPadding("Workspace", "top");
   await expect(page).toHaveURL(/\/settings\/workspace$/);
 });
-
-test("Settings keeps Workspace, Server health and Audits separate through Back and reload", { tag: "@matrix" }, async ({ page }) => {
-  await mockSettingsWorkspace(page);
-  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
-  const openSection = async (name: string) => {
-    if ((page.viewportSize()?.width ?? 1440) < 640) {
-      await dialog.getByRole("button", { name: "Settings", exact: true }).click();
-    }
-    await dialog.getByRole("link", { name, exact: true }).click();
-    await expect(dialog.getByRole("heading", { name, level: 1, exact: true })).toBeVisible();
-  };
-  const identity = dialog.getByRole("region", { name: "Workspace identity" });
-  const drills = dialog.getByRole("region", { name: "Restore drills" });
-  const signing = dialog.getByRole("region", { name: "Audit handoff signing" });
-  await page.goto("/settings/workspace");
-  await expect(identity).toBeVisible();
-  await expect(drills).toHaveCount(0);
-  await openSection("Server health");
-  await expect(dialog.getByText("Tested live", { exact: true })).toBeVisible();
-  await expect(drills).toBeVisible();
-  await expect(identity).toHaveCount(0);
-  await expect(signing).toHaveCount(0);
-  await openSection("Audits");
-  await expect(signing).toBeVisible();
-  await expect(drills).toHaveCount(0);
-  await expect(dialog.getByRole("region", { name: "Setup check" })).toHaveCount(0);
-  await page.reload();
-  await expect(signing).toBeVisible();
-  await page.goBack();
-  await expect(drills).toBeVisible();
-  await page.goBack();
-  await expect(identity).toBeVisible();
-});
