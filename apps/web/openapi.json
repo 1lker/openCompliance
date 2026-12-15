@@ -31835,7 +31835,7 @@
             }
           },
           "403": {
-            "description": "Privacy capability or session binding required; or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -37633,6 +37633,107 @@
           },
           "500": {
             "description": "Follow-ups could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/reassign-owner": {
+      "post": {
+        "tags": [
+          "incidents::bulk"
+        ],
+        "operationId": "reassignIncidentOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignIncidentOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkIncidentOwnerOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each open incident with a different owner moved to the new owner and recorded in Activity; incidents that are closed or already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkIncidentOwnerOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or incident list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An incident or the requested owner is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -63610,7 +63711,7 @@
             }
           },
           "403": {
-            "description": "Privacy capability required; or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -63691,7 +63792,7 @@
             }
           },
           "403": {
-            "description": "Privacy capability required; or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -67451,6 +67552,107 @@
           },
           "500": {
             "description": "Vendor catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/reassign-owner": {
+      "post": {
+        "tags": [
+          "vendors::bulk"
+        ],
+        "operationId": "reassignVendorOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignVendorOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVendorOwnerOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each vendor in use or proposed with a different owner moved to the new owner in a new revision; vendors that are ended or already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVendorOwnerOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or vendor list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A vendor or the requested owner is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch, or a vendor reached its revision limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -80752,6 +80954,34 @@
           }
         }
       },
+      "BulkIncidentOwnerOutcome": {
+        "type": "object",
+        "description": "The answer of a bulk owner change.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedIncidentOwner"
+            },
+            "description": "The incidents left as they were, in the order they were sent."
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignedIncident"
+            },
+            "description": "The incidents that moved to the new owner, in the order they were sent."
+          }
+        }
+      },
       "BulkMoveWorkDueDate": {
         "type": "object",
         "description": "Moves the due date of up to 30 open work items in a single transaction.",
@@ -80948,6 +81178,45 @@
         },
         "additionalProperties": false
       },
+      "BulkReassignIncidentOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/incidents/reassign-owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "incidentIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "incidentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct incident IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "A workspace member who may own an incident."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkReassignPolicyOwner": {
         "type": "object",
         "required": [
@@ -81021,6 +81290,36 @@
         },
         "additionalProperties": false
       },
+      "BulkReassignVendorOwner": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorWriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "vendorIds",
+              "ownerMemberId"
+            ],
+            "properties": {
+              "ownerMemberId": {
+                "type": "string",
+                "description": "An active operator in the same workspace."
+              },
+              "vendorIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "1 to 30 distinct vendor IDs.",
+                "maxItems": 30,
+                "minItems": 1
+              }
+            }
+          }
+        ],
+        "description": "Request body for `POST /api/vendors/reassign-owner`."
+      },
       "BulkReassignVulnerabilityOwner": {
         "type": "object",
         "description": "Request body for `POST /api/vulnerabilities/reassign-owner`.",
@@ -81093,6 +81392,34 @@
           "unchanged",
           "not_movable"
         ]
+      },
+      "BulkVendorOwnerOutcome": {
+        "type": "object",
+        "description": "The answer of a bulk owner change.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedVendorOwner"
+            },
+            "description": "The vendors left as they were, in the order they were sent."
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReassignedVendor"
+            },
+            "description": "The vendors that moved to the new owner, in the order they were sent."
+          }
+        }
       },
       "BulkVulnerabilityOutcome": {
         "type": "object",
@@ -110462,6 +110789,14 @@
           "security",
           "personal_data_breach",
           "both"
+        ]
+      },
+      "IncidentOwnerSkipReason": {
+        "type": "string",
+        "description": "Why a selected incident was left as it was.",
+        "enum": [
+          "unchanged",
+          "closed"
         ]
       },
       "IncidentPage": {
@@ -140062,6 +140397,17 @@
           }
         }
       },
+      "ReassignedIncident": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "ReassignedPolicy": {
         "type": "object",
         "required": [
@@ -140086,6 +140432,17 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ReassignedVendor": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
           }
         }
       },
@@ -152258,6 +152615,21 @@
           }
         }
       },
+      "SkippedIncidentOwner": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/IncidentOwnerSkipReason"
+          }
+        }
+      },
       "SkippedPolicyOwner": {
         "type": "object",
         "required": [
@@ -152304,6 +152676,21 @@
           },
           "reason": {
             "$ref": "#/components/schemas/RiskOwnerSkipReason"
+          }
+        }
+      },
+      "SkippedVendorOwner": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/VendorOwnerSkipReason"
           }
         }
       },
@@ -162032,6 +162419,14 @@
             "type": "string"
           }
         }
+      },
+      "VendorOwnerSkipReason": {
+        "type": "string",
+        "description": "Why a selected vendor was left as it was.",
+        "enum": [
+          "unchanged",
+          "ended"
+        ]
       },
       "VendorPage": {
         "type": "object",
