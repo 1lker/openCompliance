@@ -15,7 +15,8 @@ type Mode = "write" | "preview";
 
 /**
  * Scrolls a textarea so that `offset` sits on its first visible line. The height of the text before the offset is read
- * from the textarea itself, so wrapped lines count as the browser draws them.
+ * from the textarea itself, so wrapped lines count as the browser draws them. Measuring replaces the value for a moment,
+ * which drops the selection: set the selection after.
  */
 function scrollTextareaTo(textarea: HTMLTextAreaElement, offset: number) {
   const { value } = textarea;
@@ -92,8 +93,8 @@ export function MarkdownEditor({
     const start = lineOffset(value, section.line);
     const end = value.indexOf("\n", start);
     textarea.focus({ preventScroll: true });
-    textarea.setSelectionRange(start, end === -1 ? value.length : end);
     scrollTextareaTo(textarea, start);
+    textarea.setSelectionRange(start, end === -1 ? value.length : end);
     textarea.scrollIntoView({ block: "nearest" });
   }
 
@@ -113,7 +114,6 @@ export function MarkdownEditor({
     }));
   }
 
-
   function selectNextPlaceholder() {
     const textarea = textareaRef.current;
     if (ranges.length === 0) return;
@@ -130,8 +130,8 @@ export function MarkdownEditor({
     if (!textarea) return;
     const next = ranges.find(({ start }) => start > position) ?? ranges[0]!;
     textarea.focus({ preventScroll: true });
-    textarea.setSelectionRange(next.start, next.end);
     scrollTextareaTo(textarea, next.start);
+    textarea.setSelectionRange(next.start, next.end);
     textarea.scrollIntoView({ block: "nearest" });
   }
 
