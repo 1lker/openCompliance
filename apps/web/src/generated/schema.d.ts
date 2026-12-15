@@ -5517,7 +5517,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -9893,7 +9893,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -19650,7 +19650,7 @@ export interface components {
              *     `azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,
              *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
-             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
              *     `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with
              *     deterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters
              *     or starts with `sha256:`).
@@ -20316,7 +20316,7 @@ export interface components {
          *       `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,
          *       `gitlab_identity:<project_id>:<username_lower>`,
          *       `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
-         *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion
+         *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
          *       snapshots (`training_snapshot:<provider>`), and people-joins import rows
          *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
@@ -29084,7 +29084,7 @@ export interface components {
              *     `hr_roster:<provider>`, `azure_devops_identity:<key>`,
              *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
-             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
              *     `people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using
              *     `:sha256:<64-hex>` for long code-host keys).
              */
@@ -37718,6 +37718,8 @@ export interface components {
             certificateState: components["schemas"]["CertificateState"];
             /** @description What the latest revision changed. */
             change: components["schemas"]["VendorChange"];
+            /** @description Internal operators only. Erased records disappear from every revision. */
+            contacts?: components["schemas"]["VendorContact"][];
             contractReference: string | null;
             /** Format: date */
             contractSignedOn: string | null;
@@ -37760,6 +37762,7 @@ export interface components {
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
+            risk?: components["schemas"]["VendorRisk"];
             securityPageUrl: string | null;
             service: string;
             status: components["schemas"]["VendorStatus"];
@@ -37795,6 +37798,23 @@ export interface components {
         };
         /** @enum {string} */
         VendorChange: "created" | "edited" | "tiered" | "approved" | "in_use" | "reviewed" | "ended" | "reopened";
+        VendorContact: {
+            email: string | null;
+            name: string;
+            phone: string | null;
+            primary: boolean;
+            /** @description Target this people record for holds or erasure. */
+            recordId: string;
+            role: string | null;
+        };
+        /** @description Supply an email address, a phone number, or both. */
+        VendorContactInput: {
+            email?: string | null;
+            name: string;
+            phone?: string | null;
+            primary?: boolean;
+            role?: string | null;
+        };
         VendorDetail: {
             access: components["schemas"]["Member"];
             /** @description Up to 30 reviews, newest first. */
@@ -37808,6 +37828,8 @@ export interface components {
         };
         /** @description The fields an operator records on a vendor. */
         VendorFields: {
+            /** @description Replace all contacts, at most one primary. Omit to preserve, send [] to clear. */
+            contacts?: components["schemas"]["VendorContactInput"][] | null;
             contractReference?: string | null;
             /** Format: date */
             contractSignedOn?: string | null;
@@ -37826,6 +37848,7 @@ export interface components {
             name: string;
             ownerMemberId: string;
             processingRole: components["schemas"]["ProcessingRole"];
+            risk?: components["schemas"]["VendorRiskInput"] | null;
             securityPageUrl?: string | null;
             /** @description The service provided, up to 2,000 characters after trimming. */
             service: string;
@@ -37955,6 +37978,14 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["Vendor"][];
+        };
+        VendorRisk: {
+            inherent: components["schemas"]["RiskLevel"] | null;
+            residual: components["schemas"]["RiskLevel"] | null;
+        };
+        VendorRiskInput: {
+            inherent?: components["schemas"]["RiskLevel"] | null;
+            residual?: components["schemas"]["RiskLevel"] | null;
         };
         /** @description One listed domain and what was last read for it. */
         VendorSignalDomain: {
@@ -91525,7 +91556,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;
