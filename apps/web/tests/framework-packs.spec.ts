@@ -2208,6 +2208,19 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
 });
 
+test("a requirement with nothing above it leads back to its framework's requirements from the breadcrumb", async ({ page }) => {
+  await mockDoraNonSectionParent(page);
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&requirement=DORA-CH2");
+  await expect(page).toHaveURL(/requirement=DORA-CH2(&|$)/);
+
+  const back = page.getByRole("navigation", { name: "Framework navigation" })
+    .getByRole("link", { name: "DORA and Level 2 technical standards", exact: true });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("treeitem", { name: /^DORA-CH2 / })).toBeVisible();
+});
+
 test("gap view keeps an open non-section parent requirement across filter updates while a child matches, and clears it once neither matches", async ({ page }) => {
   const { parentLabel, writes } = await mockDoraNonSectionParent(page, { parentMapped: true, childCitation: true });
   const parentTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6 / });

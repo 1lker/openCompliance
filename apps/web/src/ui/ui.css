@@ -1321,12 +1321,20 @@ a:has(.oc-break-at-separators) {
 /*
  * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
  * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
- * still wraps a value into label and value pairs.
+ * still wraps a value into label and value pairs. A record's strip above its tabs tries equal columns first (`Facts`).
  */
 .oc-facts[data-oc-facts-row="true"] > dl {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: auto;
+}
+
+/*
+ * Below 640 px the facts sit two by two in Astryx's even columns; a fact whose value does not fit its column (`Facts`
+ * measures it) takes the whole row, so no word or status breaks and nothing is cut.
+ */
+.oc-facts[data-oc-facts-narrow-grid="true"] > dl > [data-oc-fact-wide="true"] {
+  grid-column: 1 / -1;
 }
 
 /*
@@ -1341,8 +1349,8 @@ a:has(.oc-break-at-separators) {
 
 /*
  * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
- * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
- * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ * same rhythm as a peek's facts. The facts keep their elements (each a label over its value), so changing between
+ * row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
  */
 .oc-facts[data-oc-facts-pairs="true"] > dl {
   grid-template-columns: max-content minmax(0, 1fr);

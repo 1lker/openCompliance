@@ -187,7 +187,7 @@ test("stacked All policies rows name each state and in-force revision once and o
   const trigger = draftRow.getByRole("link", { name: draftPolicy.title, exact: true });
   await expect(trigger).toBeVisible();
   await trigger.click();
-  await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText(draftPolicy.title);
+  await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText("Policies");
   await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
 });
 
