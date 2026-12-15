@@ -107,7 +107,7 @@ async fn a_member_who_turns_off_failed_checks_gets_nothing_and_the_log_records_t
             &app,
             MINE,
             &ada_cookie,
-            json!({ "categories": [{ "category": "failed_checks", "choice": "off" }], "digest": "daily" }),
+            json!({ "categories": [{ "category": "failed_checks", "choice": "off", "inApp": true }], "digest": "daily" }),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -120,7 +120,7 @@ async fn a_member_who_turns_off_failed_checks_gets_nothing_and_the_log_records_t
             &app,
             MINE,
             &ben_cookie,
-            json!({ "categories": [{ "category": "failed_checks", "choice": "immediate" }], "digest": "daily" }),
+            json!({ "categories": [{ "category": "failed_checks", "choice": "immediate", "inApp": true }], "digest": "daily" }),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -223,7 +223,7 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             &app,
             MINE,
             &rhea_cookie,
-            json!({ "categories": [{ "category": "failed_checks", "choice": "off" }], "digest": "daily" }),
+            json!({ "categories": [{ "category": "failed_checks", "choice": "off", "inApp": true }], "digest": "daily" }),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -236,7 +236,7 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             &app,
             DEFAULTS,
             &priya_cookie,
-            json!({ "categories": [{ "category": "assignments", "choice": "digest" }] }),
+            json!({ "categories": [{ "category": "assignments", "choice": "digest", "inApp": true }] }),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -300,6 +300,117 @@ async fn a_member_whose_digest_is_off_gets_no_digest() {
         deliver(&pool, &config, &workspace).await;
         assert!(received_by(&received, &address).is_empty());
         assert!(log(&pool, &workspace).await.is_empty());
+    })
+    .await;
+}
+
+/// The token in an email's "Turn off these emails" link, with quoted-printable line breaks undone.
+fn unsubscribe_token(message: &str) -> String {
+    let joined = message.replace("=\r\n", "").replace("=\n", "");
+    let start = joined
+        .find("/unsubscribe?token=")
+        .expect("the email links to its unsubscribe page")
+        + "/unsubscribe?token=".len();
+    joined[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_hexdigit() || *c == '.')
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_inbox_keeps_what_email_leaves_out_and_an_unsubscribe_link_turns_off_one_kind_of_email()
+{
+    use std::sync::Arc;
+
+    use crate::notifications::destinations::NotificationSeal;
+    use axum::Extension;
+
+    with_isolated_pool("oc_notify_inbox", |pool| async move {
+        let (port, received) = fake_smtp().await;
+        let config = config(Some(port), None);
+        let workspace = unique("notify-inbox");
+        let ada = format!("ada-{workspace}@northwind.example");
+        member(&pool, &workspace, "ada", Role::Operator, Some(&ada)).await;
+        let seal = Arc::new(NotificationSeal::derive(&[0x3c; 32]));
+        let app = app(&pool, Some(super::config(Some(port), None))).layer(Extension(seal.clone()));
+        let cookie = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+
+        // No email for failed checks, but they still show in the app.
+        let (status, body) = put(
+            &app,
+            MINE,
+            &cookie,
+            json!({ "categories": [{ "category": "failed_checks", "choice": "off", "inApp": true }], "digest": "daily" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(choice_of(&body, "failed_checks").unwrap()["inApp"], true);
+
+        emit_check_failed(&pool, &workspace, "chk-mfa", "MFA enforced for administrators").await;
+        let state = app_state(&pool, None);
+        worker::run_once_with_seal(&state, &config, Some(&seal)).await.unwrap();
+        assert!(received_by(&received, &ada).is_empty());
+
+        let (status, inbox) = call(&app, "/api/me/inbox", Some(&cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{inbox}");
+        let items = inbox["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{inbox}");
+        assert_eq!(items[0]["category"], "failed_checks");
+        assert!(items[0]["title"].as_str().unwrap().contains("MFA enforced for administrators"));
+        assert!(items[0]["readAt"].is_null());
+        assert_eq!(inbox["unread"], 1);
+        let (_, unread) = call(&app, "/api/me/inbox/unread", Some(&cookie), None).await;
+        assert_eq!(unread["unread"], 1);
+
+        // Reading it clears the count; a request naming both ids and all is refused.
+        let (status, _) = call(
+            &app,
+            "/api/me/inbox/read",
+            Some(&cookie),
+            Some(json!({ "ids": [items[0]["id"]], "all": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, read) = call(&app, "/api/me/inbox/read", Some(&cookie), Some(json!({ "all": true }))).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        assert_eq!(read["unread"], 0);
+
+        // With email back on, the email carries a one-click unsubscribe link for that kind of email.
+        let (status, _) = put(
+            &app,
+            MINE,
+            &cookie,
+            json!({ "categories": [{ "category": "failed_checks", "choice": "immediate", "inApp": true }], "digest": "daily" }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        emit_check_failed(&pool, &workspace, "chk-backup", "Backups are encrypted").await;
+        worker::run_once_with_seal(&state, &config, Some(&seal)).await.unwrap();
+        let messages = received_by(&received, &ada);
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(messages[0].contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click"));
+        assert!(messages[0].contains("/settings/notifications"));
+        let token = unsubscribe_token(&messages[0]);
+
+        // A changed token opens nothing; opening the real link changes nothing until it is confirmed.
+        let forged = format!("{}0", &token[..token.len() - 1]);
+        let (status, _) = call(&app, &format!("/api/notifications/unsubscribe?token={forged}"), None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let path = format!("/api/notifications/unsubscribe?token={token}");
+        let (status, described) = call(&app, &path, None, None).await;
+        assert_eq!(status, StatusCode::OK, "{described}");
+        assert_eq!(described, json!({ "category": "failed_checks", "off": false }));
+        let (status, confirmed) = call(&app, &path, None, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::OK, "{confirmed}");
+        assert_eq!(confirmed["off"], true);
+
+        // Only that kind of email is off; the inbox still shows it.
+        let (_, mine) = call(&app, MINE, Some(&cookie), None).await;
+        let failed = choice_of(&mine, "failed_checks").unwrap();
+        assert_eq!(failed["choice"], "off");
+        assert_eq!(failed["inApp"], true);
+        assert_eq!(choice_of(&mine, "assignments").unwrap()["choice"], "immediate");
     })
     .await;
 }

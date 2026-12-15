@@ -7,6 +7,7 @@ import type { WorkspaceView } from "../workspace-session/types";
 /** Top-level navigation areas matching the canonical outer rail (IAN-601). */
 export type NavAreaKey =
   | "my-work"
+  | "inbox"
   | "home"
   | "evidence"
   | "tests"
@@ -47,6 +48,7 @@ export const ARRIVAL_ORIGIN_STATE_KEY = "ocArrivalOrigin";
 
 const NAV_AREA_KEYS: ReadonlySet<string> = new Set<NavAreaKey>([
   "my-work",
+  "inbox",
   "home",
   "evidence",
   "tests",
@@ -69,6 +71,7 @@ const NAV_AREA_KEYS: ReadonlySet<string> = new Set<NavAreaKey>([
 const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   overview: "home",
   "my-work": "my-work",
+  inbox: "inbox",
   evidence: "evidence",
   tests: "tests",
   vulnerabilities: "vulnerabilities",

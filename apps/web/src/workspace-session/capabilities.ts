@@ -16,6 +16,7 @@ const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const sati
  */
 export const viewRequirements: Partial<Record<WorkspaceView, { route: string; requires: string }>> = {
   "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
+  inbox: { route: "GET /api/me/inbox", requires: "any_internal_member | reviewer | tester | participant" },
   "assigned-policies": { route: "GET /api/policy-acknowledgements", requires: "any_internal_member | reviewer | tester | participant" },
   overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
   evidence: { route: "GET /api/check-summaries", requires: "contribution:assigned_work | approval:workspace | reviewer | tester" },

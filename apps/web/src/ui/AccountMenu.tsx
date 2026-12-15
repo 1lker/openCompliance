@@ -10,7 +10,7 @@ import {
   type DropdownMenuSubMenuPresentation,
 } from "@astryxdesign/core/DropdownMenu";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Contrast, LogOut } from "lucide-react";
+import { Bell, Contrast, LogOut } from "lucide-react";
 import { useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
 import { SubMenu } from "./overlay/SubMenu";
@@ -53,12 +53,18 @@ export type AccountMenuProps = {
   onAbout: () => void;
   /** Signs out the current workspace session. */
   onSignOut: () => void;
+  /** Opens the signed-in member's notification choices; leave out where the member has none to make. */
+  onNotifications?: () => void;
   /** Disables Sign out while the sign-out request is in flight. */
   signOutBusy?: boolean;
 };
 
 function AppearanceIcon(props: SVGProps<SVGSVGElement>) {
   return <Contrast size="1em" aria-hidden="true" {...props} />;
+}
+
+function NotificationsIcon(props: SVGProps<SVGSVGElement>) {
+  return <Bell size="1em" aria-hidden="true" {...props} />;
 }
 
 function SignOutIcon(props: SVGProps<SVGSVGElement>) {
@@ -100,7 +106,7 @@ const menuPlacements = {
 /**
  * One account menu for the rail dock, collapsed rail and top bar (DESIGN.md 5.1).
  * Opens from the signed-in person row and holds Switch role (example workspace only),
- * Appearance, About and Sign out.
+ * Notifications, Appearance, About and Sign out.
  */
 export function AccountMenu({
   person,
@@ -114,6 +120,7 @@ export function AccountMenu({
   appearanceContent,
   onAbout,
   onSignOut,
+  onNotifications,
   signOutBusy = false,
 }: AccountMenuProps) {
   const trimmedName = person?.displayName.trim() ?? "";
@@ -196,6 +203,13 @@ export function AccountMenu({
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </SubMenu>
+      )}
+      {onNotifications && (
+        <DropdownMenuItem
+          icon={NotificationsIcon}
+          label="Notifications"
+          onClick={onNotifications}
+        />
       )}
       <SubMenu
         icon={AppearanceIcon}

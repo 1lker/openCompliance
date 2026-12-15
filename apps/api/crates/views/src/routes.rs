@@ -3,7 +3,7 @@
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, Token};
+use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
     READ_TESTS, SET_TEST_SETTINGS,
@@ -235,6 +235,31 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(ANY_MEMBER), notifications::preferences::read_mine)
                 .put(Members(ANY_MEMBER), notifications::preferences::save_mine)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/me/inbox",
+            route_guard::get(Members(ANY_MEMBER), notifications::inbox::list),
+        )
+        .route(
+            "/me/inbox/unread",
+            route_guard::get(Members(ANY_MEMBER), notifications::inbox::count_unread),
+        )
+        .route(
+            "/me/inbox/read",
+            route_guard::post(Members(ANY_MEMBER), notifications::inbox::mark_read)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/notifications/unsubscribe",
+            route_guard::get(
+                Public("an email's unsubscribe link shows what it turns off before anyone signs in"),
+                notifications::unsubscribe::describe,
+            )
+            .post(
+                Public("an email's one-click unsubscribe link turns that email off; the signed link proves the member"),
+                notifications::unsubscribe::confirm,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/notifications/defaults",

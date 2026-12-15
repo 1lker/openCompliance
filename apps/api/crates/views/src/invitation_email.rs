@@ -137,7 +137,10 @@ pub async fn send(
     );
     let (subject, body) = message(&recipient, &link);
     let smtp = config.smtp.as_ref().expect("email is configured");
-    match transport::send_email(smtp, &to, subject, body).await.result {
+    match transport::send_email(smtp, &to, subject, body, None)
+        .await
+        .result
+    {
         Ok(()) => Ok(StatusCode::NO_CONTENT),
         Err(transport::Failure::NoContactAddress) => {
             Err(errors::conflict(ErrorCode::MemberEmailMissing))

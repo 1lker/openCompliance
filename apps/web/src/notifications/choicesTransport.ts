@@ -27,10 +27,17 @@ export type DigestCadence = (typeof digestCadences)[number];
 
 export type MyChoice = {
   category: NotificationCategory;
+  /** How it reaches the member by email. */
   choice: NotificationChoice;
   source: ChoiceSource;
   defaultChoice: NotificationChoice;
+  /** Whether it shows in the member's in-app inbox. */
+  inApp: boolean;
+  defaultInApp: boolean;
 };
+
+/** One kind of event's choice as it is saved: email and in-app. */
+export type ChoiceInput = { category: NotificationCategory; choice: NotificationChoice; inApp: boolean };
 
 export type MyNotificationPreferences = {
   categories: MyChoice[];
@@ -45,6 +52,7 @@ export type WorkspaceDefault = {
   category: NotificationCategory;
   choice: NotificationChoice;
   productDefault: NotificationChoice;
+  inApp: boolean;
 };
 
 export const notificationChoiceKeys = {
@@ -77,12 +85,14 @@ function isWeekday(value: unknown): value is number {
 function isMyChoice(value: unknown): value is MyChoice {
   return isRecord(value) && isOneOf(notificationCategories, value.category)
     && isOneOf(notificationChoices, value.choice) && isOneOf(choiceSources, value.source)
-    && isOneOf(notificationChoices, value.defaultChoice);
+    && isOneOf(notificationChoices, value.defaultChoice) && typeof value.inApp === "boolean"
+    && typeof value.defaultInApp === "boolean";
 }
 
 function isWorkspaceDefault(value: unknown): value is WorkspaceDefault {
   return isRecord(value) && isOneOf(notificationCategories, value.category)
-    && isOneOf(notificationChoices, value.choice) && isOneOf(notificationChoices, value.productDefault);
+    && isOneOf(notificationChoices, value.choice) && isOneOf(notificationChoices, value.productDefault)
+    && typeof value.inApp === "boolean";
 }
 
 function decodeMine(payload: Record<string, unknown>): MyNotificationPreferences {
@@ -112,7 +122,7 @@ export async function readMyPreferences(access: WorkspaceAccess, signal: AbortSi
 
 export async function saveMyPreferences(
   access: WorkspaceAccess,
-  input: { categories: { category: NotificationCategory; choice: NotificationChoice }[]; digest: DigestCadence },
+  input: { categories: ChoiceInput[]; digest: DigestCadence },
   signal: AbortSignal,
 ) {
   return decodeMine(await request(minePath, access, {
@@ -129,7 +139,7 @@ export async function readWorkspaceDefaults(access: WorkspaceAccess, signal: Abo
 
 export async function saveWorkspaceDefaults(
   access: WorkspaceAccess,
-  categories: { category: NotificationCategory; choice: NotificationChoice }[],
+  categories: ChoiceInput[],
   signal: AbortSignal,
 ) {
   return decodeDefaults(await request(defaultsPath, access, {

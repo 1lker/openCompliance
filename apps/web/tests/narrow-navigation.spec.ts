@@ -38,7 +38,7 @@ async function clearanceAboveBar(page: Page): Promise<number> {
 }
 
 test(
-  "below 640 px the bottom bar keeps Home and My work one tap away and More opens every rail destination in a sheet",
+  "below 640 px the bottom bar keeps Inbox, Home and My work one tap away and More opens every rail destination in a sheet",
   { tag: "@matrix" },
   async ({ page, browserName }) => {
     await mockOperatorWorkspace(page);
@@ -59,7 +59,7 @@ test(
 
     await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toHaveCount(0);
     const bar = tabBar(page);
-    await expect(bar.getByRole("link")).toHaveText(["Home", "My work"]);
+    await expect(bar.getByRole("link")).toHaveText(["Inbox", "Home", "My work"]);
     await expect(bar.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
     const more = bar.getByRole("button", { name: "More", exact: true });
     await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -135,7 +135,7 @@ test("below 640 px the bar holds only the places the member's rail holds", { tag
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   const bar = tabBar(page);
-  await expect(bar.getByRole("link")).toHaveText(["My work"]);
+  await expect(bar.getByRole("link")).toHaveText(["Inbox", "My work"]);
   await bar.getByRole("button", { name: "More", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(sheet).toBeVisible();
@@ -154,7 +154,7 @@ test("with text at 200%, the bottom bar keeps each word whole and inside its ite
   await doubleTextSize(page);
 
   const bar = tabBar(page);
-  await expect(bar.getByRole("link")).toHaveText(["Home", "My work"]);
+  await expect(bar.getByRole("link")).toHaveText(["Inbox", "Home", "My work"]);
   // Nothing an item draws reaches past its own box, so no word sits on top of an icon or a neighbour.
   await expect.poll(() => bar.locator("a, button").evaluateAll((items) => items
     .filter((item) => {
