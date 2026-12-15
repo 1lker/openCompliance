@@ -17,6 +17,7 @@ use crate::{
 
 mod connectors;
 pub(crate) mod content;
+mod privacy;
 mod program;
 mod program_content;
 mod samples;

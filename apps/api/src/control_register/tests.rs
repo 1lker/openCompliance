@@ -1513,3 +1513,4 @@ mod people_in_links;
 mod policy_links;
 mod policy_templates;
 mod register_and_history;
+mod responsibilities;
