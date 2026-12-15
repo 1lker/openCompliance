@@ -794,6 +794,11 @@ fn the_aws_probe_names_why_the_connector_was_refused() {
     for (setting, code) in [
         ("OPEN_COMPLIANCE_AWS_WORKSPACE", "workspace_invalid"),
         ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "account_id_invalid"),
+        ("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "access_key_invalid"),
+        (
+            "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
+            "access_key_invalid",
+        ),
         ("OPEN_COMPLIANCE_AWS_ROLE_ARN", "role_invalid"),
         ("OPEN_COMPLIANCE_AWS_EXTERNAL_ID", "role_invalid"),
         ("OPEN_COMPLIANCE_AWS_REGIONS", "regions_invalid"),

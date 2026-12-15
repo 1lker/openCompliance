@@ -1456,7 +1456,7 @@ test("withdraws the connection screen when a refresh gets 500 on the connection 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+  await expect(page.getByRole("main")).toContainText("View unavailable");
 
   // Case 2: 500 on connection + 401 on test catalog sends the session back to sign-in.
   failConnection = false;
@@ -1590,8 +1590,8 @@ test("withdraws the screen and purges cached data when the test catalog returns 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
-  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+  await expect(banners(page)).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("View unavailable");
 });
 
 test("purges prior-scope Microsoft 365 rows immediately when the workspace session changes in-app", async ({ page }) => {

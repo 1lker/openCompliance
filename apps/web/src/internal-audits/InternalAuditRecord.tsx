@@ -27,6 +27,7 @@ import {
   PageFailure,
   Rows,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { personName } from "../ui/personName";
@@ -47,6 +48,7 @@ import { governanceHref, internalAuditHref, nonconformityHref, type AuditRecordT
 import { AuditStatusText, FindingGradeText } from "./StatusBadges";
 import { listInternalAuditRevisions } from "./transport";
 import type { InternalAudit, InternalAuditDetail, InternalAuditFinding, PinnedGovernanceRead } from "./types";
+import { RecordNotFound } from "../ui/states";
 
 const TABS: readonly AuditRecordTab[] = ["overview", "findings", "history"];
 
@@ -255,6 +257,7 @@ export default function InternalAuditRecord({
   const detail = detailQuery.data;
   const audit = detail?.audit;
   useRecordTitle(audit?.title);
+  const { tabId, panelId } = useTabPanelIds<AuditRecordTab>();
 
   useEffect(() => {
     if (audit?.id) headingRef.current?.focus();
@@ -278,16 +281,8 @@ export default function InternalAuditRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Internal audit not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to internal audits" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Internal audit" breadcrumbs={crumbs} overlays={overlays}>
+        <RecordNotFound title="Internal audit not found" back={{ href: listHref, label: "Back to internal audits" }} />
       </Page>
     );
   }
@@ -343,13 +338,14 @@ export default function InternalAuditRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={tab}
       onChange={(value) => onTab(value as AuditRecordTab)}
       aria-label="Internal audit sections"
     >
-      <Tab value="overview" label="Overview" />
-      <Tab value="findings" label="Findings" endContent={<Text type="supporting">{detail.findings.length}</Text>} />
-      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("overview")} panelId={panelId("overview")} value="overview" label="Overview" />
+      <Tab id={tabId("findings")} panelId={panelId("findings")} value="findings" label="Findings" endContent={<Text type="supporting">{detail.findings.length}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
     </TabList>
   );
 
@@ -399,6 +395,7 @@ export default function InternalAuditRecord({
         ? <Button label="Revise audit" variant="primary" onClick={() => onRevise(detail)} />
         : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={tab === "overview" ? facts : undefined}
       factsOnTab

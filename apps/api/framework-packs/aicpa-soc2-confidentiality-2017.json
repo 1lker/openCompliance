@@ -1,0 +1,39 @@
+{
+  "formatVersion": 2,
+  "framework": "aicpa-soc2-confidentiality",
+  "name": "SOC 2 Confidentiality",
+  "edition": "2017",
+  "sourceEdition": "2017 Trust Services Criteria (with revised points of focus, 2022)",
+  "sourceNote": "Identifiers follow the Confidentiality criteria C1.1 and C1.2 of the AICPA 2017 Trust Services Criteria (with revised points of focus, 2022). Section headings follow the official category headings; each criterion title and description is a short plain-language summary written for this project to help people find their way; it is not the text of the criteria and does not replace it. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA. This pack reproduces none of their text: the titles and descriptions of the criteria are this project's own words.",
+  "requirements": [
+    {
+      "identifier": "C1",
+      "title": "Additional criteria for confidentiality",
+      "description": "Protecting information the organisation has committed to keep confidential, from the moment it is received until it is disposed of."
+    },
+    {
+      "identifier": "C1.1",
+      "title": "Identifying and protecting confidential information",
+      "parent": "C1",
+      "description": "Know which information is confidential, label or record it, and protect it while it is kept, in line with the commitments made about it."
+    },
+    {
+      "identifier": "C1.2",
+      "title": "Disposing of confidential information",
+      "parent": "C1",
+      "description": "Delete or destroy confidential information when the retention period ends or the commitment asks for it, and keep a record that it was done."
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "information-classification-and-handling-policy",
+      "title": "Information classification and handling policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "C1.1"
+      ],
+      "starterControl": "information-classification"
+    }
+  ]
+}

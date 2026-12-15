@@ -98,6 +98,7 @@ import { VulnerabilityFormDrawer } from "./VulnerabilityFormDrawer";
 import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -784,13 +785,7 @@ export default function VulnerabilitiesView({
   if (list.unavailable) {
     return (
       <Page type="register" overlays={modalActive ? overlays : undefined}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Vulnerabilities unavailable"
-          description="Could not confirm workspace access for vulnerabilities."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

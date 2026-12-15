@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, PageFailure, PageHeaderMenu } from "../ui/layout";
+import { Page, PageFailure, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -49,7 +48,8 @@ import {
   type ControlDefinition,
 } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 /** The control a link opens. A link that names no revision opens the current one. */
 export type FocusedControlTarget = {
@@ -187,6 +187,7 @@ export default function FocusedControl({
   const controlId = focus?.controlId;
   const expectedRevision = focus?.expectedRevision;
   const activeTab: ControlTab = focus?.tab ?? "evidence";
+  const { tabId, panelId } = useTabPanelIds<ControlTab>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -454,25 +455,14 @@ export default function FocusedControl({
   if (missing) {
     return (
       <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <EmptyState
-          headingLevel={2}
-          title="Control not found"
-          description="It may not exist in this workspace."
-          actions={<ActionLink href={backHref} label="Back to controls" />}
-        />
+        <RecordNotFound title="Control not found" back={{ href: backHref, label: "Back to controls" }} />
       </Page>
     );
   }
   if (status === "unavailable" || ahead) {
     return (
       <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <PageFailure
-          kind="denied"
-          announcement="alert"
-          title="Control unavailable."
-          description="This control is not available in the current workspace scope."
-          action={<Button label="Back to controls" variant="secondary" href={backHref} />}
-        />
+        <PageUnavailable back={{ href: backHref, label: "Back to controls" }} />
       </Page>
     );
   }
@@ -504,12 +494,13 @@ export default function FocusedControl({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={activeTab}
       onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
       aria-label="Control sections"
     >
       {CONTROL_TABS.map((item) => (
-        <Tab key={item} value={item} label={CONTROL_TAB_LABELS[item]} />
+        <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
       ))}
     </TabList>
   );
@@ -619,6 +610,7 @@ export default function FocusedControl({
         <PageHeaderMenu label="More control actions" items={menuItems} presentation="adaptive" />
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={<ControlFactsStrip control={control} />}
       notice={notice}
       overlays={(

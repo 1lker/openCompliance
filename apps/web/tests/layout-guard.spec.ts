@@ -547,12 +547,12 @@ test("full-bleed Page tabs keep keyboard focus inside LayoutHeader without overf
     route.fulfill({ json: { access: operator, reviews: [], nextBefore: null } }));
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/controls/1");
-  const controlNav = page.getByRole("navigation", { name: "Control sections", exact: true });
-  const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
+  const controlNav = page.getByRole("tablist", { name: "Control sections", exact: true });
+  const evidenceTab = controlNav.getByRole("tab", { name: "Evidence", exact: true });
   await expect(evidenceTab).toBeVisible();
   await evidenceTab.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(controlNav.getByRole("button", { name: "Details", exact: true })).toBeFocused();
+  await expect(controlNav.getByRole("tab", { name: "Details", exact: true })).toBeFocused();
   await expect
     .poll(() =>
       page.evaluate(() => {

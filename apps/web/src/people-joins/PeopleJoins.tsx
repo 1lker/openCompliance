@@ -50,6 +50,7 @@ import type {
   PeopleJoinsTrainingImportSummary,
 } from "./transport";
 import { usePeopleJoins } from "./usePeopleJoins";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
 
@@ -254,12 +255,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
   if (failure instanceof ControlScopeError || (failure instanceof ApiError && failure.status === 403)) {
     return (
       <Page type="connection" mark={PEOPLE_JOINS_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="People joins is not available"
-          description="Only an operator of this workspace can see People joins."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

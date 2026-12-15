@@ -300,7 +300,7 @@ impl EvidenceRequest {
     }
 
     /// The refusal for a request that no longer waits for a submission: `evidence_request_covered`
-    /// when evidence covers its period before anyone answered it, `answered` when a submission
+    /// when passing evidence covers its period before anyone answered it, `answered` when a submission
     /// closed it.
     pub(super) fn not_waiting(&self, answered: ErrorCode) -> AppError {
         conflict(if self.covered_before_answer() {

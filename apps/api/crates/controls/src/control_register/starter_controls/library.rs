@@ -859,7 +859,7 @@ mod tests {
             "expected starter library version >= 38, got {}",
             library.version
         );
-        assert_eq!(library.entries.len(), 171);
+        assert_eq!(library.entries.len(), 175);
 
         const NEW_ENTRIES: [&str; 35] = [
             "documented-information-control",
@@ -2454,6 +2454,64 @@ mod tests {
                     .any(|c| c == non_provider)),
                 "non-provider FedRAMP rule {non_provider} should stay unmapped"
             );
+        }
+    }
+
+    /// Every criterion of the four added SOC 2 categories has a starter control, and the
+    /// processing integrity and privacy criteria the existing controls do not meet have controls
+    /// of their own.
+    #[test]
+    fn the_added_soc2_categories_have_a_starter_control_for_every_criterion() {
+        let library = parse(SHIPPED).unwrap();
+        for (framework, total, links) in [
+            ("aicpa-soc2-availability", 3, 11),
+            ("aicpa-soc2-confidentiality", 2, 8),
+            ("aicpa-soc2-processing-integrity", 5, 7),
+            ("aicpa-soc2-privacy", 18, 30),
+        ] {
+            let pack = catalogue::find(framework, "2017").unwrap();
+            let linked: usize = library
+                .entries
+                .iter()
+                .map(|entry| entry.codes(framework, "2017").len())
+                .sum();
+            assert_eq!(
+                (coverage(&library, pack, ""), linked),
+                ((total, total), links),
+                "{framework}"
+            );
+        }
+        let codes = |id: &str, framework: &str| library.entry(id).unwrap().codes(framework, "2017");
+        assert_eq!(
+            codes(
+                "processing-integrity-checks",
+                "aicpa-soc2-processing-integrity"
+            ),
+            ["PI1.2", "PI1.3", "PI1.4", "PI1.5"]
+        );
+        assert_eq!(
+            codes("personal-data-disclosure-log", "aicpa-soc2-privacy"),
+            ["P6.2", "P6.7"]
+        );
+        assert_eq!(
+            codes("personal-data-accuracy", "aicpa-soc2-privacy"),
+            ["P7.1"]
+        );
+    }
+
+    #[test]
+    fn the_pci_dss_pack_has_starter_controls_for_most_requirements() {
+        let library = parse(SHIPPED).unwrap();
+        let pack = catalogue::find("pci-dss", "4.0.1").unwrap();
+        let linked: usize = library
+            .entries
+            .iter()
+            .map(|entry| entry.codes("pci-dss", "4.0.1").len())
+            .sum();
+        assert_eq!((coverage(&library, pack, ""), linked), ((241, 279), 271));
+        for principal in ["1.", "3.", "8.", "10.", "12."] {
+            let (covered, _) = coverage(&library, pack, principal);
+            assert!(covered > 0, "{principal}");
         }
     }
 

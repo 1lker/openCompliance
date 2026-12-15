@@ -29,6 +29,7 @@ import {
   Region,
   Rows,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -221,6 +222,7 @@ export function FindingDetailSheet({
   const ready = detailState.kind === "ready";
   useOwnPageHeader(true);
   useRecordTitle(ready ? detailState.details.title : undefined);
+  const { tabId, panelId } = useTabPanelIds<FindingsTab>();
 
   const crumbs = (
     <Breadcrumbs label="Finding navigation">
@@ -285,20 +287,25 @@ export function FindingDetailSheet({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={effectiveTab}
       onChange={(value) => onTabChange(value as FindingsTab)}
       hasDivider={false}
       aria-label="Finding sections"
     >
       <Tab
+        id={tabId("reports")}
+        panelId={panelId("reports")}
         value="reports"
         label="Reports"
         endContent={hasMultipleReportPages
           ? undefined
           : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
       />
-      {showRemediationTab && <Tab value="remediation" label="Remediation" />}
-      <Tab value="details" label="Details" />
+      {showRemediationTab && (
+        <Tab id={tabId("remediation")} panelId={panelId("remediation")} value="remediation" label="Remediation" />
+      )}
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
     </TabList>
   );
 
@@ -336,6 +343,7 @@ export function FindingDetailSheet({
       ) : remediation.primary}
       secondaryActions={onEdit ? <Button label="Edit finding" variant="secondary" onClick={onEdit} /> : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(effectiveTab), labelledBy: tabId(effectiveTab) }}
       notice={staleBanner}
       facts={facts}
       overlays={overlays}

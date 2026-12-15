@@ -40,6 +40,7 @@ import {
   type Knowbe4Connection as Connection,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type Load =
   | { kind: "loading" }
@@ -215,12 +216,7 @@ export default function KnowBe4Connection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={KNOWBE4_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The KnowBe4 connection is not available"
-          description="Only an operator of this workspace can see the KnowBe4 connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
@@ -247,7 +243,7 @@ export default function KnowBe4Connection({ access }: {
           provider="knowbe4"
           labelledBy={headingId}
           access={access}
-          consequence="Security awareness training completion checks cannot run until the server administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
+          consequence="Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
           permissions={(
             <KnowBe4AccessRegion
               scopes={connection.scopes}

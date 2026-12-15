@@ -55,6 +55,7 @@ import {
   type BamboohrRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const BAMBOOHR_MARK = { kind: "connector", id: "bamboohr" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -507,12 +508,7 @@ export default function BambooHRConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={BAMBOOHR_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The BambooHR connection is not available"
-          description="Only an operator of this workspace can see the BambooHR connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
@@ -539,7 +535,7 @@ export default function BambooHRConnection({ access }: {
           provider="bamboohr"
           labelledBy={headingId}
           access={access}
-          consequence="The BambooHR people roster check and downstream offboarding checks cannot read employees from BambooHR until the server administrator connects a BambooHR company with an API key or OAuth access token file."
+          consequence="The BambooHR people roster check and downstream offboarding checks cannot read employees from BambooHR until an administrator connects a BambooHR company with an API key or OAuth access token file."
           permissions={(
             <BambooHRAccessRegion
               scopes={connection.scopes}

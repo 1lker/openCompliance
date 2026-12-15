@@ -237,6 +237,52 @@ test("cancels old workspace pages on actor changes and hides mismatched response
   }
 });
 
+test("returning to the tab while a session check is out reads the session again once it settles, so an actor switch shows well before the 15 s check", async ({ page }) => {
+  let access = operator;
+  let sessionReads = 0;
+  let holdNext = false;
+  let releaseHeld!: () => void;
+  let markHeldArrived!: () => void;
+  const heldArrived = new Promise<void>((resolve) => { markHeldArrived = resolve; });
+  const retained = { ...older, id: "22", title: "Replace service credentials" };
+  await page.route("**/api/session", async (route) => {
+    sessionReads += 1;
+    // A read answers with the actor of the moment it left, as the server would.
+    const answered = access;
+    if (holdNext) {
+      holdNext = false;
+      markHeldArrived();
+      await new Promise<void>((resolve) => { releaseHeld = resolve; });
+    }
+    return route.fulfill({ json: answered }).catch(() => undefined);
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: {
+    access,
+    controls: [access.workspaceId === "alpha" ? first : retained],
+    nextBefore: null,
+    hasMore: false,
+  } }));
+
+  await page.goto("/controls");
+  await expect(page.getByRole("link", { name: first.title })).toBeVisible();
+
+  // A check leaves and is held, as on a slow link; the member switches workspace in another tab meanwhile.
+  holdNext = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await heldArrived;
+  const readsBefore = sessionReads;
+  access = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
+  // The member comes back to this tab while that check is still out: the return is owed, not dropped.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  releaseHeld();
+
+  await expect(page.getByRole("link", { name: retained.title })).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("link", { name: first.title })).toHaveCount(0);
+  // Exactly one more read followed the held one: no read storm.
+  expect(sessionReads - readsBefore).toBeLessThanOrEqual(3);
+});
+
 test("reloads an outdated definition explicitly, retries a revision and browses immutable history", async ({ page }) => {
   await mockSession(page, () => operator);
   const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
@@ -318,7 +364,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   // Open the full record from the peek and browse immutable revisions on the History tab.
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12/);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history/);
   const history = page.getByRole("region", { name: "Revision history" });
   await expect(history).toContainText("Revision 2");

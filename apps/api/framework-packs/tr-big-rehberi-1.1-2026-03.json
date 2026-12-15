@@ -5045,7 +5045,7 @@
     },
     {
       "policy": "information-classification-and-handling-policy",
-      "title": "Data classification policy",
+      "title": "Information classification and handling policy",
       "need": "required",
       "requirements": [
         "3.1.7.1"

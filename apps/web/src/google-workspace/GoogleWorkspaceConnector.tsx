@@ -29,6 +29,7 @@ import { GOOGLE_SCOPES } from "./transport";
 import type { GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs collect with the stored refresh token, without a browser.";
@@ -185,18 +186,7 @@ export default function GoogleWorkspaceConnector({
   if (viewState.kind === "scope_unavailable") {
     return (
       <Page type="connection" mark={GWS_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Google Workspace is unavailable"
-          action={(
-            <Button
-              label="Check again"
-              variant="secondary"
-              onClick={() => onAccessChange()}
-            />
-          )}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
