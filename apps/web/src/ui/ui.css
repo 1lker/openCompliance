@@ -1319,14 +1319,11 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
- * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
- * still wraps a value into label and value pairs.
+ * Below 640 px the facts sit two by two in Astryx's even columns; a fact whose value does not fit its column (`Facts`
+ * measures it) takes the whole row, so no word or status breaks and nothing is cut.
  */
-.oc-facts[data-oc-facts-row="true"] > dl {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: auto;
+.oc-facts[data-oc-facts-narrow-grid="true"] > dl > [data-oc-fact-wide="true"] {
+  grid-column: 1 / -1;
 }
 
 /*

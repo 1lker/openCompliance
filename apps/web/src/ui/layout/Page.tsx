@@ -261,7 +261,10 @@ export type PageProps = Partial<PageHeaderProps> & {
    * wrapped in a `TabPanel` with this `id`, named by the tab whose `id` is `labelledBy` (`useTabPanelIds`).
    */
   tabPanel?: { id: string; labelledBy: string };
-  /** Record-level or connection-level `Facts` strip rendered above regions with a divider between them. */
+  /**
+   * Record-level or connection-level `Facts` strip. On a record page with a tab row it sits between the title and the
+   * tabs; otherwise it opens the content, above the regions.
+   */
   facts?: ReactNode;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
@@ -288,7 +291,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
  *   with short forms keeping their centred 640 px column (`contentWidth={640}`). Below 960 px it fills naturally.
- * - Record header pinning: pins only breadcrumb, title, actions and tabs; description scrolls with the content (IAN-772)
+ * - Record header pinning: pins breadcrumb, title, actions, the facts strip and tabs; description scrolls with the content (IAN-772)
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
@@ -439,6 +442,7 @@ export function Page({
       screenBreadcrumbs={breadcrumbs}
       breadcrumbSuffix={activeHost?.breadcrumbSuffix}
       hasAreaTabs={Boolean(resolvedAreaTabs)}
+      title={resolvedTitle}
     />
   );
 
@@ -475,12 +479,17 @@ export function Page({
   const recordDescription = showHeader && isRecord && resolvedDescription ? (
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
   ) : null;
-  const recordIntro = recordDescription && facts ? (
+  // A record's facts sit between its title and its tab row (record-page-body anatomy), so they read the same on every
+  // tab; the description stays under the tabs and scrolls with the content. Without a tab row they open the content.
+  const hasTabRow = Boolean(resolvedTabs || resolvedAreaTabs);
+  const headerFacts = showHeader && isRecord && hasTabRow ? facts : undefined;
+  const contentFacts = headerFacts ? undefined : facts;
+  const recordIntro = recordDescription && contentFacts ? (
     <VStack gap={4}>
       {recordDescription}
-      {facts}
+      {contentFacts}
     </VStack>
-  ) : (recordDescription ?? facts);
+  ) : (recordDescription ?? contentFacts);
 
   const headerClassName = [
     "oc-layout-header",
@@ -511,6 +520,7 @@ export function Page({
           titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
         />
+        {headerFacts}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>

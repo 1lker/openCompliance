@@ -400,7 +400,7 @@ export default function InternalAuditRecord({
         : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={tab === "overview" ? facts : undefined}
+      facts={facts}
       overlays={overlays}
     >
       {tab === "overview" && (

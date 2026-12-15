@@ -12,6 +12,8 @@ export type WayfindingBreadcrumbsProps = {
   breadcrumbSuffix?: string;
   /** True when the page renders sibling area tabs directly below its title (top-level tabbed area). */
   hasAreaTabs?: boolean;
+  /** The page's `<h1>`. The trail ends at the last ancestor, never with a crumb that repeats it. */
+  title?: string;
 };
 
 type BreadcrumbsElementProps = {
@@ -27,15 +29,13 @@ type BreadcrumbItemElementProps = {
   children?: ReactNode;
 };
 
-function renderSegmentLabel(segment: BreadcrumbSegment, isLast: boolean): ReactNode {
-  if (!isLast && !segment.href) {
-    return (
-      <Text as="span" type="inherit" color="secondary" weight="normal">
-        {segment.label}
-      </Text>
-    );
-  }
-  return segment.label;
+/** An ancestor without a link (an area name) reads as regular-weight secondary text, not as a current page. */
+function unlinkedLabel(label: ReactNode): ReactNode {
+  return (
+    <Text as="span" type="inherit" color="secondary" weight="normal">
+      {label}
+    </Text>
+  );
 }
 
 function normalizeLabel(text: string): string {
@@ -56,6 +56,30 @@ function extractPlainText(node: ReactNode): string {
   return "";
 }
 
+/** The crumb that names the page itself: marked current, or a last crumb that links nowhere. */
+function isCurrentPageItem(item: ReactNode): boolean {
+  if (!isValidElement<BreadcrumbItemElementProps>(item) || item.type !== BreadcrumbItem) return false;
+  const { isCurrent, href, onClick, menu } = item.props;
+  if (isCurrent !== undefined) return isCurrent;
+  return !href && !onClick && !menu;
+}
+
+function isNavigableItem(item: ReactNode): boolean {
+  if (!isValidElement<BreadcrumbItemElementProps>(item) || item.type !== BreadcrumbItem) return false;
+  const { href, onClick, menu } = item.props;
+  return Boolean(href || onClick || menu);
+}
+
+/** Drops the last crumbs while they repeat the page's `<h1>`, so the trail never ends with the title under it. */
+function trimTitleRepeats<T>(trail: T[], title: string | undefined, labelOf: (item: T) => string): T[] {
+  const heading = title ? normalizeLabel(title) : "";
+  const trimmed = [...trail];
+  while (heading && trimmed.length > 0 && normalizeLabel(labelOf(trimmed[trimmed.length - 1]!)) === heading) {
+    trimmed.pop();
+  }
+  return trimmed;
+}
+
 function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
   const items: ReactNode[] = [];
   Children.forEach(children, (child) => {
@@ -70,14 +94,17 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
 }
 
 /**
- * Area-down wayfinding breadcrumbs:
- * - When a screen supplies its own `<Breadcrumbs>`, preserves its exact landmark `label`,
- *   deduplicates overlapping prefix segments from `areaBreadcrumbs`, and appends an optional
- *   non-duplicate `breadcrumbSuffix`.
- * - When a screen supplies no breadcrumbs, renders `areaBreadcrumbs` (+ optional `breadcrumbSuffix`)
- *   under `<Breadcrumbs label={label}>` (default `"Page location"`).
- * - Suppresses single-segment trails (`< 2` items) and renders linkless ancestor segments in
- *   regular-weight secondary text so only the current leaf uses primary semibold ink.
+ * Area-down wayfinding breadcrumbs, ancestors only (breadcrumb spec, DESIGN.md "Where am I"):
+ * - The current page is the `<h1>` under the trail, so it is never a crumb: the trail drops its current item (marked
+ *   `isCurrent`, the `breadcrumbSuffix`, or a last crumb that links nowhere) and then any last crumbs that repeat
+ *   `title`. What is left is the way back up, every item rendered with `isCurrent={false}` so no ancestor is announced
+ *   as the current page.
+ * - When a screen supplies its own `<Breadcrumbs>`, preserves its exact landmark `label` and deduplicates overlapping
+ *   prefix segments from `areaBreadcrumbs`.
+ * - When a screen supplies no breadcrumbs, renders `areaBreadcrumbs` under `<Breadcrumbs label={label}>` (default
+ *   `"Page location"`).
+ * - Renders nothing on a top-level page (single-segment trails, area tabs) or when no ancestor links anywhere; linkless
+ *   ancestors (an area name) read as regular-weight secondary text.
  */
 export function WayfindingBreadcrumbs({
   label = "Page location",
@@ -85,6 +112,7 @@ export function WayfindingBreadcrumbs({
   screenBreadcrumbs,
   breadcrumbSuffix,
   hasAreaTabs = false,
+  title,
 }: WayfindingBreadcrumbsProps): ReactNode {
   const trimmedSuffix = breadcrumbSuffix?.trim() ?? "";
 
@@ -154,22 +182,18 @@ export function WayfindingBreadcrumbs({
       ...(suffixItem ? [suffixItem] : []),
     ];
 
-    const normalizedItems = combinedItems.map((item, index) => {
-      const isLast = index === combinedItems.length - 1;
+    const trail = combinedItems.length > 0 && isCurrentPageItem(combinedItems[combinedItems.length - 1])
+      ? combinedItems.slice(0, -1)
+      : combinedItems;
+    const ancestors = trimTitleRepeats(trail, title, extractPlainText);
+    if (!ancestors.some(isNavigableItem)) return null;
+
+    const normalizedItems = ancestors.map((item) => {
       if (!isValidElement<BreadcrumbItemElementProps>(item) || item.type !== BreadcrumbItem) {
         return item;
       }
-      const { href, onClick, menu, isCurrent, children } = item.props;
-      if (!isLast && !isCurrent && !href && !onClick && !menu) {
-        return cloneElement(
-          item,
-          undefined,
-          <Text as="span" type="inherit" color="secondary" weight="normal">
-            {children}
-          </Text>,
-        );
-      }
-      return item;
+      const { children } = item.props;
+      return cloneElement(item, { isCurrent: false }, isNavigableItem(item) ? children : unlinkedLabel(children));
     });
 
     return cloneElement(
@@ -198,20 +222,17 @@ export function WayfindingBreadcrumbs({
   if (segments.length < 2 || !hasNavigableAncestor) return null;
   if (hasAreaTabs && trimmedSuffix.length === 0 && segments.length < 3) return null;
 
+  // The last segment is the page itself, which the `<h1>` names.
+  const ancestors = trimTitleRepeats(segments.slice(0, -1), title, (segment) => segment.label);
+  if (!ancestors.some((segment) => Boolean(segment.href))) return null;
+
   return (
     <Breadcrumbs label={label}>
-      {segments.map((segment, index) => {
-        const isLast = index === segments.length - 1;
-        return (
-          <BreadcrumbItem
-            key={`${index}-${segment.label}`}
-            href={isLast ? undefined : segment.href}
-            isCurrent={isLast || undefined}
-          >
-            {renderSegmentLabel(segment, isLast)}
-          </BreadcrumbItem>
-        );
-      })}
+      {ancestors.map((segment, index) => (
+        <BreadcrumbItem key={`${index}-${segment.label}`} href={segment.href} isCurrent={false}>
+          {segment.href ? segment.label : unlinkedLabel(segment.label)}
+        </BreadcrumbItem>
+      ))}
     </Breadcrumbs>
   );
 }

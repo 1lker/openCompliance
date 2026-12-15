@@ -22,14 +22,15 @@ export type FactItem = {
 
 export type FactsProps = {
   /**
-   * `"page"` (default): one row of facts with top labels ([T:table-page:899-903]), no frame, each column as wide as
-   * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
-   * onto a second line), the facts are inline "label value" pairs in one column instead, as they are below 640 px,
-   * so five facts take about 150 px and no value is crushed. A wider box tries the row again.
-   * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
-   * `columns="multi"`), for record regions where many facts line up in columns; inline pairs below 640 px.
+   * `"page"` (default): the record's or connection's facts, label over value, in Astryx's even column grid
+   * (`MetadataList columns="multi"`), so every fact column starts at the same x in every row and on every page. A strip
+   * that would wrap a value onto a second line becomes inline "label value" pairs, one per line, instead; a wider box
+   * tries the grid again.
+   * `"pane"`: the same even grid for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
-   * by side, the next fact on a new line of the strip when the pane is too narrow; inline pairs below 640 px.
+   * by side, the next fact on a new line of the strip when the pane is too narrow.
+   * Below 640 px these three are two even columns, label over value, so the facts sit two by two; a fact whose value
+   * does not fit its column (a word or a status would break, or content would be cut) takes the whole row.
    * `"peek"`: single-column MetadataList of inline "label value" pairs at every width. The label column is as wide as
    * the longest label, so a two-word label never wraps and the values share one left edge.
    * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
@@ -44,6 +45,12 @@ export type FactsProps = {
 
 /** Set on label and value pairs whose words do not fit beside their labels: `ui.css` puts each label over its value. */
 const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
+
+/** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
+const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
+
+/** The narrow grid's two columns: the facts-strip spec's "two by two" below 640 px. */
+const NARROW_COLUMNS = 2;
 
 /** True when a fact's value has something to show; an empty value means the fact is left out. */
 function hasFactValue(value: ReactNode): boolean {
@@ -210,8 +217,8 @@ function pairWordDoesNotFit(root: Element): boolean {
 
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`, facts-strip spec).
- * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width, else
- * inline label and value pairs.
+ * Renders a frameless `MetadataList`: at most five facts in Astryx's even column grid while no value wraps there, else
+ * inline label and value pairs; two by two below 640 px.
  * Labels are secondary 12 px text over primary 14 px values (`.oc-facts` in `ui.css`); facts with no value are dropped.
  */
 export function Facts({
@@ -238,12 +245,38 @@ export function Facts({
     : filledFacts(children);
   const itemCount = facts.length;
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
-  // Label and value pairs (below 640 px, and a peek) put each label over its value while a word does not fit beside
-  // its label. A CSS switch on the same elements, so no value remounts.
-  const pairs = placement === "peek" || (narrow && placement !== "stack");
+  // A peek's label and value pairs put each label over its value while a word does not fit beside its label. A CSS
+  // switch on the same elements, so no value remounts.
+  const pairs = placement === "peek";
   const [pairsMisfit, setPairsMisfit] = useState(false);
   const labelsOnTop = pairs && pairsMisfit;
   const hasFacts = itemCount > 0;
+  // Below 640 px the facts sit two by two; a fact that does not fit its column takes the whole row.
+  const narrowGrid = narrow && placement !== "peek" && placement !== "stack" && itemCount > 1;
+
+  // Each fact of the narrow grid is measured in its own column, whatever it showed before; the facts whose words or
+  // status do not fit there are given the whole row before the browser paints. Measured again when the grid's box or
+  // its content changes. The attribute is set on the facts' own elements, so no value remounts.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!narrowGrid || !root) return undefined;
+    const check = () => {
+      if (root.getBoundingClientRect().width <= 0) return;
+      const cells = [...root.querySelectorAll(":scope > dl > *")];
+      for (const cell of cells) cell.removeAttribute(WIDE_FACT_ATTRIBUTE);
+      const wide = cells.filter((cell) => pairWordDoesNotFit(cell));
+      for (const cell of wide) cell.setAttribute(WIDE_FACT_ATTRIBUTE, "true");
+    };
+    check();
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(check);
+    resized?.observe(root);
+    const changed = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(check);
+    changed?.observe(root, { childList: true, characterData: true, subtree: true });
+    return () => {
+      resized?.disconnect();
+      changed?.disconnect();
+    };
+  }, [narrowGrid]);
 
   // Watched once per mounted list: measured again when its box or its content changes. Each measure lays the pairs out
   // side by side first, whatever they show, so labels go back beside their values once the words fit again (a wider
@@ -340,12 +373,12 @@ export function Facts({
     return (
       <MetadataList
         ref={rootRef}
-        columns="single"
+        columns={narrowGrid ? NARROW_COLUMNS : "single"}
         orientation="vertical"
-        label={{ position: "start" }}
+        label={{ position: "top" }}
         aria-label={ariaLabel}
         className="oc-facts"
-        data-oc-facts-labels-top={labelsOnTop ? "true" : undefined}
+        data-oc-facts-narrow-grid={narrowGrid ? "true" : undefined}
       >
         {facts}
       </MetadataList>
@@ -382,12 +415,11 @@ export function Facts({
   return (
     <MetadataList
       ref={rootRef}
-      columns={itemCount <= 1 ? "single" : itemCount}
+      columns={itemCount <= 1 ? "single" : "multi"}
       orientation="vertical"
       label={{ position: "top" }}
       aria-label={ariaLabel}
       className="oc-facts"
-      data-oc-facts-row={itemCount > 1 && rowMisfitAt === null ? "true" : undefined}
       data-oc-facts-pairs={itemCount > 1 && rowMisfitAt !== null ? "true" : undefined}
     >
       {facts}

@@ -374,7 +374,7 @@ export default function NonconformityRecord({
       ) : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={tab === "details" ? facts : undefined}
+      facts={facts}
       overlays={overlays}
     >
       {tab === "details" && (
