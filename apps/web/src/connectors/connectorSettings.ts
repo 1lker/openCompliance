@@ -29,6 +29,9 @@ export type ConnectorSettings = {
   unreadable: string[];
 };
 
+/** How long the server takes to load its connectors again after a change, before a page reads them again. */
+export const CONNECTOR_RELOAD_WAIT_MS = 2500;
+
 /** One field of a save: a new value, or null to forget the saved one. */
 export type ConnectorSettingChange = { key: string; value: string | null };
 

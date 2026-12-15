@@ -10,6 +10,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  CONNECTOR_RELOAD_WAIT_MS,
   connectorSettingsKey,
   connectorSettingsQueryOptions,
   isMultilineSecret,
@@ -21,9 +22,6 @@ import {
 } from "./connectorSettings";
 import { providerDisplay } from "./providerDisplay";
 import type { ConnectorProvider } from "./transport";
-
-/** How long the server takes to load its connectors again after a save, before the page reads them. */
-const RELOAD_WAIT_MS = 2500;
 
 type Draft = Record<string, string>;
 
@@ -102,7 +100,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
     window.clearTimeout(reloadTimer.current);
     reloadTimer.current = window.setTimeout(() => {
       void queryClient.invalidateQueries();
-    }, RELOAD_WAIT_MS);
+    }, CONNECTOR_RELOAD_WAIT_MS);
   }
 
   const save = useMutation({

@@ -340,6 +340,11 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
   ];
 }
 
+/** The connectors an administrator connects from the app, and so can turn off: every one with its own account. */
+function canTurnOff(provider: ConnectorProvider): boolean {
+  return provider !== "email_domain" && provider !== "people_joins";
+}
+
 /**
  * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
  * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
@@ -352,6 +357,7 @@ export default function ConnectorTable({
   inspectedProvider = null,
   onInspectCoverage,
   onAction,
+  onTurnOff,
   emptyState,
 }: {
   rows: ConnectorRow[];
@@ -360,17 +366,28 @@ export default function ConnectorTable({
   inspectedProvider?: ConnectorProvider | null;
   onInspectCoverage?: (provider: ConnectorProvider) => void;
   onAction: (connector: Connector, action: ConnectorAction) => void;
+  /** Turns a connected connector off, from its row's "⋯"; absent where the viewer cannot. */
+  onTurnOff?: (provider: ConnectorProvider) => void;
   emptyState?: ReactNode;
 }) {
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
-  const anyMenu = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
+  const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
+    const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+    if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider)) return own;
+    return [
+      ...own,
+      ...(own.length > 0 ? [{ type: "divider" as const }] : []),
+      { label: "Turn off", onClick: () => onTurnOff(row.provider) },
+    ];
+  };
+  const anyMenu = rows.some((row) => rowItems(row).length > 0);
   const column: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const coverage = coverageByProvider?.get(row.provider);
-      const items = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+      const items = rowItems(row);
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
