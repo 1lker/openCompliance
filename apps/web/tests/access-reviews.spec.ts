@@ -221,6 +221,20 @@ test("a repeated account in a pasted list is refused before anything is sent", a
   expect(writes).toEqual([]);
 });
 
+test("a pasted row with a part longer than the server keeps is named by its row and the limit before anything is sent", async ({ page }) => {
+  const writes = await routeReviews(page);
+  await page.goto("/audits/access-reviews");
+  await page.getByRole("button", { name: "Start review" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Start access review" });
+  await drawer.getByLabel("System", { exact: true }).fill("GitHub");
+  await drawer.getByRole("radio", { name: "A list exported from the system" }).check();
+  await drawer.getByLabel("Accounts list").fill(`octocat, Octo Cat, admin\n\nhubot, Hubot, ${"r".repeat(161)}`);
+  await drawer.getByLabel("Where the list came from").fill("Organization members export");
+  await drawer.getByRole("button", { name: "Start review" }).click();
+  await expect(drawer).toContainText("Row 3: the role is longer than 160 characters.");
+  expect(writes).toEqual([]);
+});
+
 test("the start drawer and an account's decision dialog close with the shared exit instead of vanishing", async ({ page }) => {
   await routeReviews(page);
   await page.goto("/audits/access-reviews");
