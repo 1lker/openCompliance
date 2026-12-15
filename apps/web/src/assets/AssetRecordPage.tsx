@@ -5,7 +5,6 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -21,6 +20,7 @@ import {
   ContentStack,
   DetailRegion,
   Facts,
+  ItemLines,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -153,11 +153,11 @@ function ScopeFact({ asset }: { asset: Asset }) {
   const undecided = asset.kind === "repository" && !asset.connectorScope;
   if (!reason && !undecided) return <Text color="secondary">{scopeText(asset)}</Text>;
   return (
-    <VStack gap={1}>
-      <Text color="secondary">{scopeText(asset)}</Text>
-      {reason ? <Text type="supporting">{reason}</Text> : null}
-      {undecided ? <Link href={workspaceHref("github")} hasUnderline>Decide on GitHub</Link> : null}
-    </VStack>
+    <ItemLines
+      lead={<Text color="secondary">{scopeText(asset)}</Text>}
+      supporting={reason ?? undefined}
+      body={undecided ? <Link href={workspaceHref("github")} hasUnderline>Decide on GitHub</Link> : undefined}
+    />
   );
 }
 
