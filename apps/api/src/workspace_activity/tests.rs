@@ -3123,10 +3123,8 @@ async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() 
         }
 
         assert_eq!(applied_through, all.len(), "every migration must be applied");
-        assert!(
-            !seen.is_empty(),
-            "expected access_events_kind_check to exist after migrations"
-        );
+        let labelled: BTreeSet<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind.to_owned()).collect();
+        assert_eq!(seen, labelled, "installed activity kinds and labels differ");
     })
     .await;
 }
