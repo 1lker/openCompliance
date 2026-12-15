@@ -242,10 +242,10 @@ async fn read_connection(
             let failure: Option<Failure> = failure.and_then(|failure| {
                 serde_json::from_value(serde_json::Value::String(failure)).ok()
             });
-            if failure.is_none() {
-                if let Some(permission) = permissions.first_mut() {
-                    permission.granted = rules::hosts_permission_granted(&receipt.inputs);
-                }
+            if failure.is_none()
+                && let Some(permission) = permissions.first_mut()
+            {
+                permission.granted = rules::hosts_permission_granted(&receipt.inputs);
             }
             if matches!(health, HealthState::Degraded | HealthState::Revoked) {
                 health_reason =

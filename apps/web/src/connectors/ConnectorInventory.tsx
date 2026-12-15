@@ -463,7 +463,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onInspectCoverage={coverageConnectorByProvider.size > 0 ? setInspectedProvider : undefined}
             onAction={act}
             onTurnOff={(provider) => void turnOff(provider)}
-            onConnect={setConnecting}
+            onConnect={access.workspaceId === "demo" ? undefined : setConnecting}
             emptyState={(
               <EmptyState
                 title="No connectors match"

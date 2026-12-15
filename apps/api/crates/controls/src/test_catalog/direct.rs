@@ -838,7 +838,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 200);
+        assert_eq!(count, 201);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID

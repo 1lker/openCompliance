@@ -638,8 +638,8 @@ test("lists every connector with its state, and its name opens its own page", as
   }
   // Every connector with no live connection says "Not connected", whether this server has its keys or not: only GitHub and Google Cloud are connected.
   await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 2);
-  // Only a connector the inventory reports on carries its actions here; the others are set up on their own page.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3);
+  // A connector the inventory reports on carries its actions here, and one without its own page its Connect; the others are set up on their own page.
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3 + screenlessProviders.size);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();
@@ -1830,7 +1830,7 @@ test("a connector without its own page is connected from its row, and the key is
     await route.fulfill({ json: settings });
   });
 
-  await expect(statusOf(page, "Fleet")).toHaveText("Not connected");
+  await expect(connectorRow(page, "Fleet").getByText(notEnabled, { exact: true })).toBeVisible();
   await openMenu(page, "Fleet");
   await expect(page.getByRole("menuitem")).toHaveText(["Connect"]);
   await page.getByRole("menuitem", { name: "Connect" }).click();
