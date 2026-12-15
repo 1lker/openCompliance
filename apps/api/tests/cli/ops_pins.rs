@@ -66,10 +66,6 @@ fn extract_postgres_16_pins(content: &str) -> Vec<String> {
     extract_prefixed_tokens(content, "postgres:16-alpine")
 }
 
-fn extract_pnpm_pins(content: &str) -> Vec<String> {
-    extract_prefixed_tokens(content, "pnpm@")
-}
-
 fn is_hex(s: &str, len: usize) -> bool {
     s.len() == len
         && s.bytes()
@@ -263,7 +259,8 @@ fn step_lists(content: &str) -> Vec<Vec<Vec<&str>>> {
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
-        if line.trim() != "steps:" {
+        // `steps:`, also with a trailing comment.
+        if line.split(" #").next().unwrap_or_default().trim() != "steps:" {
             i += 1;
             continue;
         }
@@ -302,8 +299,11 @@ fn runs_pnpm(text: &str) -> bool {
     text.match_indices("pnpm").any(|(at, _)| {
         let before = at.checked_sub(1).map(|i| bytes[i]);
         let after = bytes.get(at + 4).copied();
-        before.is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'(' | b';' | b'&' | b'|'))
-            && after.is_none_or(|b| b.is_ascii_whitespace() || b == b';')
+        before.is_none_or(|b| {
+            b.is_ascii_whitespace() || matches!(b, b'(' | b';' | b'&' | b'|' | b'"' | b'\'' | b'`')
+        }) && after.is_none_or(|b| {
+            b.is_ascii_whitespace() || matches!(b, b';' | b'"' | b'\'' | b'`' | b')')
+        })
     })
 }
 
@@ -327,9 +327,10 @@ fn pnpm_setup_problems(content: &str) -> Vec<String> {
             .iter()
             .any(|word| *word == "pnpm" || word.starts_with("pnpm@"));
         if names_pnpm
-            && words
+            && (words
                 .iter()
                 .any(|word| *word == "npx" || *word == "dlx" || *word == "pnpx")
+                || (words.contains(&"npm") && words.contains(&"exec")))
         {
             problems.push(format!("runs pnpm through npx: `{trimmed}`"));
         }
@@ -353,7 +354,7 @@ fn pnpm_setup_problems(content: &str) -> Vec<String> {
             if uses_setup {
                 if !step
                     .iter()
-                    .any(|line| line.trim() == "package_json_file: apps/web/package.json")
+                    .any(|line| line.contains("package_json_file: apps/web/package.json"))
                 {
                     problems.push(format!(
                         "a pnpm/action-setup step does not read package_json_file: apps/web/package.json: `{}`",
@@ -388,6 +389,8 @@ fn pnpm_setup_problems(content: &str) -> Vec<String> {
 fn pnpm_setup_scan_catches_every_second_route() {
     let good = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@x\n      - uses: pnpm/action-setup@abc # v6\n        with:\n          package_json_file: apps/web/package.json\n      - run: pnpm --dir apps/web install\n      - name: lock\n        run: osv -L apps/web/pnpm-lock.yaml\n";
     assert_eq!(pnpm_setup_problems(good), Vec::<String>::new());
+    let flow = "jobs:\n  a:\n    steps:\n      - uses: pnpm/action-setup@abc\n        with: { package_json_file: apps/web/package.json }\n      - run: pnpm lint\n";
+    assert_eq!(pnpm_setup_problems(flow), Vec::<String>::new());
 
     let cases = [
         (
@@ -421,6 +424,14 @@ fn pnpm_setup_scan_catches_every_second_route() {
         (
             "second job without setup",
             "jobs:\n  a:\n    steps:\n      - uses: pnpm/action-setup@abc\n        with:\n          package_json_file: apps/web/package.json\n      - run: pnpm lint\n  b:\n    steps:\n      - run: |\n          cd apps/web\n          pnpm build\n",
+        ),
+        (
+            "npm exec",
+            "jobs:\n  a:\n    steps:\n      - run: npm exec pnpm -- install\n",
+        ),
+        (
+            "quoted pnpm before setup",
+            "jobs:\n  a:\n    steps: # build\n      - run: bash -c \"pnpm install\"\n",
         ),
         (
             "composite action",

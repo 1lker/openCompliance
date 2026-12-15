@@ -1391,6 +1391,7 @@ test("an activation or deactivation answered 404 closes its confirmation and mar
     .getByRole("button", { name: "Deactivate framework" }).click();
   await expect.poll(() => writes.length).toBe(2);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(refresh).toContainText("Workspace data could not be refreshed");
 });
 
 test("opening a form closes a lasting error toast", async ({ page }) => {

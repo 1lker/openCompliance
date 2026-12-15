@@ -75,7 +75,6 @@ function useSmallHeaderControls(): boolean {
   return !narrow && !touch;
 }
 
-
 /** The header's action nodes in reading order; fragments and unlabelled `Actions` rows are opened up, `null` and `false` dropped. */
 function collectActionNodes(node: ReactNode, slot: ActionNode["slot"], keyPrefix: string, into: ActionNode[]) {
   for (const child of Children.toArray(node)) {

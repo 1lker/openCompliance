@@ -1136,3 +1136,12 @@ test("bulk toolbar mutations refresh an open request peek, and peek and row More
   expect(dueWrites.map((write) => write.dueOn)).toEqual(["2027-01-10", "2027-02-14", "2027-02-28"]);
 });
 
+test("an empty register keeps Request evidence once in the header and opens the create drawer from it", async ({ page }) => {
+  await mockRegister(page, () => []);
+  await page.goto("/evidence?section=requests");
+  const requestEvidence = page.getByRole("button", { name: "Request evidence", exact: true });
+  // The empty state must not add a second Request evidence beside the header's.
+  await expect(requestEvidence).toHaveCount(1);
+  await requestEvidence.click();
+  await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toBeVisible();
+});
