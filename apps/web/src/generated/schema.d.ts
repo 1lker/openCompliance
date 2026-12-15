@@ -8172,6 +8172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/template-comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareProgramPolicyWithTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/timeline": {
         parameters: {
             query?: never;
@@ -15560,6 +15576,7 @@ export interface components {
             content: string;
             memberId: string;
             requestId: string;
+            template?: components["schemas"]["TemplateStart"] | null;
             title: string;
             workspaceId: string;
         };
@@ -20628,6 +20645,12 @@ export interface components {
             policies?: components["schemas"]["HandoffPolicy"][];
             /** @description Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package. */
             policyRosters?: components["schemas"]["HandoffPolicyRoster"][];
+            /**
+             * @description Populations the operator released to the audit team, oldest first, each with its draws
+             *     and the package paths of its rows as canonical JSON (whose SHA-256 is `digest`) and CSV.
+             *     Unreleased populations are left out.
+             */
+            populations?: components["schemas"]["HandoffPopulation"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /**
              * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
@@ -20716,6 +20739,15 @@ export interface components {
             /** Format: date-time */
             selectedAt: string;
         };
+        /** @description A population the operator released to the audit team, as the handoff package carries it. */
+        HandoffPopulation: components["schemas"]["PopulationSummary"] & {
+            /** @description Package path of the same rows as CSV, each with the draw that sampled it. */
+            csvFile: string;
+            /** @description Every draw on this population, oldest first. */
+            draws: components["schemas"]["PopulationDraw"][];
+            /** @description Package path of the population's canonical JSON. Its SHA-256 is `digest`. */
+            jsonFile: string;
+        };
         /** @description Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
         HandoffPreview: {
             access: components["schemas"]["Member"];
@@ -20788,6 +20820,16 @@ export interface components {
             policies: number;
             /** Format: int32 */
             policyRosters: number;
+            /**
+             * Format: int32
+             * @description Rows the audit team sampled from those populations.
+             */
+            populationSamples: number;
+            /**
+             * Format: int32
+             * @description Populations released to the audit team.
+             */
+            populations: number;
             /** Format: int32 */
             prowlerEvidence: number;
             /** Format: int32 */
@@ -28089,6 +28131,7 @@ export interface components {
             reviewDue: boolean;
             /** Format: int32 */
             reviewIntervalMonths: number | null;
+            template?: components["schemas"]["PolicyTemplateOrigin"] | null;
             title: string;
         };
         PolicySummaryResponse: {
@@ -28099,6 +28142,11 @@ export interface components {
         PolicyTemplate: {
             content: string;
             frameworkMappings: components["schemas"]["TemplateFrameworkMapping"][];
+            /**
+             * @description Notes for the person adapting the template. They are shown while drafting and are never
+             *     part of the policy text.
+             */
+            guidance: string[];
             /** @description Stable slug; matches shipped required policy slugs where applicable. */
             id: string;
             inShippedRequiredPolicies: boolean;
@@ -28111,12 +28159,50 @@ export interface components {
             sources: components["schemas"]["TemplateSource"][];
             starterControls: string[];
             title: string;
+            /**
+             * Format: int32
+             * @description Raised by a release that changes the template's text. A policy started from a template keeps
+             *     the version it came from; a newer one is offered as a comparison, never applied.
+             */
+            version: number;
         };
         PolicyTemplateCatalog: {
             access: components["schemas"]["Member"];
             licenceNote: string;
             sourceNote: string;
             templates: components["schemas"]["PolicyTemplate"][];
+        };
+        /**
+         * @description The policy's current text beside the text of the starter template it was started from, as this
+         *     release ships it.
+         */
+        PolicyTemplateComparison: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Line changes from the current revision's text to the template text this release ships. Nothing
+             *     is applied to the policy.
+             */
+            changes: components["schemas"]["PolicyTextChange"][];
+            /** @description The policy's current revision. */
+            revision: components["schemas"]["PolicyRevision"];
+            template: components["schemas"]["PolicyTemplateOrigin"];
+        };
+        /** @description The starter template a policy was started from, and the version this release ships of it. */
+        PolicyTemplateOrigin: {
+            id: string;
+            /**
+             * Format: int32
+             * @description The version this release ships; null when this release no longer ships the template. Higher
+             *     than `version` when a newer template text is available to compare.
+             */
+            latestVersion: number | null;
+            /** @description The template's title in this release; null when this release no longer ships the template. */
+            title: string | null;
+            /**
+             * Format: int32
+             * @description The template version the policy was started from.
+             */
+            version: number;
         };
         PolicyTextChange: {
             kind: components["schemas"]["PolicyTextChangeKind"];
@@ -33979,6 +34065,12 @@ export interface components {
             publisher: string;
             title: string;
             url: string;
+        };
+        /** @description The starter template a new policy draft is started from. */
+        TemplateStart: {
+            id: string;
+            /** Format: int32 */
+            version: number;
         };
         /**
          * @description Scan coverage status established for one in-scope asset.
@@ -79264,6 +79356,74 @@ export interface operations {
                 };
             };
             /** @description Submission could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    compareProgramPolicyWithTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Line changes from the policy's current text to the starter template text this release ships */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyTemplateComparison"];
+                };
+            };
+            /** @description Invalid policy ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope, not started from a template, or its template is no longer shipped */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

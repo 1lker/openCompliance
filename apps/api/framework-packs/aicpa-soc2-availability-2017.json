@@ -1,0 +1,55 @@
+{
+  "formatVersion": 2,
+  "framework": "aicpa-soc2-availability",
+  "name": "SOC 2 Availability",
+  "edition": "2017",
+  "sourceEdition": "2017 Trust Services Criteria (with revised points of focus, 2022)",
+  "sourceNote": "Identifiers follow the Availability criteria A1.1 to A1.3 of the AICPA 2017 Trust Services Criteria (with revised points of focus, 2022). Section headings follow the official category headings; each criterion title and description is a short plain-language summary written for this project to help people find their way; it is not the text of the criteria and does not replace it. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA. This pack reproduces none of their text: the titles and descriptions of the criteria are this project's own words.",
+  "requirements": [
+    {
+      "identifier": "A1",
+      "title": "Additional criteria for availability",
+      "description": "Keeping the system available to meet its commitments: capacity, the protections and backups that keep it running, and tested recovery."
+    },
+    {
+      "identifier": "A1.1",
+      "title": "Capacity planning and monitoring",
+      "parent": "A1",
+      "description": "Watch how much capacity the system and its components use, plan for demand, and be able to add capacity before it runs short."
+    },
+    {
+      "identifier": "A1.2",
+      "title": "Environmental protection, backups and recovery infrastructure",
+      "parent": "A1",
+      "description": "Put in place and look after what keeps the system running and recoverable: environmental protections, backup processes and the infrastructure used to recover."
+    },
+    {
+      "identifier": "A1.3",
+      "title": "Recovery plan testing",
+      "parent": "A1",
+      "description": "Test the recovery plan on a schedule, so the system can actually be brought back as the plan says, and act on what the tests show."
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "A1.2"
+      ],
+      "starterControl": "backup-policy"
+    },
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "A1.1",
+        "A1.3"
+      ],
+      "starterControl": "business-continuity-policy"
+    }
+  ]
+}

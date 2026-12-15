@@ -53495,6 +53495,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/{id}/template-comparison": {
+      "get": {
+        "tags": [
+          "control_register::policies::comparison"
+        ],
+        "operationId": "compareProgramPolicyWithTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Line changes from the policy's current text to the starter template text this release ships",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyTemplateComparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope, not started from a template, or its template is no longer shipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
     "/api/program/policies/{id}/timeline": {
       "get": {
         "tags": [
@@ -88128,6 +88210,17 @@
           "requestId": {
             "type": "string"
           },
+          "template": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TemplateStart",
+                "description": "The shipped starter template and the version of it the draft was started from. The version\nmust be the one this release ships."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string",
             "maxLength": 160
@@ -106774,6 +106867,13 @@
             },
             "description": "Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package."
           },
+          "populations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffPopulation"
+            },
+            "description": "Populations the operator released to the audit team, oldest first, each with its draws\nand the package paths of its rows as canonical JSON (whose SHA-256 is `digest`) and CSV.\nUnreleased populations are left out."
+          },
           "prowlerEvidence": {
             "type": "array",
             "items": {
@@ -107048,6 +107148,39 @@
           }
         }
       },
+      "HandoffPopulation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PopulationSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "draws",
+              "jsonFile",
+              "csvFile"
+            ],
+            "properties": {
+              "csvFile": {
+                "type": "string",
+                "description": "Package path of the same rows as CSV, each with the draw that sampled it."
+              },
+              "draws": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PopulationDraw"
+                },
+                "description": "Every draw on this population, oldest first."
+              },
+              "jsonFile": {
+                "type": "string",
+                "description": "Package path of the population's canonical JSON. Its SHA-256 is `digest`."
+              }
+            }
+          }
+        ],
+        "description": "A population the operator released to the audit team, as the handoff package carries it."
+      },
       "HandoffPreview": {
         "type": "object",
         "description": "Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on.",
@@ -107149,7 +107282,9 @@
           "nonconformities",
           "scopeEntries",
           "feedback",
-          "auditTeam"
+          "auditTeam",
+          "populations",
+          "populationSamples"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -107225,6 +107360,18 @@
           "policyRosters": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "populationSamples": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows the audit team sampled from those populations.",
+            "minimum": 0
+          },
+          "populations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Populations released to the audit team.",
             "minimum": 0
           },
           "prowlerEvidence": {
@@ -133766,6 +133913,17 @@
             ],
             "format": "int32"
           },
+          "template": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyTemplateOrigin",
+                "description": "The starter template this policy was started from; absent for a policy written from scratch."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string"
           }
@@ -133792,6 +133950,7 @@
         "required": [
           "id",
           "title",
+          "version",
           "purpose",
           "scope",
           "ownerRole",
@@ -133801,6 +133960,7 @@
           "starterControls",
           "frameworkMappings",
           "placeholders",
+          "guidance",
           "sources",
           "content"
         ],
@@ -133813,6 +133973,13 @@
             "items": {
               "$ref": "#/components/schemas/TemplateFrameworkMapping"
             }
+          },
+          "guidance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notes for the person adapting the template. They are shown while drafting and are never\npart of the policy text."
           },
           "id": {
             "type": "string",
@@ -133862,6 +134029,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by a release that changes the template's text. A policy started from a template keeps\nthe version it came from; a newer one is offered as a comparison, never applied.",
+            "minimum": 1
           }
         },
         "additionalProperties": false
@@ -133889,6 +134062,70 @@
             "items": {
               "$ref": "#/components/schemas/PolicyTemplate"
             }
+          }
+        }
+      },
+      "PolicyTemplateComparison": {
+        "type": "object",
+        "description": "The policy's current text beside the text of the starter template it was started from, as this\nrelease ships it.",
+        "required": [
+          "access",
+          "revision",
+          "template",
+          "changes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyTextChange"
+            },
+            "description": "Line changes from the current revision's text to the template text this release ships. Nothing\nis applied to the policy."
+          },
+          "revision": {
+            "$ref": "#/components/schemas/PolicyRevision",
+            "description": "The policy's current revision."
+          },
+          "template": {
+            "$ref": "#/components/schemas/PolicyTemplateOrigin"
+          }
+        }
+      },
+      "PolicyTemplateOrigin": {
+        "type": "object",
+        "description": "The starter template a policy was started from, and the version this release ships of it.",
+        "required": [
+          "id",
+          "version",
+          "title",
+          "latestVersion"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version this release ships; null when this release no longer ships the template. Higher\nthan `version` when a newer template text is available to compare."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The template's title in this release; null when this release no longer ships the template."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The template version the policy was started from."
           }
         }
       },
@@ -154365,6 +154602,25 @@
           },
           "url": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TemplateStart": {
+        "type": "object",
+        "description": "The starter template a new policy draft is started from.",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
           }
         },
         "additionalProperties": false
