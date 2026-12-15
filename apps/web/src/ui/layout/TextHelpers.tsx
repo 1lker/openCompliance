@@ -48,12 +48,12 @@ export function MachineText({
 }
 
 /**
- * A requirement code people read aloud (`CC6.1`, `ART-5`, `A.5.1`): the face, size, ink and wrapping of the line it
- * sits in, so a custom pack's long code breaks at the line's end instead of running past it. Machine values (IDs,
- * digests, rule IDs) stay `MachineText`.
+ * A requirement code people read aloud (`CC6.1`, `ART-5`, `A.5.1`): the face, size and ink of the line it sits in.
+ * A code that fits moves to the next line whole (`DORA-ART-6` never splits at its hyphen); only a custom pack's code
+ * longer than the line breaks inside it. Machine values (IDs, digests, rule IDs) stay `MachineText`.
  */
 export function RequirementCode({ title, children }: { title?: string; children?: ReactNode }) {
-  return <bdi title={title}>{children}</bdi>;
+  return <bdi className="oc-requirement-code" title={title}>{children}</bdi>;
 }
 
 /** Middle-truncated supporting monospace value with a full-value tooltip when truncated. */
