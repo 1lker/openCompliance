@@ -172,3 +172,35 @@ test.describe("command menu on a tablet", () => {
     await expect(page).toHaveURL(/\/controls\?peek=control%3A12|\/controls\?peek=control:12/);
   });
 });
+
+test("record search ranks only matching visits and ignores evidence from another member", { tag: "@matrix" }, async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 500, json: {} }));
+  await page.route("**/api/check-summaries*", (route) => {
+    const search = new URL(route.request().url()).searchParams.get("search");
+    const check = { repository: "sample", checkedAt: "2026-12-01T10:00:00Z", status: "passed" };
+    return route.fulfill({ json: {
+      access: search === "private" ? { ...operator, memberId: "other" } : operator,
+      checks: [
+        { ...check, id: "first", title: "Sample first" },
+        { ...check, id: "second", title: "Sample second" },
+      ],
+      nextCursor: null,
+    } });
+  });
+  await openTrustCenter(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  const menu = page.getByRole("dialog", { name: "Search and go to" });
+  const query = menu.getByRole("combobox");
+  await query.fill("private");
+  await expect(menu.getByText("No page, record or command matches")).toBeVisible();
+  await query.fill("sample");
+  const options = menu.getByRole("option", { name: /Sample (first|second)/ });
+  await expect(options.first()).toContainText("Sample first");
+  await options.nth(1).click();
+  await expect(page).toHaveURL(/check=second/);
+  await expect(page.getByRole("heading", { name: "Evidence", level: 1 })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await query.fill("sample");
+  await expect(options).toHaveCount(2);
+  await expect(options.first()).toContainText("Sample second");
+});

@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
+import { parsePeopleRoute } from "../people-register/route";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isValidId } from "../shared/decoders";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import type { RecordCommand } from "../ui/CommandMenu";
@@ -12,12 +15,16 @@ function openedRecord(search: string): string | undefined {
   const peek = params.get("peek");
   const view = params.get("view");
   function record(kind: string, id: string | null) {
-    return id ? `record:${kind}:${id}` : undefined;
+    const valid = kind === "evidence" || kind === "finding" ? isValidId(id) : isProgramRecordId(id);
+    return valid ? `record:${kind}:${id}` : undefined;
   }
   switch (view) {
     case "evidence": return record("evidence", params.get("check"));
-    case "people": return record("person", peek);
-    case "findings": return record("finding", peek ?? params.get("finding"));
+    case "people": {
+      const route = parsePeopleRoute(search);
+      return route.tab === "people" ? record("person", route.peek) : undefined;
+    }
+    case "findings": return record("finding", params.get("finding") ?? peek);
     case "policies": return record("policy", params.get("policyId") ?? params.get("policy"));
     case "controls": return record("control", peek?.startsWith("control:") ? peek.slice(8) : params.get("controlId") ?? params.get("control"));
     case "risk-register":

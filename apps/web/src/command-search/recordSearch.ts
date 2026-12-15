@@ -15,6 +15,7 @@ import { listRisks } from "../risk-register/transport";
 import { riskPeekHref } from "../risk-register/route";
 import { hrefForViewSearch } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import type { RecordCommand } from "../ui/CommandMenu";
 import { personName } from "../ui/personName";
 import { listVendors } from "../vendors/transport";
@@ -169,7 +170,7 @@ export function useRecordSearch(access: WorkspaceAccess | undefined) {
     const allowed = kinds.filter((kind) => !isRoleRestricted(access, kind.view));
     const settled = await Promise.allSettled(allowed.map((kind) => queryClient.fetchQuery({
       queryKey: ["command-search", sessionScopeKey(access), kind.view, query.toLowerCase()],
-      queryFn: () => kind.find(access, query, signal),
+      queryFn: ({ signal: scopeSignal }) => kind.find(access, query, withRequestTimeout(AbortSignal.any([scopeSignal, signal]))),
       staleTime: 30_000,
       retry: false,
     })));
