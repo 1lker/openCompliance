@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -22,6 +21,7 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/cap
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
+import { FrameworkCatalogue, matchesCatalogue, parseCategory } from "./FrameworkCatalogue";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { ActiveFrameworkPeek, FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
@@ -42,6 +42,7 @@ import {
   InlineFacts,
   Page,
   PageFailure,
+  Region,
   RegisterTable,
   RowSummary,
   RowWithAction,
@@ -63,18 +64,13 @@ type Props = {
   additions: number;
 };
 
-type StateFilter = "all" | "active" | "inactive";
 type PackRow = PackSummary & { key: string };
 
 const PEEK_PACK_PREFIX = "pack:";
 
-function parseStateFilter(value: string | null): StateFilter {
-  return value === "active" || value === "inactive" ? value : "all";
-}
-
-function catalogueSearch(q: string, state: StateFilter, peekPack?: string): string {
+function catalogueSearch(q: string, category: ReturnType<typeof parseCategory>, peekPack?: string): string {
   const params = new URLSearchParams({ view: "frameworks" });
-  if (state !== "all") params.set("state", state);
+  if (category) params.set("state", category.toLowerCase());
   if (q.trim()) params.set("q", q.trim());
   if (peekPack) params.set("peek", `${PEEK_PACK_PREFIX}${peekPack}`);
   return `?${params}`;
@@ -86,10 +82,15 @@ const COLUMN_WIDTHS = {
   readiness: proportional(1.2, { minWidth: 0 }),
 } as const;
 
-const STATUS_OPTIONS: { value: Exclude<StateFilter, "all">; label: string }[] = [
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Not active" },
-];
+function nextStep(pack: PackSummary) {
+  if (pack.readiness?.notMet) {
+    return <Link href={packHref(pack, undefined, "requirements")}>Review gaps</Link>;
+  }
+  if (pack.mappedRequirementCount < pack.requirementCount) {
+    return <Link href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })}>Map controls</Link>;
+  }
+  return <Link href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })}>Review requirements</Link>;
+}
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
   const params = new URLSearchParams(search);
@@ -184,7 +185,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   });
   const urlParams = useMemo(() => new URLSearchParams(search), [search]);
   const committedQuery = urlParams.get("q") ?? "";
-  const stateFilter = parseStateFilter(urlParams.get("state"));
+  const category = parseCategory(urlParams.get("state"));
   const rawPeek = urlParams.get("peek") ?? "";
   const peekedPackKey = rawPeek.startsWith(PEEK_PACK_PREFIX) ? rawPeek.slice(PEEK_PACK_PREFIX.length) : "";
   const [activating, setActivating] = useState<PackSummary>();
@@ -194,8 +195,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const toastFrame = useRef<number | null>(null);
 
   const commitQuery = useCallback((nextQuery: string) => {
-    onNavigateSearch(catalogueSearch(nextQuery, stateFilter, peekedPackKey || undefined), { replace: true, settled: true });
-  }, [onNavigateSearch, peekedPackKey, stateFilter]);
+    onNavigateSearch(catalogueSearch(nextQuery, category, peekedPackKey || undefined), { replace: true, settled: true });
+  }, [onNavigateSearch, peekedPackKey, category]);
   const searchField = useDebouncedSearch(committedQuery, commitQuery);
 
   useEffect(() => () => {
@@ -248,7 +249,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       onSuccess: (updated) => {
         setActivating(undefined);
         if (peekedPackKey === packKey(updated)) {
-          onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft(), stateFilter), { unwindPeek: true, settled: true });
+          onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft(), category), { unwindPeek: true, settled: true });
         }
         showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`, { href: packHref(updated) }));
       },
@@ -300,31 +301,30 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
 
   const all = packs.data;
   const needle = searchField.draft.trim().toLowerCase();
-  const rows: PackRow[] = all
-    .filter((pack) => stateFilter === "all" || (stateFilter === "active") === pack.active)
-    .filter((pack) => !needle || `${pack.name} ${pack.edition} ${formatPackEdition(pack)}`.toLowerCase().includes(needle))
-    .map((pack) => ({ ...pack, key: packKey(pack) }));
+  const rows: PackRow[] = all.filter((pack) => pack.active).map((pack) => ({ ...pack, key: packKey(pack) }));
+  const available = all.filter((pack) => !pack.active && matchesCatalogue(pack, category, needle));
+  const filtered = Boolean(needle || category);
   const peekedPack = peekedPackKey
     ? all.find((pack) => packKey(pack) === peekedPackKey)
     : undefined;
-  const updateStateFilter = (nextState: StateFilter) => {
+  const updateCategory = (nextState: ReturnType<typeof parseCategory>) => {
     const q = searchField.takeCommittedDraft();
     onNavigateSearch(catalogueSearch(q, nextState, peekedPackKey || undefined), { replace: true, settled: true });
   };
   const clearFilters = () => {
     searchField.reset("");
-    onNavigateSearch(catalogueSearch("", "all", peekedPackKey || undefined), { replace: true, settled: true });
+    onNavigateSearch(catalogueSearch("", undefined, peekedPackKey || undefined), { replace: true, settled: true });
   };
   const openPreview = (pack: PackSummary) => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, stateFilter, packKey(pack)), {
+    onNavigateSearch(catalogueSearch(q, category, packKey(pack)), {
       replace: Boolean(peekedPackKey),
       settled: true,
     });
   };
   const closePreview = () => {
     const q = searchField.takeCommittedDraft();
-    onNavigateSearch(catalogueSearch(q, stateFilter), { unwindPeek: true, settled: true });
+    onNavigateSearch(catalogueSearch(q, category), { unwindPeek: true, settled: true });
   };
 
   const name = (pack: PackSummary) => (
@@ -346,44 +346,28 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       </Text>
     </Mark>
   );
-  /**
-   * Edition, then the requirements: how many have a control once any do (the count carries the total), else how
-   * many there are; then where the identifiers come from when they are not the framework's own.
-   */
+  const startActivation = (pack: PackSummary) => {
+    toast.clearFailures();
+    setActive.reset();
+    setActivating(pack);
+  };
   const meta = (pack: PackSummary) => (
-    <InlineFacts
-      items={[
-        formatPackEdition(pack),
-        pack.requirementCount > 0 && (pack.active || pack.mappedRequirementCount > 0)
-          ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
-          : `${pack.requirementCount} requirements`,
-        (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
-      ]}
-    />
+    <InlineFacts items={[
+      formatPackEdition(pack),
+      pack.requirementCount > 0 ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control` : "0 requirements",
+      (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
+    ]} />
   );
-  /**
-   * Row actions sit inside the row's "⋯" menu revealed on hover and focus (R5): clicking the row
-   * opens active packs or previews inactive packs, and the menu handles Activate / Deactivate.
-   */
   const rowAction = (pack: PackSummary) => (
     <MoreMenu
-        label={`Actions for ${pack.name}`}
-        alignment="end"
-        isDisabled={busyKey !== undefined}
-        items={pack.active
-          ? [
-            {
-              label: "Deactivate",
-              variant: "destructive",
-              onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
-            },
-          ]
-          : [
-            {
-              label: "Activate",
-              onClick: () => { toast.clearFailures(); setActive.reset(); setActivating(pack); },
-            },
-          ]}
+      label={`Actions for ${pack.name}`}
+      alignment="end"
+      isDisabled={busyKey !== undefined}
+      items={[{
+        label: "Deactivate",
+        variant: "destructive",
+        onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
+      }]}
     />
   );
   /** An active framework's readiness: the bar and its figure as on Home's tile, or the words when no requirement applies. */
@@ -400,6 +384,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       status={<PackStatus pack={pack} />}
       meta={meta(pack)}
       date={stacked && pack.active && pack.readiness ? readinessWords(pack.readiness, "short") : undefined}
+      action={nextStep(pack)}
       menu={rowAction(pack)}
     />
   );
@@ -444,11 +429,10 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     </ContentStack>
   ) : (staleNotice ?? mappingsNotice);
 
-  const activeCount = all.filter((pack) => pack.active).length;
   const filters = (
     <FilterBar
       label="Filter frameworks"
-      count={resultCount(rows.length, all.length, activeCount)}
+      count={resultCount(filtered ? available.length : all.length, all.length, rows.length)}
     >
       <TextInput
         label="Search frameworks"
@@ -460,19 +444,10 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         onChange={searchField.onChange}
         onKeyDown={searchField.onKeyDown}
       />
-      <Selector
-        label="Framework status"
-        isLabelHidden
-        options={STATUS_OPTIONS}
-        value={stateFilter === "all" ? null : stateFilter}
-        placeholder="Status"
-        hasClear
-        onChange={(value) => updateStateFilter(parseStateFilter(value))}
-      />
     </FilterBar>
   );
   const tabsRow = (
-    <ViewTabs label="Frameworks sections" tabs={frameworksSections()} currentId="frameworks" end={filters} />
+    <ViewTabs label="Frameworks sections" tabs={frameworksSections()} currentId="frameworks" />
   );
 
   const overlays = (
@@ -486,11 +461,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             pack={previewPack}
             isOpen
             isActivating={busyKey === packKey(previewPack)}
-            onActivate={(target) => {
-              toast.clearFailures();
-              setActive.reset();
-              setActivating(target);
-            }}
+            onActivate={startActivation}
             onAccessChange={onAccessChange}
             onClose={closePreview}
           />
@@ -527,20 +498,27 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         overlays={overlays}
       >
         <ContentStack as="section" aria-label="All frameworks">
-          <RegisterTable
-            aria-label="Frameworks"
-            data={rows}
-            idKey="key"
-            columns={columns}
-            narrowColumns={narrowColumns}
-            isOneColumnList
-            emptyState={<EmptyState
-              variant="no-results"
-              placement="region"
-              action={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
-            >
-              No frameworks match
-            </EmptyState>}
+          <Region title="Active">
+            <RegisterTable
+              aria-label="Frameworks"
+              data={rows}
+              idKey="key"
+              columns={columns}
+              narrowColumns={narrowColumns}
+              isOneColumnList
+              emptyState={<EmptyState variant="first-use" placement="region" hint="Choose View below to preview and activate a framework.">
+                No active frameworks
+              </EmptyState>}
+            />
+          </Region>
+          <FrameworkCatalogue
+            packs={available}
+            search={filters}
+            category={category}
+            onCategory={updateCategory}
+            onClear={clearFilters}
+            filtered={filtered}
+            onPreview={openPreview}
           />
         </ContentStack>
       </Page>

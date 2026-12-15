@@ -1300,7 +1300,7 @@ test(
     await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
     await expect(headerPlaceholder).toHaveCount(0);
     packsRelease.resolve();
-    await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+    await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
   },
 );
 
@@ -1360,11 +1360,11 @@ test("filtered empty states on Frameworks and Tests offer a way back and recover
     route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
 
   await page.goto("/frameworks");
-  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+  await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
   await page.getByLabel("Search frameworks").fill("no-matching-framework");
   await expect(page.getByText("No frameworks match", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+  await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
 
   await page.goto("/tests");
   await expect(page.getByRole("link", { name: sampleTestEntry.title })).toBeVisible();
