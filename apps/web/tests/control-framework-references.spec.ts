@@ -239,13 +239,13 @@ test("rejects an invalid successful receipt and an unreadable older page without
   await expect(section.getByText(replay.referenceCode, { exact: true })).toBeVisible();
   const form = await addCitation(page, section, "SOC 2", "2017", "cc6.1");
   await form.getByRole("button", { name: "Save external reference" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "View unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
   await expect(page.getByText("unexpected-operator")).toHaveCount(0);
 
   await page.goto("/controls/12?tab=mappings");
   await section.getByRole("button", { name: "Go to next page" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "View unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
 });
 

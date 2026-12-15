@@ -20,20 +20,22 @@ const ADMIN_LINE = "An administrator of this workspace can change your role.";
  * workspace scope no longer matches the reader's session. It keeps the page's own header (title, breadcrumbs) when a
  * `Page` already frames it, and otherwise draws the view's frame around it.
  */
-export function ViewUnavailable({ access, view, refused, onRecheck }: {
+export function ViewUnavailable({ access, view, refused, onRecheck, back }: {
   access: WorkspaceAccess;
   view: WorkspaceView;
   refused?: ConnectorReturn;
   /** The page's scope changed while it was open: offer `Recheck access`, which reads the session again. */
   onRecheck?: () => void;
+  /** A record page's list (`Back to controls`), which takes the place of the role's start page as the way forward. */
+  back?: { href: string; label: string };
 }) {
   const insidePage = useIsInsidePage();
   const start = roleStartView(access);
-  const back = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
+  const startLink = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
   const isAdmin = meets(access, "workspace_administration:workspace");
   const firstLine = onRecheck ? SCOPE_LINE : ROLE_LINE;
   const content = refused ? (
-    <ConnectorRefusedBanner returned={refused} back={back} />
+    <ConnectorRefusedBanner returned={refused} back={startLink} />
   ) : (
     <FullPageState
       kind="no-access"
@@ -42,7 +44,7 @@ export function ViewUnavailable({ access, view, refused, onRecheck }: {
       title="View unavailable"
       description={isAdmin ? firstLine : `${firstLine} ${ADMIN_LINE}`}
       onRecheck={onRecheck}
-      home={view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` }}
+      home={back ?? (view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` })}
     />
   );
   return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;
@@ -54,9 +56,11 @@ export function ViewUnavailable({ access, view, refused, onRecheck }: {
  * it offers `Recheck access`, which reads the session again. `reason="role"`: the reader's role does not include the
  * view. Inside a `Page` it keeps that page's title and breadcrumbs.
  */
-export function PageUnavailable({ reason = "scope", view, onRecheck }: {
+export function PageUnavailable({ reason = "scope", view, onRecheck, back }: {
   reason?: "scope" | "role";
   view?: WorkspaceView;
+  /** A record page's list, offered instead of the role's start page. */
+  back?: { href: string; label: string };
   /** Runs before the session is read again, for a page that first resets its own URL state. */
   onRecheck?: () => void;
 } = {}) {
@@ -68,5 +72,5 @@ export function PageUnavailable({ reason = "scope", view, onRecheck }: {
       session.onAccessChange();
     }
     : undefined;
-  return <ViewUnavailable access={session.access} view={view ?? session.view} onRecheck={recheck} />;
+  return <ViewUnavailable access={session.access} view={view ?? session.view} onRecheck={recheck} back={back} />;
 }

@@ -234,7 +234,7 @@ export default function AuditEngagements({
   if (access.role === "tester" || unavailableForRole) {
     return (
       <Page type="register" actions={null}>
-        <PageUnavailable reason="role" />
+        <PageUnavailable />
       </Page>
     );
   }

@@ -118,7 +118,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     }
     return (
       <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-        <PageUnavailable />
+        <PageUnavailable back={{ href: testHref(), label: "Back to tests" }} />
       </Page>
     );
   }

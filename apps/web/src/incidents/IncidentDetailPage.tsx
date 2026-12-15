@@ -1051,7 +1051,7 @@ export default function IncidentDetailPage({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Unavailable")}>
-        <PageUnavailable />
+        <PageUnavailable back={{ href: backHref, label: "Back to incidents" }} />
       </Page>
     );
   }

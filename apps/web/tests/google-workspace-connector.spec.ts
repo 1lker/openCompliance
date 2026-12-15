@@ -984,7 +984,7 @@ test.describe("Google Workspace Directory operator screen", () => {
         exact: true,
       }),
     ).toBeVisible();
-    await expect(main.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
 

@@ -461,7 +461,7 @@ export default function FocusedControl({
   if (status === "unavailable" || ahead) {
     return (
       <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <PageUnavailable />
+        <PageUnavailable back={{ href: backHref, label: "Back to controls" }} />
       </Page>
     );
   }

@@ -1590,7 +1590,7 @@ test("withdraws the screen and purges cached data when the test catalog returns 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(banners(page)).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("View unavailable");
 });
 

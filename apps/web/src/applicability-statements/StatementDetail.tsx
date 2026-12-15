@@ -83,7 +83,7 @@ export default function StatementDetail({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <PageUnavailable />
+        <PageUnavailable back={{ href: resolvedListHref, label: "Back to statements" }} />
       </Page>
     );
   }

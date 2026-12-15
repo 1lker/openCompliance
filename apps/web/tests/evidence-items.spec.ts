@@ -198,7 +198,7 @@ test("a not found answer on a link while the control itself is gone still withdr
   const link = await openLinkDrawer(page, section, requiredItem.name);
   await link.getByRole("button", { name: "Link document" }).click();
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "View unavailable" })).toBeVisible();
 });
 
 test("the items chosen in the starter library drawer survive a refetch while it is open", async ({ page }) => {

@@ -265,7 +265,7 @@ export function ProwlerScanRecordPage({
   if (record.state.kind === "unauthorized") {
     return (
       <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
-        <PageUnavailable />
+        <PageUnavailable back={{ href: registerHref, label: "Back to Prowler scans" }} />
       </Page>
     );
   }
