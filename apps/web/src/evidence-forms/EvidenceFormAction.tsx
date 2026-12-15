@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { lazy, Suspense, useState } from "react";
 import { canPinDocumentToControl } from "../evidence-documents/controlPinning";
+import { useEvidenceFormsAvailable } from "../evidence-documents/uploadRequests";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 
 const EvidenceFormDrawer = lazy(() => import("./EvidenceFormDrawer"));
@@ -8,7 +9,7 @@ const EvidenceFormDrawer = lazy(() => import("./EvidenceFormDrawer"));
 export function EvidenceFormAction() {
   const { access, sessionKey } = useWorkspaceRoute();
   const [open, setOpen] = useState(false);
-  if (!access || !canPinDocumentToControl(access)) return null;
+  if (!useEvidenceFormsAvailable() || !access || !canPinDocumentToControl(access)) return null;
   return (
     <>
       <Button label="New evidence form" variant="secondary" onClick={() => setOpen(true)} />

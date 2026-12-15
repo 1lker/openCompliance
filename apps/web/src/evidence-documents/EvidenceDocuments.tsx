@@ -123,7 +123,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const documentUnavailable = vm.detail.kind === "missing";
   const listDenied = list.kind === "denied";
   const uploadUnavailable = documentUnavailable || listDenied;
-  useReportDocumentStorage(storageSetUp);
+  useReportDocumentStorage(storageSetUp, list.kind === "ready" && !!list.value.limits?.contentTypes.includes("text/plain"));
   useReportDocumentUnavailable(uploadUnavailable);
   // The form may open while the list is still loading. Once the list says storage is not set up,
   // access to Documents is denied, or a direct link named no available document, no form is open

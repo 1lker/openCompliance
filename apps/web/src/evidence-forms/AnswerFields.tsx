@@ -34,7 +34,7 @@ export function answersFor({ kind, na, values, rows }: Draft): Answers | null {
         justification: get("justification"), approver: get("approver") };
       if (![request.requester, request.system, request.role, request.approver].every(short)) return null;
       const decision = get("decision");
-      if (decision !== "pending" && decision !== "approved" && decision !== "denied") return null;
+      if (decision !== "approved" && decision !== "denied") return null;
       return Object.values(request).every(Boolean) ? { kind, ...request, decision } : null;
     }
     case "access_review": {
@@ -102,7 +102,7 @@ export function AnswerFields({ kind, na, values, rows, setValues, setRows, submi
           {field("justification", "Business justification")}
           {field("approver", "Approver", false)}
           <Selector hasClear label="Decision" value={values.decision ?? null} isDisabled={busy}
-            options={[{ label: "Pending", value: "pending" }, { label: "Approved", value: "approved" }, { label: "Denied", value: "denied" }]}
+            options={[{ label: "Approved", value: "approved" }, { label: "Denied", value: "denied" }]}
             status={submitted && !values.decision ? missing : undefined}
             onChange={(decision) => { setValues({ ...values, decision: decision ?? "" }); }} />
         </>

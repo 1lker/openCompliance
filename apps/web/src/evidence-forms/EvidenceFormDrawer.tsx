@@ -19,6 +19,8 @@ import { submitForm, titles, type Evidence, type Kind } from "./transport";
 
 function failureMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === "request_id_reused") return "This request was already used. Check Documents before saving again.";
+    if (error.status === 422) return "Choose today or an earlier date.";
     if (error.status === 415) return "This workspace must allow plain text documents to store forms.";
     if (error.status === 413) return "The form exceeds the document size limit. Shorten your answers.";
     if (error.status === 409 || error.status === 404) return "A control changed or is unavailable. Check your selection and try again.";
@@ -49,6 +51,7 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
       return submitForm(access, retry.current.id, evidence);
     },
     onError: (error) => {
+      if (error instanceof ApiError && error.code === "request_id_reused") retry.current = null;
       if (isAuthError(error)) onAccessChange(error);
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void choices.refetch();
     },
@@ -59,12 +62,17 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
   const controls = choices.controls.filter((control) => ids.includes(control.id)).map(({ id, revision }) => ({ id, revision }));
   const controlsProblem = !ids.length || ids.length > 50 ? "Choose between 1 and 50 controls."
     : controls.length !== ids.length ? "Choose available controls." : null;
+  const disabledReason = choices.isDenied ? "You cannot select controls."
+    : choices.isLoading ? "Loading controls…"
+    : choices.isLoadError ? "Retry loading controls before saving."
+    : !choices.controls.length ? (choices.hasNextPage ? "Load more controls to find one you can use." : "You need an available control to save evidence.")
+    : undefined;
   const dateProblem = !date || !isControlDate(date) || date > todayUtcIso() ? "Choose today or an earlier date." : null;
 
   function submit() {
     setSubmitted(true);
     const answers = answersFor({ kind, na, values, rows });
-    if (busy || !answers || !date || dateProblem || controlsProblem) return;
+    if (disabledReason || busy || !answers || !date || dateProblem || controlsProblem) return;
     save.mutate({ evidenceOn: date, controls, answers }, {
       onSuccess: (receipt) => {
         invalidateAfterDocumentPin(client, access, receipt, ids);
@@ -77,7 +85,7 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
   }
 
   return (
-    <FormDrawer title="New evidence form" size="wide" onClose={onClose} onSubmit={submit} submitLabel="Submit evidence"
+    <FormDrawer title="New evidence form" size="wide" onClose={onClose} onSubmit={submit} submitLabel="Save evidence" disabledReason={disabledReason}
       subtitle="Save a restricted document and pin it to the selected controls. Leave out passwords and other secrets."
       isSubmitting={busy} isDirty={dirty} onFormChange={() => setDirty(true)}
       error={save.isError ? failureMessage(save.error) : undefined}>
@@ -96,7 +104,7 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
         controlsProblem={submitted ? controlsProblem : null} evidenceOnProblem={submitted ? dateProblem : null}
         showDateWhenEmpty isDisabled={busy} />
       <CheckboxInput label="Not applicable" value={na} isDisabled={busy}
-        description="Only the reason will be saved in place of the answers."
+        description="The reason stays on file and does not count toward evidence coverage."
         onChange={(value) => { setMarks({ ...marks, [kind]: value }); setDirty(true); setSubmitted(false); }} />
       <AnswerFields key={kind} kind={kind} na={na} values={values} rows={rows} submitted={submitted} busy={busy}
         setValues={(next) => { setDrafts({ ...drafts, [kind]: next }); setDirty(true); }}
