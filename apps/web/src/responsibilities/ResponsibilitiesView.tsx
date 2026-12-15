@@ -37,6 +37,8 @@ import {
   type ResponsibilityChange,
   type ResponsibilityOpenItem,
 } from "./transport";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const NAME_MAX = 120;
 const NO_HOLDER = "No holder";
@@ -161,6 +163,13 @@ export default function ResponsibilitiesView({
   }
 
   if (query.isPending) return <WorkspacePending view="responsibilities" />;
+  if (!query.data && isScopeFailure(query.error)) {
+    return (
+      <Page type="settings">
+        <PageUnavailable />
+      </Page>
+    );
+  }
   if (!query.data) {
     return (
       <Page type="settings">
