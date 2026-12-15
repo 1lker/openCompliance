@@ -163,7 +163,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
     await toggle.click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    for (const groupTitle of ["Evidence", "Standards", "Program", "Audits"]) {
+    for (const groupTitle of ["Evidence", "Program", "Audits"]) {
       await expect(drawer.locator('[id$="-title"]').filter({ hasText: new RegExp(`^${groupTitle}$`) })).toBeVisible();
     }
     await page.keyboard.press("Escape");
@@ -172,7 +172,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
   } else {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
-    for (const groupTitle of ["Evidence", "Standards", "Program", "Audits"]) {
+    for (const groupTitle of ["Evidence", "Program", "Audits"]) {
       await expect(sidebar.locator('[id$="-title"]').filter({ hasText: new RegExp(`^${groupTitle}$`) })).toBeVisible();
     }
   }

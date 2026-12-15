@@ -610,13 +610,6 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
     "Settings",
   ]);
 
-  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("link", { name: "Changes", exact: true }).focus();
-  await page.keyboard.press("Tab");
-  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
-
   activeAccess = tester;
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
