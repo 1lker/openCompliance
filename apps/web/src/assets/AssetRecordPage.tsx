@@ -362,7 +362,8 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
   };
 
   const menu: MoreMenuProps["items"] = retired ? [] : [
-    { label: "Change scope entry", onClick: () => setTask("scope") },
+    // A repository's scope is the decision on the GitHub screen, so it is not changed here.
+    ...(asset.kind === "repository" ? [] : [{ label: "Change scope entry", onClick: () => setTask("scope") }]),
     { label: "Change classification", onClick: () => setTask("classification") },
     ...(manual
       ? [
