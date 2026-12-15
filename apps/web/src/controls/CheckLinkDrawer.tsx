@@ -1,13 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -147,9 +146,9 @@ export function CheckLinkDrawer({
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (
             <MetadataListItem label="Repository">
-              <Code size="inherit">
+              <MachineText>
                 <bdi><BreakAtSeparators value={preview.repository} /></bdi>
-              </Code>
+              </MachineText>
             </MetadataListItem>
           )}
           <MetadataListItem label="Check result">

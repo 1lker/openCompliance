@@ -8812,6 +8812,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readProgramProfile"];
+        put: operations["updateProgramProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/responsibilities": {
         parameters: {
             query?: never;
@@ -14814,6 +14830,11 @@ export interface components {
          */
         ClosedTimeliness: "on_time" | "late";
         /**
+         * @description Where applications and data are hosted.
+         * @enum {string}
+         */
+        CloudProvider: "aws" | "azure" | "google_cloud" | "digitalocean" | "heroku" | "render" | "vercel" | "netlify" | "cloudflare" | "supabase" | "mongodb_atlas" | "other";
+        /**
          * @description Summary of one check produced by a run, stored in `cloudflare_runs.checks` and returned by
          *     `GET /api/connectors/cloudflare`.
          */
@@ -14899,6 +14920,11 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /**
+         * @description Where source code lives.
+         * @enum {string}
+         */
+        CodeHost: "github" | "gitlab" | "bitbucket" | "azure_devops" | "other";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -17100,6 +17126,11 @@ export interface components {
         CustomRuleState: "reported" | "not_reported" | "retired";
         /** @enum {string} */
         DataDisposition: "returned" | "deleted";
+        /**
+         * @description Kinds of data that bring their own frameworks.
+         * @enum {string}
+         */
+        DataKind: "personal" | "card_payments" | "health";
         /** @enum {string} */
         DataShared: "none" | "internal" | "personal" | "special_category";
         DataSharedTiers: {
@@ -17696,6 +17727,11 @@ export interface components {
             /** @description `pending`, `sent`, `failed` or `suppressed`. */
             status: string;
         };
+        /**
+         * @description How laptops and phones are managed.
+         * @enum {string}
+         */
+        DeviceManagement: "jamf_pro" | "kandji" | "intune" | "fleet" | "jumpcloud" | "other";
         /**
          * @description The operating system platform of a managed device, mapped into one common vocabulary.
          * @enum {string}
@@ -22193,6 +22229,11 @@ export interface components {
          * @enum {string}
          */
         HandoverSkipReason: "owner_not_allowed" | "not_owned" | "owner_deactivated";
+        /**
+         * @description How many people work for the company, employees and contractors together.
+         * @enum {string}
+         */
+        Headcount: "up_to_10" | "up_to_50" | "up_to_200" | "up_to_1000" | "over_1000";
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -22503,6 +22544,16 @@ export interface components {
             peopleCount: number;
             provider: components["schemas"]["ConnectorProvider"];
         };
+        /**
+         * @description The HR system that holds the people list.
+         * @enum {string}
+         */
+        HrSystem: "rippling" | "bamboohr" | "deel" | "other";
+        /**
+         * @description How staff sign in to work tools.
+         * @enum {string}
+         */
+        IdentityProvider: "google_workspace" | "entra" | "okta" | "jumpcloud" | "other";
         ImplementChangeRequest: {
             /** Format: date-time */
             actualAt: string;
@@ -25366,6 +25417,11 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description Where the company's customers or the people whose data it holds are.
+         * @enum {string}
+         */
+        Market: "eu" | "uk" | "us" | "tr" | "other";
         /**
          * @description The requests of the register that match its filters and wait for a submission, on any page: the
          *     filters as the list takes them, and how many the person confirmed. One call acts on at most a
@@ -29994,6 +30050,40 @@ export interface components {
         ProcessingReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
+        /**
+         * @description A step of the first-run setup that saves the profile.
+         * @enum {string}
+         */
+        ProfileStep: "company" | "frameworks" | "systems";
+        /** @description Every answer of the profile. An empty list means not answered yet or none. */
+        ProgramAnswers: {
+            cloudProviders: components["schemas"]["CloudProvider"][];
+            codeHosts: components["schemas"]["CodeHost"][];
+            dataKinds: components["schemas"]["DataKind"][];
+            deviceManagement: components["schemas"]["DeviceManagement"][];
+            headcount: components["schemas"]["Headcount"] | null;
+            hrSystems: components["schemas"]["HrSystem"][];
+            identityProviders: components["schemas"]["IdentityProvider"][];
+            markets: components["schemas"]["Market"][];
+            workModel: components["schemas"]["WorkModel"] | null;
+        };
+        ProgramProfile: {
+            answers: components["schemas"]["ProgramAnswers"];
+            /** @description The setup steps already saved, in the order the setup shows them. */
+            completedSteps: components["schemas"]["ProfileStep"][];
+            /**
+             * Format: int32
+             * @description Counts saves from 1; a `PUT` names it as `expectedRevision`.
+             */
+            revision: number;
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        ProgramProfileResponse: {
+            access: components["schemas"]["Member"];
+            profile: components["schemas"]["ProgramProfile"] | null;
+        };
         ProgramResponsibilities: {
             access: components["schemas"]["Member"];
             /** @description Every change, newest first (at most 500). */
@@ -30580,7 +30670,7 @@ export interface components {
          * @description Whose file an import reads.
          * @enum {string}
          */
-        Publisher: "bsi_c5" | "vda_isa";
+        Publisher: "bsi_c5" | "vda_isa" | "iso_iec_42001";
         PushResult: {
             coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];
@@ -37026,6 +37116,18 @@ export interface components {
             reviewIntervalMonths?: number | null;
             workspaceId: string;
         };
+        UpdateProgramProfile: {
+            answers: components["schemas"]["ProgramAnswers"];
+            /**
+             * Format: int32
+             * @description The profile's `revision` when it was read, `0` before the first save.
+             */
+            expectedRevision: number;
+            memberId: string;
+            /** @description The step this save completes. Only the answers this step asks are saved. */
+            step: components["schemas"]["ProfileStep"];
+            workspaceId: string;
+        };
         /** @description Changes a responsibility's holder, name or description. */
         UpdateProgramResponsibility: {
             description: string;
@@ -38184,6 +38286,11 @@ export interface components {
          * @enum {string}
          */
         WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention";
+        /**
+         * @description Where the team works.
+         * @enum {string}
+         */
+        WorkModel: "remote" | "hybrid" | "office";
         /**
          * @description Which slice of open work the queue reads.
          * @enum {string}
@@ -84374,6 +84481,131 @@ export interface operations {
                 };
             };
             /** @description Leaver update could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readProgramProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The program profile, or null when it was never started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramProfileResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The program profile could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateProgramProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProgramProfile"];
+            };
+        };
+        responses: {
+            /** @description The answers were saved and the step marked done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramProfileResponse"];
+                };
+            };
+            /** @description An unknown or repeated answer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Someone saved the profile since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The program profile could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

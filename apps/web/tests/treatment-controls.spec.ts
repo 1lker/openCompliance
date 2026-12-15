@@ -179,7 +179,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(linked).toContainText("Linked at risk revision 1");
   expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(linked).toContainText("Retired approval procedure");
   await expect(linked).not.toContainText(historical.title);
   const form = await addControl(page, section);
@@ -465,7 +465,7 @@ test("paged links count the risk's active links, claim none on no page while som
   const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   const earlier = section.getByRole("list", { name: "Unlinked treatment controls" });
   const pager = section.getByRole("navigation", { name: "Treatment control pages" });
-  const next = section.getByRole("button", { name: "Go to next page" });
+  const next = section.getByRole("button", { name: "Next page" });
   await expect(linked).toContainText("Review firewall rules");
   await expect(earlier).toContainText("Rotate signing keys");
   await expect(count).toHaveText(/\D3$/);

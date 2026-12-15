@@ -246,6 +246,7 @@ export default function PeopleList({
             isOneColumnList
             pagination={(
               <RecordPages label="People pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+                pageSize={data?.pageSize} itemCount={people.length}
                 onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
             )}
           />

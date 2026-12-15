@@ -912,13 +912,13 @@ test("pages revision history with Astryx Pagination instead of a Show earlier re
 
   const pagination = page.getByRole("navigation", { name: "Revision history pages" });
   await expect(pagination).toBeVisible();
-  await pagination.getByRole("button", { name: "Go to next page" }).click();
+  await pagination.getByRole("button", { name: "Next page" }).click();
 
   await expect(page.getByText(/Revision 5\b/)).toBeVisible();
   await expect(page.getByText(/Revision 1\b/)).toBeVisible();
   await expect(page.getByText(/Revision 35\b/)).toHaveCount(0);
 
-  await pagination.getByRole("button", { name: "Go to previous page" }).click();
+  await pagination.getByRole("button", { name: "Previous page" }).click();
   await expect(page.getByText(/Revision 35\b/)).toBeVisible();
 });
 
@@ -967,13 +967,13 @@ test("pages the Activity tab across multiple server pages without silently trunc
 
   const pagination = page.getByRole("navigation", { name: "Activity pages" });
   await expect(pagination).toBeVisible();
-  await pagination.getByRole("button", { name: "Go to next page" }).click();
+  await pagination.getByRole("button", { name: "Next page" }).click();
 
   // Event #35 (Revision 1) is rendered on page 2 with zero silent truncation.
   await expect(page.getByText("Revision 1 · Created")).toBeVisible();
-  await expect(pagination.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pagination.getByRole("button", { name: "Next page" })).toBeDisabled();
 
-  await pagination.getByRole("button", { name: "Go to previous page" }).click();
+  await pagination.getByRole("button", { name: "Previous page" }).click();
   await expect(page.getByText("Review checkpoint 35")).toBeVisible();
 });
 

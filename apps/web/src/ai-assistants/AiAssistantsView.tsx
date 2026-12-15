@@ -3,7 +3,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -27,6 +26,7 @@ import { formatDate } from "../ui/format";
 import { CopyInline } from "../ui/Identifier";
 import {
   ContentStack,
+  EmptyState,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -525,11 +525,12 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
               <TokenTable tokens={settings.tokens} onRevoke={(token) => setTask({ kind: "revoke", token })} />
             ) : (
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No tokens yet"
-                description="Create one for each assistant you connect, so you can revoke one without the others."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Create one for each assistant you connect, so you can revoke one without the others."
+              >
+                No tokens yet
+              </EmptyState>
             )}
           </Region>
           <Region title="Connect an assistant">
@@ -538,13 +539,15 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         </>
       ) : (
         <EmptyState
-          isCompact
           headingLevel={2}
-          title="AI assistant access is off"
-          description={canTurn
+          variant="first-use"
+          placement="region"
+          hint={canTurn
             ? "Turn it on to let members connect Claude or Cursor to this workspace with their own access."
             : "An administrator of this workspace can turn it on."}
-        />
+        >
+          AI assistant access is off
+        </EmptyState>
       )}
     </Page>
   );

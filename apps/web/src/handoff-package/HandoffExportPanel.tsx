@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo } from "react";
@@ -14,7 +13,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
-import { Actions, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, EmptyState, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -345,10 +344,12 @@ export function HandoffExportPanel({
           )}
           {history && history.exports.length === 0 && (
             <EmptyState
-              isCompact
-              title="No package exported yet"
-              description="Exports appear here with their digest and size."
-            />
+              variant="first-use"
+              placement="region"
+              hint="Exports appear here with their digest and size."
+            >
+              No package exported yet
+            </EmptyState>
           )}
           {history && history.exports.length > 0 && (
             <Rows aria-label="Past exports">

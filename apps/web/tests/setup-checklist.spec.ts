@@ -177,6 +177,31 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
+test("Home opens the company profile until its steps are saved, then the row leaves the checklist", async ({ page }) => {
+  let profile: unknown = null;
+  await routeHome(page, operator, fresh);
+  await page.route("**/api/program/profile", (route) => route.fulfill({ json: { access: operator, profile } }));
+  await page.goto("/");
+  const row = region(page).getByRole("listitem", { name: "Company profile", exact: true });
+  await expect(row.getByRole("link", { name: "Start profile", exact: true })).toHaveAttribute("href", "/settings/company");
+
+  profile = {
+    revision: 1, completedSteps: ["company"], updatedBy: { id: operator.memberId, displayName: "Example Operator" },
+    updatedAt: "2026-12-15T18:00:00Z",
+    answers: {
+      headcount: "up_to_10", workModel: null, markets: [], dataKinds: [], identityProviders: [], cloudProviders: [],
+      codeHosts: [], hrSystems: [], deviceManagement: [],
+    },
+  };
+  await page.reload();
+  await expect(row.getByRole("link", { name: "Continue profile", exact: true })).toBeVisible();
+
+  profile = { ...(profile as object), revision: 3, completedSteps: ["company", "frameworks", "systems"] };
+  await page.reload();
+  await expect(region(page)).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
 test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue and Coverage", async ({ page }) => {
   await routeHome(page, operator, fresh);
   await page.goto("/");

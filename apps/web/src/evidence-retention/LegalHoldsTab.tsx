@@ -10,11 +10,11 @@ import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   InlineFacts,
   ItemLines,
   PageFailure,
@@ -24,6 +24,7 @@ import {
 } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
@@ -346,9 +347,11 @@ export function LegalHoldsTab({
   }
 
   const pagination = showPagination ? (
-    <CursorPagination
+    <Pager
       label="Legal hold pages"
       page={pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={holds.length}
       hasMore={hasMore}
       isDisabled={holdsQuery.isFetching || holdsQuery.isPlaceholderData}
       onChange={handlePageChange}

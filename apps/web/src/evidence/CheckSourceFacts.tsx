@@ -1,11 +1,10 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
 import { testRecordHref } from "../test-catalog/route";
 import { changesSettings } from "../test-catalog/TestSettings";
-import { TightStack } from "../ui/layout";
+import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 
@@ -162,7 +161,7 @@ export function CheckSourceFacts({
   const noun = sourceNoun(source);
   const location = omitSubject ? null : (
     <MetadataListItem label={noun.label}>
-      {noun.identifier ? <Code>{check.repository}</Code> : <Text>{source?.targetName ?? check.repository}</Text>}
+      {noun.identifier ? <MachineText>{check.repository}</MachineText> : <Text>{source?.targetName ?? check.repository}</Text>}
     </MetadataListItem>
   );
   if (!source) return location;

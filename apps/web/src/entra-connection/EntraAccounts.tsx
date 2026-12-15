@@ -1,11 +1,10 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, Facts, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EntraAccountIdentity, HELD_LABELS, SCOPE_LABELS } from "./EntraAccountIdentity";
 import type {
@@ -295,11 +294,12 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
     >
       {accounts.length === 0 ? (
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No selected account was read"
-          description="Add accounts to the administrator roster to evaluate them on the next run."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Add accounts to the administrator roster to evaluate them on the next run."
+        >
+          No selected account was read
+        </EmptyState>
       ) : (
         <>
           {summary}
@@ -321,11 +321,12 @@ export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
     >
       {holders.length === 0 ? (
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No other role holders"
-          description="No guest, service principal, excluded account or member outside the roster held a role in this run."
-        />
+          variant="first-use"
+          placement="region"
+          hint="No guest, service principal, excluded account or member outside the roster held a role in this run."
+        >
+          No other role holders
+        </EmptyState>
       ) : (
         <HoldersTable holders={holders} />
       )}
