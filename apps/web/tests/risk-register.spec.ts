@@ -144,7 +144,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(table).not.toContainText(publicEntry.id);
   await expect(table).toContainText("Lena Fischer");
   await expect(table).toContainText("High");
-  await expect(table).toContainText("Medium");
+  await expect(table).toContainText("5 × 3");
   await expect(table).toContainText("Mitigate");
 
   // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
@@ -290,7 +290,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await expect(saved).toContainText("Lena Fischer");
   await expect(saved).not.toContainText(owner);
   await expect(saved).toContainText("High");
-  await expect(saved).toContainText("Medium");
+  await expect(saved).toContainText("4 × 3");
   await expect(saved).toContainText("Mitigate");
   await expect(table.getByRole("row").filter({ hasText: original.title })).toContainText("No longer an operator");
   const pages = page.getByRole("navigation", { name: "Risk pages" });

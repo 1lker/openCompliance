@@ -16,7 +16,7 @@ export function riskScoresText(scores: VendorRiskScores | null | undefined): str
   if (!scores) return null;
   const order: RiskLevel[] = ["low", "medium", "high"];
   const bands = [scoreLevel(scores.likelihood as RiskScore), scoreLevel(scores.impact as RiskScore)];
-  const band = order[Math.max(...bands.map((level) => order.indexOf(level)))];
+  const band = order[Math.max(...bands.map((level) => order.indexOf(level)))] ?? "high";
   return `${riskLevels[band]} risk (${scores.likelihood} × ${scores.impact})`;
 }
 

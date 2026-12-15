@@ -226,8 +226,9 @@ export function VendorRecord({
     />
   ) : null;
   // The record assesses risk from its Risk region, so its menu does not repeat that action.
-  const assessesRisk = menu.some((item) => item.label === "Assess risk");
-  const recordMenu = menu.filter((item) => item.label !== "Assess risk");
+  const isAssessRisk = (item: (typeof menu)[number]) => "label" in item && item.label === "Assess risk";
+  const assessesRisk = menu.some(isAssessRisk);
+  const recordMenu = menu.filter((item) => !isAssessRisk(item));
   const headerMenu = recordMenu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={recordMenu} /> : null;
   const secondaryActions = questionnaireLink && headerMenu ? (
     <Actions>
