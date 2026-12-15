@@ -109,7 +109,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
   if (loaded.isPending) {
     return (
       <PeekPanel title="Task" isOpen onClose={onClose}>
-        <PeekSkeleton />
+        <PeekSkeleton label="Loading task" />
       </PeekPanel>
     );
   }

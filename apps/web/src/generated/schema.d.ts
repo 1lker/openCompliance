@@ -11309,6 +11309,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work-items/ad-hoc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAdHocTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work-items/ad-hoc/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAdHocTask"];
+        put: operations["updateAdHocTask"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work-items/ad-hoc/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeAdHocTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work-items/ad-hoc/{id}/not-relevant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markAdHocTaskNotRelevant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/activity": {
         parameters: {
             query?: never;
@@ -12025,6 +12089,46 @@ export interface components {
              * @description The previously published evidence document version when `version` changed.
              */
             previousDocumentVersion?: number | null;
+        };
+        /**
+         * @description How a task was closed.
+         * @enum {string}
+         */
+        AdHocOutcome: "done" | "not_relevant";
+        /**
+         * @description How often a task comes back once it is completed.
+         * @enum {string}
+         */
+        AdHocRepeat: "none" | "weekly" | "monthly" | "quarterly" | "yearly";
+        AdHocTask: {
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: components["schemas"]["PersonRef"] | null;
+            /** @description The completion note, or the justification of a task closed as not relevant. */
+            closureNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            details: string | null;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            /** @description The occurrence completing this one opened. */
+            nextTaskId: string | null;
+            outcome: components["schemas"]["AdHocOutcome"] | null;
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            /** @description Whether the owner may still hold assigned work; a task whose owner may not needs a new one. */
+            ownerEligible: boolean;
+            /** @description The occurrence this one follows, in a repeating series. */
+            previousTaskId: string | null;
+            repeat: components["schemas"]["AdHocRepeat"];
+            title: string;
+            /**
+             * Format: int32
+             * @description Increases with every edit; an edit names the version it read.
+             */
+            version: number;
         };
         AddEmailDomain: {
             /** @description The domain, such as example.com. */
@@ -15251,12 +15355,18 @@ export interface components {
         };
         CloseRemediationTask: {
             memberId: string;
+            /**
+             * @description Close the task as not relevant, with the note as its justification. Allowed on vendor
+             *     finding, control review and data subject request tasks only, and not by the task's own
+             *     assignee while another member manages the program.
+             */
+            notRelevant?: boolean;
             /** @description Why the task can close, up to 2,000 characters. */
             note: string;
             workspaceId: string;
         };
         /** @enum {string} */
-        ClosedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof";
+        ClosedBy: "run" | "evidence" | "decision" | "not_relevant" | "effectiveness_review" | "without_proof";
         /**
          * @description Permanent closure timeliness recorded when a finding is marked fixed.
          * @enum {string}
@@ -15431,6 +15541,12 @@ export interface components {
             controlId: string;
             /** Format: int32 */
             controlRevision: number;
+        };
+        CompleteAdHocTask: {
+            memberId: string;
+            /** @description What was done, up to 2,000 characters. */
+            note?: string | null;
+            workspaceId: string;
         };
         CompleteFollowUp: {
             memberId: string;
@@ -25979,6 +26095,12 @@ export interface components {
             requirements: components["schemas"]["RequirementRef"][];
             /** @description The control's current title. */
             title: string;
+        };
+        MarkAdHocTaskNotRelevant: {
+            /** @description Why the task does not apply, up to 2,000 characters. */
+            justification: string;
+            memberId: string;
+            workspaceId: string;
         };
         /** @description Which items to mark as read: some by id, or every one. */
         MarkInboxReadRequest: {
@@ -39040,7 +39162,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -39146,7 +39268,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -39231,6 +39353,23 @@ export interface components {
         WorkspaceStatus: {
             /** @description The workspace's checks by their latest recorded result. */
             checks: components["schemas"]["CheckTotals"];
+        };
+        WriteAdHocTask: {
+            details?: string | null;
+            /** Format: date */
+            dueOn: string;
+            /**
+             * Format: int32
+             * @description Required when editing: the version the edit was made on.
+             */
+            expectedVersion?: number | null;
+            memberId: string;
+            ownerMemberId: string;
+            repeat: components["schemas"]["AdHocRepeat"];
+            /** @description Required when creating: a replay with the same request ID returns the task it created. */
+            requestId?: string | null;
+            title: string;
+            workspaceId: string;
         };
         WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
             /** @description Reuse this ID when retrying this exact submission. */
@@ -99916,6 +100055,404 @@ export interface operations {
                 };
             };
             /** @description Selection could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createAdHocTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteAdHocTask"];
+            };
+        };
+        responses: {
+            /** @description Request replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdHocTask"];
+                };
+            };
+            /** @description Task created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdHocTask"];
+                };
+            };
+            /** @description Invalid task, a past due date, or an owner who may not hold assigned work */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different task */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readAdHocTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdHocTask"];
+                };
+            };
+            /** @description Invalid task ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateAdHocTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteAdHocTask"];
+            };
+        };
+        responses: {
+            /** @description Task updated, or unchanged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdHocTask"];
+                };
+            };
+            /** @description Invalid task or an owner who may not hold assigned work */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The task changed since it was read (revision_changed) or is closed (remediation_conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeAdHocTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteAdHocTask"];
+            };
+        };
+        responses: {
+            /** @description Task completed, or the same completion replayed; a repeating task's next occurrence is opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdHocTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only the owner completes a task (remediation_not_assignee), or it is already closed (remediation_conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Completion could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    markAdHocTaskNotRelevant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkAdHocTaskNotRelevant"];
+            };
+        };
+        responses: {
+            /** @description Task closed as not relevant, or the same justification replayed; a repeating series ends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdHocTask"];
+                };
+            };
+            /** @description Invalid request or a missing justification */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Task unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The owner may not close their own task while another member manages the program (remediation_self_verification), or it is already closed (remediation_conflict) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Closure could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

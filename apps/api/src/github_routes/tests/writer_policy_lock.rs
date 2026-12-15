@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 182] {
+fn writers() -> [Writer; 186] {
     [
         Writer {
             name: "save an evidence form",
@@ -930,9 +930,7 @@ fn writers() -> [Writer; 182] {
             name: "mark a free-form task not relevant",
             method: Method::POST,
             path: "/api/work-items/ad-hoc/1/not-relevant",
-            body: |workspace, member| {
-                json!({"workspaceId": workspace, "memberId": member, "justification": "Lock test"})
-            },
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "justification": "Lock test"}),
             event: Some("work_marked_not_relevant"),
         },
         Writer {

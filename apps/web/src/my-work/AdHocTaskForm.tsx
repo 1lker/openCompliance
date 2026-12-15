@@ -139,7 +139,6 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         label="Task"
         value={title}
         onChange={(next) => { setTitle(next); requestId.current = createRequestId(); }}
-        maxLength={TITLE_MAX}
         hasAutoFocus
         isRequired
         isDisabled={busy}

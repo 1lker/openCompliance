@@ -67,8 +67,11 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/work-items/ad-hoc/{id}/not-relevant",
-            route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::ad_hoc::not_relevant)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                remediation_tasks::ad_hoc::not_relevant,
+            )
+            .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/reviews",

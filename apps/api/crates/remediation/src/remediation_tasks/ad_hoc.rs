@@ -223,16 +223,25 @@ struct Fields {
     repeat: AdHocRepeat,
 }
 
-async fn fields(db: &mut PgConnection, member: &Member, input: &WriteAdHocTask) -> Result<Fields, AppError> {
+async fn fields(
+    db: &mut PgConnection,
+    member: &Member,
+    input: &WriteAdHocTask,
+) -> Result<Fields, AppError> {
     bind_member(member, &input.workspace_id, &input.member_id)?;
     let title = text(&input.title, TITLE_MAX)?;
     let details = optional_text(input.details.as_deref(), TEXT_MAX)?;
     if !valid_id(&input.owner_member_id) {
         return Err(invalid());
     }
-    access::require_admitted_member(db, &member.workspace_id, &input.owner_member_id, &ASSIGNED_WORK)
-        .await
-        .map_err(|_| invalid_code(ErrorCode::InvalidRemediationOwner))?;
+    access::require_admitted_member(
+        db,
+        &member.workspace_id,
+        &input.owner_member_id,
+        &ASSIGNED_WORK,
+    )
+    .await
+    .map_err(|_| invalid_code(ErrorCode::InvalidRemediationOwner))?;
     Ok(Fields {
         title,
         details,
@@ -617,15 +626,22 @@ pub async fn not_relevant(
     let justification = text(&input.justification, TEXT_MAX)?;
     let open = lock_open(&mut tx, &member, id).await?;
     match open.outcome {
-        Some(AdHocOutcome::NotRelevant) if open.closure_note.as_deref() == Some(&justification) => {}
+        Some(AdHocOutcome::NotRelevant) if open.closure_note.as_deref() == Some(&justification) => {
+        }
         Some(_) => return Err(conflict(ErrorCode::RemediationConflict)),
         None => {
-            if open.owner_member_id == member.member_id
-                && another_manager(&mut tx, &member).await?
+            if open.owner_member_id == member.member_id && another_manager(&mut tx, &member).await?
             {
                 return Err(conflict(ErrorCode::RemediationSelfVerification));
             }
-            close(&mut tx, &member, id, AdHocOutcome::NotRelevant, Some(&justification)).await?;
+            close(
+                &mut tx,
+                &member,
+                id,
+                AdHocOutcome::NotRelevant,
+                Some(&justification),
+            )
+            .await?;
             record_event(&mut tx, &member, "work_marked_not_relevant").await?;
         }
     }
@@ -636,12 +652,15 @@ pub async fn not_relevant(
 
 /// Whether a member other than `member` manages the program, and so can decide instead of them.
 async fn another_manager(db: &mut PgConnection, member: &Member) -> Result<bool, AppError> {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {}", another_verifier("$2"))))
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .fetch_one(db)
-        .await
-        .map_err(database_unavailable)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        another_verifier("$2")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(db)
+    .await
+    .map_err(database_unavailable)
 }
 
 #[cfg(test)]
@@ -654,22 +673,43 @@ mod tests {
 
     #[test]
     fn a_task_that_does_not_repeat_has_no_next_occurrence() {
-        assert_eq!(AdHocRepeat::None.next_due(day(2026, 1, 1), day(2026, 1, 1)), None);
+        assert_eq!(
+            AdHocRepeat::None.next_due(day(2026, 1, 1), day(2026, 1, 1)),
+            None
+        );
     }
 
     #[test]
     fn the_next_occurrence_follows_the_previous_due_date() {
         let today = day(2026, 1, 5);
-        assert_eq!(AdHocRepeat::Weekly.next_due(day(2026, 1, 9), today), Some(day(2026, 1, 16)));
-        assert_eq!(AdHocRepeat::Monthly.next_due(day(2026, 1, 31), today), Some(day(2026, 2, 28)));
-        assert_eq!(AdHocRepeat::Quarterly.next_due(day(2026, 1, 9), today), Some(day(2026, 4, 9)));
-        assert_eq!(AdHocRepeat::Yearly.next_due(day(2026, 1, 9), today), Some(day(2027, 1, 9)));
+        assert_eq!(
+            AdHocRepeat::Weekly.next_due(day(2026, 1, 9), today),
+            Some(day(2026, 1, 16))
+        );
+        assert_eq!(
+            AdHocRepeat::Monthly.next_due(day(2026, 1, 31), today),
+            Some(day(2026, 2, 28))
+        );
+        assert_eq!(
+            AdHocRepeat::Quarterly.next_due(day(2026, 1, 9), today),
+            Some(day(2026, 4, 9))
+        );
+        assert_eq!(
+            AdHocRepeat::Yearly.next_due(day(2026, 1, 9), today),
+            Some(day(2027, 1, 9))
+        );
     }
 
     #[test]
     fn a_late_completion_never_opens_an_overdue_occurrence() {
         let today = day(2026, 3, 20);
-        assert_eq!(AdHocRepeat::Weekly.next_due(day(2026, 1, 1), today), Some(day(2026, 3, 26)));
-        assert_eq!(AdHocRepeat::Monthly.next_due(day(2026, 1, 20), today), Some(day(2026, 3, 20)));
+        assert_eq!(
+            AdHocRepeat::Weekly.next_due(day(2026, 1, 1), today),
+            Some(day(2026, 3, 26))
+        );
+        assert_eq!(
+            AdHocRepeat::Monthly.next_due(day(2026, 1, 20), today),
+            Some(day(2026, 3, 20))
+        );
     }
 }

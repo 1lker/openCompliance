@@ -21,7 +21,10 @@ impl Fixture {
         let response = self.app.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
     }
 
     /// The free-form task IDs in `cookie`'s own My work, across every group.
@@ -46,22 +49,33 @@ async fn a_repeating_task_lands_in_its_owners_work_and_comes_back_once_completed
     let w = f.workspace.clone();
     let operator = f.login(&w, "operator", Role::Operator, None).await;
     let owner = f.login(&w, "owner", Role::Operator, None).await;
-    sqlx::query(CONTRIBUTOR).bind(&w).bind("owner").execute(&f.pool).await.unwrap();
+    sqlx::query(CONTRIBUTOR)
+        .bind(&w)
+        .bind("owner")
+        .execute(&f.pool)
+        .await
+        .unwrap();
 
     let body = task(&w, "operator", "task-1", "owner", "monthly");
-    let (status, created) = f.call("/api/work-items/ad-hoc", &operator, Some(body.clone())).await;
+    let (status, created) = f
+        .call("/api/work-items/ad-hoc", &operator, Some(body.clone()))
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = created["id"].as_str().unwrap().to_owned();
     assert_eq!(created["outcome"], Value::Null);
     assert_eq!(created["repeat"], "monthly");
 
     // The same request replays the task it created; the same request ID with other fields is refused.
-    let (status, replayed) = f.call("/api/work-items/ad-hoc", &operator, Some(body.clone())).await;
+    let (status, replayed) = f
+        .call("/api/work-items/ad-hoc", &operator, Some(body.clone()))
+        .await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["id"], id.as_str());
     let mut reused = body;
     reused["title"] = json!("Something else");
-    let (status, refused) = f.call("/api/work-items/ad-hoc", &operator, Some(reused)).await;
+    let (status, refused) = f
+        .call("/api/work-items/ad-hoc", &operator, Some(reused))
+        .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
 
     assert_eq!(f.queued_tasks(&owner).await, vec![id.clone()]);
@@ -69,7 +83,11 @@ async fn a_repeating_task_lands_in_its_owners_work_and_comes_back_once_completed
     // Only the owner completes a task.
     let complete = format!("/api/work-items/ad-hoc/{id}/complete");
     let (status, refused) = f
-        .call(&complete, &operator, Some(json!({"workspaceId":w,"memberId":"operator"})))
+        .call(
+            &complete,
+            &operator,
+            Some(json!({"workspaceId":w,"memberId":"operator"})),
+        )
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "remediation_not_assignee");
@@ -86,7 +104,9 @@ async fn a_repeating_task_lands_in_its_owners_work_and_comes_back_once_completed
     assert_eq!(status, StatusCode::OK, "{again}");
     assert_eq!(again["nextTaskId"], next.as_str());
 
-    let (status, following) = f.call(&format!("/api/work-items/ad-hoc/{next}"), &owner, None).await;
+    let (status, following) = f
+        .call(&format!("/api/work-items/ad-hoc/{next}"), &owner, None)
+        .await;
     assert_eq!(status, StatusCode::OK, "{following}");
     assert_eq!(following["previousTaskId"], id.as_str());
     assert_eq!(following["outcome"], Value::Null);
@@ -102,10 +122,19 @@ async fn edits_name_the_version_they_read_and_contributors_reach_only_their_own_
     let operator = f.login(&w, "operator", Role::Operator, None).await;
     f.login(&w, "owner", Role::Operator, None).await;
     let other = f.login(&w, "other", Role::Operator, None).await;
-    sqlx::query(CONTRIBUTOR).bind(&w).bind("other").execute(&f.pool).await.unwrap();
+    sqlx::query(CONTRIBUTOR)
+        .bind(&w)
+        .bind("other")
+        .execute(&f.pool)
+        .await
+        .unwrap();
 
     let (status, created) = f
-        .call("/api/work-items/ad-hoc", &operator, Some(task(&w, "operator", "task-2", "owner", "none")))
+        .call(
+            "/api/work-items/ad-hoc",
+            &operator,
+            Some(task(&w, "operator", "task-2", "owner", "none")),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = created["id"].as_str().unwrap().to_owned();
@@ -124,30 +153,48 @@ async fn edits_name_the_version_they_read_and_contributors_reach_only_their_own_
     assert_eq!(stale["error"], "revision_changed");
 
     // A contributor reads another member's task like a missing one, and cannot write tasks.
-    let (status, missing) = f.call("/api/work-items/ad-hoc/999999999", &other, None).await;
+    let (status, missing) = f
+        .call("/api/work-items/ad-hoc/999999999", &other, None)
+        .await;
     let (status_other, hidden) = f.call(&path, &other, None).await;
-    assert_eq!((status, status_other), (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND));
+    assert_eq!(
+        (status, status_other),
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
+    );
     assert_eq!(missing, hidden);
     let (status, refused) = f
-        .call("/api/work-items/ad-hoc", &other, Some(task(&w, "other", "task-3", "other", "none")))
+        .call(
+            "/api/work-items/ad-hoc",
+            &other,
+            Some(task(&w, "other", "task-3", "other", "none")),
+        )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
 
     // An owner who may not hold assigned work is refused, and a past due date on a new task.
     let mut unknown = task(&w, "operator", "task-4", "nobody", "none");
-    let (status, _) = f.call("/api/work-items/ad-hoc", &operator, Some(unknown.clone())).await;
+    let (status, _) = f
+        .call("/api/work-items/ad-hoc", &operator, Some(unknown.clone()))
+        .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     unknown["ownerMemberId"] = json!("owner");
     unknown["dueOn"] = json!(due_in(-3));
-    let (status, past) = f.call("/api/work-items/ad-hoc", &operator, Some(unknown)).await;
+    let (status, past) = f
+        .call("/api/work-items/ad-hoc", &operator, Some(unknown))
+        .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{past}");
 
     // Another workspace's task answers exactly like a missing one.
     let elsewhere = access::random_token().unwrap();
     let foreign = f.login(&elsewhere, "operator", Role::Operator, None).await;
     let (status, foreign_body) = f.call(&path, &foreign, None).await;
-    let (status_missing, missing_body) = f.call("/api/work-items/ad-hoc/999999999", &foreign, None).await;
-    assert_eq!((status, status_missing), (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND));
+    let (status_missing, missing_body) = f
+        .call("/api/work-items/ad-hoc/999999999", &foreign, None)
+        .await;
+    assert_eq!(
+        (status, status_missing),
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
+    );
     assert_eq!(foreign_body, missing_body);
 }
 
@@ -160,22 +207,32 @@ async fn not_relevant_needs_a_justification_and_another_manager_when_the_task_is
     let manager = f.login(&w, "manager", Role::Operator, None).await;
 
     let (status, created) = f
-        .call("/api/work-items/ad-hoc", &operator, Some(task(&w, "operator", "task-5", "operator", "monthly")))
+        .call(
+            "/api/work-items/ad-hoc",
+            &operator,
+            Some(task(&w, "operator", "task-5", "operator", "monthly")),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let id = created["id"].as_str().unwrap().to_owned();
     let path = format!("/api/work-items/ad-hoc/{id}/not-relevant");
 
     let (status, _) = f
-        .call(&path, &manager, Some(json!({"workspaceId":w,"memberId":"manager","justification":"  "})))
+        .call(
+            &path,
+            &manager,
+            Some(json!({"workspaceId":w,"memberId":"manager","justification":"  "})),
+        )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let own = json!({"workspaceId":w,"memberId":"operator","justification":"No deploy keys any more."});
+    let own =
+        json!({"workspaceId":w,"memberId":"operator","justification":"No deploy keys any more."});
     let (status, refused) = f.call(&path, &operator, Some(own)).await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "remediation_self_verification");
 
-    let decided = json!({"workspaceId":w,"memberId":"manager","justification":"No deploy keys any more."});
+    let decided =
+        json!({"workspaceId":w,"memberId":"manager","justification":"No deploy keys any more."});
     let (status, closed) = f.call(&path, &manager, Some(decided)).await;
     assert_eq!(status, StatusCode::OK, "{closed}");
     assert_eq!(closed["outcome"], "not_relevant");
@@ -238,27 +295,50 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
         .await;
     assert_eq!(status, StatusCode::CREATED, "{review}");
     let (status, listed) = f
-        .call("/api/remediations?status=open&sourceKind=control_review", &operator, None)
+        .call(
+            "/api/remediations?status=open&sourceKind=control_review",
+            &operator,
+            None,
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{listed}");
     let review_task = listed["tasks"][0]["id"].as_str().unwrap().to_owned();
 
-    let failed = f.google_run("C03notrelevant", Utc::now() - Duration::hours(2), &[false], None).await;
+    let failed = f
+        .google_run(
+            "C03notrelevant",
+            Utc::now() - Duration::hours(2),
+            &[false],
+            None,
+        )
+        .await;
     let (status, check_task) = f
-        .call("/api/remediations", &operator, Some(assignment(&w, "nr-check", &failed, "owner", &due_in(14))))
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(assignment(&w, "nr-check", &failed, "owner", &due_in(14))),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{check_task}");
     let check_task = check_task["id"].as_str().unwrap().to_owned();
 
     let not_relevant = json!({"workspaceId":w,"memberId":"operator","note":"The accounts were already removed.","notRelevant":true});
     let (status, refused) = f
-        .call(&format!("/api/remediations/{check_task}/close"), &operator, Some(not_relevant.clone()))
+        .call(
+            &format!("/api/remediations/{check_task}/close"),
+            &operator,
+            Some(not_relevant.clone()),
+        )
         .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "remediation_not_eligible");
 
     let (status, closed) = f
-        .call(&format!("/api/remediations/{review_task}/close"), &operator, Some(not_relevant.clone()))
+        .call(
+            &format!("/api/remediations/{review_task}/close"),
+            &operator,
+            Some(not_relevant.clone()),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{closed}");
     assert_eq!(closed["closedBy"], "not_relevant");
@@ -267,6 +347,12 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
     // The same note without the flag is a different closure, not a replay.
     let mut plain = not_relevant;
     plain["notRelevant"] = json!(false);
-    let (status, _) = f.call(&format!("/api/remediations/{review_task}/close"), &operator, Some(plain)).await;
+    let (status, _) = f
+        .call(
+            &format!("/api/remediations/{review_task}/close"),
+            &operator,
+            Some(plain),
+        )
+        .await;
     assert_eq!(status, StatusCode::CONFLICT);
 }

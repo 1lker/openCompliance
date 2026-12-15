@@ -123,8 +123,14 @@ pub(crate) async fn close(
         .await
         .map_err(Error::InputStorage)?;
         if not_relevant {
-            access::event(tx, workspace, &member.member_id, "work_marked_not_relevant", None)
-                .await?;
+            access::event(
+                tx,
+                workspace,
+                &member.member_id,
+                "work_marked_not_relevant",
+                None,
+            )
+            .await?;
         }
         sqlx::query(
             "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
