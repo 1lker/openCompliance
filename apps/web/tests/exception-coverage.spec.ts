@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import { exceptionReasons, type CheckException, type CoveredRun, type CoveringException } from "../src/check-exceptions/transport";
+import { truncateMiddle } from "../src/ui/truncate";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "northwind", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -313,6 +314,9 @@ test("an approved exception lists the later runs it covered, newest first, with 
   await expect(items.first().getByRole("link")).toHaveAttribute("href", `/evidence?check=${later.id}`);
   await expect(items.first().getByText("Rule version 2026-10")).toBeVisible();
   await expect(section.getByText(coveredRuns[0]!.evidenceRevisionDigest)).toHaveCount(0);
+  // A run's fingerprint is plain monospace text in its row, shortened; a list row never carries a copy button.
+  await expect(items.first().locator(".oc-machine-text")).toHaveText(truncateMiddle(coveredRuns[0]!.evidenceRevisionDigest));
+  await expect(section.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
   await section.getByRole("button", { name: "Show older runs", exact: true }).click();
   await expect(items).toHaveCount(3);
   await expect(section.getByRole("button", { name: "Show older runs", exact: true })).toHaveCount(0);
