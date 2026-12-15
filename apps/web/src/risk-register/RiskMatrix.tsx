@@ -2,12 +2,10 @@ import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { InlineRow, TightStack } from "../ui/layout";
-import { StatusMark } from "../ui/status/StatusMark";
 import { riskLevels, type Risk, type RiskLevel } from "./transport";
 
 const levels: RiskLevel[] = ["low", "medium", "high"];
-const descending = [...levels].reverse();
-const rows = descending.map((likelihood) => ({ likelihood }));
+const rows = [...levels].reverse().map((likelihood) => ({ likelihood }));
 type MatrixRow = { likelihood: RiskLevel };
 export type MatrixCell = `${RiskLevel}-${RiskLevel}` | "unassessed";
 
@@ -31,12 +29,10 @@ export function withMatrix(href: string, cell: MatrixCell | null) {
   return cell ? `${href}${href.includes("?") ? "&" : "?"}matrix=${cell}` : href;
 }
 
-// The register's Rating facet uses the higher available level, even for a partial assessment.
-export function RiskRating({ risk }: { risk: Risk }) {
-  const rating = descending.find((level) => level === risk.likelihood || level === risk.impact);
-  if (!rating) return <Text type="supporting" color="secondary">Not assessed</Text>;
-  return <StatusMark form="badge" tone={rating === "high" ? "error" : rating === "medium" ? "warning" : "neutral"}
-    label={riskLevels[rating]} />;
+// Only a complete assessment belongs to a rated matrix cell.
+export function riskRatingLabel({ likelihood, impact }: Risk) {
+  if (!likelihood || !impact) return null;
+  return riskLevels[levels.indexOf(likelihood) > levels.indexOf(impact) ? likelihood : impact];
 }
 
 export default function RiskMatrix({ risks, selected, onChange }: {

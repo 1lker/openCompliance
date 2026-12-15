@@ -2,12 +2,12 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
-import { InlineFacts, InlineRow, RegisterTable, RowSummary } from "../ui/layout";
+import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
-import { RiskRating, withMatrix, type MatrixCell } from "./RiskMatrix";
+import { riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
 import type { Risk } from "./transport";
 
 function ownerFact(risk: Risk): string {
@@ -16,20 +16,22 @@ function ownerFact(risk: Risk): string {
   return status ? `${name} (${status})` : name;
 }
 
-/** The facts that sit under a risk's title: owner, likelihood and impact, treatment. */
+/** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
 function riskMetaFacts(risk: Risk) {
+  const rating = riskRatingLabel(risk);
+  const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
   return [
     ownerFact(risk),
-    riskRatingCompact(risk),
+    rating ? `${rating} risk (${inputs})` : (inputs ?? "Not assessed"),
     activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
   ];
 }
 
 /**
- * The Risk register as Controls' one-column list (list-row spec): each row is the risk's title with its rating
- * and status in the title line's end slot, over one muted line of owner, likelihood and impact, and treatment. The
+ * The Risk register as Controls' one-column list (list-row spec): each row is the risk's title with its lifecycle
+ * status in the title line's end slot, over one muted line of owner, likelihood and impact, and treatment. The
  * whole row opens the peek beside the list; below 640 px the title links straight to the full risk record.
  */
 export default function RiskRegisterTable({
@@ -93,12 +95,7 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RowSummary
         title={titleLink(risk)}
-        status={(
-          <InlineRow as="span">
-            <RiskRating risk={risk} />
-            <RiskStatusCell risk={risk} isOneLine />
-          </InlineRow>
-        )}
+        status={<RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
       />
     ),
