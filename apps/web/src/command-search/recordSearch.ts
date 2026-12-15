@@ -105,7 +105,7 @@ const kinds: readonly Kind[] = [
         group: "Evidence",
         icon: viewIcons.evidence,
         hint: check.repository,
-        href: hrefForViewSearch(openCheckSearch(evidencePageSearch(null, { q: query }), check)),
+        href: hrefForViewSearch(openCheckSearch(evidencePageSearch(null), check)),
       }));
     },
   },
@@ -120,6 +120,7 @@ const kinds: readonly Kind[] = [
         label: personName(person),
         group: "People",
         hint: person.department ?? undefined,
+        // People resolves a peek from the current page only. Keep the matching page in view.
         href: peopleHref({ ...route, peek: person.id }),
       }));
     },
@@ -129,7 +130,7 @@ const kinds: readonly Kind[] = [
     group: "Incidents",
     find: async (access, query, signal) => {
       const page = await listIncidents(access, { search: query }, signal);
-      const route = { ...parseIncidentsRegisterRoute(""), search: query };
+      const route = parseIncidentsRegisterRoute("");
       return page.incidents.slice(0, PER_KIND).map((incident) => ({
         id: `record:incident:${incident.id}`,
         label: incident.title,
@@ -144,13 +145,14 @@ const kinds: readonly Kind[] = [
     group: "Findings",
     find: async (access, query, signal) => {
       const page = await listExternalFindings({ q: query }, signal);
+      if (!page.access || !sameMemberScope(access, page.access)) return [];
       if (page.findings.some((finding) => finding.workspaceId !== access.workspaceId)) return [];
       return page.findings.slice(0, PER_KIND).map((finding) => ({
         id: `record:finding:${finding.id}`,
         label: finding.title,
         group: "Findings",
         icon: viewIcons.audits,
-        href: hrefForViewSearch(buildFindingsRouteSearch({ q: query, peekId: finding.id })),
+        href: hrefForViewSearch(buildFindingsRouteSearch({ peekId: finding.id })),
       }));
     },
   },

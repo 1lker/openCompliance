@@ -20409,6 +20409,7 @@ export interface components {
             title: string;
         };
         FindingPage: {
+            access: components["schemas"]["Member"];
             findings: components["schemas"]["Finding"][];
             nextAfter?: string | null;
             /** Format: int64 */
