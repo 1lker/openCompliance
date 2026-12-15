@@ -135,7 +135,7 @@ test("below 640 px the bar holds only the places the member's rail holds", { tag
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   const bar = tabBar(page);
-  await expect(bar.getByRole("link")).toHaveText(["My work"]);
+  await expect(bar.getByRole("link")).toHaveText(["Inbox", "My work"]);
   await bar.getByRole("button", { name: "More", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(sheet).toBeVisible();
@@ -154,7 +154,7 @@ test("with text at 200%, the bottom bar keeps each word whole and inside its ite
   await doubleTextSize(page);
 
   const bar = tabBar(page);
-  await expect(bar.getByRole("link")).toHaveText(["Home", "My work"]);
+  await expect(bar.getByRole("link")).toHaveText(["Inbox", "Home", "My work"]);
   // Nothing an item draws reaches past its own box, so no word sits on top of an icon or a neighbour.
   await expect.poll(() => bar.locator("a, button").evaluateAll((items) => items
     .filter((item) => {

@@ -99,6 +99,14 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             if method == "get" && template == "/api/ai-assistant" {
                 continue;
             }
+            // Every member reads their own notification choices and inbox.
+            if method == "get"
+                && (template == "/api/me/notifications/preferences"
+                    || template == "/api/me/inbox"
+                    || template == "/api/me/inbox/unread")
+            {
+                continue;
+            }
             let request = Request::builder()
                 .method(method.to_ascii_uppercase().as_str())
                 .uri(&uri)
