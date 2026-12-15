@@ -323,7 +323,7 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
         })
     };
     let path = format!("{VENDORS}/{}/reviews", vendor["id"].as_str().unwrap());
-    let (status, recorded) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review"))).await;
+    let (status, recorded) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review-record"))).await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
     assert_eq!(*s.reader.domains.lock().unwrap(), ["stale.example"]);
     let kept = &recorded["review"]["publicSignals"];
@@ -345,7 +345,7 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
     assert!(Utc::now() - oldest.parse::<chrono::DateTime<Utc>>().unwrap() < chrono::TimeDelta::seconds(60));
 
     // The same request again is the same review: nothing is read, nothing changes.
-    let (status, replayed) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review"))).await;
+    let (status, replayed) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review-record"))).await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["review"]["publicSignals"], *kept);
     assert_eq!(s.reader.domains.lock().unwrap().len(), 1);
@@ -357,7 +357,7 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
     let bare = s.fx.tier(&bare, "no", "no").await;
     let (status, approved) = s.fx.approve(&bare, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{approved}");
-    let (status, recorded) = s.fx.review(&approved["vendor"], "signals-review-bare", json!({})).await;
+    let (status, recorded) = s.fx.review(&approved["vendor"], "signals-review-bare-record", json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
     assert_eq!(recorded["review"]["publicSignals"], Value::Null);
 }
