@@ -81,7 +81,7 @@ export default function MapRequirementDrawer({
   }, [packsFailure]);
 
   const activePacks = useMemo(
-    () => (packs.data ?? []).filter((pack) => pack.active),
+    () => (packs.data ?? []).filter((pack) => pack.active && !pack.superseded),
     [packs.data],
   );
   const duplicateNames = useMemo(() => {
@@ -258,6 +258,12 @@ export default function MapRequirementDrawer({
         void invalidatePackReads(queryClient, access, chosenPack);
       }
       const code = apiErrorCode(failure);
+      if (code === "pack_superseded") {
+        void onSyncMappings();
+        void invalidatePackReads(queryClient, access, chosenPack);
+        setError("This earlier edition is read-only. Choose the latest edition.");
+        return;
+      }
       if (failure instanceof ApiError && failure.status === 404) {
         const outcome = await onSyncMappings();
         if (signal.aborted || outcome === "access") return;
