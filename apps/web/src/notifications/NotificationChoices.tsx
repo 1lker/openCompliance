@@ -135,14 +135,16 @@ function useUnsavedGuard(isDirty: boolean, subject: string) {
 }
 
 /** One kind of event's row: its in-app switch and its email menu, each named for the event. */
-function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, emailPurpose, onChange }: {
+function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, emailPurpose, inAppPurpose, onChange }: {
   category: NotificationCategory;
   inApp: boolean;
   choice: NotificationChoice;
   defaultChoice: NotificationChoice;
   defaultInApp: boolean;
-  /** How the menus are named: `how it reaches you` for a member, `default for members` for the defaults. */
+  /** How the email menu is named: `email` for a member, `default email for members` for the defaults. */
   emailPurpose: string;
+  /** How the in-app switch is named: `in the app` for a member, `in the app by default` for the defaults. */
+  inAppPurpose: string;
   onChange: (next: { inApp: boolean; choice: NotificationChoice }) => void;
 }) {
   const text = categoryText[category];
@@ -154,7 +156,7 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
         <InlineRow>
           <InlineRow as="span" wrap="nowrap">
             <Switch
-              label={`${text.label}: in the app`}
+              label={`${text.label}: ${inAppPurpose}`}
               isLabelHidden
               size="sm"
               value={inApp}
@@ -277,6 +279,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
                 defaultChoice={entry.defaultChoice}
                 defaultInApp={entry.defaultInApp}
                 emailPurpose="email"
+                inAppPurpose="in the app"
                 onChange={(next) => edit({
                   categories: current.categories.map((item) => (
                     item.category === entry.category ? { ...item, ...next } : item
@@ -391,6 +394,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
               defaultChoice={entry.productDefault}
               defaultInApp
               emailPurpose="default email for members"
+              inAppPurpose="in the app by default"
               onChange={(next) => setDraft(current.map((item) => (
                 item.category === entry.category ? { ...item, ...next } : item
               )))}
