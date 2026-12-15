@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -37,7 +36,7 @@ import {
   NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { FullPageState } from "../ui/states";
+import { FullPageState, Pager } from "../ui/states";
 import { viewLabel, views } from "../workspace-nav";
 import { roleStartView } from "../workspace-session/selectors";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -886,12 +885,14 @@ export default function ControlRegister({
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(totalPages > 1 || route.page > 1) ? (
-                <Pagination
+                <Pager
                   label="Controls pages"
                   page={route.page}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  itemCount={controls.length}
                   totalPages={totalPages}
+                  hasMore={state.hasMore}
                   isDisabled={filtering}
-                  onChange={() => undefined}
                   getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
                 />
               ) : undefined}
