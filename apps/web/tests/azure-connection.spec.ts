@@ -126,6 +126,11 @@ async function openConnectionMenu(page: Page) {
   await pageHeader(page).getByRole("button", { name: "Azure connection actions", exact: true }).click();
 }
 
+/** The value beside a fact's label, so a test pins the label and its value together. */
+function fact(scope: Locator, label: string) {
+  return scope.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+}
+
 async function mockSession(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
@@ -249,7 +254,9 @@ test("verification names the credential and each subscription's missing permissi
     verified += 1;
     return route.fulfill({ json: verification });
   });
+  const response = page.waitForResponse("**/api/connectors/azure/verify");
   await page.getByRole("button", { name: "Verify connection" }).click();
+  await response;
   const list = page.getByRole("list", { name: "Subscriptions verified" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("listitem").nth(1)).toContainText("Missing Microsoft.Security/pricings/read");
@@ -266,7 +273,7 @@ test("after Verify, the identity the connection signed in as is a fact under Acc
   const access = page.getByRole("region", { name: "Access" });
   await expect(access.getByText(identity)).toHaveCount(0);
   await access.getByRole("button", { name: "Verify connection" }).click();
-  await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
+  await expect(fact(access, "Identity used")).toContainText(identity);
   await expect.poll(() => horizontalOverflow(page)).toBe(0);
   await expectAccessible(page);
 });
@@ -280,6 +287,26 @@ test("a verification that names no identity adds no identity fact", async ({ pag
   await verified;
   await expect(page.getByRole("list", { name: "Subscriptions verified" })).toBeVisible();
   await expect(access.locator("dt", { hasText: /^Identity used$/ })).toHaveCount(0);
+});
+
+test("a later verify that fails does not leave the earlier identity on screen", async ({ page }) => {
+  await openConnection(page, configured);
+  const identity = "oc-reader@example-project.onmicrosoft.com";
+  let posts = 0;
+  await page.route("**/api/connectors/azure/verify", (route) => {
+    posts += 1;
+    return posts === 1
+      ? route.fulfill({ json: { ...verification, identity } })
+      : route.fulfill({ status: 502, json: { error: "upstream_error" } });
+  });
+  const access = page.getByRole("region", { name: "Access" });
+  await access.getByRole("button", { name: "Verify connection" }).click();
+  await expect(fact(access, "Identity used")).toContainText(identity);
+  await access.getByRole("button", { name: "Verify connection" }).click();
+  await expect(access.getByRole("alert").filter({ hasText: "could not be verified" })).toBeVisible();
+  await expect(access.locator("dt", { hasText: /^Identity used$/ })).toHaveCount(0);
+  await expect(access.getByText(identity)).toHaveCount(0);
+  expect(posts).toBe(2);
 });
 
 test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {

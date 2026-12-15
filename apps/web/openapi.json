@@ -17236,7 +17236,7 @@
             }
           },
           "409": {
-            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "The connector is disconnected, or was disconnected while it was verified (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -104829,6 +104829,7 @@
           "credentialSource",
           "schedule",
           "health",
+          "disconnected",
           "lastRun",
           "projects"
         ],
@@ -104848,6 +104849,10 @@
                 "type": "null"
               }
             ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen. No scheduled run\nstarts, and Run now and Verify are refused, until it is reconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -105056,7 +105061,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Null while the schedule is off."
+            "description": "Null while the schedule is off or the connector is disconnected."
           }
         }
       },

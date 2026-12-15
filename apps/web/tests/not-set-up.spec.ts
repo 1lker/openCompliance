@@ -77,7 +77,7 @@ const notSetUpConnectors: ReadonlyArray<{
       access: operator, configured: false,
       tests: [{ ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" }],
       scopeKind: null, scope: [], serviceAccount: null, credentialSource: null, schedule: null,
-      health: "not_configured", lastRun: null, projects: [],
+      health: "not_configured", lastRun: null, projects: [], disconnected: false,
     },
   },
   {

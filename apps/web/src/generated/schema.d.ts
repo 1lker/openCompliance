@@ -20106,6 +20106,11 @@ export interface components {
             access: components["schemas"]["Member"];
             configured: boolean;
             credentialSource: components["schemas"]["GoogleCloudCredentialSource"] | null;
+            /**
+             * @description True when the connector was disconnected on the Connectors screen. No scheduled run
+             *     starts, and Run now and Verify are refused, until it is reconnected.
+             */
+            disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             lastRun: components["schemas"]["GoogleCloudRun"] | null;
             /**
@@ -20162,7 +20167,7 @@ export interface components {
             intervalHours: number;
             /**
              * Format: date-time
-             * @description Null while the schedule is off.
+             * @description Null while the schedule is off or the connector is disconnected.
              */
             nextRunAt: string | null;
         };
@@ -50206,7 +50211,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description The connector is disconnected, or was disconnected while it was verified (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
