@@ -13,7 +13,7 @@ export type TimelineChange = {
   /** The value before this revision. Left out for a fact that only has a value now, such as a reason. */
   before?: ReactNode;
   after: ReactNode;
-  /** Long text: the old and new values stack under `Was` and `Now`, instead of one `old → new` line. */
+  /** Long text: the old and new values take a line each, after `Was` and `Now`, instead of one `old → new` line. */
   isProse?: boolean;
 };
 
@@ -32,6 +32,8 @@ export type TimelineEntryProps = {
   children?: ReactNode;
   /** The whole revision, behind `Show full revision`. */
   full?: ReactNode;
+  /** The toggle's text when one list holds several entries that need telling apart, such as `Show full revision 2`. */
+  fullLabel?: string;
 };
 
 /**
@@ -40,7 +42,16 @@ export type TimelineEntryProps = {
  * the rest of the revision behind a closed `Show full revision`. Every revision history draws its entries with it,
  * so the same kind of entry reads the same on every record.
  */
-export function TimelineEntry({ title, status, meta, changes, noChanges, children, full }: TimelineEntryProps) {
+export function TimelineEntry({
+  title,
+  status,
+  meta,
+  changes,
+  noChanges,
+  children,
+  full,
+  fullLabel = "Show full revision",
+}: TimelineEntryProps) {
   const heading = <Text weight="semibold">{title}</Text>;
   return (
     <ContentStack>
@@ -61,7 +72,7 @@ export function TimelineEntry({ title, status, meta, changes, noChanges, childre
       ) : null}
       {children}
       {full && (
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
+        <Collapsible defaultIsOpen={false} trigger={<Text as="span">{fullLabel}</Text>}>
           {full}
         </Collapsible>
       )}
@@ -74,14 +85,14 @@ function ChangeValue({ change }: { change: TimelineChange }) {
   if (change.isProse) {
     return (
       <TightStack>
-        <TightStack>
+        <InlineRow wrap="nowrap" fill="end" vAlign="start">
           <Text type="supporting" color="secondary">Was</Text>
           {change.before}
-        </TightStack>
-        <TightStack>
+        </InlineRow>
+        <InlineRow wrap="nowrap" fill="end" vAlign="start">
           <Text type="supporting" color="secondary">Now</Text>
           {change.after}
-        </TightStack>
+        </InlineRow>
       </TightStack>
     );
   }

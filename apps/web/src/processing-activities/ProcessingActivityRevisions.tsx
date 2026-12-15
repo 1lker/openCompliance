@@ -158,6 +158,7 @@ function RevisionEntry({
           isProse: row.isProse,
         }))
         : undefined}
+      fullLabel={`Show full revision ${revision.revision}`}
       full={snapshotRows.length > 0 && (
         <Facts placement="stack" aria-label="Full revision">
           {snapshotRows.map((row) => (
