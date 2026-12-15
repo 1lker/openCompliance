@@ -340,7 +340,9 @@ async fn a_user_listing_that_did_not_finish_changes_no_inventory_account() {
         .await
         .unwrap()
     };
-    let start = chrono::Utc::now() - chrono::Duration::hours(3);
+    // Whole seconds, so the stored time reads back exactly.
+    let start =
+        chrono::DateTime::from_timestamp(chrono::Utc::now().timestamp() - 3 * 3600, 0).unwrap();
     let both = vec![
         ("u-jane".to_owned(), "active".to_owned()),
         ("u-omar".to_owned(), "active".to_owned()),
@@ -356,7 +358,7 @@ async fn a_user_listing_that_did_not_finish_changes_no_inventory_account() {
     )
     .await;
     assert_eq!(accounts().await, both);
-    assert_eq!(sync().await.0, true);
+    assert_eq!(sync().await, (true, Some(start)));
 
     // A user listing that failed records the attempt and misses no account.
     record_user_listing(
@@ -367,12 +369,7 @@ async fn a_user_listing_that_did_not_finish_changes_no_inventory_account() {
     )
     .await;
     assert_eq!(accounts().await, both);
-    let (complete, completed_at) = sync().await;
-    assert!(!complete);
-    assert_eq!(
-        completed_at.map(|at| at.timestamp_micros()),
-        Some(start.timestamp_micros())
-    );
+    assert_eq!(sync().await, (false, Some(start)));
 
     // The next complete listing reconciles again.
     record_user_listing(
@@ -389,5 +386,8 @@ async fn a_user_listing_that_did_not_finish_changes_no_inventory_account() {
             ("u-omar".to_owned(), "active".to_owned()),
         ]
     );
-    assert_eq!(sync().await.0, true);
+    assert_eq!(
+        sync().await,
+        (true, Some(start + chrono::Duration::hours(2)))
+    );
 }
