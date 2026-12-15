@@ -29,6 +29,7 @@ async fn record_consent(
             member: &member.member_id,
         },
         collection,
+        &Err(SourceError::Unavailable),
         &fake_google::all_scopes(),
         collect::health_after(collection),
         chrono::Utc::now(),
@@ -266,4 +267,127 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
         },
     )
     .await;
+}
+
+/// A Google Workspace user as the Directory lists one.
+fn directory_user(id: &str, email: &str) -> open_compliance_google_workspace::users::User {
+    serde_json::from_value(json!({
+        "id": id, "customerId": "C1", "isAdmin": false, "suspended": false, "archived": false,
+        "isEnrolledIn2Sv": true, "isEnforcedIn2Sv": false, "primaryEmail": email,
+        "name": { "fullName": "Synthetic User" }, "orgUnitPath": "/Sales",
+    }))
+    .unwrap()
+}
+
+/// Records an unattended collection whose user listing read `users` at `at`.
+async fn record_user_listing(
+    pool: &PgPool,
+    workspace: &str,
+    users: Result<Vec<open_compliance_google_workspace::users::User>, SourceError>,
+    at: chrono::DateTime<chrono::Utc>,
+) {
+    let collection = Collection {
+        administrators: Err(SourceError::Unavailable),
+        accounts: Err(SourceError::Unavailable),
+    };
+    let mut tx = pool.begin().await.unwrap();
+    collect::record(
+        &mut tx,
+        workspace,
+        "C1",
+        collect::Trigger::Schedule,
+        &collection,
+        &users,
+        &fake_google::all_scopes(),
+        collect::health_after(&collection),
+        at,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_user_listing_that_did_not_finish_changes_no_inventory_account() {
+    let pool =
+        crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL")
+            .await;
+    let workspace = access::random_token().unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    access::grant(&mut tx, &workspace, "owner", Role::Operator, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let accounts = || async {
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT provider_id, state FROM assets
+             WHERE workspace_id = $1 AND kind = 'account' ORDER BY provider_id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let sync = || async {
+        sqlx::query_as::<_, (bool, Option<chrono::DateTime<chrono::Utc>>)>(
+            "SELECT complete, completed_at FROM asset_syncs
+             WHERE workspace_id = $1 AND provider = 'google_workspace' AND source = 'C1'
+               AND kind = 'account'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    // Whole seconds, so the stored time reads back exactly.
+    let start =
+        chrono::DateTime::from_timestamp(chrono::Utc::now().timestamp() - 3 * 3600, 0).unwrap();
+    let both = vec![
+        ("u-jane".to_owned(), "active".to_owned()),
+        ("u-omar".to_owned(), "active".to_owned()),
+    ];
+    record_user_listing(
+        &pool,
+        &workspace,
+        Ok(vec![
+            directory_user("u-jane", "jane@northwind.example"),
+            directory_user("u-omar", "omar@northwind.example"),
+        ]),
+        start,
+    )
+    .await;
+    assert_eq!(accounts().await, both);
+    assert_eq!(sync().await, (true, Some(start)));
+
+    // A user listing that failed records the attempt and misses no account.
+    record_user_listing(
+        &pool,
+        &workspace,
+        Err(SourceError::RateLimited),
+        start + chrono::Duration::hours(1),
+    )
+    .await;
+    assert_eq!(accounts().await, both);
+    assert_eq!(sync().await, (false, Some(start)));
+
+    // The next complete listing reconciles again.
+    record_user_listing(
+        &pool,
+        &workspace,
+        Ok(vec![directory_user("u-omar", "omar@northwind.example")]),
+        start + chrono::Duration::hours(2),
+    )
+    .await;
+    assert_eq!(
+        accounts().await,
+        vec![
+            ("u-jane".to_owned(), "not_seen".to_owned()),
+            ("u-omar".to_owned(), "active".to_owned()),
+        ]
+    );
+    assert_eq!(
+        sync().await,
+        (true, Some(start + chrono::Duration::hours(2)))
+    );
 }

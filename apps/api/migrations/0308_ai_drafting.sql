@@ -136,5 +136,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'program_profile_updated', 'finding_template_created', 'finding_template_updated',
     'finding_template_deleted', 'isms_register_recorded',
     'ai_drafting_settings_read', 'ai_drafting_settings_saved',
-    'ai_drafting_test_requested', 'ai_policy_draft_requested', 'ai_answer_requested'
+    'ai_drafting_test_requested', 'ai_policy_draft_requested', 'ai_answer_requested',
+    'asset_recorded', 'asset_updated', 'asset_retired'
 ));

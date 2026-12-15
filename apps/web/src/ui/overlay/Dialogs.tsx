@@ -442,10 +442,7 @@ export function ConfirmDialog({
   return portalTarget ? createPortal(alertNode, portalTarget) : alertNode;
 }
 
-/**
- * Dirty-close confirmation used by `FormDialog` (and `ReasonDialog`), matching `FormDrawer`'s
- * discard prompt (DESIGN.md 1.6).
- */
+/** Dirty-close confirmation used by `FormDialog` (and `ReasonDialog`) and `FormDrawer` (DESIGN.md 1.6). */
 export function DiscardChangesDialog({
   isOpen,
   subject,

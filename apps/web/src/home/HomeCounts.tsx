@@ -1,8 +1,9 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, type ReactNode } from "react";
-import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
+import { Fragment, useCallback, useEffect } from "react";
+import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
 import { dayBefore } from "../audit-engagements/assurance";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
@@ -16,10 +17,10 @@ import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, RingStatCard, StatTile, Tile, TileGrid, WideTile } from "../ui/layout";
+import { ContentStack, EmptyState, InlineRow, ProgressRing, Region, StatTile, TightStack, Tile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckCounts } from "../WorkspaceOverview";
+import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -70,49 +71,6 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
     <EmptyState variant="first-use" placement="region">
       No checks recorded yet.{!isRoleRestricted(access, "connectors") && <> <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link></>}
     </EmptyState>
-  );
-}
-
-/**
- * One row per active framework: how ready it is, the percentage always with its count, linked to the framework.
- * With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
- * earlier result, or say they have none. While they load, the skeleton keeps as many rows as this device last saw,
- * so the work queue beneath does not move when they arrive; the first time, it keeps one.
- */
-function FrameworkCounts({ access, active, failed, loaded, extra }: {
-  access: WorkspaceAccess;
-  active: PackSummary[];
-  failed: boolean;
-  loaded: boolean;
-  /** A tile that follows the framework tiles in the same grid (the next audit). */
-  extra?: ReactNode;
-}) {
-  const extraGrid = extra && <TileGrid maxColumns={3} aria-label="Readiness">{extra}</TileGrid>;
-  if (!loaded) {
-    return (
-      <>
-        {failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />}
-        {extraGrid}
-      </>
-    );
-  }
-  if (active.length === 0) {
-    return (
-      <>
-        {!isRoleRestricted(access, "frameworks") && (
-          <EmptyState variant="first-use" placement="region">
-            No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
-          </EmptyState>
-        )}
-        {extraGrid}
-      </>
-    );
-  }
-  return (
-    <TileGrid maxColumns={3} aria-label="Readiness">
-      {active.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
-      {extra}
-    </TileGrid>
   );
 }
 
@@ -222,25 +180,42 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
   );
 }
 
-/** Checks passing of all checks as a ring, with the other results named beside it. */
-function ChecksPassingCard({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
+/** The ring shows the share passing. Its centre supplies one denominator for all the result links. */
+function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
   const { total, passed, failed, insufficientEvidence } = overview;
-  const rest = [
-    failed > 0 && `${failed} failed`,
-    insufficientEvidence > 0 && `${insufficientEvidence} insufficient evidence`,
-  ].filter((fact): fact is string => Boolean(fact));
-  const link = isRoleRestricted(access, "evidence")
-    ? {}
-    : { href: workspaceHref("evidence", { result: "passed" }), linkLabel: `Checks passing: ${passed} of ${total}` };
+  const notApplicable = Math.max(0, total - failed - insufficientEvidence - passed);
+  const results: [CheckStatus, number][] = [
+    ["failed", failed],
+    ["insufficient_evidence", insufficientEvidence],
+    ["passed", passed],
+  ];
+  if (notApplicable > 0) results.push(["not_applicable", notApplicable]);
+  const canOpen = !isRoleRestricted(access, "evidence");
+  const denominator = ` of ${total} ${total === 1 ? "check" : "checks"}`;
   return (
-    <RingStatCard
-      {...link}
-      label={<Text color="secondary">Checks passing</Text>}
-      ring={{ value: passed, max: total, centre: passed, caption: `of ${total}`, label: `Checks passing: ${passed} of ${total}` }}
-      context={rest.length > 0
-        ? rest.map((fact) => <Text key={fact} color="secondary">{fact}</Text>)
-        : <Text color="secondary">Every check passes</Text>}
-    />
+    <Tile>
+      <Text>Checks</Text>
+      <InlineRow role="group" aria-label="Check results">
+        <ProgressRing value={passed} max={total} centre={total} caption="total" label={`Checks passing: ${passed} of ${total}`} />
+        <TightStack>
+          {results.map(([result, count]) => {
+            const label = CHECK_RESULT_FORMS[result].label;
+            const line = (
+              <InlineRow as="span">
+                <Text hasTabularNumbers>{count}<VisuallyHidden>{denominator}</VisuallyHidden></Text>
+                {count > 0 ? <CheckResultBadge result={result} /> : <Text color="secondary">{label}</Text>}
+              </InlineRow>
+            );
+            return canOpen ? (
+              <Link key={result} color="inherit" href={workspaceHref("evidence", { result })} label={`${label}: ${count}${denominator}`}>
+                {line}
+              </Link>
+            ) : <Fragment key={result}>{line}</Fragment>;
+          })}
+          {passed === total && <Text type="supporting" color="secondary">Every check passes</Text>}
+        </TightStack>
+      </InlineRow>
+    </Tile>
   );
 }
 
@@ -287,7 +262,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
   const { active, failed, withdrawn, loaded, loadedAt } = useFrameworkCounts(access, onAccessChange);
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn;
   const milestone = access.workspaceId !== "demo" ? overview?.nextAuditMilestone ?? undefined : undefined;
-  const nextAudit = milestone && <NextAuditTile access={access} milestone={milestone} />;
+  const frameworks = showsFrameworks && loaded ? active : [];
   return (
     <Region
       title="Coverage"
@@ -298,15 +273,22 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       ])}
     >
       <ContentStack>
-        {overview && hasChecks && (
-          <TileGrid maxColumns={3} aria-label="Readiness at a glance">
-            <ChecksPassingCard access={access} overview={overview} />
+        {!hasChecks && <NoChecks access={access} />}
+        {(hasChecks || frameworks.length > 0 || milestone) && (
+          <TileGrid maxColumns={hasChecks ? 2 : 3} aria-label={frameworks.length || milestone ? "Readiness" : "Checks"}>
+            {overview && hasChecks && <ChecksTile access={access} overview={overview} />}
+            {frameworks.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
+            {milestone && <NextAuditTile access={access} milestone={milestone} />}
           </TileGrid>
         )}
-        {overview && hasChecks ? <CheckCounts access={access} overview={overview} /> : <NoChecks access={access} />}
-        {showsFrameworks ? (
-          <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} extra={nextAudit} />
-        ) : nextAudit && <TileGrid maxColumns={3} aria-label="Readiness">{nextAudit}</TileGrid>}
+        {showsFrameworks && !loaded && (
+          failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />
+        )}
+        {showsFrameworks && loaded && active.length === 0 && !isRoleRestricted(access, "frameworks") && (
+          <EmptyState variant="first-use" placement="region">
+            No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
+          </EmptyState>
+        )}
       </ContentStack>
     </Region>
   );

@@ -1328,8 +1328,7 @@ test("supports J/K peek stepping, Browser Back, peek links and quick filters, an
   await expect(nonconformityPeek).toBeVisible();
   await page.clock.runFor(250);
   const nonconformityLink = nonconformityPeek.getByRole("link", { name: "Open nonconformity", exact: true });
-  await expect(nonconformityLink).toHaveAttribute("href", /section=corrective-actions/);
-  await expect(nonconformityLink).toHaveAttribute("href", /nonconformity=21/);
+  await expect(nonconformityLink).toHaveAttribute("href", "/corrective-actions?nonconformity=21");
 
   // Sign-in throttling: dedicated PeekBlock without duplicate collapsible in Record and details (`showExpandableDetails={false}`).
   await page.keyboard.press("j");

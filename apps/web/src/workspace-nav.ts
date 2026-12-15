@@ -1,6 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
+import { resolveActiveSectionId, visibleAuditsSections } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import {
@@ -345,6 +346,8 @@ export const workflowNavGroups = [
       "vendors",
       "incidents",
       "changes",
+      "access-reviews",
+      "internal-audits",
       "privacy",
     ],
   },
@@ -387,6 +390,8 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
+  "access-reviews": "check",
+  "internal-audits": "success",
   privacy: PrivacyIcon,
   audits: AuditsIcon,
   "trust-center": TrustCenterIcon,
@@ -457,7 +462,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   audits: "audits",
   engagements: "audits",
   "internal-audits": "audits",
-  "access-reviews": "audits",
+  "access-reviews": "access-reviews",
   questionnaires: "audits",
   findings: "audits",
   "trust-center": "trust-center",
@@ -496,6 +501,7 @@ export type ResolvedNavGroup = {
 };
 
 export type ResolveWorkflowNavOptions = {
+  search?: string;
   /** True when at least one privacy framework (`eu-gdpr`, `uk-gdpr`, `tr-kvkk`) is active. */
   privacyActive?: boolean;
   /** True when the workspace has at least one data subject request or processing activity. */
@@ -530,7 +536,9 @@ export function resolveWorkflowNavGroups(
   const allowedViews = new Set<ViewKey>(
     roleViewKeys[access.role].filter((key) => !isRoleRestricted(access, key)),
   );
-  const selectedKey = activeRailKey(currentView);
+  const correctiveActions = currentView === "internal-audits"
+    && resolveActiveSectionId(currentView, options?.search ?? "", access) === "corrective-actions";
+  const selectedKey = correctiveActions ? "internal-audits" : activeRailKey(currentView);
   const showPrivacy = shouldShowPrivacyRailItem(access, options, selectedKey);
   const connectorsHref = resolveConnectorsRailHref(access);
 
@@ -547,9 +555,12 @@ export function resolveWorkflowNavGroups(
         } else if (!allowedViews.has(itemKey)) {
           continue;
         }
+        if (itemKey === "audits" && !visibleAuditsSections(access).length) continue;
+        // Only the corrective actions section of the shared governance view lives under Program.
+        if (itemKey === "internal-audits") href = workspaceHref(itemKey, { section: "corrective-actions" });
         items.push({
           key: itemKey,
-          label: viewLabel(itemKey, access),
+          label: itemKey === "internal-audits" ? "Corrective actions" : viewLabel(itemKey, access),
           href,
           icon: viewIcons[itemKey],
           isSelected: selectedKey === itemKey,
@@ -702,7 +713,7 @@ export function areaBreadcrumbsForView(
   }
   if (view === "access-reviews") {
     return [
-      { label: "Audits", href: views.audits.href },
+      { label: "Program" },
       { label: "Access reviews", href: workspaceHref("access-reviews") },
     ];
   }

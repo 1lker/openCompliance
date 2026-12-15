@@ -3,6 +3,7 @@
 //! tests of other connectors. It uses `core` and the two client crates only.
 
 pub mod admin_roster;
+pub mod asset_inventory;
 pub mod checks;
 pub mod collection_catch_up;
 pub mod connector_contract;
