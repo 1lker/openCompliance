@@ -165,6 +165,12 @@ export const LIFECYCLES = {
     removal_open: attention("Removal open"),
     removed: done("Removed"),
   },
+  asset: {
+    active: on("Active"),
+    not_seen: attention("Not seen"),
+    removed: attention("Removed"),
+    retired: plain("Retired"),
+  },
   repository: {
     selected: on("Selected"),
     out_of_scope: plain("Out of scope"),

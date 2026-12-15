@@ -75,6 +75,7 @@ export const viewPaths = {
   tests: "/tests",
   "prowler-scans": "/connectors/prowler-scans",
   "connector-coverage": "/connectors/coverage",
+  assets: "/connectors/assets",
   "processing-activities": "/privacy/processing-activities",
   "data-subject-requests": "/privacy/requests",
   vulnerabilities: "/vulnerabilities",
@@ -90,6 +91,8 @@ const vulnerabilityRecordPath = /^\/vulnerabilities\/([^/]+)$/;
 const vulnerabilityRecordSearchKey = "vulnerability";
 const prowlerScanRecordPathPrefix = `${viewPaths["prowler-scans"]}/`;
 const prowlerScanRecordSearchKey = "scan";
+const assetRecordPathPrefix = `${viewPaths.assets}/`;
+const assetRecordSearchKey = "asset";
 const controlRecordPathPrefix = `${viewPaths.controls}/`;
 const controlPathSearchKey = "controlId";
 const policyRecordPathPrefix = `${viewPaths.policies}/`;
@@ -219,6 +222,18 @@ function prowlerScanRecordIdForPath(path: string): string | undefined {
   }
 }
 
+function assetRecordIdForPath(path: string): string | undefined {
+  if (!path.startsWith(assetRecordPathPrefix)) return undefined;
+  const segment = path.slice(assetRecordPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    // Keep malformed percent-encoding as-is so the record screen treats it as not found.
+    return segment;
+  }
+}
+
 function legacyProwlerScanRecordIdForPath(path: string): string | undefined {
   if (!path.startsWith(legacyProwlerScanRecordPathPrefix)) return undefined;
   const segment = path.slice(legacyProwlerScanRecordPathPrefix.length);
@@ -246,6 +261,7 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
   return viewByPath.get(path)
     ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined)
     ?? (prowlerScanRecordIdForPath(path) !== undefined ? "prowler-scans" : undefined)
+    ?? (assetRecordIdForPath(path) !== undefined ? "assets" : undefined)
     ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined)
     ?? (policyRecordIdForPath(path) !== undefined ? "policies" : undefined);
 }
@@ -269,6 +285,11 @@ export function workspaceHref(view: WorkspaceView, params?: Record<string, strin
 /** Link to one vulnerability record page (`/vulnerabilities/<id>`). */
 export function vulnerabilityRecordHref(id: string, params?: Record<string, string> | URLSearchParams): string {
   return withQuery(`${viewPaths.vulnerabilities}/${encodeURIComponent(id)}`, new URLSearchParams(params));
+}
+
+/** Link to one asset's record page (`/connectors/assets/<id>`). */
+export function assetRecordHref(id: string, params?: Record<string, string> | URLSearchParams): string {
+  return withQuery(`${viewPaths.assets}/${encodeURIComponent(id)}`, new URLSearchParams(params));
 }
 
 /** Link to one Prowler scan record page (`/connectors/prowler-scans/<id>`). */
@@ -310,6 +331,13 @@ export function hrefForViewSearch(search: string): string {
     if (scanId && !scanId.includes("/")) {
       params.delete(prowlerScanRecordSearchKey);
       return withQuery(`${viewPaths["prowler-scans"]}/${encodeURIComponent(scanId)}`, params);
+    }
+  }
+  if (view === "assets") {
+    const assetId = params.get(assetRecordSearchKey);
+    if (assetId && !assetId.includes("/")) {
+      params.delete(assetRecordSearchKey);
+      return withQuery(`${viewPaths.assets}/${encodeURIComponent(assetId)}`, params);
     }
   }
   if (view === "changes" && params.has("changeId")) {
@@ -379,6 +407,10 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     if (scanId !== undefined && scanId !== "$scanId") {
       params.set(prowlerScanRecordSearchKey, scanId);
     }
+  }
+  if (view === "assets") {
+    const assetId = assetRecordIdForPath(path);
+    if (assetId !== undefined && assetId !== "$assetId") params.set(assetRecordSearchKey, assetId);
   }
   if (view === "changes") {
     const changeId = changeDetailSegment(path);
