@@ -49824,6 +49824,77 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/policy-acknowledgements/acknowledge-all": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "acknowledgeAllAssignedPolicies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAllPolicies"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Each listed assignment acknowledged with the same evidence as one at a time, or skipped with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcknowledgeAllResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid binding, assignment ID or digest, no assignments, more than 500, or an assignment listed twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Acknowledgements could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/policy-acknowledgements/{id}": {
       "get": {
         "tags": [
@@ -50006,6 +50077,93 @@
           },
           "500": {
             "description": "Acknowledgement could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/policy-acknowledgements/{id}/pdf": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "downloadAssignedPolicyPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy acknowledgement assignment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF of the exact assigned published policy text",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assignment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Live assignment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assigned revision could not be read, verified or written as PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -53423,6 +53581,193 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/import": {
+      "post": {
+        "tags": [
+          "control_register::policies::import"
+        ],
+        "operationId": "importProgramPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original draft for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New policy draft with the file's text as Markdown, titled by its first heading or file name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid binding, file name or base64, or a file with no text (document_empty)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for a different file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The text is longer than a policy may be, or a part of the Word file unpacks past the request limit (document_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not a .md, .markdown or .docx file, Markdown that is not UTF-8, or a .docx that is not a ZIP archive (document_type_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A Word file that cannot be read (archive_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/in-force/pdf": {
+      "get": {
+        "tags": [
+          "control_register::policies::pdf"
+        ],
+        "operationId": "downloadPoliciesInForcePdf",
+        "responses": {
+          "200": {
+            "description": "One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No policy has a revision in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policies could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
     "/api/program/policies/reassign-owner": {
       "post": {
         "tags": [
@@ -56265,6 +56610,112 @@
           },
           "500": {
             "description": "Revision could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/revisions/{revision}/pdf": {
+      "get": {
+        "tags": [
+          "control_register::policies::pdf"
+        ],
+        "operationId": "downloadProgramPolicyRevisionPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Approved revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF of the policy text after its owner, approval record and dates",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision not approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revision could not be read or written as PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -77763,6 +78214,79 @@
           "completed"
         ]
       },
+      "AcknowledgeAllItem": {
+        "type": "object",
+        "description": "One outstanding assignment and the digest of the revision text its reader was shown.",
+        "required": [
+          "id",
+          "revisionDigest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revisionDigest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcknowledgeAllPolicies": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "assignments"
+        ],
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcknowledgeAllItem"
+            },
+            "description": "1 to 500 distinct assignments of the signed-in member.",
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcknowledgeAllResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "acknowledged",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "acknowledged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementAssignment"
+            },
+            "description": "Every assignment this request acknowledged, also on an exact retry."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedAcknowledgement"
+            }
+          }
+        }
+      },
       "AcknowledgePolicy": {
         "type": "object",
         "required": [
@@ -77804,6 +78328,15 @@
             "format": "int64"
           }
         }
+      },
+      "AcknowledgementSkipReason": {
+        "type": "string",
+        "description": "Why an assignment of an acknowledge-all request was not acknowledged: it is no longer assigned\nto the member, the revision text changed since it was shown, or another request already\nacknowledged it.",
+        "enum": [
+          "unavailable",
+          "changed",
+          "already_acknowledged"
+        ]
       },
       "Activation": {
         "type": "object",
@@ -116705,6 +117238,36 @@
             "$ref": "#/components/schemas/ImportSource"
           }
         ]
+      },
+      "ImportPolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "fileName",
+          "fileContent"
+        ],
+        "properties": {
+          "fileContent": {
+            "type": "string",
+            "description": "The file's bytes, base64-encoded (standard alphabet, padded)."
+          },
+          "fileName": {
+            "type": "string",
+            "description": "The file's name. Its extension says how it is read: `.md` or `.markdown` as UTF-8\nMarkdown, `.docx` as a Word document."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ImportPreview": {
         "type": "object",
@@ -160707,6 +161270,21 @@
           "not_open",
           "unchanged"
         ]
+      },
+      "SkippedAcknowledgement": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AcknowledgementSkipReason"
+          }
+        }
       },
       "SkippedControlOwner": {
         "type": "object",
