@@ -180,7 +180,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let (status, saved) = call(&app, &templates, &operator, Some(template.clone())).await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
-        call(&app, &templates, &operator, Some(template)).await,
+        call(&app, &templates, &operator, Some(template.clone())).await,
         (StatusCode::OK, saved.clone())
     );
     assert_eq!(
@@ -191,6 +191,81 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, &templates, &foreign, None).await,
         (StatusCode::OK, json!([]))
     );
+
+    let item = format!("{templates}/{}", saved["id"].as_str().unwrap());
+    let mut change = template.clone();
+    change["requestId"] = json!("reply-two");
+    change["revision"] = json!(1);
+    change["message"] = json!("Please confirm the new scope.");
+    assert_eq!(
+        call(&app, &templates, &operator, Some(change.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut foreign_change = change.clone();
+    foreign_change["workspaceId"] = json!(other_workspace);
+    for method in ["PUT", "DELETE"] {
+        let send = |path: String, cookie: &str, body: &Value| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(
+            send(item.clone(), &auditor, &change)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        for path in [item.clone(), format!("{templates}/missing")] {
+            let response = send(path, &foreign, &foreign_change).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert_eq!(
+                to_bytes(response.into_body(), 1024).await.unwrap(),
+                r#"{"error":"not_found"}"#
+            );
+        }
+    }
+    let (status, updated) = edit(&app, &item, &operator, change.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["revision"], 2);
+    assert_eq!(updated["message"], change["message"]);
+    assert_eq!(
+        edit(&app, &item, &operator, change.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    for (revision, expected) in [(1, StatusCode::CONFLICT), (2, StatusCode::NO_CONTENT)] {
+        change["revision"] = json!(revision);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::delete(&item)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, &operator)
+                    .body(Body::from(change.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+    assert_eq!(
+        call(&app, &templates, &operator, Some(template)).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(call(&app, &templates, &auditor, None).await.1, json!([]));
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'operator' AND kind LIKE 'finding_template_%'")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(events, 3);
 
     let mut invalid_roles = create.clone();
     invalid_roles["testerMemberId"] = json!("foreign-tester");
@@ -238,6 +313,18 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
             .await
             .0,
         StatusCode::BAD_REQUEST
+    );
+    let mut malformed = regression.clone();
+    malformed["regressionOf"] = json!("\0");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(malformed)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&app, FINDINGS, &tester, Some(regression.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
     );
     let mut foreign_regression = regression.clone();
     foreign_regression["workspaceId"] = json!(other_workspace);

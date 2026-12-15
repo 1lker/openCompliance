@@ -9,6 +9,8 @@ pub const ID_MAX: usize = 64;
 pub const TITLE_MAX: usize = 160;
 /// Longest narrative text field (objective, scope, rationale, follow-up, note), in characters.
 pub const TEXT_MAX: usize = 2000;
+/// Reply templates must fit the shortest destination, a resolution note.
+pub const REVIEW_MESSAGE_MAX: usize = 1000;
 /// Longest optional external identifier or reference code, in characters.
 pub const EXTERNAL_CODE_MAX: usize = 64;
 /// Longest contact email address, in characters (RFC 5321 forward-path limit).
@@ -67,6 +69,8 @@ pub struct ApiLimits {
     /// Maximum length in characters of narrative text, rationale, or follow-up text (`2000`).
     #[schema(minimum = 2000, maximum = 2000, default = 2000)]
     pub text_max: usize,
+    #[schema(minimum = 1000, maximum = 1000, default = 1000)]
+    pub review_message_max: usize,
     /// Maximum length in characters of an optional external reference code (`64`).
     #[schema(minimum = 64, maximum = 64, default = 64)]
     pub external_code_max: usize,
@@ -108,6 +112,7 @@ impl ApiLimits {
             id_max: ID_MAX,
             title_max: TITLE_MAX,
             text_max: TEXT_MAX,
+            review_message_max: REVIEW_MESSAGE_MAX,
             external_code_max: EXTERNAL_CODE_MAX,
             email_max: EMAIL_MAX,
             body_limit_1k: BODY_LIMIT_1K,

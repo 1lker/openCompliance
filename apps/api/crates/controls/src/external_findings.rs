@@ -506,7 +506,13 @@ pub async fn create(
     input.binding.authorize(&member)?;
     input.title = text(&input.title, TITLE_MAX)?;
     input.scope = text(&input.scope, TEXT_MAX)?;
-    if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
+    if input
+        .regression_of
+        .as_deref()
+        .is_some_and(|id| !valid_id(id))
+        || !valid_id(&input.tester_member_id)
+        || !valid_id(&input.remediation_owner_member_id)
+    {
         return Err(invalid());
     }
     let finding = sqlx::query_as::<_, Finding>(sqlx::AssertSqlSafe(format!(

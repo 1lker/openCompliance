@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 177] {
     [
         Writer {
             name: "record a remediation fix",
@@ -256,6 +256,42 @@ fn writers() -> [Writer; 174] {
                 })
             },
             event: Some("risk_revised"),
+        },
+        Writer {
+            name: "create a message template",
+            method: Method::POST,
+            path: "/api/external-findings/message-templates",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "reply-lock",
+                    "title": "Scope", "message": "Confirm the scope.", "revision": 1
+                })
+            },
+            event: Some("finding_template_created"),
+        },
+        Writer {
+            name: "update a message template",
+            method: Method::PUT,
+            path: "/api/external-findings/message-templates/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "reply-lock",
+                    "title": "Scope", "message": "Confirm the scope.", "revision": 1
+                })
+            },
+            event: Some("finding_template_updated"),
+        },
+        Writer {
+            name: "delete a message template",
+            method: Method::DELETE,
+            path: "/api/external-findings/message-templates/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "reply-lock",
+                    "title": "Scope", "message": "Confirm the scope.", "revision": 1
+                })
+            },
+            event: Some("finding_template_deleted"),
         },
         Writer {
             name: "edit an external finding",

@@ -295,7 +295,13 @@ pub async fn resolve(
     let resolution_note = payload
         .resolution_note
         .as_deref()
-        .map(|value| validation::multiline_text(value, 1000, ErrorCode::InvalidRequest))
+        .map(|value| {
+            validation::multiline_text(
+                value,
+                crate::limits::REVIEW_MESSAGE_MAX,
+                ErrorCode::InvalidRequest,
+            )
+        })
         .transpose()?;
     mutate(
         &state,

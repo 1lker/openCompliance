@@ -152,6 +152,8 @@ define_openapi! {
         check_review::resolve,
         external_findings::templates::list_templates,
         external_findings::templates::create_template,
+        external_findings::templates::update_template,
+        external_findings::templates::delete_template,
         external_findings::list,
         external_findings::create,
         external_findings::read,
