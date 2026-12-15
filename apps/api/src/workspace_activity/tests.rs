@@ -3039,11 +3039,12 @@ async fn every_labelled_kind_can_be_inserted_under_the_installed_access_events_c
     .await
     .unwrap();
     let kinds: Vec<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind).collect();
-    let inserted = sqlx::query("INSERT INTO pg_temp.access_events (kind) SELECT unnest($1::text[])")
-        .bind(&kinds)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    let inserted =
+        sqlx::query("INSERT INTO pg_temp.access_events (kind) SELECT unnest($1::text[])")
+            .bind(&kinds)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
     assert_eq!(inserted.rows_affected(), kinds.len() as u64);
     tx.rollback().await.unwrap();
 }
