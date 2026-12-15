@@ -9,9 +9,8 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
 import { useAssetCacheSync } from "./queries";
 import { recordSystem, tagProblem, type AssetDetail } from "./transport";
+import { ASSET_DESCRIPTION_MAX, ASSET_NAME_MAX } from "../shared/limits";
 
-const NAME_MAX = 300;
-const DESCRIPTION_MAX = 2000;
 
 /** A year from today, as a UTC day: when a new system is reviewed first unless the member picks another day. */
 function aYearFromToday(): string {
@@ -71,8 +70,8 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
   const name = fields.name.trim();
   const description = fields.description.trim();
   const missing = !name ? "Enter the system's name."
-    : [...name].length > NAME_MAX ? `Keep the name to ${NAME_MAX} characters.`
-      : [...description].length > DESCRIPTION_MAX ? `Keep the description to ${DESCRIPTION_MAX.toLocaleString("en")} characters.`
+    : [...name].length > ASSET_NAME_MAX ? `Keep the name to ${ASSET_NAME_MAX} characters.`
+      : [...description].length > ASSET_DESCRIPTION_MAX ? `Keep the description to ${ASSET_DESCRIPTION_MAX.toLocaleString("en")} characters.`
         : !fields.reviewDueOn ? "Choose when it is reviewed next."
           : tagProblem(fields.classification);
   const isDirty = (Object.keys(fields) as (keyof Fields)[])

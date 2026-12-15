@@ -56,10 +56,10 @@ import {
   type AssetEvent,
   type AssetState,
 } from "./transport";
+import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
 
-const DESCRIPTION_MAX = 2000;
 
 function Classification({ tags }: { tags: readonly string[] }) {
   return tags.length > 0 ? <Text>{tags.join(", ")}</Text> : <Text color="secondary">No tags</Text>;
@@ -140,7 +140,12 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
 
 function History({ asset, history }: { asset: Asset; history: readonly AssetEvent[] }) {
   if (history.length === 0) {
-    return <EmptyState isCompact headingLevel={2} title="No history yet" />;
+    return <EmptyState
+        isCompact
+        headingLevel={2}
+        title="No history yet"
+        description="Changes to this asset will appear here."
+      />;
   }
   const source = sourceLabel(asset);
   return (
@@ -217,8 +222,8 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onAccessChange }: {
       : task === "description" ? description.trim() !== (asset.description ?? "")
         : reviewDueOn !== (asset.reviewDueOn ?? null);
   const problem = task === "classification" ? tagProblem(tags)
-    : task === "description" && [...description.trim()].length > DESCRIPTION_MAX
-      ? `Keep the description to ${DESCRIPTION_MAX.toLocaleString("en")} characters.`
+    : task === "description" && [...description.trim()].length > ASSET_DESCRIPTION_MAX
+      ? `Keep the description to ${ASSET_DESCRIPTION_MAX.toLocaleString("en")} characters.`
       : task === "review" && !reviewDueOn ? "Choose when it is reviewed next." : null;
 
   function submit() {

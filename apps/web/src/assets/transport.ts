@@ -4,6 +4,7 @@ import type { ConnectorProvider } from "../connectors/transport";
 import { requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isRecord, isTimestamp } from "../shared/decoders";
+import { ASSET_PAGE_SIZE, ASSET_TAGS_MAX, ASSET_TAG_MAX } from "../shared/limits";
 
 export type Asset = components["schemas"]["Asset"];
 export type AssetKind = components["schemas"]["AssetKind"];
@@ -21,10 +22,10 @@ export const ASSET_KINDS = ["repository", "account", "device", "system"] as cons
 export const ASSET_STATES = ["active", "not_seen", "removed", "retired"] as const satisfies readonly AssetState[];
 export const ASSET_ATTENTIONS = ["unowned", "unscoped", "review_due"] as const satisfies readonly AssetAttention[];
 /** The server's page size: a list page holds at most this many assets. */
-export const ASSET_PAGE_SIZE = 200;
+export { ASSET_PAGE_SIZE };
 /** The most classification tags one asset carries, and the longest tag, as the server takes them. */
-export const MAX_TAGS = 8;
-export const MAX_TAG_LENGTH = 40;
+export const MAX_TAGS = ASSET_TAGS_MAX;
+export const MAX_TAG_LENGTH = ASSET_TAG_MAX;
 
 export const kindLabels: Record<AssetKind, string> = {
   repository: "Repository",
