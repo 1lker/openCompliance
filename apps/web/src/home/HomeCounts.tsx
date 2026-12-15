@@ -11,12 +11,12 @@ import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { myWorkQuery } from "../my-work/queries";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
-import { ContentStack, EmptyState, InlineFacts, Region, RingStatCard, StatTile, Tile, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, Region, RingStatCard, StatTile, Tile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -167,24 +167,26 @@ function FrameworkTile({ access, pack }: { access: WorkspaceAccess; pack: PackSu
 }
 
 /** Compare UTC calendar days, including the last day of an audit period in its displayed range. */
-function milestoneCountdown(milestone: NextAuditMilestone) {
+function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
   const day = milestone.kind === "period_ends" ? dayBefore(milestone.date) : milestone.date;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(asOf).toISOString().slice(0, 10);
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
   if (!Number.isFinite(days) || days < 0) return null;
-  if (days === 0) return "Today";
+  if (days === 0) return "today";
   const duration = days === 1 ? "1 day" : `${days} days`;
-  if (milestone.kind === "period_starts") return `Starts in ${duration}`;
-  return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `In ${duration}`;
+  return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `in ${duration}`;
 }
 
 function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
   const canOpen = !isRoleRestricted(access, "engagements");
+  // Observe the queue already fetched by HomeQueue. Never start a second read or use the device clock.
+  const queue = useQuery({ ...myWorkQuery(access), enabled: false, select: (work) => work.asOf });
   // Read only register summaries. An engagement's pinned evidence does not belong on Home.
   const summary = useQuery({
     queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
     enabled: canOpen,
+    refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       let after: string | undefined;
       do {
@@ -198,30 +200,25 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
     },
   });
   const audit = canOpen && !summary.isError ? summary.data : null;
-  const when = milestoneDate(milestone);
-  const countdown = milestoneCountdown(milestone);
-  const period = audit && (audit.asOfOn
-    ? `As of ${formatDate(audit.asOfOn)}`
-    : `${formatDate(audit.periodFrom)} – ${formatDate(dayBefore(audit.periodUntil))}`);
-  const showPeriod = period && milestone.kind !== "as_of";
-  const periodMilestone = milestone.kind === "period_ends" || milestone.kind === "period_starts";
+  const countdown = queue.isSuccess ? milestoneCountdown(milestone, queue.data) : null;
+  const when = countdown ? `${milestoneDate(milestone)} (${countdown})` : milestoneDate(milestone);
   const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
   const progress = audit && reviewed != null
     ? audit.reviewItems === 0 ? "No review items" : `${reviewed} of ${reviewed + audit.itemsToReview} reviewed`
     : null;
   const flagged = audit?.flaggedItems ? `${audit.flaggedItems} flagged` : null;
+  const review = [progress, flagged].filter(Boolean).join(", ");
   const link = canOpen ? {
     href: workspaceHref("engagements", { engagement: milestone.engagementId }),
-    linkLabel: [`Next audit: ${title}`, when, showPeriod && period, countdown, progress, flagged].filter(Boolean).join(", "),
+    linkLabel: [`Next audit: ${title}`, when, review].filter(Boolean).join(", "),
   } : {};
   return (
-    <Tile {...link}>
-      <InlineFacts items={["Next audit", countdown]} />
-      <Text>{title}</Text>
-      {showPeriod && <Text type="supporting" color="secondary">{period}</Text>}
-      {(!showPeriod || !periodMilestone) && <Text type="supporting" color="secondary">{when}</Text>}
-      {progress && <InlineFacts items={[progress, flagged]} />}
-    </Tile>
+    <WideTile
+      {...link}
+      label={<Text type="supporting" color="secondary">Next audit</Text>}
+      value={<Text>{title}</Text>}
+      facts={review ? [when, review] : [when]}
+    />
   );
 }
 

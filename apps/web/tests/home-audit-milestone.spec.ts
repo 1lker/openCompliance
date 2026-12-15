@@ -102,12 +102,16 @@ test("names the nearest open audit engagement milestone on Home", async ({ page 
   await expect(main).not.toContainText(operator.workspaceId);
 });
 
-test("counts down to the inclusive period end and uses the matching review totals", { tag: "@narrow" }, async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-12-30T23:59:00Z"));
+test("uses the server day for the inclusive end and keeps the milestone beside matching review totals", async ({ page }) => {
+  // The browser is already in January. The server still has one day until 31 December.
+  await page.clock.setFixedTime(new Date("2027-01-02T00:00:00Z"));
   const milestone = {
     engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
   } as const;
   await routeHome(page, operator, milestone);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: { ...emptyMyWork, asOf: "2026-12-30T23:59:00Z" },
+  }));
   const audit = {
     id: milestone.engagementId, title: milestone.engagementTitle, workspaceId: operator.workspaceId,
     state: "in_review", periodState: "in_progress", periodFrom: "2026-12-01", periodUntil: milestone.date,
@@ -121,10 +125,10 @@ test("counts down to the inclusive period end and uses the matching review total
   }));
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(coverage).toContainText("1 day left");
-  await expect(coverage).toContainText("1 Dec 2026 – 31 Dec 2026");
   await expect(coverage).toContainText("2 of 3 reviewed");
   await expect(coverage).toContainText("1 flagged");
+  await expect(coverage).toContainText("Period ends 31 Dec 2026 (1 day left)");
+  await expect(coverage).not.toContainText("1 Dec 2026 –");
 });
 
 test("formats a point-in-time audit milestone and updates when access end is nearest", async ({ page }) => {
@@ -180,11 +184,16 @@ test("opens the engagement from the Next audit tile for a member who can open en
   };
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, controlOwner, milestone);
+  let summaryReads = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/audit-engagements") summaryReads += 1;
+  });
   await page.goto("/");
   const ownerCoverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(ownerCoverage).toContainText("2026 SOC 2 Type 2");
   await expect(ownerCoverage).toContainText("31 Dec 2026");
   await expect(ownerCoverage.getByRole("link", { name: /^Next audit:/ })).toHaveCount(0);
+  expect(summaryReads).toBe(0);
 });
 
 test("falls back cleanly with a quiet title-only header when no open audit engagement milestone is returned", async ({ page }) => {
