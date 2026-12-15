@@ -18,6 +18,7 @@ import { PageHostProvider } from "./ui/layout/PageHostContext";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { auditsListTabs } from "./audits/AuditsShell";
 import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
+import { PageUnavailable } from "./routes/ViewUnavailable";
 
 export interface ExternalFindingsProps {
   access: WorkspaceAccess;
@@ -159,12 +160,7 @@ export default function ExternalFindings({
   if (vm.listState.kind === "unavailable") {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="External findings unavailable"
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

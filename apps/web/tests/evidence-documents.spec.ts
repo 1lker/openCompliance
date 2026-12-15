@@ -471,7 +471,7 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
   await page.goto("/evidence?section=documents");
 
   const denied = page.getByRole("alert").filter({
-    has: page.getByRole("heading", { level: 2, name: "Documents unavailable" }),
+    has: page.getByRole("heading", { level: 2, name: "View unavailable" }),
   });
   await expect(denied).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
@@ -631,7 +631,7 @@ test("a later page read for a search that is no longer current is dropped, and i
     await olderPages.shift()!.fulfill(stale).catch(() => undefined);
     await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
     await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Documents unavailable" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
     await expect(page).not.toHaveURL(/[?&]page=/);
   }
 });

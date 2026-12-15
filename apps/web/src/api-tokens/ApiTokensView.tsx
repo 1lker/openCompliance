@@ -33,6 +33,7 @@ import ApiTokenValueDialog from "./ApiTokenValueDialog";
 import CreateApiTokenDrawer, { type CreateApiTokenPreset } from "./CreateApiTokenDrawer";
 import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport";
 import { isFailure, useApiTokens, type ApiTokenFailure } from "./useApiTokens";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const CREATE_API_TOKEN_BUTTON_ID = "create-api-token";
 
@@ -356,13 +357,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   if (vm.status === "unavailable") {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="API tokens unavailable"
-          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

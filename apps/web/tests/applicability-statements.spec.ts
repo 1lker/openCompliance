@@ -233,7 +233,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await page.goto("/?view=applicability-statements");
   const open = () => openStatementFromList(page, header.title);
   const next = () => page.getByRole("button", { name: "Go to next page" }).click();
-  const unavailable = page.getByRole("heading", { name: "Applicability statements unavailable" });
+  const unavailable = page.getByRole("heading", { name: "View unavailable" });
   const reopen = async () => {
     await page.getByRole("button", { name: "Recheck access" }).click();
     await expect(page.getByRole("list", { name: "Statement controls" })).toBeVisible();
@@ -285,7 +285,7 @@ test("clears statement details on an unreadable older success and blocks restric
   await openStatementFromList(page, header.title);
   await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
   await page.getByRole("button", { name: "Go to next page" }).click();
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   const operatorReads = reads;
   active = undefined;

@@ -39,6 +39,7 @@ import {
   type RetentionRuleSummary,
   type RetentionTab,
 } from "./types";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const RETENTION_TABS: readonly RetentionTab[] = ["rules", "preview", "holds", "tombstones"];
 const HOLD_STATUSES: readonly LegalHoldStatusFilter[] = ["active", "released", "all"];
@@ -231,15 +232,7 @@ export default function EvidenceRetentionPage({
         type="register"
         title="Evidence retention"
       >
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Evidence retention unavailable"
-          description="Could not confirm access to evidence retention in this workspace."
-          action={onAccessChange
-            ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
-            : undefined}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

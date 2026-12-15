@@ -1,11 +1,13 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
+import GdprOverview from "../gdpr/GdprOverview";
+import { gdprKeys } from "../gdpr/queries";
+import { isGdprFramework } from "../gdpr/transport";
 import Iso27001IsmsWorkspace from "../iso27001-isms/Iso27001IsmsWorkspace";
 import { iso27001IsmsKeys, iso27001ReadinessQuery } from "../iso27001-isms/queries";
 import { ISO27001_PACK_KEY, parseIso27001Route, type Iso27001Section } from "../iso27001-isms/route";
@@ -37,6 +39,7 @@ import { parseMissingPart } from "./Readiness";
 import { REQUIREMENT_FACETS } from "./requirementDetails";
 import { packKey, parsePackKey, setActivation, type PackKey, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export type IsoFrameworkSection = Iso27001Section | "requirements";
 
@@ -76,6 +79,25 @@ export function isIso27001Pack(pack: PackKey): boolean {
   return pack.origin === ISO27001_PACK_KEY.origin
     && pack.framework === ISO27001_PACK_KEY.framework
     && pack.edition === ISO27001_PACK_KEY.edition;
+}
+
+/** True when `pack` is a shipped GDPR pack (EU or UK), whose page opens on the GDPR overview. */
+export function isGdprPack(pack: PackKey): boolean {
+  return pack.origin === "shipped" && isGdprFramework(pack.framework);
+}
+
+type FrameworkTab = "overview" | "requirements" | "applicability";
+
+/**
+ * The tab of an active non-ISO framework page: `tab=applicability`, else Requirements. A GDPR pack opens on its
+ * Overview unless the URL names Requirements (`tab=requirements`) or carries a requirement tree parameter.
+ */
+function resolveFrameworkTab(pack: PackKey, params: URLSearchParams): FrameworkTab {
+  const tab = params.get("tab");
+  if (tab === "applicability") return "applicability";
+  if (!isGdprPack(pack)) return "requirements";
+  if (tab === "requirements" || hasRequirementTreeParam(params)) return "requirements";
+  return "overview";
 }
 
 function isIsoFrameworkSection(value: string | null): value is IsoFrameworkSection {
@@ -198,6 +220,9 @@ export default function FrameworkPageShell({
       if (isIso27001Pack(updated)) {
         void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
       }
+      if (isGdprPack(updated) && isGdprFramework(updated.framework)) {
+        void queryClient.invalidateQueries({ queryKey: gdprKeys.readiness(access, updated.framework), exact: true });
+      }
       setActivateOpen(false);
       showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`));
     },
@@ -214,6 +239,20 @@ export default function FrameworkPageShell({
       const nextPack = parsePackKey(nextParams.get("pack"));
       if (nextPack && isIso27001Pack(nextPack) && !nextParams.has("section")) {
         nextParams.set("section", "requirements");
+      }
+      onNavigateSearch(`?${nextParams}`, options);
+    },
+    [onNavigateSearch],
+  );
+
+  // A GDPR page's Requirements tab keeps `tab=requirements` while its tree changes the URL, so clearing a filter
+  // stays on Requirements instead of returning to the Overview.
+  const handleGdprRequirementsNavigateSearch = useCallback(
+    (nextSearch: string, options?: NavigateSearchOptions) => {
+      const nextParams = new URLSearchParams(nextSearch);
+      const nextPack = parsePackKey(nextParams.get("pack"));
+      if (nextPack && isGdprPack(nextPack) && !nextParams.has("tab")) {
+        nextParams.set("tab", "requirements");
       }
       onNavigateSearch(`?${nextParams}`, options);
     },
@@ -275,12 +314,7 @@ export default function FrameworkPageShell({
             </Breadcrumbs>
           )}
         >
-          <EmptyState
-            title="Frameworks unavailable"
-            headingLevel={2}
-            description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-            actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-          />
+          <PageUnavailable />
         </Page>
       </PageHostProvider>
     );
@@ -469,12 +503,17 @@ export default function FrameworkPageShell({
     );
   }
 
-  // Case C — Any other ACTIVE framework: Requirements and Applicability tabs in place.
-  const activeTab: "requirements" | "applicability" =
-    params.get("tab") === "applicability" ? "applicability" : "requirements";
+  // Case C — Any other ACTIVE framework: Requirements and Applicability tabs in place, and a GDPR pack's Overview
+  // before them.
+  const activeTab = resolveFrameworkTab(pack, params);
   const viewingStatement = activeTab === "applicability" && params.has("statement");
+  const isGdpr = isGdprPack(pack) && isGdprFramework(pack.framework);
+  const requirementsHref = isGdpr
+    ? workspaceHref("frameworks", { pack: targetKey, tab: "requirements" })
+    : packHref(pack);
   const frameworkSections = [
-    { id: "requirements", label: "Requirements", href: packHref(pack) },
+    ...(isGdpr ? [{ id: "overview", label: "Overview", href: packHref(pack) }] : []),
+    { id: "requirements", label: "Requirements", href: requirementsHref },
     { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
   ];
   const frameworkTabs = (
@@ -502,6 +541,8 @@ export default function FrameworkPageShell({
             onNavigateSearch={onNavigateSearch}
             onAccessChange={onAccessChange}
           />
+        ) : activeTab === "overview" && isGdprFramework(pack.framework) ? (
+          <GdprOverview access={access} framework={pack.framework} requirementsHref={requirementsHref} />
         ) : (
           <GapView
             access={access}
@@ -510,7 +551,7 @@ export default function FrameworkPageShell({
             requirement={params.get("requirement")}
             missing={parseMissingPart(params.get("missing"))}
             period={params.get("period")}
-            onNavigateSearch={onNavigateSearch}
+            onNavigateSearch={isGdpr ? handleGdprRequirementsNavigateSearch : onNavigateSearch}
             onAccessChange={onAccessChange}
             onAddStarter={onAddStarter}
             additions={additions}

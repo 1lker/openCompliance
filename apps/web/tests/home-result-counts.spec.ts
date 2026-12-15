@@ -79,6 +79,36 @@ async function routeHomeAndEvidence(page: Page, checks: readonly Check[]) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: summarize(checks, operator) }));
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [...checks] } }));
+  // The opened check shows its review beside it. A review 404 would mean the check left this workspace, and
+  // Evidence would read its page again to find out.
+  await page.route("**/api/checks/*/review", (route) => {
+    const checkId = new URL(route.request().url()).pathname.split("/")[3];
+    const check = checks.find((candidate) => candidate.id === checkId);
+    return check
+      ? route.fulfill({ json: {
+        ...operator, checkId: check.id, evidenceRevisionDigest: `sha256:${"4e".repeat(32)}`, disposition: "pending_review",
+        currentDisposition: null, dispositionHistory: [], followUps: [], evidence: check,
+      } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) => route.fulfill({
+    json: { access: operator, originalDigest: `sha256:${"4e".repeat(32)}`, redactions: [], nextBefore: null },
+  }));
+  await page.route("**/api/checks/*/exceptions*", (route) => route.fulfill({
+    json: {
+      access: operator,
+      checkId: new URL(route.request().url()).pathname.split("/")[3],
+      evidenceRevisionDigest: `sha256:${"4e".repeat(32)}`,
+      eligible: true,
+      exception: null,
+      earlier: [],
+      earlierNextBefore: null,
+      latestExpiresAt: "2027-06-10T00:00:00Z",
+      maximumMonths: 6,
+      coveredBy: null,
+      proposalWaitsFor: null,
+    },
+  }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: emptyMyWork }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [] } }));
   await page.route("**/api/workspace/activity*", (route) => route.fulfill({
@@ -255,15 +285,11 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("result"));
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
   await expect(checkRows(page)).toHaveCount(checks.length);
-  // Evidence reads its page and the opened check once more while the view settles, and that second check read can
-  // land after the rows show: count from when every page read has its check read and no further read arrives.
-  let lastReads = "";
-  await expect.poll(() => {
-    const reads = `${requests.length}/${detailRequests.length}`;
-    const settled = reads === lastReads && requests.length === detailRequests.length;
-    lastReads = reads;
-    return settled;
-  }, { intervals: [500] }).toBe(true);
+  // One page read and one opened-check read per view: Failed, Not applicable, Passed, reload, Back, Clear filters.
+  await expect.poll(() => detailRequests.length).toBe(6);
+  expect(requests.map((url) => url.searchParams.get("result"))).toEqual([
+    "failed", "not_applicable", "passed", "passed", "not_applicable", null,
+  ]);
 
   // Search checks is debounced at 150 ms, trims URL writes, and skips whitespace-only and trailing-space no-ops.
   const searchInput = page.getByRole("searchbox", { name: "Search checks" });

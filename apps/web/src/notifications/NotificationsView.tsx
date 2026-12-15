@@ -37,6 +37,7 @@ import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
 import { choiceLabel, MyNotificationChoices, WorkspaceNotificationDefaults } from "./NotificationChoices";
 import type { Loaded, NotificationsController } from "./useNotifications";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const NOTIFICATIONS_DESCRIPTION = "Which events reach you, and how: as they happen, in your digest, or not at all.";
 
@@ -529,11 +530,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
     return (
       <Page type="settings">
         {personal}
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Notifications unavailable"
-        />
+        <PageUnavailable />
       </Page>
     );
   }

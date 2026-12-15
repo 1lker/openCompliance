@@ -82,6 +82,7 @@ import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
 export const NEW_CONTROL_BUTTON_ID = "new-control";
@@ -492,7 +493,7 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register" description="">
-          <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />
+          <PageUnavailable />
         </Page>
         {formDrawer}
       </>

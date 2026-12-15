@@ -45,7 +45,7 @@ export type EmptyStateProps = EmptyStateBase & (
 );
 
 /**
- * The one empty state (empty-state.md): a single quiet line where the first row would be, start-aligned on the
+ * The one empty state (DESIGN.md 4.5): a single quiet line where the first row would be, start-aligned on the
  * content line, with at most one action. No illustration, no icon, no box, no paragraph about the product. The line
  * is a live `status` region so a search that finds nothing is announced.
  *

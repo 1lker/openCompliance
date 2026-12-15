@@ -5893,6 +5893,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gdpr/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readGdprReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/governance/cadence": {
         parameters: {
             query?: never;
@@ -19851,6 +19867,113 @@ export interface components {
             /** @description Requirements in pack order after filters; the ancestors of each match are kept for context. */
             requirements: components["schemas"]["Requirement"][];
             unmappedCitations: components["schemas"]["UnmappedCitation"][];
+        };
+        /** @description Personal data breaches, from the incident register's own counts. Exercises never count. */
+        GdprBreachSummary: {
+            /**
+             * Format: int64
+             * @description Breaches whose authority or data subject notification decision is not recorded.
+             */
+            decisionPending: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            openBreaches: number;
+            /**
+             * Format: int64
+             * @description Breaches past the 72-hour authority notification mark without a notification.
+             */
+            pastDeadline: number;
+            /**
+             * Format: int64
+             * @description Incidents recorded, personal data breaches or not, exercises left out.
+             */
+            totalIncidents: number;
+        };
+        /** @description The pack's headline figure, as Frameworks shows it. */
+        GdprPackReadiness: {
+            /** Format: date-time */
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Mapped controls with no evidence item, check or evidence defined.
+             */
+            evidenceNotDefinedCount: number;
+            figure: components["schemas"]["ReadinessFigure"];
+            /** Format: date */
+            judgedOn: string;
+        };
+        /** @description Vendors that receive personal data, and transfers recorded on processing activities. */
+        GdprProcessorSummary: {
+            /**
+             * Format: int64
+             * @description Active processing activities that record a transfer outside the EEA or UK.
+             */
+            activitiesWithTransfers: number;
+            /**
+             * Format: int64
+             * @description Vendors not ended that receive personal data or special category data.
+             */
+            personalDataVendors: number;
+            /**
+             * Format: int64
+             * @description Of those, vendors whose next review date has passed.
+             */
+            reviewOverdue: number;
+            /**
+             * Format: int64
+             * @description Vendors marked as subprocessors and in use.
+             */
+            subprocessorsInUse: number;
+            /**
+             * Format: int64
+             * @description Of those, activities with no transfer safeguard recorded.
+             */
+            transfersWithoutSafeguard: number;
+            /**
+             * Format: int64
+             * @description Of those, vendors with no data processing agreement reference or link and no recorded
+             *     reason there is none.
+             */
+            withoutAgreement: number;
+        };
+        GdprReadinessResponse: {
+            access: components["schemas"]["Member"];
+            breaches: components["schemas"]["GdprBreachSummary"];
+            edition: string;
+            /** @description The pack this overview is for, as `framework` and `edition` of a shipped pack. */
+            framework: string;
+            packActivated: boolean;
+            processing: components["schemas"]["ProcessingRegisterSummary"];
+            processors: components["schemas"]["GdprProcessorSummary"];
+            readiness: components["schemas"]["GdprPackReadiness"] | null;
+            /**
+             * @description Records of processing (Article 30) count as kept only when at least one activity is active
+             *     and every active activity was reviewed within its interval.
+             */
+            recordsOfProcessingKept: boolean;
+            /**
+             * Format: int32
+             * @description The workspace's retention period for closed requests, in days, or `null` when not set.
+             */
+            requestRetentionDays: number | null;
+            requests: components["schemas"]["GdprRequestSummary"];
+        };
+        /** @description Data subject requests by deadline, from the register's own queue counts. */
+        GdprRequestSummary: {
+            /** Format: int64 */
+            closedLate: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            open: number;
+            /**
+             * Format: int64
+             * @description Open requests past their statutory deadline on today's UTC date.
+             */
+            overdue: number;
+            /** Format: int64 */
+            total: number;
         };
         GenerateCheckDraft: components["schemas"]["DraftBinding"] & {
             /** @description The check revision the operator is reading. */
@@ -66475,6 +66598,65 @@ export interface operations {
                 };
             };
             /** @description The tests could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readGdprReadiness: {
+        parameters: {
+            query?: {
+                /** @description The GDPR pack the overview is for: `eu-gdpr` (default) or `uk-gdpr` */
+                framework?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GDPR overview: the pack's readiness figure beside the records of processing, data subject requests, personal data breaches, processors and transfers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GdprReadinessResponse"];
+                };
+            };
+            /** @description Unknown framework */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GDPR overview could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

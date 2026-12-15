@@ -5,7 +5,6 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
-import { Tile, TileGrid } from "../layout/Grids";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage } from "../layout/PageContext";
 import "../ui.css";
@@ -83,7 +82,10 @@ function RegisterFilterSkeleton({ filters, hasSearch }: { filters: number; hasSe
   );
 }
 
-/** Companion skeleton for an overview page (counts + recent rows). */
+/**
+ * Companion skeleton for an overview page (counts + recent rows). Overview pages draw their counts as plain figures on
+ * the page, not in bordered cards, so the placeholder does not draw cards either.
+ */
 function OverviewSkeletonBody() {
   return (
     <VStack gap={6}>
@@ -92,15 +94,14 @@ function OverviewSkeletonBody() {
           <Bar width="min(75%, 9.5rem)" height={6} />
           <Bar width="min(60%, 10rem)" height={3} />
         </HStack>
-        <TileGrid>
+        <HStack gap={8} wrap="wrap">
           {[0, 1, 2, 3].map((index) => (
-            <Tile key={index}>
-              <Bar width="min(85%, 6.5rem)" height={3} />
+            <VStack key={index} gap={1}>
               <Bar width="var(--spacing-10)" height={8} />
-              <Bar width="min(70%, 5.5rem)" height={3} />
-            </Tile>
+              <Bar width="min(85%, 6.5rem)" height={3} />
+            </VStack>
           ))}
-        </TileGrid>
+        </HStack>
       </VStack>
       <VStack gap={4}>
         <HStack gap={2} justify="between" vAlign="center">
@@ -172,21 +173,25 @@ export function ConnectionSkeletonBody() {
   );
 }
 
-/** Companion skeleton for a record page (breadcrumbs, title, facts, tabs, region). */
+/**
+ * Companion skeleton for a record page: title, the facts strip above the tabs, the tab row and the first region
+ * (DESIGN.md 4.9, Record page). The page around it draws the real breadcrumbs, so the placeholder draws none.
+ */
 export function RecordSkeletonBody() {
   return (
     <VStack gap={6}>
-      <VStack gap={2}>
-        <Bar width="min(40%, 10rem)" height={3} />
-        <Bar width="min(65%, 22rem)" height={7} />
-        <Bar width="min(85%, 32rem)" height={4} />
-      </VStack>
+      <Bar width="min(65%, 22rem)" height={7} />
       <HStack gap={6} wrap="wrap">
-        {[0, 1, 2, 3, 4].map((index) => (
+        {[0, 1, 2, 3].map((index) => (
           <VStack key={index} gap={1}>
             <Bar width="5rem" height={3} />
             <Bar width="8rem" />
           </VStack>
+        ))}
+      </HStack>
+      <HStack gap={4} wrap="wrap">
+        {["4.5rem", "5.5rem", "4rem", "5rem"].map((width, index) => (
+          <Bar key={index} width={width} height={4} />
         ))}
       </HStack>
       <SkeletonRows count={4} />
@@ -406,11 +411,10 @@ export function PageSkeleton({
       ) : kind === "form" ? (
         <FormSkeletonBody />
       ) : kind === "split" ? (
-        <VStack gap={6}>
+        <div className="oc-skeleton-split">
           <SkeletonRows count={4} />
-          <Divider />
           <CheckDetailSkeletonBody />
-        </VStack>
+        </div>
       ) : (
         <SkeletonRows count={rows} />
       )}

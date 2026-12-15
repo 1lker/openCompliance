@@ -977,14 +977,14 @@ test.describe("Google Workspace Directory operator screen", () => {
     latestMode = 404;
     await page.reload();
     const main = page.getByRole("main");
-    const unavailableAlert = main.getByRole("alert").filter({ hasText: "Google Workspace is unavailable" });
+    const unavailableAlert = main.getByRole("alert").filter({ hasText: "View unavailable" });
     await expect(
       unavailableAlert.getByRole("heading", {
-        name: "Google Workspace is unavailable",
+        name: "View unavailable",
         exact: true,
       }),
     ).toBeVisible();
-    await expect(main.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
 

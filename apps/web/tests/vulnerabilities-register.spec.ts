@@ -529,7 +529,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   reads = [];
   await page.goto("/vulnerabilities");
   await nextLink.click();
-  await expect(page.getByRole("heading", { name: "Vulnerabilities unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, fixedLateFinding.id]);
 });
@@ -950,7 +950,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
     .getByRole("button", { name: "Go to next page" })
     .click();
-  await expect(page.getByRole("heading", { name: "Vulnerability unavailable", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", level: 2 })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   expect(historyCalls).toBe(3);

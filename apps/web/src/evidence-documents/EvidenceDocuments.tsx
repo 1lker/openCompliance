@@ -14,7 +14,6 @@ import { ContentStack, FilterBar, InlineFacts, Page, PageFailure, RecordPages, R
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
@@ -22,6 +21,7 @@ import { EvidenceSections } from "./EvidenceSections";
 import { classificationLabels, type Classification, type DocumentVersion, type EvidenceDocument } from "./transport";
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { documentsListSearch, useEvidenceDocuments } from "./useEvidenceDocuments";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 function DocumentTitleLink({
   document,
@@ -161,14 +161,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
   } else if (list.kind === "denied") {
     body = (
-      <PageFailure
-        kind="denied"
-        headingLevel={2}
-        title="Documents unavailable"
-        description={meets(access, "workspace_administration:workspace")
-          ? "Your role in this workspace does not include Documents."
-          : "Your role in this workspace does not include Documents. Ask an administrator of this workspace for access."}
-      />
+      <PageUnavailable reason="role" />
     );
   } else if (list.kind === "error") {
     body = (
