@@ -529,7 +529,9 @@ pub async fn list(
     .map_err(errors::database_unavailable)?;
     let mut sources = Vec::new();
     if member.is_operator() {
-        for (repository_id, label) in github::sources(&mut tx, &member.workspace_id).await? {
+        for (repository_id, label) in
+            github::sources(&mut tx, state.evidence_store.as_ref(), &member.workspace_id).await?
+        {
             sources.push(PopulationSource {
                 kind: PopulationKind::GithubMergedPullRequests,
                 repository_id: Some(repository_id),

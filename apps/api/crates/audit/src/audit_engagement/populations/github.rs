@@ -42,37 +42,93 @@ struct CaptureRecord {
 
 /// The repositories the operator can build a population from: any repository GitHub reported
 /// to this workspace, or that a window collected, named as most recently observed, else by the
-/// name its newest stored capture records.
+/// name the newest capture its windows recorded carries, else by its ID.
 pub(super) async fn sources(
     connection: &mut PgConnection,
+    evidence_store: Option<&EvidenceStore>,
     workspace: &str,
 ) -> Result<Vec<(String, String)>, AppError> {
-    sqlx::query_as::<_, (String, String)>(
+    let listed = sqlx::query_as::<_, (String, Option<String>)>(
         "SELECT r.repository_id::text,
-                COALESCE((SELECT known.full_name FROM github_repositories known
-                          WHERE (known.workspace_id, known.repository_id) = ($1, r.repository_id)
-                          ORDER BY known.observed_at DESC NULLS LAST, known.installation_id DESC
-                          LIMIT 1),
-                         (SELECT capture.record->>'repository' FROM github_change_captures capture
-                          WHERE capture.workspace_id = $1
-                            AND capture.record->>'repositoryId' = r.repository_id::text
-                            AND capture.record->>'repository' ~ '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
-                          ORDER BY capture.check_id DESC
-                          LIMIT 1),
-                         'Repository ' || r.repository_id::text)
+                (SELECT known.full_name FROM github_repositories known
+                 WHERE (known.workspace_id, known.repository_id) = ($1, r.repository_id)
+                 ORDER BY known.observed_at DESC NULLS LAST, known.installation_id DESC
+                 LIMIT 1)
          FROM (
              SELECT repository_id FROM github_repositories WHERE workspace_id = $1
              UNION
              SELECT repository_id FROM github_collection_runs WHERE workspace_id = $1
              UNION
              SELECT repository_id FROM github_scheduled_check_runs WHERE workspace_id = $1
-         ) r
-         ORDER BY 2, 1",
+         ) r",
     )
     .bind(workspace)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
-    .map_err(errors::database_unavailable)
+    .map_err(errors::database_unavailable)?;
+    let mut sources = Vec::with_capacity(listed.len());
+    for (repository_id, known) in listed {
+        let label = match known {
+            Some(name) => name,
+            None => captured_name(&mut *connection, evidence_store, workspace, &repository_id)
+                .await?
+                .unwrap_or_else(|| format!("Repository {repository_id}")),
+        };
+        sources.push((repository_id, label));
+    }
+    sources.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+    Ok(sources)
+}
+
+/// The `owner/name` the newest capture of a repository's collection windows records, for a
+/// repository the workspace never listed by name.
+async fn captured_name(
+    connection: &mut PgConnection,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    repository_id: &str,
+) -> Result<Option<String>, AppError> {
+    let newest = sqlx::query_as::<_, CaptureLocation>(
+        "SELECT g.record, g.artifact_digest
+         FROM github_change_captures g
+         WHERE g.workspace_id = $1 AND g.tombstoned_at IS NULL
+           AND g.check_id IN (
+               SELECT unnest(run.check_ids) FROM github_collection_runs run
+               WHERE run.workspace_id = $1 AND run.repository_id = $2::numeric
+               UNION
+               SELECT rc.check_id FROM github_scheduled_check_run_checks rc
+               JOIN github_scheduled_check_runs run
+                 ON (run.workspace_id, run.id) = (rc.workspace_id, rc.run_id)
+               WHERE run.workspace_id = $1 AND run.repository_id = $2::numeric
+           )
+         ORDER BY g.check_id COLLATE \"C\" DESC
+         LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(repository_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some(location) = newest else {
+        return Ok(None);
+    };
+    let Ok(document) = location.read(evidence_store).await else {
+        return Ok(None);
+    };
+    Ok(document
+        .get("repository")
+        .and_then(serde_json::Value::as_str)
+        .filter(|name| {
+            name.len() <= 256
+                && name.split('/').count() == 2
+                && name.split('/').all(|part| {
+                    !part.is_empty()
+                        && part
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+                })
+        })
+        .map(str::to_owned))
 }
 
 pub(super) async fn build(
@@ -84,7 +140,7 @@ pub(super) async fn build(
     until: DateTime<Utc>,
     in_progress: bool,
 ) -> Result<Option<Built>, AppError> {
-    let Some((_, mut source_label)) = sources(&mut *connection, workspace)
+    let Some((_, source_label)) = sources(&mut *connection, evidence_store, workspace)
         .await?
         .into_iter()
         .find(|(id, _)| id == repository_id)
@@ -202,9 +258,6 @@ pub(super) async fn build(
     .map_err(errors::database_unavailable)?;
 
     let mut unavailable = 0usize;
-    // The repository's name as a capture records it, for a repository the workspace never
-    // listed by name.
-    let mut named: Option<String> = None;
     // The latest capture of each pull request merged in the period.
     let mut merged: BTreeMap<u64, (DateTime<Utc>, String, DateTime<Utc>, serde_json::Value)> =
         BTreeMap::new();
@@ -217,22 +270,6 @@ pub(super) async fn build(
             unavailable += 1;
             continue;
         };
-        if named.is_none() {
-            named = document
-                .get("repository")
-                .and_then(serde_json::Value::as_str)
-                .filter(|name| {
-                    name.len() <= 256
-                        && name.split('/').count() == 2
-                        && name.split('/').all(|part| {
-                            !part.is_empty()
-                                && part
-                                    .chars()
-                                    .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-                        })
-                })
-                .map(str::to_owned);
-        }
         let Ok((identity, _)) = github_store::capture_identity(document.clone()) else {
             unavailable += 1;
             continue;
@@ -286,11 +323,6 @@ pub(super) async fn build(
             state: GapState::EvidenceUnavailable,
             reason: None,
         });
-    }
-    if source_label == format!("Repository {repository_id}")
-        && let Some(name) = named
-    {
-        source_label = name;
     }
     let mut rows: Vec<NewRow> = merged
         .into_iter()
