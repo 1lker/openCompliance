@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -21,14 +20,15 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineRow,
   ItemLines,
+  NarrowFilters,
   Page,
   PageFailure,
   Region,
   RegisterTable,
-  NarrowFilters,
 } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -71,6 +71,7 @@ import {
   useActivityRecordChoices,
   useWorkspaceActivity,
 } from "./useWorkspaceActivity";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type NavigateOptions = {
   replace?: boolean;
@@ -410,34 +411,24 @@ export default function WorkspaceActivity({
       if (activity.failure !== null || activity.nextBefore === null) return;
       const nextTrail = [...effectiveTrail.slice(0, page), activity.nextBefore];
       setCursorTrail({ scope: filterScope, trail: nextTrail });
-      commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: true, settled: true });
+      // Each page is its own history entry, so Back returns to the page before.
+      commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: false, settled: true });
       return;
     }
     const targetCursor = effectiveTrail[targetPage - 1] ?? null;
     setCursorTrail({ scope: filterScope, trail: effectiveTrail.slice(0, targetPage) });
-    commitFilters({ ...parsed, before: targetCursor, peekId: null }, { replace: true, settled: true });
+    commitFilters({ ...parsed, before: targetCursor, peekId: null }, { replace: false, settled: true });
   }
 
   if (activity.unavailable) {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Activity unavailable"
-          description="Could not confirm access to activity in this workspace."
-          action={(
-            <Button
-              label="Recheck access"
-              variant="secondary"
-              onClick={() => {
-                if (parsed.before !== null || parsed.peekId !== null) {
-                  commitFilters({ ...parsed, before: null, peekId: null }, { replace: true, settled: true });
-                }
-                onAccessChange();
-              }}
-            />
-          )}
+        <PageUnavailable
+          onRecheck={() => {
+            if (parsed.before !== null || parsed.peekId !== null) {
+              commitFilters({ ...parsed, before: null, peekId: null }, { replace: true, settled: true });
+            }
+          }}
         />
       </Page>
     );
@@ -692,8 +683,7 @@ export default function WorkspaceActivity({
   const pagingDisabled = !activity.settled;
   const showPagination = page > 1 || activity.hasMore;
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       page={page}
       hasMore={activity.hasMore}
       onChange={goToPage}

@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { WorkspaceAccess } from "../../api";
 import ApplicabilityStatements from "../../applicability-statements/ApplicabilityStatements";
-import { packsQuery } from "../../framework-packs/queries";
-import { ApiError, isAuthError } from "../../shared/apiError";
+import type { ApiError } from "../../shared/apiError";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { isRoleRestricted } from "../../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
@@ -21,14 +19,13 @@ function ApplicabilityStatementsResolver({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  // The statements live on the Frameworks page's Applicability statements tab. Whoever may read Frameworks goes there
+  // at once, without waiting for any read: the tab reads what it needs, shows its own loading and failure states, and a
+  // slow or failed framework read never leaves the reader on this old page.
   const canReadFrameworks = access.workspaceId !== "demo" && !isRoleRestricted(access, "frameworks");
-  const packs = useQuery({
-    ...packsQuery(access),
-    enabled: canReadFrameworks,
-  });
 
   const redirectSearch = useMemo<string | null>(() => {
-    if (!canReadFrameworks || !packs.data) return null;
+    if (!canReadFrameworks) return null;
     const params = new URLSearchParams(search);
     const statementIds = params.getAll("statement");
     const peekValues = params.getAll("peek");
@@ -48,7 +45,7 @@ function ApplicabilityStatementsResolver({
       next.append("q", value);
     }
     return `?${next}`;
-  }, [canReadFrameworks, packs.data, search]);
+  }, [canReadFrameworks, search]);
 
   useEffect(() => {
     if (!redirectSearch) return;
@@ -56,12 +53,6 @@ function ApplicabilityStatementsResolver({
     onNavigateSearch(redirectSearch, { replace: true, ...(hash ? { hash } : {}) });
   }, [onNavigateSearch, redirectSearch]);
 
-  if (canReadFrameworks && packs.isPending && !packs.data) {
-    return <WorkspacePending view="applicability-statements" />;
-  }
-  if (canReadFrameworks && packs.isError && !packs.data && isAuthError(packs.error)) {
-    return <WorkspacePending view="applicability-statements" />;
-  }
   if (redirectSearch !== null) {
     return <WorkspacePending view="applicability-statements" />;
   }

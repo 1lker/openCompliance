@@ -147,7 +147,8 @@ function WorkspaceApp({
     onAccessChange,
   );
   const notifications = useNotifications(
-    !notFound && view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    !notFound && view === "notifications" && access?.role === "operator" && !roleRestricted
+      && reachesSection(access, "notificationChannels") ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -337,7 +338,8 @@ function WorkspaceApp({
       ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
         <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
           onClick={() => setEngagementCreateRequested(true)} />
-      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted
+        && reachesSection(access, "notificationChannels") ? (
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />

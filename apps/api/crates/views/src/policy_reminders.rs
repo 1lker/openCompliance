@@ -294,7 +294,7 @@ pub async fn remind_round(
                     QueueOutcome::Deduped => {
                         already_reminded_today_count += 1;
                     }
-                    QueueOutcome::Queued => {
+                    QueueOutcome::Queued | QueueOutcome::Digested => {
                         reminded_count += 1;
                         distribution::record_recipient_reminded_in_tx(
                             &mut tx,

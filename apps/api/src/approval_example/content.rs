@@ -13,7 +13,8 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, audit_requests, connectors, program, program_content as text, roster, samples,
+    WORKSPACE, audit_requests, connectors, privacy, program, program_content as text, roster,
+    samples, templates,
 };
 use crate::{AppState, access, limits};
 
@@ -42,6 +43,8 @@ pub(super) struct Pending {
     pub(super) document: bool,
     pub(super) connectors: bool,
     pub(super) samples: bool,
+    pub(super) privacy: bool,
+    pub(super) templates: bool,
     pub(super) requests: bool,
 }
 
@@ -54,6 +57,8 @@ impl Pending {
                 && !program::document_seeded(&state.pool).await?,
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
+            privacy: !privacy::seeded(&state.pool).await?,
+            templates: !templates::seeded(&state.pool).await?,
             requests: !audit_requests::seeded(&state.pool).await?,
         })
     }
@@ -64,7 +69,9 @@ impl Pending {
             || self.document
             || self.connectors
             || self.samples
-            || self.requests)
+            || self.requests
+            || self.privacy
+            || self.templates)
     }
 }
 
@@ -102,6 +109,13 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         if pending.samples {
             samples::seed(&app, &state.pool, &operator, &reviewer).await?;
         }
+        // After the program, so the policies link to the adopted starter controls.
+        if pending.templates {
+            templates::seed(&app, &operator).await?;
+        }
+        if pending.privacy {
+            privacy::seed(&app, &operator).await?;
+        }
         // After the populations, so requests can point at sampled rows.
         if pending.requests {
             audit_requests::seed(&app, &state.pool, &operator, &reviewer).await?;
@@ -114,6 +128,27 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         close(&mut connection, &state.access, &actor.cookie).await?;
     }
     result
+}
+
+/// Reads the public example's heavy reads once as the operator, whom a visitor enters as by
+/// default, so the first visitor finds them kept (`read_only_cache`) instead of waiting for them.
+/// `app` is the server's router, with every layer it serves with.
+pub(crate) async fn warm(state: &AppState, app: &Router) -> Result<(), Box<dyn Error>> {
+    let operator = open(state, roster::OPERATOR).await?;
+    // Only the failure's text is held across the session's close, so the reads can run as a task.
+    let mut failure = None;
+    for path in open_compliance_core::read_only_cache::CACHED_PATHS {
+        if let Err(error) = request(app, &operator, Method::GET, path, None).await {
+            failure = Some(format!("{path}: {error}"));
+            break;
+        }
+    }
+    let mut connection = state.pool.acquire().await?;
+    close(&mut connection, &state.access, &operator.cookie).await?;
+    match failure {
+        Some(failure) => Err(io::Error::other(failure).into()),
+        None => Ok(()),
+    }
 }
 
 async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {

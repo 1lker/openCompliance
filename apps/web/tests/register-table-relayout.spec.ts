@@ -262,3 +262,88 @@ test("at 1024 px a stacked Activity log register whose rows changed while focus 
   await page.getByRole("searchbox", { name: "Search activity" }).focus();
   await expect.poll(() => readLayout(table)).toEqual(wide);
 });
+
+test("at 1024 px a stacked register checks its columns again once a web font finishes loading", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  const oneDay = [events[0], { ...events[2], recordedAt: "2026-12-06T12:00:00Z" }];
+  await page.route(activityPath, (route) =>
+    route.fulfill({ json: { access: operator, events: oneDay, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+
+  // A narrower face arrives (here: smaller text in the cells), so the long token would now fit the Record column.
+  // The box keeps its width, so nothing but the font load tells the register to measure again.
+  await page.addStyleTag({ content: "table[aria-label='Activity events'] td * { font-size: 6px !important; }" });
+  await page.waitForTimeout(300);
+  expect(await readLayout(table)).toEqual(stacked);
+  await page.evaluate(() => document.fonts.dispatchEvent(new Event("loadingdone")));
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+});
+
+test("a stacked register's hidden header row takes no height and still names its column", { tag: "@webkit" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const older = page.getByRole("table", { name: /^Activity events on / }).nth(1);
+  await expect.poll(() => readLayout(older)).toEqual(stacked);
+  const header = older.getByRole("columnheader", { name: "Activity", exact: true });
+  await expect(header).toHaveCount(1);
+  // The name sits in a visually hidden span, not in zero-size text, so screen readers that skip such text read it.
+  expect(await header.evaluate((cell) => getComputedStyle(cell).fontSize)).not.toBe("0px");
+  expect((await older.locator("thead tr").boundingBox())?.height ?? 99).toBeLessThanOrEqual(1);
+});
+
+test("a stacked register tries its columns again once a window being dragged wider stops, not at every step", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  const oneDay = [events[0], { ...events[2], recordedAt: "2026-12-06T12:00:00Z" }];
+  await page.route(activityPath, (route) =>
+    route.fulfill({ json: { access: operator, events: oneDay, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+
+  // Count every time the header row changes between the stacked and the wide columns.
+  await table.evaluate((element) => {
+    const win = window as typeof window & { headerSwaps?: number };
+    win.headerSwaps = 0;
+    new MutationObserver(() => { win.headerSwaps = (win.headerSwaps ?? 0) + 1; })
+      .observe(element.querySelector("thead") ?? element, { childList: true, subtree: true });
+  });
+  // Ten steps of 4 px, faster than the register settles; the long token still does not fit at the end.
+  for (let step = 1; step <= 10; step += 1) {
+    await page.setViewportSize({ width: 1024 + step * 4, height: 768 });
+  }
+  await page.waitForTimeout(500);
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+  const swaps = await page.evaluate(() => (window as typeof window & { headerSwaps?: number }).headerSwaps ?? 0);
+  // At most one try after the drag (wide, then stacked again), not one per step.
+  expect(swaps).toBeLessThanOrEqual(4);
+});
+
+test("while a stackable register shows columns, no text in it may break inside a word, except a machine value at its separators", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const recent = page.getByRole("table", { name: /^Activity events on / }).first();
+  await expect.poll(() => readLayout(recent)).toEqual(wide);
+
+  // A text box that may break anywhere also gives its column a one-letter minimum width, so the register would keep
+  // its columns and cut a word in two where it should stack instead.
+  const breaksAnywhere = await recent.evaluate((table) =>
+    [...table.querySelectorAll<HTMLElement>("th *, td *")]
+      .filter((element) => !element.closest(".oc-break-at-separators") && !element.querySelector(".oc-break-at-separators"))
+      .filter((element) => element.textContent?.trim())
+      .filter((element) => ["anywhere", "break-word"].includes(getComputedStyle(element).overflowWrap))
+      .map((element) => `${element.className || element.tagName}: ${element.textContent!.trim().slice(0, 30)}`));
+  expect(breaksAnywhere).toEqual([]);
+});

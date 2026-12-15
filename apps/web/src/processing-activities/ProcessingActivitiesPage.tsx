@@ -3,7 +3,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,14 +16,15 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
+  CursorPagination,
   FilterBar,
   FilterSelector,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
   RowSummary,
-  NarrowFilters,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -748,8 +748,7 @@ export default function ProcessingActivitiesPage({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.before || query.nextBefore) ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Processing activity pages"
                 page={route.page}
                 hasMore={query.nextBefore !== null}

@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -12,6 +11,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   InlineRow,
@@ -405,8 +405,7 @@ export function ProwlerFindingsRegion({
     && (findingsQuery.pageNumber > 1 || findingsQuery.hasMore);
 
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       page={findingsQuery.pageNumber}
       hasMore={findingsQuery.hasMore}
       isDisabled={findingsQuery.isFetching}

@@ -5,7 +5,6 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,9 +19,10 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   DetailRegion,
-  Facts,
   type FactItem,
+  Facts,
   IndentedRow,
   InlineFacts,
   InlineRow,
@@ -104,7 +104,8 @@ import {
   type IncidentSettings,
   type IncidentTimelineEntry,
 } from "./types";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | null;
 
@@ -279,8 +280,7 @@ function TimelineTab({
         </Rows>
       )}
       {(pageNumber > 1 || nextBefore !== null) && (
-        <Pagination
-          variant="none"
+        <CursorPagination
           label="Timeline pages"
           page={pageNumber}
           hasMore={nextBefore !== null}
@@ -954,8 +954,7 @@ function ActivityTab({
           narrowColumns={narrowColumns}
           verticalAlign="middle"
           pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
-            <Pagination
-              variant="none"
+            <CursorPagination
               label="Activity pages"
               page={pageNumber}
               hasMore={page?.nextBefore !== null}
@@ -1050,12 +1049,7 @@ export default function IncidentDetailPage({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Unavailable")}>
-        <EmptyState
-          headingLevel={2}
-          title="Incident unavailable"
-          description="Your workspace access changed while reading this incident."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable back={{ href: backHref, label: "Back to incidents" }} />
       </Page>
     );
   }
@@ -1063,12 +1057,7 @@ export default function IncidentDetailPage({
   if (detail.notFound) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Incident not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<ActionLink href={backHref} label="Back to incidents" />}
-        />
+        <RecordNotFound title="Incident not found" back={{ href: backHref, label: "Back to incidents" }} />
       </Page>
     );
   }

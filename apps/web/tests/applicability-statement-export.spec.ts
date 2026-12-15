@@ -131,14 +131,14 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
   ] as const;
   let attempt = 0;
   await page.route(exportPath, (route) => route.fulfill({ status: 200, ...badReplies[attempt] }));
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   for (const [index] of badReplies.entries()) {
     attempt = index;
     await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Export statement", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Export statement" });
     await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
     await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
     if (index < badReplies.length - 1) await page.getByRole("button", { name: "Recheck access" }).click();
@@ -167,7 +167,7 @@ test("aborts a held export after switching statements and clears detail on a per
       finish();
     }
   });
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   await openStatementRecord(page, statement);
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export statement" });

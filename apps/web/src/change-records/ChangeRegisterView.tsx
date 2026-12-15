@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,14 +15,15 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   PageHeaderMenu,
   RegisterTable,
   RowSummary,
-  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -75,6 +75,7 @@ import type {
   CsvImportResult,
 } from "./types";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -565,12 +566,7 @@ export default function ChangeRegisterView({
         type="register"
         overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}
       >
-        <PageFailure
-          kind="denied"
-          title="Changes unavailable"
-          description="Could not confirm your access to this workspace's change register."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -655,8 +651,7 @@ export default function ChangeRegisterView({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.page > 1 || hasMore) ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Change register pages"
                 page={route.page}
                 hasMore={hasMore}

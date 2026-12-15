@@ -230,7 +230,8 @@
 
 /*
  * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
- * rows without a page of their own). Always visible on coarse pointers, narrow screens, or when open.
+ * rows without a page of their own). Always visible on coarse pointers, narrow screens, when open, or
+ * while one of their actions is busy (`data-busy`, set by `RowHoverActions`).
  */
 .oc-row-hover-actions {
   display: inline-flex;
@@ -252,7 +253,10 @@
   .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
   .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions,
   .oc-list-row-item:is(:hover, :focus-within) .oc-row-hover-actions,
-  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions {
+  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions,
+  .oc-register-table tbody tr .oc-row-hover-actions[data-busy="true"],
+  .oc-divider-row .oc-row-hover-actions[data-busy="true"],
+  .oc-list-row-item .oc-row-hover-actions[data-busy="true"] {
     opacity: 1;
   }
 }

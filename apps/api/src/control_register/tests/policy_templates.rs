@@ -50,7 +50,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     );
 
     let templates = catalog["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 29);
+    assert_eq!(templates.len(), 32);
 
     let returned_ids: HashSet<&str> = templates
         .iter()
@@ -93,7 +93,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     // Every policy a shipped pack lists is served, flagged as a shipped required policy, and no
     // other template carries the flag.
     let required_slugs: HashSet<&str> = listed().map(|item| item.policy.as_str()).collect();
-    assert_eq!(required_slugs.len(), 15);
+    assert_eq!(required_slugs.len(), 18);
     let flagged: HashSet<&str> = templates
         .iter()
         .filter(|template| template["inShippedRequiredPolicies"] == true)

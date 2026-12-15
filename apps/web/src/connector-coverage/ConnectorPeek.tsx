@@ -2,14 +2,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
-import { DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
+import { CommaList, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -21,14 +21,11 @@ import type { CoverageConnector, CoverageTest } from "./transport";
 function TestControls({ test }: { test: CoverageTest }) {
   if (test.intendedControls.length > 0) {
     return (
-      <>
-        {test.intendedControls.map((control, index) => (
-          <Fragment key={control.controlId}>
-            {index > 0 && ", "}
-            <Link href={controlHref(control.controlId)} type="inherit" hasUnderline>{control.title}</Link>
-          </Fragment>
+      <CommaList>
+        {test.intendedControls.map((control) => (
+          <Link key={control.controlId} href={controlHref(control.controlId)} type="inherit" hasUnderline>{control.title}</Link>
         ))}
-      </>
+      </CommaList>
     );
   }
   if (test.starterControls.length === 0) return <>No control names this test.</>;

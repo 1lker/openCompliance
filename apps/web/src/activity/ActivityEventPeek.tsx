@@ -10,7 +10,7 @@ import { Facts, MachineText } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
+import { ActivityIdsCopyable, ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
 import {
   actionLabel,
   eventActor,
@@ -91,6 +91,7 @@ function ActivityEventPeekBody({
     return (
       <PeekPanel
         isOpen
+        size="default"
         title="Activity event"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
@@ -126,6 +127,8 @@ function ActivityEventPeekBody({
   return (
     <PeekPanel
       isOpen
+      // An event is a few facts, not a record: the standard width leaves the log beside it readable.
+      size="default"
       title={actionLabel(event)}
       subtitle={(
         <Tooltip content={event.recordedAt}>
@@ -158,13 +161,15 @@ function ActivityEventPeekBody({
       </PeekBlock>
 
       <PeekBlock title="Record and details">
-        <ActivityRecordDetails
-          event={event}
-          renderPerson={renderPerson}
-          empty={<Text color="secondary">Workspace</Text>}
-          showExpandableDetails={false}
-          omitLinkHref={primaryLink?.href ?? null}
-        />
+        <ActivityIdsCopyable.Provider value>
+          <ActivityRecordDetails
+            event={event}
+            renderPerson={renderPerson}
+            empty={<Text color="secondary">Workspace</Text>}
+            showExpandableDetails={false}
+            omitLinkHref={primaryLink?.href ?? null}
+          />
+        </ActivityIdsCopyable.Provider>
       </PeekBlock>
 
       {event.signInThrottle !== null && (

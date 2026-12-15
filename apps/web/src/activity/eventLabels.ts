@@ -293,6 +293,7 @@ const labels = new Map<string, string>([
   ["connector_settings_saved", "Connector settings saved"],
   ["connector_turned_off", "Connector turned off"],
   ["connector_turned_on", "Connector turned on"],
+  ["gdpr_profile_updated", "GDPR role updated"],
   ["dsr_created", "Data subject request created"],
   ["dsr_updated", "Data subject request updated"],
   ["dsr_identity_updated", "Data subject request identity updated"],

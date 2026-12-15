@@ -578,12 +578,26 @@ export default function GapView({ access, pack, requirement, missing, period, se
     } else if (!detailShown && lastRequirement.current) {
       const returnId = lastRequirement.current;
       lastRequirement.current = null;
-      if (savedTreeScroll.current !== null) {
-        setElementScrollTop(pageScroller(), savedTreeScroll.current);
+      const restoredScroll = savedTreeScroll.current !== null;
+      if (restoredScroll) {
+        setElementScrollTop(pageScroller(), savedTreeScroll.current!);
         savedTreeScroll.current = null;
       }
       if (!document.querySelector("dialog[open]")) {
-        document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(returnId)}"]`)?.focus({ preventScroll: true });
+        const node = document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(returnId)}"]`);
+        if (node) {
+          node.focus({ preventScroll: true });
+          // A deep link opened the requirement without a tree scroll to return to: bring its tree item into view.
+          // It waits a frame, after the navigation has set the page's own scroll.
+          if (!restoredScroll) window.requestAnimationFrame(() => node.scrollIntoView({ block: "center" }));
+        } else {
+          // Its group is closed, so the item is not drawn: focus the page title rather than leaving focus nowhere.
+          const title = document.querySelector<HTMLElement>("main h1");
+          if (title) {
+            if (!title.hasAttribute("tabindex")) title.tabIndex = -1;
+            title.focus({ preventScroll: true });
+          }
+        }
       }
     }
   }, [isSplitCollapsed, selectedId, detailShown]);

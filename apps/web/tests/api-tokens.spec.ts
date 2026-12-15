@@ -438,7 +438,7 @@ test("a list load refused with 401, 403, or 404 shows the matching state without
 
   for (const [nextStatus, heading] of [
     [403, "View unavailable"],
-    [404, "API tokens unavailable"],
+    [404, "View unavailable"],
   ] as const) {
     status = nextStatus;
     await page.goto("/tokens");
@@ -497,7 +497,7 @@ test("an API token reply with mismatched workspace access or an unreadable non-J
     activeReply = reply;
 
     await page.goto("/tokens");
-    const unavailable = page.getByRole("heading", { name: "API tokens unavailable", exact: true });
+    const unavailable = page.getByRole("heading", { name: "View unavailable", exact: true });
     const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();

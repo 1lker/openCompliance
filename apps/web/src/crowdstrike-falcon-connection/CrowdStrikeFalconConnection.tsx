@@ -57,6 +57,7 @@ import {
   type CrowdstrikeFalconRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const CROWDSTRIKE_FALCON_MARK = { kind: "connector", id: "crowdstrike_falcon" } as const;
 
@@ -482,12 +483,7 @@ export default function CrowdStrikeFalconConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={CROWDSTRIKE_FALCON_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The CrowdStrike Falcon connection is not available"
-          description="Only an operator of this workspace can see the CrowdStrike Falcon connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

@@ -361,7 +361,7 @@ test("a member who does not own the risk is not offered Accept residual risk, an
   const dialog = page.getByRole("alertdialog", { name: "Accept residual risk?" });
   await dialog.getByRole("button", { name: "Accept residual risk", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Reload risk", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Reload risk", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(ownerResidual.getByRole("button", { name: "Accept residual risk" })).toHaveCount(0);
@@ -690,7 +690,7 @@ test("a server approver refusal shows at the choice without repeating the refusa
   await expect(drawer.getByText(/You own this risk/)).toHaveCount(1);
   await expect(rationale).toHaveValue("Accepted for the remaining quarter.");
   await expect(drawer.locator("[role='alert']:not([data-astryx-modal-live-region])")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await alone.check();
   await drawer.getByRole("button", { name: "Save acceptance decision", exact: true }).click();
   await expect(notifications(page).getByText(/Acceptance approved/)).toBeVisible();
@@ -865,7 +865,7 @@ test("a risk payload with an impossible calendar reviewOn date is rejected clean
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(riskListPath, (route) => route.fulfill({ json: { access: approver, risks: [invalidDate], nextBefore: null } }));
   await page.goto("/?view=risk-register");
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
 });
 
 test("a control owner who owns a risk opens it from My work, reads what they are asked to accept, accepts it, and cannot read unowned risks", { tag: "@narrow" }, async ({ page }) => {
@@ -1046,7 +1046,7 @@ test("a control owner who owns a risk opens it from My work, reads what they are
   await page.goto("/risk-register?risk=99&tab=acceptance");
   await expect(page.getByRole("heading", { level: 2, name: "Risk not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to risks", exact: true })).toHaveAttribute("href", "/risk-register");
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 
   // 6. If ownership moves away while viewing a risk from page 1, Reload risk after not_risk_owner drops stale list cache and shows Risk not found.
   currentRisk = ownedRisk;

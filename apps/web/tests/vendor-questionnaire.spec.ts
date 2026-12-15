@@ -626,6 +626,9 @@ test("persists questionnaire draft answers across review Cancel, leaving, browse
   await startReviewLink(page).click();
   const main = questionnaireMain(page);
   await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
+  // With no draft yet, the header has no menu: its one item, Clear draft, would have nothing to clear.
+  const draftMenu = main.getByRole("button", { name: `More actions for ${mediumVendor.name} review questionnaire`, exact: true });
+  await expect(draftMenu).toHaveCount(0);
   await selectAllDomains(page, main);
 
   const gov01Input = main.getByRole("textbox", { name: questionTextById("VRQ-GOV-01"), exact: true });
@@ -711,6 +714,9 @@ test("persists questionnaire draft answers across review Cancel, leaving, browse
   await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).not.toBeChecked();
   await expect(questionGroup(main, "VRQ-AI-02")).toBeVisible();
   await expect(main.getByText("No document chosen", { exact: true })).toBeVisible();
+  // With the draft gone, so is the menu, and focus waits on the page heading.
+  await expect(draftMenu).toHaveCount(0);
+  await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeFocused();
 });
 
 test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights), and printable HTML", { tag: "@webkit" }, async ({ page }) => {
@@ -2311,4 +2317,52 @@ test("downgrading a vendor from High/personal to Medium/internal drops out-of-sc
   expect(reviewPayloads[0]).toMatchObject({ decision: "continue", useQuestionnaireDraft: true });
   await expect(page.getByRole("list", { name: "Reviews" }).getByRole("term").filter({ hasText: "Questionnaire" }).locator("+ dd"))
     .toContainText("1 answer recorded in app");
+});
+
+test("the Set tier confirmation sends the tier, keeps a refused save on screen and gives focus back to the button that opened it", async ({ page }) => {
+  await routeBase(page, operator, mediumVendor, () => makeDetail(operator, mediumVendor));
+  await routeDraft(page, operator, mediumVendor);
+  await page.route(new RegExp(`/api/vendors/${mediumVendor.id}/review-questions(?:\\?|$)`), (route) =>
+    route.fulfill({ status: 409, json: { error: "tier_required" } }),
+  );
+  const posts: Record<string, unknown>[] = [];
+  let refuse = true;
+  await page.route(`**/api/vendors/${mediumVendor.id}/tier`, (route) => {
+    posts.push(route.request().postDataJSON() as Record<string, unknown>);
+    return refuse
+      ? route.fulfill({ status: 409, json: { error: "revision_changed" } })
+      : route.fulfill({ json: { vendor: { ...mediumVendor, tier: "medium", revision: mediumVendor.revision + 1 } } });
+  });
+
+  await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
+  const opener = questionnaireMain(page).getByRole("button", { name: "Answer tier questions", exact: true });
+  await opener.click();
+  const confirm = page.getByRole("alertdialog", { name: "Set tier to Medium?", exact: true });
+  await expect(confirm).toBeVisible();
+  // The data shared alone sets the tier, and the confirmation says what the tier sets.
+  await expect(confirm).toContainText("The tier sets how often it is reviewed");
+
+  // A refused save keeps the confirmation open with the reason, and sends the vendor's revision with no answers.
+  await confirm.getByRole("button", { name: "Set tier", exact: true }).click();
+  await expect(confirm.getByText("The vendor changed since you opened it.", { exact: false })).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    expectedRevision: mediumVendor.revision,
+    answers: {},
+  });
+  expect(posts[0]?.requestId).toEqual(expect.any(String));
+
+  // Cancel gives focus back to the button that opened it.
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // A save that goes through closes the confirmation.
+  refuse = false;
+  await opener.click();
+  await confirm.getByRole("button", { name: "Set tier", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(posts).toHaveLength(2);
 });

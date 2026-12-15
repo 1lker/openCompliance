@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,11 +10,13 @@ import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
+  ActionLink,
   Actions,
   ContentStack,
+  CursorPagination,
+  type FactItem,
   Facts,
   InlineFact,
-  ActionLink,
   InlineFacts,
   InlineRow,
   MachineText,
@@ -25,7 +26,6 @@ import {
   RegisterTable,
   RowSummary,
   TightStack,
-  type FactItem,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -47,6 +47,7 @@ import {
 import { ProwlerSettingsDrawer } from "./ProwlerSettingsDrawer";
 import { useProwlerImportSettings } from "./useProwlerImportSettings";
 import { useProwlerScans } from "./useProwlerScans";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type RegisterTab = "scans" | "settings";
 
@@ -118,7 +119,6 @@ export function ProwlerScansPage({
   access,
   search,
   onNavigateSearch,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   search: string;
@@ -238,13 +238,7 @@ export function ProwlerScansPage({
   if (scans.status === "unauthorized" || settingsHook.status === "unauthorized") {
     return (
       <Page type="register" overlays={importOpen || settingsOpen ? overlays : undefined}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Prowler scans unavailable"
-          description="Could not confirm workspace access for Prowler scans."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -551,8 +545,7 @@ export function ProwlerScansPage({
                   columns={columns}
                   isOneColumnList
                   pagination={(route.page > 1 || nextAfter !== null) ? (
-                    <Pagination
-                      variant="none"
+                    <CursorPagination
                       label="Prowler scan pages"
                       page={route.page}
                       hasMore={nextAfter !== null}

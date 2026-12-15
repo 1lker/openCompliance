@@ -133,11 +133,13 @@ export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, s
  * Reads pasted lines as accounts: one per line, `account, name, role`, the name and role optional.
  * Blank lines are skipped. A line whose account repeats an earlier one, ignoring case, is a problem.
  */
-export function parsePastedAccounts(text: string): { accounts: PastedAccount[]; repeated: string | null } {
+export function parsePastedAccounts(text: string): { accounts: PastedAccount[]; lines: number[]; repeated: string | null } {
   const accounts: PastedAccount[] = [];
+  /** The pasted line (1-based) each account came from, so a problem can name its row. */
+  const lines: number[] = [];
   const seen = new Set<string>();
   let repeated: string | null = null;
-  for (const line of text.split(/\r?\n/)) {
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (line.trim() === "") continue;
     const [account = "", displayName = "", ...role] = line.split(",").map((part) => part.trim());
     if (account === "") continue;
@@ -153,6 +155,7 @@ export function parsePastedAccounts(text: string): { accounts: PastedAccount[]; 
       ...(displayName ? { displayName } : {}),
       ...(roleText ? { role: roleText } : {}),
     });
+    lines.push(index + 1);
   }
-  return { accounts, repeated };
+  return { accounts, lines, repeated };
 }

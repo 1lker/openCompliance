@@ -18,10 +18,12 @@ use crate::{
 mod audit_requests;
 mod connectors;
 pub(crate) mod content;
+mod privacy;
 mod program;
 mod program_content;
 mod samples;
 pub(crate) mod switch;
+mod templates;
 #[cfg(test)]
 mod tests;
 

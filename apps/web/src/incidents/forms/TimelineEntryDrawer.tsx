@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -7,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDateTime } from "../../ui/format";
-import { PageFailure, TightStack } from "../../ui/layout";
+import { CursorPagination, PageFailure, TightStack } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { CSF_FUNCTION_LABELS, TIMELINE_KIND_LABELS } from "../display";
@@ -316,8 +315,7 @@ export function TimelineEntryDrawer({
             />
           )}
           {(correctionPageNumber > 1 || correctionNextBefore !== null) && (
-            <Pagination
-              variant="none"
+            <CursorPagination
               label="Timeline entry pages"
               page={correctionPageNumber}
               hasMore={correctionNextBefore !== null}

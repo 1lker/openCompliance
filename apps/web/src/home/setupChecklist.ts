@@ -20,7 +20,7 @@ export const STAGE_KEYS: readonly string[] = [
 ] satisfies readonly StageKey[];
 
 const STEP_KEYS: readonly string[] = [
-  "frameworks_active", "scope_recorded", "applicability_recorded", "requirements_mapped", "owners_assigned",
+  "frameworks_active", "scope_recorded", "applicability_recorded", "requirements_mapped", "responsibilities_assigned", "owners_assigned",
   "policies_in_force", "evidence_collected", "policies_acknowledged", "training_completed", "connectors_working",
   "reviews_scheduled", "vendors_tiered", "risks_assessed", "risks_approved", "auditor_invited", "auditor_request_list_ready",
 ] satisfies readonly StepKey[];

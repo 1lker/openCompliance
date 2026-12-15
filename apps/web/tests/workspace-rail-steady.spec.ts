@@ -413,6 +413,8 @@ test("the rail keeps its width and the column its place and its clicks across ev
   await page.getByRole("link", { name: scopeEntry.name, exact: true }).click();
   const peek = page.getByRole("dialog", { name: scopeEntry.name });
   await expect(peek).toBeVisible();
+  // The peek takes focus on its title a frame after it shows; an Escape pressed before that can miss it.
+  await expect(peek.getByRole("heading", { name: scopeEntry.name })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
   await page.keyboard.press("Escape");
