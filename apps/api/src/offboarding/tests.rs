@@ -675,13 +675,26 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
             "dueOffsetDays": days, "evidenceRequired": required
         })
     };
-    let mut missing = None;
-    for owner in ["absent", "sam", "rita"] {
+    let other = fixture().await;
+    member(
+        &other.pool,
+        &other.app,
+        &other.workspace,
+        "elsewhere",
+        "Alex Example",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let missing = f
+        .post(&systems, &f.priya, "priya", task("Laptop", "absent", 0, false))
+        .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    for owner in ["elsewhere", "sam", "rita"] {
         let result = f
             .post(&systems, &f.priya, "priya", task("Laptop", owner, 0, false))
             .await;
-        assert_eq!(result.0, StatusCode::NOT_FOUND);
-        assert_eq!(&result, missing.get_or_insert(result.clone()));
+        assert_eq!(result, missing);
     }
     let mut keys = Vec::new();
     for input in [
@@ -694,6 +707,22 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
         assert_eq!(system["owner"]["displayName"], "Priya Shah");
         keys.push(format!("system:{}", system["id"].as_str().unwrap()));
     }
+    // An insert cannot bypass the required task's evidence rule by changing the flag.
+    let error = sqlx::query(
+        "INSERT INTO offboarding_confirmations
+            (workspace_id, departure_id, system_id, removed_on, reference,
+             confirmed_by_member_id, evidence_required)
+         SELECT workspace_id, $2, id, $3, '', 'priya', false FROM offboarding_systems
+         WHERE workspace_id = $1 AND name = 'Badge'",
+    )
+    .bind(&f.workspace)
+    .bind(departure)
+    .bind(today())
+    .execute(&f.pool)
+    .await
+    .unwrap_err();
+    assert!(error.as_database_error().unwrap().is_foreign_key_violation());
+
     let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let completion = |key: &str| json!({ "itemKey": key, "removedOn": today() });
     let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[1])).await;
