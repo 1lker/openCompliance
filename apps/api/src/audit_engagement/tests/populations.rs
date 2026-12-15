@@ -1,0 +1,385 @@
+use super::*;
+
+async fn window(
+    pool: &PgPool,
+    workspace: &str,
+    repository: i64,
+    from: &str,
+    until: &str,
+    checks: &[String],
+    failure: Option<&str>,
+) {
+    sqlx::query(
+        "INSERT INTO github_collection_checkpoints (workspace_id,installation_id,repository_id)
+         VALUES ($1,7,$2) ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(repository)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO github_collection_runs (workspace_id,installation_id,repository_id,
+             window_from,window_until,captured,check_ids,failure)
+         VALUES ($1,7,$2,$3::text::timestamptz,$4::text::timestamptz,$5,$6,to_jsonb($7::text))",
+    )
+    .bind(workspace)
+    .bind(repository)
+    .bind(from)
+    .bind(until)
+    .bind(checks.len() as i64)
+    .bind(checks)
+    .bind(failure)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The ordinals `sha256-rank-v1` takes, computed here independently of the server.
+fn ranked(seed: &str, digest: &str, rows: i32) -> Vec<i32> {
+    let mut ranks: Vec<(String, i32)> = (1..=rows)
+        .map(|ordinal| {
+            let hash = Sha256::digest(format!("{seed}:{digest}:{ordinal}").as_bytes());
+            (
+                hash.iter().map(|byte| format!("{byte:02x}")).collect(),
+                ordinal,
+            )
+        })
+        .collect();
+    ranks.sort();
+    ranks.into_iter().map(|(_, ordinal)| ordinal).collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let beta = access::random_token().unwrap();
+    let app = crate::handoff_package::signed_app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let reviewer = sign_in(&app, &pool, &workspace, "reviewer", Role::Reviewer, None).await;
+    let unassigned = sign_in(&app, &pool, &workspace, "unassigned", Role::Reviewer, None).await;
+    let foreign = sign_in(&app, &pool, &beta, "operator", Role::Operator, None).await;
+
+    let first = capture(&pool, &workspace, 91, Some("2026-01-01T10:00:00Z")).await;
+    let second = capture(&pool, &workspace, 92, Some("2026-01-02T22:00:00Z")).await;
+    let later = capture(&pool, &workspace, 93, Some("2026-01-05T00:00:00Z")).await;
+    window(
+        &pool,
+        &workspace,
+        800,
+        "2026-01-01T00:00:00Z",
+        "2026-01-03T00:00:00Z",
+        &[first.clone(), second.clone()],
+        None,
+    )
+    .await;
+    window(
+        &pool,
+        &workspace,
+        800,
+        "2026-01-03T00:00:00Z",
+        "2026-01-06T00:00:00Z",
+        std::slice::from_ref(&later),
+        None,
+    )
+    .await;
+    // A second repository collected for the first day only.
+    window(
+        &pool,
+        &workspace,
+        801,
+        "2026-01-01T00:00:00Z",
+        "2026-01-02T00:00:00Z",
+        &[],
+        None,
+    )
+    .await;
+    for (name, joined) in [("Ada Joiner", "2026-01-02"), ("Earlier Hire", "2025-12-01")] {
+        sqlx::query(
+            "INSERT INTO policy_directory_people (workspace_id, display_name, joined_on)
+             VALUES ($1, $2, $3::date)",
+        )
+        .bind(&workspace)
+        .bind(name)
+        .bind(joined)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let selected = check_selection(&app, &operator, &first).await;
+    let input = json!({"workspaceId":workspace,"memberId":"operator","requestId":"population-engagement",
+        "title":"Change approval audit","reviewerMemberId":"reviewer","periodFrom":"2026-01-01",
+        "periodUntil":"2026-01-03","accessStartsOn":"2026-01-01","accessEndsOn":"2999-12-31",
+        "selections":[selected]});
+    let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = release(&app, &operator, &engagement).await;
+    let id = engagement["id"].as_str().unwrap();
+    let populations = format!("{ENGAGEMENTS}/{id}/populations");
+    let operator_binding = json!({"workspaceId":workspace,"memberId":"operator"});
+    let reviewer_binding = json!({"workspaceId":workspace,"memberId":"reviewer"});
+
+    // The operator sees what it can generate from; the audit team sees nothing yet.
+    let (status, listed) = call(&app, &populations, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["populations"], json!([]));
+    let sources = listed["sources"].as_array().unwrap();
+    assert!(sources.iter().any(|source| source["repositoryId"] == "800"));
+    let (status, listed) = call(&app, &populations, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["populations"], json!([]));
+    assert_eq!(listed["sources"], json!([]));
+
+    // Generate: only pull requests merged in the period, complete because windows cover it.
+    let mut generate = operator_binding.clone();
+    generate["kind"] = json!("github_merged_pull_requests");
+    generate["repositoryId"] = json!("800");
+    let (status, created) = call(&app, &populations, &operator, Some(generate.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let population = &created["population"];
+    assert_eq!(population["rowCount"], 2);
+    assert_eq!(population["version"], 1);
+    assert_eq!(population["latest"], true);
+    assert_eq!(population["completeness"], "complete");
+    assert_eq!(population["gaps"], json!([]));
+    assert_eq!(population["releasedAt"], Value::Null);
+    assert_eq!(population["periodFrom"], "2026-01-01T00:00:00Z");
+    assert_eq!(population["periodUntil"], "2026-01-03T00:00:00Z");
+    let population_id = population["id"].as_str().unwrap().to_owned();
+    let digest = population["digest"].as_str().unwrap().to_owned();
+    let path = format!("{populations}/{population_id}");
+    let (status, detail) = call(&app, &path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let rows = detail["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["itemKey"], "pull_request:91");
+    assert_eq!(rows[0]["facts"]["checkId"], first.as_str());
+    assert_eq!(rows[1]["itemKey"], "pull_request:92");
+    assert_eq!(rows[0]["drawId"], Value::Null);
+    assert_eq!(detail["nextAfter"], Value::Null);
+
+    // Not released: the audit team cannot read or sample it.
+    let draws = format!("{path}/draws");
+    let mut random = reviewer_binding.clone();
+    random["method"] = json!("random");
+    random["size"] = json!(1);
+    random["seed"] = json!("auditor-seed");
+    assert_eq!(
+        call(&app, &path, &reviewer, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, &draws, &reviewer, Some(random.clone())).await.0,
+        StatusCode::NOT_FOUND
+    );
+    // Only the audit team draws.
+    let mut operator_draw = random.clone();
+    operator_draw["memberId"] = json!("operator");
+    assert_eq!(
+        call(&app, &draws, &operator, Some(operator_draw)).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    let release_path = format!("{path}/release");
+    let (status, released) = call(
+        &app,
+        &release_path,
+        &operator,
+        Some(operator_binding.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    assert!(released["population"]["releasedAt"].is_string());
+    let (status, again) = call(
+        &app,
+        &release_path,
+        &operator,
+        Some(operator_binding.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["population"], released["population"]);
+
+    // A random draw is the documented ranking of the seed and digest.
+    let (status, drawn) = call(&app, &draws, &reviewer, Some(random.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{drawn}");
+    let expected = ranked("auditor-seed", &digest, 2)[0];
+    assert_eq!(drawn["draw"]["ordinals"], json!([expected]));
+    assert_eq!(drawn["draw"]["method"], "random");
+    assert_eq!(drawn["draw"]["algorithm"], "sha256-rank-v1");
+    assert_eq!(drawn["draw"]["populationDigest"], digest.as_str());
+    assert_eq!(drawn["population"]["sampleCount"], 1);
+    random["size"] = json!(2);
+    assert_eq!(
+        call(&app, &draws, &reviewer, Some(random.clone())).await,
+        (StatusCode::CONFLICT, json!({"error":"sample_too_large"}))
+    );
+    let remaining = 3 - expected;
+    let mut manual = reviewer_binding.clone();
+    manual["method"] = json!("manual");
+    manual["ordinals"] = json!([expected]);
+    assert_eq!(
+        call(&app, &draws, &reviewer, Some(manual.clone())).await,
+        (StatusCode::CONFLICT, json!({"error":"sample_too_large"}))
+    );
+    manual["ordinals"] = json!([3]);
+    assert_eq!(
+        call(&app, &draws, &reviewer, Some(manual.clone())).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    manual["ordinals"] = json!([remaining]);
+    let (status, picked) = call(&app, &draws, &reviewer, Some(manual)).await;
+    assert_eq!(status, StatusCode::CREATED, "{picked}");
+    assert_eq!(picked["draw"]["seed"], Value::Null);
+    assert_eq!(picked["population"]["sampleCount"], 2);
+    assert_eq!(picked["population"]["outstandingSamples"], 0);
+
+    // Both sides read the same rows and draws.
+    let (_, seen_by_operator) = call(&app, &path, &operator, None).await;
+    let (status, seen_by_reviewer) = call(&app, &path, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{seen_by_reviewer}");
+    assert_eq!(seen_by_operator["rows"], seen_by_reviewer["rows"]);
+    assert_eq!(seen_by_reviewer["draws"].as_array().unwrap().len(), 2);
+    for row in seen_by_reviewer["rows"].as_array().unwrap() {
+        assert!(row["drawId"].is_string(), "{row}");
+        assert_eq!(row["evidence"], "held");
+    }
+
+    // The export carries every row and the population digest.
+    let response = send(&app, &format!("{path}/export"), Some(&reviewer), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-population-digest"], digest.as_str());
+    let csv = String::from_utf8(
+        to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(csv.starts_with("ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n"));
+    assert_eq!(csv.lines().count(), 3);
+
+    // Outside the team, outside the workspace: missing.
+    assert_eq!(
+        call(&app, &path, &unassigned, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, &path, &foreign, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let mut foreign_generate = generate.clone();
+    foreign_generate["workspaceId"] = json!(beta);
+    assert_eq!(
+        call(&app, &populations, &foreign, Some(foreign_generate))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Generating again is a new version; the old one keeps its samples.
+    let (status, regenerated) = call(&app, &populations, &operator, Some(generate.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{regenerated}");
+    assert_eq!(regenerated["population"]["version"], 2);
+    assert_eq!(regenerated["population"]["digest"], digest.as_str());
+    let (_, old) = call(&app, &path, &operator, None).await;
+    assert_eq!(old["population"]["latest"], false);
+    assert_eq!(old["population"]["sampleCount"], 2);
+
+    // Nobody changes a frozen population or its rows, not even through the database.
+    assert!(
+        sqlx::query("UPDATE audit_engagement_populations SET completeness = 'complete', rule = 'x' WHERE workspace_id = $1 AND id = $2::bigint")
+            .bind(&workspace).bind(&population_id).execute(&pool).await.is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM audit_engagement_population_rows WHERE workspace_id = $1 AND population_id = $2::bigint")
+            .bind(&workspace).bind(&population_id).execute(&pool).await.is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM audit_engagement_population_samples WHERE workspace_id = $1 AND population_id = $2::bigint")
+            .bind(&workspace).bind(&population_id).execute(&pool).await.is_err()
+    );
+
+    // A repository collected for part of the period is incomplete, with the gap named.
+    let mut partial = operator_binding.clone();
+    partial["kind"] = json!("github_merged_pull_requests");
+    partial["repositoryId"] = json!("801");
+    let (status, incomplete) = call(&app, &populations, &operator, Some(partial)).await;
+    assert_eq!(status, StatusCode::CREATED, "{incomplete}");
+    assert_eq!(incomplete["population"]["completeness"], "incomplete");
+    assert_eq!(
+        incomplete["population"]["gaps"],
+        json!([{"from":"2026-01-02T00:00:00Z","until":"2026-01-03T00:00:00Z","state":"not_collected"}])
+    );
+
+    // The People register is kept by hand: unverified, never complete.
+    let mut joined = operator_binding.clone();
+    joined["kind"] = json!("people_joined");
+    let (status, people) = call(&app, &populations, &operator, Some(joined.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{people}");
+    assert_eq!(people["population"]["completeness"], "unverified");
+    assert_eq!(people["population"]["rowCount"], 1);
+    let people_path = format!(
+        "{populations}/{}",
+        people["population"]["id"].as_str().unwrap()
+    );
+    let (_, people_detail) = call(&app, &people_path, &operator, None).await;
+    assert_eq!(people_detail["rows"][0]["label"], "Ada Joiner");
+
+    // Invalid requests and a control the engagement does not hold.
+    let mut no_repository = operator_binding.clone();
+    no_repository["kind"] = json!("github_merged_pull_requests");
+    assert_eq!(
+        call(&app, &populations, &operator, Some(no_repository))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut unknown_repository = generate.clone();
+    unknown_repository["repositoryId"] = json!("999");
+    assert_eq!(
+        call(&app, &populations, &operator, Some(unknown_repository))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let mut outside_control = joined;
+    outside_control["controlId"] = json!("123456");
+    assert_eq!(
+        call(&app, &populations, &operator, Some(outside_control)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"control_not_in_engagement"})
+        )
+    );
+    // The audit team never generates or releases.
+    let mut reviewer_generate = generate;
+    reviewer_generate["memberId"] = json!("reviewer");
+    assert_eq!(
+        call(&app, &populations, &reviewer, Some(reviewer_generate))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&app, &release_path, &reviewer, Some(reviewer_binding))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+}

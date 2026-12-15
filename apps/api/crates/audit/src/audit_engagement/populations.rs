@@ -1,0 +1,1071 @@
+//! Populations an audit team samples from, and the samples it draws.
+//!
+//! The operator generates a population for the engagement's period: the complete list of one kind
+//! of item from one source, frozen with its rule, row count, digest and completeness. Generating
+//! again makes a new version and keeps the old one with its samples. The operator releases a
+//! population to the audit team; only a member of the audit team draws samples, by hand or by a
+//! recorded random draw that anyone holding the population can repeat (see [`draw`]). The
+//! database keeps rows, draws and samples append-only (migration `0257_audit_populations.sql`).
+
+use std::collections::BTreeSet;
+
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, NaiveTime, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::{FromRow, PgConnection};
+use utoipa::{IntoParams, ToSchema};
+
+use super::{AuditEngagement, AuditTarget, engagement_in_scope, event, team};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    canonical_json::sha256_prefixed,
+    connector_contract::CoverageReason,
+    errors::{self, conflict, invalid, not_found},
+    people::{self, NamesPeople, PersonRef, person_sql},
+    validation::positive_id,
+};
+
+mod draw;
+mod github;
+mod people_register;
+
+/// Rows one population may hold.
+const MAX_ROWS: usize = 10_000;
+/// Rows one manual pick may name.
+const MAX_PICK: usize = 1_000;
+/// Rows one page of a population carries.
+const ROW_PAGE: i64 = 500;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PopulationKind {
+    /// Pull requests merged in one GitHub repository during the period.
+    GithubMergedPullRequests,
+    /// People whose first day falls in the period, from the People register.
+    PeopleJoined,
+    /// People whose last day falls in the period, from the People register.
+    PeopleLeft,
+}
+
+impl PopulationKind {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::GithubMergedPullRequests => "github_merged_pull_requests",
+            Self::PeopleJoined => "people_joined",
+            Self::PeopleLeft => "people_left",
+        }
+    }
+}
+
+impl TryFrom<String> for PopulationKind {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "github_merged_pull_requests" => Ok(Self::GithubMergedPullRequests),
+            "people_joined" => Ok(Self::PeopleJoined),
+            "people_left" => Ok(Self::PeopleLeft),
+            _ => Err(value),
+        }
+    }
+}
+
+/// Whether the population can be shown to hold every item of its kind in the period.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PopulationCompleteness {
+    /// The source covered the whole period and every item could be read.
+    Complete,
+    /// Part of the period was not covered, or some items could not be read: see `gaps`.
+    Incomplete,
+    /// The list is kept by hand; the product cannot show it is complete.
+    Unverified,
+}
+
+impl PopulationCompleteness {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Complete => "complete",
+            Self::Incomplete => "incomplete",
+            Self::Unverified => "unverified",
+        }
+    }
+}
+
+impl TryFrom<String> for PopulationCompleteness {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "complete" => Ok(Self::Complete),
+            "incomplete" => Ok(Self::Incomplete),
+            "unverified" => Ok(Self::Unverified),
+            _ => Err(value),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GapState {
+    /// Only collection windows that recorded a failure cover the interval.
+    Incomplete,
+    /// No collection window covers the interval.
+    NotCollected,
+    /// No collection window covers the interval and the connector was not connected.
+    NotConnected,
+    /// Some captured items can no longer be read (removed under retention, or damaged).
+    EvidenceUnavailable,
+}
+
+/// An interval of the period the source did not cover.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationGap {
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+    state: GapState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<CoverageReason>,
+}
+
+/// A population as it was built, before it is stored.
+struct Built {
+    source_key: String,
+    source_label: String,
+    rule: String,
+    rows: Vec<NewRow>,
+    completeness: PopulationCompleteness,
+    gaps: Vec<PopulationGap>,
+}
+
+struct NewRow {
+    item_key: String,
+    label: String,
+    occurred_at: DateTime<Utc>,
+    facts: serde_json::Value,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationSummary {
+    id: String,
+    #[sqlx(try_from = "String")]
+    kind: PopulationKind,
+    source_label: String,
+    /// The engagement control this population tests, if the operator named one.
+    #[schema(required = true)]
+    control_id: Option<String>,
+    #[schema(required = true)]
+    control_title: Option<String>,
+    version: i32,
+    /// Whether no newer version of this population exists.
+    latest: bool,
+    period_from: DateTime<Utc>,
+    period_until: DateTime<Utc>,
+    rule: String,
+    row_count: i32,
+    digest: String,
+    #[sqlx(try_from = "String")]
+    completeness: PopulationCompleteness,
+    #[sqlx(json)]
+    gaps: Vec<PopulationGap>,
+    #[sqlx(json)]
+    generated_by: PersonRef,
+    generated_at: DateTime<Utc>,
+    /// When the operator released it to the audit team.
+    #[schema(required = true)]
+    released_at: Option<DateTime<Utc>>,
+    /// Rows the audit team has sampled.
+    sample_count: i64,
+    /// Sampled rows whose evidence the product does not hold yet.
+    outstanding_samples: i64,
+}
+
+impl NamesPeople for PopulationSummary {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.generated_by]
+    }
+}
+
+/// Whether the product holds the evidence for a sampled row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SampleEvidence {
+    /// The row is its own evidence: a captured pull request with its approval result.
+    Held,
+    /// Nothing answers the sample yet.
+    Outstanding,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationRow {
+    /// 1-based position in the population (oldest first).
+    ordinal: i32,
+    item_key: String,
+    label: String,
+    occurred_at: DateTime<Utc>,
+    #[sqlx(json)]
+    #[schema(value_type = Object)]
+    facts: serde_json::Value,
+    /// The draw that sampled this row, if one did.
+    #[schema(required = true)]
+    draw_id: Option<String>,
+    /// For a sampled row, whether its evidence is held.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    evidence: Option<SampleEvidence>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DrawMethod {
+    /// The auditor picked the rows.
+    Manual,
+    /// The rows were drawn with `sha256-rank-v1` from the seed.
+    Random,
+}
+
+impl TryFrom<String> for DrawMethod {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "manual" => Ok(Self::Manual),
+            "random" => Ok(Self::Random),
+            _ => Err(value),
+        }
+    }
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationDraw {
+    id: String,
+    #[sqlx(try_from = "String")]
+    method: DrawMethod,
+    #[schema(required = true)]
+    seed: Option<String>,
+    #[schema(required = true)]
+    algorithm: Option<String>,
+    population_digest: String,
+    size: i32,
+    #[sqlx(json)]
+    drawn_by: PersonRef,
+    drawn_at: DateTime<Utc>,
+    /// The ordinals the draw sampled, ascending.
+    ordinals: Vec<i32>,
+}
+
+impl NamesPeople for PopulationDraw {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.drawn_by]
+    }
+}
+
+/// A source the operator can build a population from.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationSource {
+    kind: PopulationKind,
+    /// The GitHub repository, for pull request populations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    repository_id: Option<String>,
+    label: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EngagementPopulations {
+    access: Member,
+    /// Newest first. The audit team sees released populations only.
+    populations: Vec<PopulationSummary>,
+    /// What the operator can generate from; empty for the audit team.
+    sources: Vec<PopulationSource>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationDetail {
+    access: Member,
+    population: PopulationSummary,
+    /// Up to 500 rows in population order, from `after`.
+    rows: Vec<PopulationRow>,
+    /// Pass as `after` for the next page.
+    #[schema(required = true)]
+    next_after: Option<i32>,
+    /// Oldest first.
+    draws: Vec<PopulationDraw>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PopulationResponse {
+    access: Member,
+    population: PopulationSummary,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DrawResponse {
+    access: Member,
+    population: PopulationSummary,
+    draw: PopulationDraw,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GeneratePopulation {
+    workspace_id: String,
+    member_id: String,
+    kind: PopulationKind,
+    /// The GitHub repository, for pull request populations.
+    #[serde(default)]
+    repository_id: Option<String>,
+    /// An engagement control the population tests.
+    #[serde(default)]
+    control_id: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReleasePopulation {
+    workspace_id: String,
+    member_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawSamples {
+    workspace_id: String,
+    member_id: String,
+    method: DrawMethod,
+    /// For a random draw: how many rows to draw.
+    #[serde(default)]
+    size: Option<u32>,
+    /// For a random draw: the seed. One is chosen at random when left out.
+    #[serde(default)]
+    seed: Option<String>,
+    /// For a manual pick: the ordinals of the rows.
+    #[serde(default)]
+    #[schema(max_items = 1000)]
+    ordinals: Option<Vec<i32>>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RowPageQuery {
+    /// `nextAfter` from the preceding page.
+    after: Option<i32>,
+}
+
+fn actor(workspace_id: &str, member_id: &str, member: &Member) -> Result<(), AppError> {
+    if workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    Ok(())
+}
+
+/// Summary columns of populations aliased `p`; `$1` is the workspace.
+fn summary_sql(where_clause: &str) -> String {
+    let generated_by = person_sql!("p.workspace_id", "p.generated_by_member_id");
+    format!(
+        "SELECT p.id::text AS id, p.kind, p.source_label, p.control_id::text AS control_id,
+                (SELECT COALESCE(rev.definition->>'title', c.title)
+                 FROM audit_engagement_controls s
+                 JOIN program_controls c ON (c.workspace_id, c.id) = (s.workspace_id, s.control_id)
+                 LEFT JOIN program_control_revisions rev
+                   ON (rev.workspace_id, rev.control_id, rev.revision)
+                    = (s.workspace_id, s.control_id, s.control_revision)
+                 WHERE (s.workspace_id, s.engagement_id, s.control_id)
+                     = (p.workspace_id, p.engagement_id, p.control_id)) AS control_title,
+                p.version,
+                NOT EXISTS (
+                    SELECT 1 FROM audit_engagement_populations newer
+                    WHERE (newer.workspace_id, newer.engagement_id, newer.kind, newer.source_key)
+                        = (p.workspace_id, p.engagement_id, p.kind, p.source_key)
+                      AND newer.control_id IS NOT DISTINCT FROM p.control_id
+                      AND newer.version > p.version
+                ) AS latest,
+                p.period_from, p.period_until, p.rule, p.row_count, p.digest, p.completeness,
+                p.gaps, {generated_by} AS generated_by, p.generated_at, p.released_at,
+                (SELECT count(*) FROM audit_engagement_population_samples s
+                 WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id)) AS sample_count,
+                CASE WHEN p.kind = 'github_merged_pull_requests' THEN 0
+                     ELSE (SELECT count(*) FROM audit_engagement_population_samples s
+                           WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id))
+                END AS outstanding_samples
+         FROM audit_engagement_populations p
+         WHERE p.workspace_id = $1 AND {where_clause}"
+    )
+}
+
+/// The population of the engagement in this member's scope: every one for the operator, a
+/// released one for the audit team. Anything else reads as missing.
+async fn population_in_scope(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement: &AuditEngagement,
+    population_id: &str,
+) -> Result<PopulationSummary, AppError> {
+    let id = positive_id(population_id).map_err(|_| not_found())?;
+    let mut summary = sqlx::query_as::<_, PopulationSummary>(sqlx::AssertSqlSafe(summary_sql(
+        "p.engagement_id = $2 AND p.id = $3 AND ($4 OR p.released_at IS NOT NULL)",
+    )))
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(id)
+    .bind(member.is_operator())
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    people::as_seen_by(member.role, [&mut summary]);
+    Ok(summary)
+}
+
+async fn draws(
+    connection: &mut PgConnection,
+    member: &Member,
+    population_id: &str,
+) -> Result<Vec<PopulationDraw>, AppError> {
+    let drawn_by = person_sql!("d.workspace_id", "d.drawn_by_member_id");
+    let mut draws = sqlx::query_as::<_, PopulationDraw>(sqlx::AssertSqlSafe(format!(
+        "SELECT d.id::text AS id, d.method, d.seed, d.algorithm, d.population_digest, d.size,
+                {drawn_by} AS drawn_by, d.drawn_at,
+                ARRAY(SELECT s.ordinal FROM audit_engagement_population_samples s
+                      WHERE (s.workspace_id, s.population_id, s.draw_id)
+                          = (d.workspace_id, d.population_id, d.id)
+                      ORDER BY s.ordinal) AS ordinals
+         FROM audit_engagement_population_draws d
+         WHERE d.workspace_id = $1 AND d.population_id = $2::bigint
+         ORDER BY d.drawn_at, d.id"
+    )))
+    .bind(&member.workspace_id)
+    .bind(population_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut draws);
+    Ok(draws)
+}
+
+fn evidence_for(kind: PopulationKind) -> SampleEvidence {
+    match kind {
+        PopulationKind::GithubMergedPullRequests => SampleEvidence::Held,
+        PopulationKind::PeopleJoined | PopulationKind::PeopleLeft => SampleEvidence::Outstanding,
+    }
+}
+
+/// The canonical digest of a population: its kind, source, period and rows in order.
+fn digest(
+    kind: PopulationKind,
+    source_key: &str,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+    rows: &[NewRow],
+) -> String {
+    let mut value = json!({
+        "kind": kind.as_str(),
+        "sourceKey": source_key,
+        "periodFrom": from.to_rfc3339_opts(SecondsFormat::Secs, true),
+        "periodUntil": until.to_rfc3339_opts(SecondsFormat::Secs, true),
+        "rows": rows.iter().enumerate().map(|(index, row)| json!({
+            "ordinal": index + 1,
+            "itemKey": row.item_key,
+            "label": row.label,
+            "occurredAt": row.occurred_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            "facts": row.facts,
+        })).collect::<Vec<_>>(),
+    });
+    value.sort_all_objects();
+    sha256_prefixed(&serde_json::to_vec(&value).expect("population JSON serializes"))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/populations", operation_id = "listAuditEngagementPopulations",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    responses(
+        (status = 200, description = "Populations of the engagement, newest first; the audit team sees released ones only", body = EngagementPopulations),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<EngagementPopulations>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let mut populations = sqlx::query_as::<_, PopulationSummary>(sqlx::AssertSqlSafe(format!(
+        "{} ORDER BY p.generated_at DESC, p.id DESC",
+        summary_sql("p.engagement_id = $2 AND ($3 OR p.released_at IS NOT NULL)")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(member.is_operator())
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut sources = Vec::new();
+    if member.is_operator() {
+        for (repository_id, label) in github::sources(&mut tx, &member.workspace_id).await? {
+            sources.push(PopulationSource {
+                kind: PopulationKind::GithubMergedPullRequests,
+                repository_id: Some(repository_id),
+                label,
+            });
+        }
+        for kind in [PopulationKind::PeopleJoined, PopulationKind::PeopleLeft] {
+            sources.push(PopulationSource {
+                kind,
+                repository_id: None,
+                label: "People register".to_owned(),
+            });
+        }
+    }
+    event(
+        &mut tx,
+        &member,
+        "audit_engagement_read",
+        AuditTarget::Engagement(&id),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut populations);
+    Ok(Json(EngagementPopulations {
+        access: member,
+        populations,
+        sources,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/populations", operation_id = "generateAuditEngagementPopulation",
+    params(("id" = String, Path, description = "Audit engagement ID")), request_body = GeneratePopulation,
+    responses(
+        (status = 201, description = "Population generated and frozen as a new version", body = PopulationResponse),
+        (status = 400, description = "Invalid kind, source or control", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Engagement or source unavailable in this scope", body = ApiError),
+        (status = 409, description = "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large", body = ApiError)
+    )
+)]
+pub async fn generate(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<GeneratePopulation>, JsonRejection>,
+) -> Result<(StatusCode, Json<PopulationResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    actor(&input.workspace_id, &input.member_id, &member)?;
+    let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
+    let repository_id = match (input.kind, input.repository_id.as_deref()) {
+        (PopulationKind::GithubMergedPullRequests, Some(repository)) => {
+            positive_id(repository)?;
+            Some(repository.to_owned())
+        }
+        (PopulationKind::PeopleJoined | PopulationKind::PeopleLeft, None) => None,
+        _ => return Err(invalid()),
+    };
+    let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    team::require_changeable(&engagement)?;
+    if let Some(control) = control_id {
+        let pinned: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM audit_engagement_controls
+                            WHERE workspace_id = $1 AND engagement_id = $2 AND control_id = $3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&engagement.id)
+        .bind(control)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if !pinned {
+            return Err(conflict(ErrorCode::ControlNotInEngagement));
+        }
+    }
+    let now = sqlx::query_scalar::<_, DateTime<Utc>>("SELECT statement_timestamp()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let from = engagement.period_from.and_time(NaiveTime::MIN).and_utc();
+    let until = engagement
+        .period_until
+        .and_time(NaiveTime::MIN)
+        .and_utc()
+        .min(now);
+    if from >= until {
+        return Err(conflict(ErrorCode::PopulationPeriodNotStarted));
+    }
+    let built = match repository_id {
+        Some(repository) => github::build(
+            &mut tx,
+            state.evidence_store.as_ref(),
+            &member.workspace_id,
+            &repository,
+            from,
+            until,
+        )
+        .await?
+        .ok_or_else(not_found)?,
+        None => {
+            people_register::build(&mut tx, &member.workspace_id, input.kind, from, until).await?
+        }
+    };
+    if built.rows.len() > MAX_ROWS {
+        return Err(conflict(ErrorCode::PopulationTooLarge));
+    }
+    let digest = digest(input.kind, &built.source_key, from, until, &built.rows);
+    let gaps = serde_json::to_value(&built.gaps).map_err(|_| invalid())?;
+    let population_id: i64 = sqlx::query_scalar(
+        "INSERT INTO audit_engagement_populations
+             (workspace_id, engagement_id, kind, source_key, source_label, control_id, version,
+              period_from, period_until, rule, row_count, digest, completeness, gaps,
+              generated_by_member_id)
+         SELECT $1, $2, $3, $4, $5, $6,
+                COALESCE((SELECT max(version) FROM audit_engagement_populations
+                          WHERE workspace_id = $1 AND engagement_id = $2 AND kind = $3
+                            AND source_key = $4 AND control_id IS NOT DISTINCT FROM $6), 0) + 1,
+                $7, $8, $9, $10, $11, $12, $13, $14
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(input.kind.as_str())
+    .bind(&built.source_key)
+    .bind(&built.source_label)
+    .bind(control_id)
+    .bind(from)
+    .bind(until)
+    .bind(&built.rule)
+    .bind(i32::try_from(built.rows.len()).unwrap_or(i32::MAX))
+    .bind(&digest)
+    .bind(built.completeness.as_str())
+    .bind(sqlx::types::Json(&gaps))
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    for (chunk_index, chunk) in built.rows.chunks(1000).enumerate() {
+        let offset = i32::try_from(chunk_index * 1000).unwrap_or(i32::MAX);
+        let ordinals: Vec<i32> = (1..=i32::try_from(chunk.len()).unwrap_or(0))
+            .map(|ordinal| offset + ordinal)
+            .collect();
+        let keys: Vec<&str> = chunk.iter().map(|row| row.item_key.as_str()).collect();
+        let labels: Vec<&str> = chunk.iter().map(|row| row.label.as_str()).collect();
+        let times: Vec<DateTime<Utc>> = chunk.iter().map(|row| row.occurred_at).collect();
+        let facts: Vec<sqlx::types::Json<&serde_json::Value>> = chunk
+            .iter()
+            .map(|row| sqlx::types::Json(&row.facts))
+            .collect();
+        sqlx::query(
+            "INSERT INTO audit_engagement_population_rows
+                 (workspace_id, population_id, ordinal, item_key, label, occurred_at, facts)
+             SELECT $1, $2, ordinal, item_key, label, occurred_at, facts
+             FROM unnest($3::int[], $4::text[], $5::text[], $6::timestamptz[], $7::jsonb[])
+                  AS row (ordinal, item_key, label, occurred_at, facts)",
+        )
+        .bind(&member.workspace_id)
+        .bind(population_id)
+        .bind(&ordinals)
+        .bind(&keys)
+        .bind(&labels)
+        .bind(&times)
+        .bind(&facts)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+    }
+    let population_key = population_id.to_string();
+    event(
+        &mut tx,
+        &member,
+        "audit_population_generated",
+        AuditTarget::Population(&id, &population_key),
+    )
+    .await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_key).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(PopulationResponse {
+            access: member,
+            population,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/populations/{population_id}", operation_id = "getAuditEngagementPopulation",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID"), RowPageQuery),
+    responses(
+        (status = 200, description = "The population, a page of its rows, and every draw", body = PopulationDetail),
+        (status = 400, description = "Invalid page", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Population unavailable in this scope", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path((id, population_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    query: Result<Query<RowPageQuery>, QueryRejection>,
+) -> Result<Json<PopulationDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(page) = query.map_err(|_| invalid())?;
+    let after = page.after.unwrap_or(0);
+    if after < 0 {
+        return Err(invalid());
+    }
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    let mut rows = sqlx::query_as::<_, PopulationRow>(
+        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id
+         FROM audit_engagement_population_rows r
+         LEFT JOIN audit_engagement_population_samples s
+           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal > $3
+         ORDER BY r.ordinal
+         LIMIT $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .bind(after)
+    .bind(ROW_PAGE + 1)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_after = if rows.len() as i64 > ROW_PAGE {
+        rows.truncate(ROW_PAGE as usize);
+        rows.last().map(|row| row.ordinal)
+    } else {
+        None
+    };
+    for row in &mut rows {
+        if row.draw_id.is_some() {
+            row.evidence = Some(evidence_for(population.kind));
+        }
+    }
+    let draws = draws(&mut tx, &member, &population.id).await?;
+    event(
+        &mut tx,
+        &member,
+        "audit_population_read",
+        AuditTarget::Population(&id, &population.id),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(PopulationDetail {
+        access: member,
+        population,
+        rows,
+        next_after,
+        draws,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/populations/{population_id}/release", operation_id = "releaseAuditEngagementPopulation",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID")),
+    request_body = ReleasePopulation,
+    responses(
+        (status = 200, description = "Population released to the audit team (or already released)", body = PopulationResponse),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Population unavailable in this scope", body = ApiError),
+        (status = 409, description = "The engagement is completed or revoked", body = ApiError)
+    )
+)]
+pub async fn release(
+    State(state): State<AppState>,
+    Path((id, population_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<ReleasePopulation>, JsonRejection>,
+) -> Result<Json<PopulationResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    actor(&input.workspace_id, &input.member_id, &member)?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    if population.released_at.is_some() {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(PopulationResponse {
+            access: member,
+            population,
+        }));
+    }
+    team::require_changeable(&engagement)?;
+    sqlx::query(
+        "UPDATE audit_engagement_populations
+         SET released_at = statement_timestamp(), released_by_member_id = $3
+         WHERE workspace_id = $1 AND id = $2::bigint AND released_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_population_released",
+        AuditTarget::Population(&id, &population.id),
+    )
+    .await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population.id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(PopulationResponse {
+        access: member,
+        population,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/populations/{population_id}/draws", operation_id = "drawAuditEngagementSamples",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID")),
+    request_body = DrawSamples,
+    responses(
+        (status = 201, description = "Samples drawn and recorded", body = DrawResponse),
+        (status = 400, description = "Invalid method, size, seed or rows", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only the audit team draws samples; origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Population unavailable in this scope", body = ApiError),
+        (status = 409, description = "Fewer rows are left to sample than requested, or a row is already sampled", body = ApiError)
+    )
+)]
+pub async fn draw_samples(
+    State(state): State<AppState>,
+    Path((id, population_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<DrawSamples>, JsonRejection>,
+) -> Result<(StatusCode, Json<DrawResponse>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    actor(&input.workspace_id, &input.member_id, &member)?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    if population.released_at.is_none() {
+        return Err(not_found());
+    }
+    // One draw at a time per population: later draws rank against the rows already sampled.
+    sqlx::query(
+        "SELECT 1 FROM audit_engagement_populations
+         WHERE workspace_id = $1 AND id = $2::bigint FOR NO KEY UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let already: BTreeSet<i32> = sqlx::query_scalar(
+        "SELECT ordinal FROM audit_engagement_population_samples
+         WHERE workspace_id = $1 AND population_id = $2::bigint",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .collect();
+    let (seed, ordinals) = match (input.method, input.size, input.seed, input.ordinals) {
+        (DrawMethod::Random, Some(size), seed, None) => {
+            let size = usize::try_from(size).map_err(|_| invalid())?;
+            if size == 0 || size > MAX_ROWS {
+                return Err(invalid());
+            }
+            let seed = match seed {
+                Some(seed) if draw::valid_seed(&seed) => seed,
+                Some(_) => return Err(invalid()),
+                None => access::random_token()
+                    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?,
+            };
+            let ordinals = draw::random(
+                &seed,
+                &population.digest,
+                population.row_count,
+                size,
+                &already,
+            )
+            .ok_or_else(|| conflict(ErrorCode::SampleTooLarge))?;
+            (Some(seed), ordinals)
+        }
+        (DrawMethod::Manual, None, None, Some(mut ordinals)) => {
+            ordinals.sort_unstable();
+            if ordinals.is_empty()
+                || ordinals.len() > MAX_PICK
+                || ordinals.windows(2).any(|pair| pair[0] == pair[1])
+                || ordinals
+                    .iter()
+                    .any(|ordinal| !(1..=population.row_count).contains(ordinal))
+            {
+                return Err(invalid());
+            }
+            if ordinals.iter().any(|ordinal| already.contains(ordinal)) {
+                return Err(conflict(ErrorCode::SampleTooLarge));
+            }
+            (None, ordinals)
+        }
+        _ => return Err(invalid()),
+    };
+    let draw_id: i64 = sqlx::query_scalar(
+        "INSERT INTO audit_engagement_population_draws
+             (workspace_id, population_id, method, seed, algorithm, population_digest, size,
+              drawn_by_member_id)
+         VALUES ($1, $2::bigint, $3, $4, $5, $6, $7, $8)
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .bind(match input.method {
+        DrawMethod::Manual => "manual",
+        DrawMethod::Random => "random",
+    })
+    .bind(&seed)
+    .bind(seed.as_ref().map(|_| draw::ALGORITHM))
+    .bind(&population.digest)
+    .bind(i32::try_from(ordinals.len()).unwrap_or(i32::MAX))
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    sqlx::query(
+        "INSERT INTO audit_engagement_population_samples (workspace_id, population_id, ordinal, draw_id)
+         SELECT $1, $2::bigint, ordinal, $4 FROM unnest($3::int[]) AS ordinal",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .bind(&ordinals)
+    .bind(draw_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_population_sample_drawn",
+        AuditTarget::Population(&id, &population.id),
+    )
+    .await?;
+    let draw_key = draw_id.to_string();
+    let draw = draws(&mut tx, &member, &population.id)
+        .await?
+        .into_iter()
+        .find(|draw| draw.id == draw_key)
+        .ok_or_else(|| AppError::internal(ErrorCode::AccessUnavailable))?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population.id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(DrawResponse {
+            access: member,
+            population,
+            draw,
+        }),
+    ))
+}
+
+/// A CSV field: quoted, with quotes doubled, and a leading formula character neutralised.
+fn csv_field(value: &str) -> String {
+    let value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
+    format!("\"{}\"", value.replace('"', "\"\""))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/populations/{population_id}/export", operation_id = "exportAuditEngagementPopulation",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID")),
+    responses(
+        (status = 200, description = "Every row as CSV, with the draw that sampled it", content_type = "text/csv", body = String),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Population unavailable in this scope", body = ApiError)
+    )
+)]
+pub async fn export(
+    State(state): State<AppState>,
+    Path((id, population_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    let rows = sqlx::query_as::<_, PopulationRow>(
+        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id
+         FROM audit_engagement_population_rows r
+         LEFT JOIN audit_engagement_population_samples s
+           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint
+         ORDER BY r.ordinal",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_population_exported",
+        AuditTarget::Population(&id, &population.id),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let mut csv = String::from("ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n");
+    for row in rows {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\r\n",
+            row.ordinal,
+            csv_field(&row.item_key),
+            csv_field(&row.label),
+            row.occurred_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            row.draw_id.unwrap_or_default(),
+            csv_field(&row.facts.to_string()),
+        ));
+    }
+    let file_name = format!(
+        "population-{}-v{}-{}.csv",
+        population.id,
+        population.version,
+        &population.digest["sha256:".len().."sha256:".len() + 12]
+    );
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{file_name}\"")) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    headers.insert(
+        "x-population-digest",
+        HeaderValue::from_str(&population.digest)
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?,
+    );
+    Ok(response)
+}
