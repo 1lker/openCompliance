@@ -140,7 +140,7 @@ export function MarkdownEditor({
   return (
     <VStack gap={3}>
       <div className="oc-markdown-editor-bar">
-        <Text as="span" type="label" aria-hidden="true" className="oc-markdown-editor-label">{label}</Text>
+        <Text as="span" type="label" weight="semibold" aria-hidden="true" className="oc-markdown-editor-label">{label}</Text>
         <HStack gap={1} vAlign="center" wrap="wrap" className="oc-markdown-editor-tools">
           {placeholderCount > 0 && (
             <Button variant="ghost" size="sm" isDisabled={isDisabled}
@@ -165,7 +165,7 @@ export function MarkdownEditor({
         </div>
       </div>
       {mode === "write" ? (
-        <TextArea ref={textareaRef} label={label} isLabelHidden width="100%" value={value} rows={rows} isDisabled={isDisabled}
+        <TextArea ref={textareaRef} label={label} isLabelHidden containerClassName="oc-markdown-editor-field" value={value} rows={rows} isDisabled={isDisabled}
           onChange={(next) => onChange(next)} onBlur={() => onBlur?.()} status={status} />
       ) : (
         <div ref={previewRef} className="oc-markdown-preview" role="region" aria-label="Preview">

@@ -63,3 +63,8 @@
     justify-content: start;
   }
 }
+
+/* Long text takes the whole width of its form, like the bar above it, instead of the single-line field measure. */
+.oc-markdown-editor-field {
+  max-inline-size: none;
+}
