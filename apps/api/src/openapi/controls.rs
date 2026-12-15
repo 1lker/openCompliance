@@ -35,6 +35,7 @@ define_openapi! {
         control_register::policies::acknowledgements::detail,
         control_register::policies::acknowledgements::assigned_pdf,
         control_register::policies::acknowledgements::acknowledge,
+        control_register::policies::acknowledgements::acknowledge_all,
         control_register::policies::transitions::submit,
         control_register::policies::governance::update,
         control_register::policies::governance::change_owner,

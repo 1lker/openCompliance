@@ -327,6 +327,14 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/policy-acknowledgements/acknowledge-all",
+            route_guard::post(
+                Members(ANY_MEMBER),
+                control_register::policies::acknowledgements::acknowledge_all,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/policy-acknowledgements/{id}",
             route_guard::get(
                 Members(ANY_MEMBER),
