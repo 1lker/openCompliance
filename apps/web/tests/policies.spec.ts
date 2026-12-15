@@ -906,7 +906,8 @@ test("with text at 200%, a policy record keeps its header actions, facts and sta
 
 test("the policy text editor previews Markdown and moves to a chosen section in either view", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {
   const { revisions } = await fixture(page);
-  await open(page);
+  await page.goto("/policies/49");
+  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "More policy actions" }).press("Enter");
   await page.getByRole("menuitem", { name: "New draft revision" }).press("Enter");
   const drawer = page.getByRole("dialog", { name: "New draft revision" });
