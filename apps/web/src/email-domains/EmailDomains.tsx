@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -17,6 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import {
+  EmptyState,
   Facts,
   InlineFacts,
   InlineRow,
@@ -42,6 +42,7 @@ import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
 import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
@@ -360,7 +361,7 @@ function DomainsTable({
   );
 }
 
-export default function EmailDomains({ access, onAccessChange }: {
+export default function EmailDomains({ access }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -459,12 +460,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (vm.status === "unavailable") {
     return (
       <Page type="connection" mark={EMAIL_MARK} description="" actions={null}>
-        <EmptyState
-          title="Email domains unavailable"
-          headingLevel={2}
-          description="Could not confirm operator access to this workspace."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -535,11 +531,10 @@ export default function EmailDomains({ access, onAccessChange }: {
       >
         <Region title="Domains">
           <EmptyState
-            isCompact
-            title="No email domains yet"
-            headingLevel={3}
-            description={EMPTY_DOMAINS_DESCRIPTION}
-            actions={(
+            variant="first-use"
+            placement="region"
+            hint={EMPTY_DOMAINS_DESCRIPTION}
+            action={(
               <Button
                 id={ADD_DOMAIN_BUTTON_ID}
                 label="Add domain"
@@ -548,7 +543,9 @@ export default function EmailDomains({ access, onAccessChange }: {
                 onClick={() => openDrawer("add")}
               />
             )}
-          />
+          >
+            No email domains yet
+          </EmptyState>
         </Region>
       </Page>
     );
@@ -652,13 +649,14 @@ export default function EmailDomains({ access, onAccessChange }: {
       >
         {testRows.length === 0 ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="Not checked yet"
-            description={running
+            variant="first-use"
+            placement="region"
+            hint={running
               ? "Results appear here when the run ends."
               : "Choose Run now to read each listed domain."}
-          />
+          >
+            Not checked yet
+          </EmptyState>
         ) : (
           <TestsTable
             rows={testRows}

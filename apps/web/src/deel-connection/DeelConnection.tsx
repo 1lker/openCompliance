@@ -54,6 +54,7 @@ import {
   type DeelRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const DEEL_MARK = { kind: "connector", id: "deel" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -502,12 +503,7 @@ export default function DeelConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={DEEL_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Deel connection is not available"
-          description="Only an operator of this workspace can see the Deel connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
@@ -534,7 +530,7 @@ export default function DeelConnection({ access }: {
           provider="deel"
           labelledBy={headingId}
           access={access}
-          consequence="The Deel people roster check and downstream offboarding checks cannot read people from Deel until the server administrator connects a Deel organization with an Organization API token file."
+          consequence="The Deel people roster check and downstream offboarding checks cannot read people from Deel until an administrator connects a Deel organization with an Organization API token file."
           permissions={(
             <DeelAccessRegion scopes={connection.scopes} configured={false} />
           )}

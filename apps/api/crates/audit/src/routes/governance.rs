@@ -47,7 +47,7 @@ pub(super) fn routes() -> ApiRoutes {
             "/vendors",
             route_guard::get(Members(READ_VENDORS), vendors::list)
                 .post(Members(MANAGE_PROGRAM), vendors::create)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_256K)),
         )
         .route(
             "/vendors/catalog",
@@ -61,7 +61,7 @@ pub(super) fn routes() -> ApiRoutes {
             "/vendors/{id}/revisions",
             route_guard::get(Members(READ_VENDORS), vendors::revisions)
                 .post(Members(MANAGE_PROGRAM), vendors::edit)
-                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+                .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_256K)),
         )
         .route(
             "/vendors/{id}/tier",
@@ -81,6 +81,11 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/vendors/{id}/offboarding",
             route_guard::post(Members(MANAGE_PROGRAM), vendors::offboard)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/reassign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::bulk::reassign_owner)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
@@ -108,6 +113,27 @@ pub(super) fn routes() -> ApiRoutes {
                 .put(Members(MANAGE_PROGRAM), vendors::questionnaire_draft::save)
                 .delete(Members(MANAGE_PROGRAM), vendors::questionnaire_draft::clear)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/vendors/{id}/public-signals",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::public_signals::read),
+        )
+        .route(
+            "/vendors/{id}/public-signals/domains",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::public_signals::add_domain)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/vendors/{id}/public-signals/domains/{domain}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                vendors::public_signals::remove_domain,
+            ),
+        )
+        .route(
+            "/vendors/{id}/public-signals/read",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::public_signals::read_again)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/program/risks/{id}/vendor-findings",
@@ -257,6 +283,11 @@ pub(super) fn routes() -> ApiRoutes {
             )
             .post(Members(MANAGE_PROGRAM), incidents::routes::create)
             .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/reassign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::bulk::reassign_owner)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
         )
         .route(
             "/incidents/settings",

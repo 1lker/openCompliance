@@ -210,7 +210,7 @@ pub(crate) async fn connection(
          WHERE c.workspace_id = $1{suffix}",
         person_sql!("c.workspace_id", "c.connected_by_member_id"),
     );
-    sqlx::query_as::<_, StoredConnection>(&query)
+    sqlx::query_as::<_, StoredConnection>(sqlx::AssertSqlSafe(&query[..]))
         .bind(workspace)
         .fetch_optional(conn)
         .await

@@ -5,7 +5,7 @@ name: Security (daily)
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "37 2 * * *"
+    - cron: "39 2 * * *"
   workflow_dispatch:
 
 permissions: {}

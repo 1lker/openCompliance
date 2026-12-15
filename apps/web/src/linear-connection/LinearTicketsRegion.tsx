@@ -19,6 +19,7 @@ import {
   type LinearLinkedPullRequest,
   type LinearTicketResult,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** Human-readable issue approval summary shared by Tests rows and issue regions. */
 export function approvalSummary(
@@ -383,7 +384,7 @@ export default function LinearTicketsRegion({
       title="Change tickets"
       meta={meta}
       description="Implemented change issues from configured Linear teams."
-      actions={<Link href={testRecordHref(LINEAR_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(LINEAR_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Change approval check parameters">
         <MetadataListItem label="Teams">
@@ -440,7 +441,7 @@ export function LinearAccessRequestsRegion({
       title="Access requests"
       meta={meta}
       description="Granted access requests from configured Linear teams."
-      actions={<Link href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Access request approval check parameters">
         <MetadataListItem label="Teams">

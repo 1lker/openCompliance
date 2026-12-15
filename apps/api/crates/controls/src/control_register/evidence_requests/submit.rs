@@ -112,11 +112,11 @@ pub async fn submit(
             if !member.is_operator() {
                 return Err(not_found());
             }
-            let evidence = sqlx::query_as::<_, ManualEvidence>(&format!(
+            let evidence = sqlx::query_as::<_, ManualEvidence>(sqlx::AssertSqlSafe(format!(
                 "SELECT {} FROM control_manual_evidence
              WHERE workspace_id=$1 AND control_id=$2 AND id=$3 AND control_revision=$4",
                 evidence_fields("control_manual_evidence")
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(control_id)
             .bind(positive_id(&manual_evidence_id)?)

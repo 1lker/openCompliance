@@ -13,7 +13,7 @@ import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, InlineFacts, MachineText, Region, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, MachineText, Region, TabPanel, TightStack, useTabPanelIds } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import RecordComments from "../comments/RecordComments";
@@ -87,7 +87,7 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       {!control.retirement && (
-        <MetadataListItem label="Health">
+        <MetadataListItem label="Evidence health">
           {control.health || control.freshness ? (
             <ControlHealthMark control={control} stacked={!narrow} />
           ) : (
@@ -148,7 +148,7 @@ function ControlDefinitionDetails({ control, hideObjective = false }: { control:
             {control.applicabilityRationale ? (
               <TightStack>
                 <Text>{applicabilityLabel(control)}</Text>
-                <WrittenText type="supporting" color="secondary">{control.applicabilityRationale}</WrittenText>
+                <WrittenText color="secondary">{control.applicabilityRationale}</WrittenText>
               </TightStack>
             ) : (
               applicabilityLabel(control)
@@ -223,6 +223,7 @@ export default function ControlDetailSection({
   const [linkCheckSignal, setLinkCheckSignal] = useState(0);
   const [recordManualSignal, setRecordManualSignal] = useState(0);
   const tab = activeTab ?? localTab;
+  const { tabId, panelId } = useTabPanelIds<ControlTab>();
   const selectTab = onTabChange ?? setLocalTab;
   const canChange = !control.retirement && changesControl(access, control);
 
@@ -463,17 +464,22 @@ export default function ControlDetailSection({
       {!factsInPageHeader && <ControlFactsStrip control={control} />}
       {!tabsInPageHeader && (
         <TabList
+          role="tablist"
           value={tab}
           onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
           hasDivider
           aria-label="Control sections"
         >
           {CONTROL_TABS.map((item) => (
-            <Tab key={item} value={item} label={CONTROL_TAB_LABELS[item]} />
+            <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
           ))}
         </TabList>
       )}
-      <ContentStack>{tabRegions}</ContentStack>
+      {tabsInPageHeader ? (
+        <ContentStack>{tabRegions}</ContentStack>
+      ) : (
+        <TabPanel id={panelId(tab)} aria-labelledby={tabId(tab)}>{tabRegions}</TabPanel>
+      )}
     </ContentStack>
   );
 }

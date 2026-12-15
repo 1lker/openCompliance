@@ -8,15 +8,23 @@
 //! certificate, with an optional reference. A wrong completion is withdrawn, never changed.
 //!
 //! Where each person stands (complete, due, overdue, excluded) is derived in one place, the
-//! `training_person_status` view, which the People register and My work read too. Nothing here
-//! hosts training content.
+//! `training_person_status` view, which the People register and My work read too.
+//!
+//! Material can also be a file a program manager uploads: a PDF, slides, a Word document, an
+//! image or a short MP4 video. It is stored in private document storage like evidence files, and
+//! each assigned person downloads it from their own work list.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
-    Json,
-    extract::{Path, State, rejection::JsonRejection},
+    Extension, Json,
+    body::Body,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -28,6 +36,7 @@ use crate::{
     access::{self, Member},
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
+    evidence_documents::{self, Received, settings::DocumentLimits},
     limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
@@ -42,6 +51,19 @@ const MAX_TARGETS: usize = 500;
 const URL_MAX: usize = 2048;
 const REFERENCE_MAX: usize = 160;
 
+/// The training's uploaded material file as JSON, or null; `training` names the trainings row.
+macro_rules! material_file_sql {
+    () => {
+        "(SELECT jsonb_build_object(
+             'id', material.id::text, 'fileName', material.file_name,
+             'sizeBytes', material.size_bytes, 'contentType', material.content_type,
+             'uploadedAt', material.uploaded_at)
+          FROM training_material_files material
+          WHERE (material.workspace_id, material.id)
+                = (training.workspace_id, training.material_file_id))"
+    };
+}
+
 /// Where a training's material is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -51,6 +73,19 @@ pub enum TrainingMaterialKind {
     Link,
     /// A video the team hosts.
     Video,
+    /// A file uploaded here: a PDF, slides, a Word document, an image or a short MP4 video.
+    File,
+}
+
+/// A training material file stored in private document storage.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingMaterialFile {
+    pub id: String,
+    pub file_name: String,
+    pub size_bytes: i64,
+    pub content_type: String,
+    pub uploaded_at: DateTime<Utc>,
 }
 
 /// Where one person stands on one training today (UTC).
@@ -115,7 +150,12 @@ pub struct Training {
     #[schema(required = true)]
     pub description: Option<String>,
     pub material_kind: TrainingMaterialKind,
-    pub material_url: String,
+    /// The material's address; null when the material is an uploaded file.
+    #[schema(required = true)]
+    pub material_url: Option<String>,
+    /// The uploaded material; null when the material is a link or a video address.
+    #[schema(required = true)]
+    pub material_file: Option<TrainingMaterialFile>,
     /// Days a newly assigned person has to complete it.
     pub due_days: i32,
     /// Months after a completion when it lapses and is due again; null when completed once.
@@ -140,6 +180,10 @@ impl NamesPeople for Training {
 pub struct TrainingList {
     pub access: Member,
     pub trainings: Vec<Training>,
+    /// What a material file may be; null when private document storage is not set up, so only
+    /// links and video addresses can be used.
+    #[schema(required = true)]
+    pub file_limits: Option<DocumentLimits>,
 }
 
 /// A recorded completion.
@@ -203,7 +247,11 @@ pub struct MyTraining {
     #[schema(required = true)]
     pub description: Option<String>,
     pub material_kind: TrainingMaterialKind,
-    pub material_url: String,
+    #[schema(required = true)]
+    pub material_url: Option<String>,
+    /// The uploaded material, downloaded from `/api/trainings/{id}/material`.
+    #[schema(required = true)]
+    pub material_file: Option<TrainingMaterialFile>,
     #[schema(required = true)]
     pub renewal_months: Option<i32>,
     pub state: TrainingState,
@@ -245,8 +293,14 @@ pub struct CreateTraining {
     #[schema(required = false)]
     pub description: Option<String>,
     pub material_kind: TrainingMaterialKind,
-    /// An `https://` (or `http://`) address of the material.
-    pub material_url: String,
+    /// An `https://` (or `http://`) address of the material; leave out for a file.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub material_url: Option<String>,
+    /// A file stored with `uploadTrainingMaterial`, for the `file` kind only.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub material_file_id: Option<String>,
     /// 1 to 365.
     pub due_days: i32,
     /// 1 to 60; leave out for a training completed once.
@@ -267,7 +321,12 @@ pub struct UpdateTraining {
     #[schema(required = false)]
     pub description: Option<String>,
     pub material_kind: TrainingMaterialKind,
-    pub material_url: String,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub material_url: Option<String>,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub material_file_id: Option<String>,
     pub due_days: i32,
     #[serde(default)]
     #[schema(required = false)]
@@ -366,7 +425,8 @@ struct ValidTraining {
     title: String,
     description: Option<String>,
     material_kind: TrainingMaterialKind,
-    material_url: String,
+    material_url: Option<String>,
+    material_file_id: Option<i64>,
     due_days: i32,
     renewal_months: Option<i32>,
     everyone: bool,
@@ -379,7 +439,8 @@ fn validate_training(
     title: &str,
     description: Option<&str>,
     material_kind: TrainingMaterialKind,
-    url: &str,
+    url: Option<&str>,
+    file_id: Option<&str>,
     due_days: i32,
     renewal_months: Option<i32>,
     audience: &TrainingAudienceInput,
@@ -414,11 +475,27 @@ fn validate_training(
     if !audience.everyone && group_ids.is_empty() && person_ids.is_empty() {
         return Err(errors::invalid_code(ErrorCode::TrainingAudienceEmpty));
     }
+    let url = url.map(str::trim).filter(|url| !url.is_empty());
+    let (material_url, material_file_id) = match (material_kind, url, file_id) {
+        (TrainingMaterialKind::File, None, Some(file)) => (
+            None,
+            Some(
+                validation::positive_id(file)
+                    .map_err(|_| errors::invalid_code(ErrorCode::TrainingMaterialFileUnknown))?,
+            ),
+        ),
+        (TrainingMaterialKind::File, _, _) => {
+            return Err(errors::invalid_code(ErrorCode::TrainingMaterialFileUnknown));
+        }
+        (_, url, None) => (Some(material_url(url.unwrap_or_default())?), None),
+        (_, _, Some(_)) => return Err(errors::invalid()),
+    };
     Ok(ValidTraining {
         title,
         description,
         material_kind,
-        material_url: material_url(url)?,
+        material_url,
+        material_file_id,
         due_days,
         renewal_months,
         everyone: audience.everyone,
@@ -433,7 +510,9 @@ struct TrainingRow {
     title: String,
     description: Option<String>,
     material_kind: TrainingMaterialKind,
-    material_url: String,
+    material_url: Option<String>,
+    #[sqlx(json(nullable))]
+    material_file: Option<TrainingMaterialFile>,
     due_days: i32,
     renewal_months: Option<i32>,
     #[sqlx(json)]
@@ -449,7 +528,9 @@ struct TrainingRow {
 
 const TRAINING_SELECT: &str = concat!(
     "SELECT training.id, training.title, training.description, training.material_kind,
-            training.material_url, training.due_days, training.renewal_months, ",
+            training.material_url, ",
+    material_file_sql!(),
+    " AS material_file, training.due_days, training.renewal_months, ",
     person_sql!("training.workspace_id", "training.created_by_member_id"),
     " AS created_by,
             training.created_at, training.updated_at,
@@ -526,12 +607,12 @@ async fn read_trainings(
     member: &Member,
     only: Option<i64>,
 ) -> Result<Vec<Training>, AppError> {
-    let rows = sqlx::query_as::<_, TrainingRow>(&format!(
+    let rows = sqlx::query_as::<_, TrainingRow>(sqlx::AssertSqlSafe(format!(
         "{TRAINING_SELECT}
            AND ($2::bigint IS NULL OR training.id = $2)
          ORDER BY training.id DESC
          LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(only)
     .bind(MAX_ACTIVE_TRAININGS)
@@ -548,6 +629,7 @@ async fn read_trainings(
             description: row.description,
             material_kind: row.material_kind,
             material_url: row.material_url,
+            material_file: row.material_file,
             due_days: row.due_days,
             renewal_months: row.renewal_months,
             created_by: row.created_by,
@@ -665,17 +747,18 @@ async fn read_people(
     member: &Member,
     training: i64,
 ) -> Result<Vec<TrainingPersonStatus>, AppError> {
-    let mut people =
-        sqlx::query_as::<_, StatusRow>(&format!("{STATUS_SELECT}{STATUS_ORDER} LIMIT $3"))
-            .bind(&member.workspace_id)
-            .bind(training)
-            .bind(MAX_TRAINING_PEOPLE)
-            .fetch_all(connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .into_iter()
-            .map(TrainingPersonStatus::from)
-            .collect::<Vec<_>>();
+    let mut people = sqlx::query_as::<_, StatusRow>(sqlx::AssertSqlSafe(format!(
+        "{STATUS_SELECT}{STATUS_ORDER} LIMIT $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(MAX_TRAINING_PEOPLE)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(TrainingPersonStatus::from)
+    .collect::<Vec<_>>();
     people::as_seen_by(member.role, &mut people);
     Ok(people)
 }
@@ -686,15 +769,16 @@ async fn read_person(
     training: i64,
     person: i64,
 ) -> Result<Option<TrainingPersonStatus>, AppError> {
-    let mut row =
-        sqlx::query_as::<_, StatusRow>(&format!("{STATUS_SELECT} AND status.person_id = $3"))
-            .bind(&member.workspace_id)
-            .bind(training)
-            .bind(person)
-            .fetch_optional(connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .map(TrainingPersonStatus::from);
+    let mut row = sqlx::query_as::<_, StatusRow>(sqlx::AssertSqlSafe(format!(
+        "{STATUS_SELECT} AND status.person_id = $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(person)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(TrainingPersonStatus::from);
     people::as_seen_by(member.role, row.iter_mut());
     Ok(row)
 }
@@ -797,6 +881,30 @@ async fn replace_audience(
     Ok(())
 }
 
+/// Refuses a material file that is not this workspace's.
+async fn check_material_file(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    file: Option<i64>,
+) -> Result<(), AppError> {
+    let Some(file) = file else {
+        return Ok(());
+    };
+    let found = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM training_material_files WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(file)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if found {
+        Ok(())
+    } else {
+        Err(errors::invalid_code(ErrorCode::TrainingMaterialFileUnknown))
+    }
+}
+
 fn not_after_today(date: NaiveDate) -> Result<NaiveDate, AppError> {
     let today = Utc::now().date_naive();
     if date > today || date < NaiveDate::from_ymd_opt(2000, 1, 1).unwrap_or(date) {
@@ -852,6 +960,7 @@ async fn insert_completion(
 )]
 pub async fn list(
     State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
     headers: HeaderMap,
 ) -> Result<Json<TrainingList>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -860,6 +969,8 @@ pub async fn list(
     Ok(Json(TrainingList {
         access: member,
         trainings,
+        file_limits: evidence_documents::offered(&state, limits)
+            .map(|limits| limits.for_training()),
     }))
 }
 
@@ -906,7 +1017,7 @@ pub async fn detail(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "An active training has this title, or requestId was used for another training", body = ApiError),
+        (status = 409, description = "An active training has this title, the workspace already has the most active trainings it may keep (training_limit), or requestId was used for another training", body = ApiError),
         (status = 500, description = "Training could not be saved", body = ApiError)
     )
 )]
@@ -925,14 +1036,15 @@ pub async fn create(
         &input.title,
         input.description.as_deref(),
         input.material_kind,
-        &input.material_url,
+        input.material_url.as_deref(),
+        input.material_file_id.as_deref(),
         input.due_days,
         input.renewal_months,
         &input.audience,
     )?;
 
-    let earlier = sqlx::query_as::<_, (i64, String, String)>(
-        "SELECT id, title, material_url FROM trainings
+    let earlier = sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>)>(
+        "SELECT id, title, material_url, material_file_id FROM trainings
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
     )
     .bind(&member.workspace_id)
@@ -941,8 +1053,14 @@ pub async fn create(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some((id, title, url)) = earlier {
-        if (title, url) != (valid.title.clone(), valid.material_url.clone()) {
+    if let Some((id, title, url, file)) = earlier {
+        if (title, url, file)
+            != (
+                valid.title.clone(),
+                valid.material_url.clone(),
+                valid.material_file_id,
+            )
+        {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         let training = read_training(&mut tx, &member, id).await?;
@@ -958,13 +1076,30 @@ pub async fn create(
         ));
     }
 
+    // One creator at a time per workspace, so the active count stays within the list's cap.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('trainings:' || $1, 0))")
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let active = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM trainings WHERE workspace_id = $1 AND archived_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if active >= MAX_ACTIVE_TRAININGS {
+        return Err(errors::conflict(ErrorCode::TrainingLimit));
+    }
     check_targets(&mut tx, &member.workspace_id, &valid).await?;
+    check_material_file(&mut tx, &member.workspace_id, valid.material_file_id).await?;
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
     let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO trainings
              (workspace_id, request_id, created_by_member_id, title, description, material_kind,
-              material_url, due_days, renewal_months, updated_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $3)
+              material_url, material_file_id, due_days, renewal_months, updated_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $3)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -974,6 +1109,7 @@ pub async fn create(
     .bind(&valid.description)
     .bind(valid.material_kind)
     .bind(&valid.material_url)
+    .bind(valid.material_file_id)
     .bind(valid.due_days)
     .bind(valid.renewal_months)
     .fetch_one(&mut *tx)
@@ -1036,18 +1172,20 @@ pub async fn update(
         &input.title,
         input.description.as_deref(),
         input.material_kind,
-        &input.material_url,
+        input.material_url.as_deref(),
+        input.material_file_id.as_deref(),
         input.due_days,
         input.renewal_months,
         &input.audience,
     )?;
     lock_training(&mut tx, &member, id).await?;
     check_targets(&mut tx, &member.workspace_id, &valid).await?;
+    check_material_file(&mut tx, &member.workspace_id, valid.material_file_id).await?;
     sqlx::query(
         "UPDATE trainings
          SET title = $3, description = $4, material_kind = $5, material_url = $6,
-             due_days = $7, renewal_months = $8,
-             updated_at = statement_timestamp(), updated_by_member_id = $9
+             material_file_id = $7, due_days = $8, renewal_months = $9,
+             updated_at = statement_timestamp(), updated_by_member_id = $10
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
@@ -1056,6 +1194,7 @@ pub async fn update(
     .bind(&valid.description)
     .bind(valid.material_kind)
     .bind(&valid.material_url)
+    .bind(valid.material_file_id)
     .bind(valid.due_days)
     .bind(valid.renewal_months)
     .bind(&member.member_id)
@@ -1241,20 +1380,26 @@ struct MyTrainingRow {
     title: String,
     description: Option<String>,
     material_kind: TrainingMaterialKind,
-    material_url: String,
+    material_url: Option<String>,
+    #[sqlx(json(nullable))]
+    material_file: Option<TrainingMaterialFile>,
     renewal_months: Option<i32>,
     state: TrainingState,
     due_on: Option<NaiveDate>,
     completed_on: Option<NaiveDate>,
 }
 
-const MY_TRAINING_SELECT: &str = "SELECT training.id, training.title, training.description,
-            training.material_kind, training.material_url, training.renewal_months,
+const MY_TRAINING_SELECT: &str = concat!(
+    "SELECT training.id, training.title, training.description,
+            training.material_kind, training.material_url, ",
+    material_file_sql!(),
+    " AS material_file, training.renewal_months,
             status.state, status.due_on, status.completed_on
      FROM training_person_status status
      JOIN trainings training
        ON (training.workspace_id, training.id) = (status.workspace_id, status.training_id)
-     WHERE status.workspace_id = $1 AND status.person_id = $2";
+     WHERE status.workspace_id = $1 AND status.person_id = $2"
+);
 
 impl From<MyTrainingRow> for MyTraining {
     fn from(row: MyTrainingRow) -> Self {
@@ -1264,6 +1409,7 @@ impl From<MyTrainingRow> for MyTraining {
             description: row.description,
             material_kind: row.material_kind,
             material_url: row.material_url,
+            material_file: row.material_file,
             renewal_months: row.renewal_months,
             state: row.state,
             due_on: row.due_on,
@@ -1290,13 +1436,13 @@ pub async fn list_mine(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let trainings = match own_person(&mut tx, &member).await? {
         None => Vec::new(),
-        Some(person) => sqlx::query_as::<_, MyTrainingRow>(&format!(
+        Some(person) => sqlx::query_as::<_, MyTrainingRow>(sqlx::AssertSqlSafe(format!(
             "{MY_TRAINING_SELECT}
              ORDER BY CASE status.state WHEN 'overdue' THEN 0 WHEN 'due' THEN 1
                                         WHEN 'excluded' THEN 3 ELSE 2 END,
                       status.due_on NULLS LAST, lower(training.title), training.id
              LIMIT $3"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(person)
         .bind(MAX_ACTIVE_TRAININGS)
@@ -1362,9 +1508,9 @@ pub async fn complete_mine(
         return Err(errors::not_found());
     }
     insert_completion(&mut tx, &member, id, person, completed_on, None, true).await?;
-    let training = sqlx::query_as::<_, MyTrainingRow>(&format!(
+    let training = sqlx::query_as::<_, MyTrainingRow>(sqlx::AssertSqlSafe(format!(
         "{MY_TRAINING_SELECT} AND status.training_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(person)
     .bind(id)
@@ -1375,6 +1521,274 @@ pub async fn complete_mine(
     .ok_or_else(errors::not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(training))
+}
+
+const MATERIAL_FILE_FIELDS: &str = "material.id::text AS id, material.file_name,
+    material.size_bytes, material.content_type, material.uploaded_at";
+
+/// Where a material file upload goes, named in the query string.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTrainingMaterial {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    file_name: String,
+}
+
+#[derive(FromRow)]
+struct StoredMaterial {
+    #[sqlx(flatten)]
+    file: TrainingMaterialFile,
+    content_digest: String,
+}
+
+impl StoredMaterial {
+    fn matches(&self, received: &Received) -> bool {
+        self.content_digest == received.digest
+            && self.file.content_type == received.content_type
+            && self.file.file_name == received.file_name
+    }
+}
+
+/// The file an earlier upload with this request ID stored.
+async fn material_by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<StoredMaterial>, AppError> {
+    sqlx::query_as::<_, StoredMaterial>(sqlx::AssertSqlSafe(format!(
+        "SELECT {MATERIAL_FILE_FIELDS}, material.content_digest
+         FROM training_material_files material
+         WHERE material.workspace_id = $1 AND material.uploaded_by_member_id = $2
+           AND material.request_id = $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+fn replay_material(
+    stored: StoredMaterial,
+    received: &Received,
+) -> Result<(StatusCode, Json<TrainingMaterialFile>), AppError> {
+    if !stored.matches(received) {
+        return Err(errors::conflict(ErrorCode::RequestIdReused));
+    }
+    Ok((StatusCode::OK, Json(stored.file)))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/training-files", operation_id = "uploadTrainingMaterial",
+    params(
+        ("workspaceId" = String, Query, description = "Active workspace"),
+        ("memberId" = String, Query, description = "Signed-in member"),
+        ("requestId" = String, Query, description = "Idempotency key for this upload"),
+        ("fileName" = String, Query, description = "Original file name")
+    ),
+    request_body(content = Vec<u8>, description = "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
+    responses(
+        (status = 200, description = "Original upload for the exact request", body = TrainingMaterialFile),
+        (status = 201, description = "File stored; name it as materialFileId when creating or editing a training", body = TrainingMaterialFile),
+        (status = 400, description = "Invalid metadata, a file name with control or bidirectional characters, or an empty file", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
+        (status = 413, description = "File exceeds the document size limit", body = ApiError),
+        (status = 415, description = "File type is not one training material may be, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 500, description = "File could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn upload_material(
+    State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
+    headers: HeaderMap,
+    query: Result<Query<NewTrainingMaterial>, QueryRejection>,
+    body: Body,
+) -> Result<(StatusCode, Json<TrainingMaterialFile>), AppError> {
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection held: access is checked before it is read and
+    // again, in the transaction that stores it, after it arrived.
+    let (tx, _) = material_upload_scope(&state, &headers, input.as_ref()).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let input = input.ok_or_else(errors::invalid)?;
+    let store = evidence_documents::storage(&state)?;
+    let limits = evidence_documents::configured(limits).for_training();
+    let received =
+        evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
+    let (mut tx, member) = material_upload_scope(&state, &headers, Some(&input)).await?;
+    if let Some(stored) = material_by_request(&mut tx, &member, &input.request_id).await? {
+        return replay_material(stored, &received);
+    }
+
+    let digest = received.digest.clone();
+    if let Err(failure) =
+        evidence_documents::lock_evidence_object_shared(&mut tx, &received.digest).await
+    {
+        let _ = tx.rollback().await;
+        return Err(failure);
+    }
+    if let Err(failure) = received.write(store).await {
+        let _ = tx.rollback().await;
+        return Err(failure);
+    }
+    let outcome = async {
+        let size = received.size()?;
+        let file = sqlx::query_as::<_, TrainingMaterialFile>(sqlx::AssertSqlSafe(format!(
+            "WITH material AS (
+                 INSERT INTO training_material_files
+                     (workspace_id, content_digest, size_bytes, content_type, file_name,
+                      uploaded_by_member_id, request_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)
+                 ON CONFLICT (workspace_id, uploaded_by_member_id, request_id) DO NOTHING
+                 RETURNING *
+             )
+             SELECT {MATERIAL_FILE_FIELDS} FROM material"
+        )))
+        .bind(&member.workspace_id)
+        .bind(&received.digest)
+        .bind(size)
+        .bind(&received.content_type)
+        .bind(&received.file_name)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        let Some(file) = file else {
+            let stored = material_by_request(&mut tx, &member, &input.request_id)
+                .await?
+                .ok_or_else(|| errors::conflict(ErrorCode::RequestIdReused))?;
+            return replay_material(stored, &received);
+        };
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        Ok((StatusCode::CREATED, Json(file)))
+    }
+    .await;
+    if outcome.is_err() {
+        evidence_documents::discard_unreferenced(&state.pool, store, &digest).await;
+    }
+    outcome
+}
+
+/// The signed-in program manager, bound to this upload request.
+async fn material_upload_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    input: Option<&NewTrainingMaterial>,
+) -> Result<(sqlx::Transaction<'static, sqlx::Postgres>, Member), AppError> {
+    let (tx, member) = access::guard(state, headers).await?;
+    let input = input.ok_or_else(errors::invalid)?;
+    evidence_documents::bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    Ok((tx, member))
+}
+
+/// The stored material of an active training as a download. A training without a file, archived
+/// or in another workspace reads like a missing one.
+async fn material_download(
+    state: &AppState,
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    training: i64,
+) -> Result<Response, AppError> {
+    let (digest, content_type, file_name) = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT material.content_digest, material.content_type, material.file_name
+         FROM trainings training
+         JOIN training_material_files material
+           ON (material.workspace_id, material.id)
+              = (training.workspace_id, training.material_file_id)
+         WHERE training.workspace_id = $1 AND training.id = $2
+           AND training.archived_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(training)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let store = evidence_documents::storage(state)?;
+    let bytes = evidence_documents::read_stored(store, &digest).await?;
+    Ok(evidence_documents::attachment(
+        &content_type,
+        &file_name,
+        bytes,
+    ))
+}
+
+#[utoipa::path(
+    get, path = "/api/program/trainings/{id}/material", operation_id = "downloadTrainingMaterial",
+    params(("id" = String, Path, description = "Training ID")),
+    responses(
+        (status = 200, description = "The uploaded material as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid training ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 404, description = "Training, or its material file, unavailable in this scope", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn download_material(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let response = material_download(&state, &mut tx, &member.workspace_id, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(response)
+}
+
+#[utoipa::path(
+    get, path = "/api/trainings/{id}/material", operation_id = "downloadMyTrainingMaterial",
+    params(("id" = String, Path, description = "Training ID")),
+    responses(
+        (status = 200, description = "The uploaded material of a training assigned to the signed-in member, as an attachment", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid training ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Workspace member required", body = ApiError),
+        (status = 404, description = "No such training with a material file is assigned to the signed-in member", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn download_my_material(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let person = own_person(&mut tx, &member)
+        .await?
+        .ok_or_else(errors::not_found)?;
+    let assigned = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM training_person_status
+                        WHERE workspace_id = $1 AND training_id = $2 AND person_id = $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(person)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !assigned {
+        return Err(errors::not_found());
+    }
+    let response = material_download(&state, &mut tx, &member.workspace_id, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -1406,7 +1820,8 @@ mod tests {
             "Security awareness",
             None,
             TrainingMaterialKind::Video,
-            "https://example.com/video",
+            Some("https://example.com/video"),
+            None,
             30,
             Some(12),
             &audience,
@@ -1420,7 +1835,8 @@ mod tests {
             "Security awareness",
             Some("  "),
             TrainingMaterialKind::Video,
-            "https://example.com/video",
+            Some("https://example.com/video"),
+            None,
             30,
             Some(12),
             &everyone,
@@ -1433,7 +1849,8 @@ mod tests {
                     "Security awareness",
                     None,
                     TrainingMaterialKind::Link,
-                    "https://example.com/",
+                    Some("https://example.com/"),
+                    None,
                     due_days,
                     renewal,
                     &everyone,
@@ -1441,5 +1858,50 @@ mod tests {
                 .is_err()
             );
         }
+    }
+
+    #[test]
+    fn a_file_training_names_a_file_and_no_address() {
+        let everyone = TrainingAudienceInput {
+            everyone: true,
+            ..TrainingAudienceInput::default()
+        };
+        let check = |kind, url: Option<&str>, file: Option<&str>| {
+            validate_training("Awareness", None, kind, url, file, 30, None, &everyone)
+                .map(|valid| (valid.material_url, valid.material_file_id))
+                .map_err(|failure| failure.code())
+        };
+        assert_eq!(
+            check(TrainingMaterialKind::File, None, Some("7")),
+            Ok((None, Some(7)))
+        );
+        assert_eq!(
+            check(TrainingMaterialKind::File, Some("  "), Some("7")),
+            Ok((None, Some(7)))
+        );
+        for (url, file) in [
+            (None, None),
+            (Some("https://example.com/"), Some("7")),
+            (None, Some("0")),
+            (None, Some("seven")),
+        ] {
+            assert_eq!(
+                check(TrainingMaterialKind::File, url, file),
+                Err(ErrorCode::TrainingMaterialFileUnknown),
+                "{url:?} {file:?}"
+            );
+        }
+        assert!(
+            check(
+                TrainingMaterialKind::Link,
+                Some("https://example.com/"),
+                Some("7")
+            )
+            .is_err()
+        );
+        assert_eq!(
+            check(TrainingMaterialKind::Video, None, None),
+            Err(ErrorCode::TrainingMaterialUrlInvalid)
+        );
     }
 }

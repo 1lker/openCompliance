@@ -226,10 +226,10 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut links = sqlx::query_as::<_, EvidenceLink>(&format!(
+    let mut links = sqlx::query_as::<_, EvidenceLink>(sqlx::AssertSqlSafe(format!(
         "{LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
          ORDER BY control_evidence_links.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -462,9 +462,9 @@ async fn existing_link(
     check_id: &str,
     evidence_revision_digest: &str,
 ) -> Result<Option<EvidenceLink>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{LINK_SELECT} AND control_revision=$3 AND check_id=$4 AND evidence_revision_digest=$5"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(expected_revision)

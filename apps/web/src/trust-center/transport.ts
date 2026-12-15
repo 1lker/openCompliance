@@ -2,14 +2,17 @@ import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonNegativeSafeInteger, isNullableTimestamp, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import type {
+  AccessRequestDecisionResult,
   PublicSubprocessor,
+  TrustCenterAccessRequest,
   PublishDocumentInput,
   PublishTrustCenterDocumentBody,
   TrustCenterDocument,
   TrustCenterDocumentStatus,
+  TrustCenterFramework,
   TrustCenterOverview,
   TrustCenterSettings,
   UpdatePublishedDocumentInput,
@@ -33,6 +36,35 @@ export class TrustCenterScopeError extends Error {
 
 function isPerson(value: unknown): boolean {
   return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
+function isDocumentAccess(value: unknown): boolean {
+  return value === undefined || value === "public" || value === "on_request";
+}
+
+const REQUEST_STATUSES: ReadonlySet<string> = new Set(["pending", "approved", "expired", "declined", "revoked"]);
+
+function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
+  return isRecord(value)
+    && typeof value.id === "string" && value.id.length > 0
+    && typeof value.requesterName === "string"
+    && typeof value.requesterEmail === "string"
+    && typeof value.organisation === "string"
+    && (value.purpose === null || typeof value.purpose === "string")
+    && typeof value.status === "string" && REQUEST_STATUSES.has(value.status)
+    && isTimestamp(value.requestedAt)
+    && isNullableTimestamp(value.decidedAt)
+    && (value.decidedBy === null || isPerson(value.decidedBy))
+    && isNullableTimestamp(value.expiresAt)
+    && isNullableTimestamp(value.ndaAcceptedAt)
+    && isNullableTimestamp(value.revokedAt)
+    && isNonNegativeSafeInteger(value.downloadCount)
+    && Array.isArray(value.documents)
+    && value.documents.every((doc) => isRecord(doc)
+      && typeof doc.id === "string"
+      && typeof doc.title === "string"
+      && typeof doc.published === "boolean"
+      && isNonNegativeSafeInteger(doc.downloadCount));
 }
 
 function isDocumentStatus(value: unknown): value is TrustCenterDocumentStatus {
@@ -59,6 +91,27 @@ function isTrustCenterSettings(value: unknown): value is TrustCenterSettings {
     && (value.updatedBy === null || isPerson(value.updatedBy));
 }
 
+/** The settings with every list and optional value present, for an answer that leaves them out. */
+function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSettings {
+  return {
+    ...settings,
+    contactEmail: settings.contactEmail ?? null,
+    privacyUrl: settings.privacyUrl ?? null,
+    links: Array.isArray(settings.links) ? settings.links : [],
+    autoApproveDomains: Array.isArray(settings.autoApproveDomains) ? settings.autoApproveDomains : [],
+  };
+}
+
+function withFrameworkDefaults(value: unknown, index: number): TrustCenterFramework {
+  const framework = isRecord(value) ? value : {};
+  return {
+    packId: typeof framework.packId === "string" ? framework.packId : `unknown-${index}`,
+    name: typeof framework.name === "string" ? framework.name : "",
+    status: framework.status === "in_progress" || framework.status === "compliant" ? framework.status : null,
+    certificateId: typeof framework.certificateId === "string" ? framework.certificateId : null,
+  };
+}
+
 function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
   return isRecord(value)
     && typeof value.id === "string" && value.id.length > 0
@@ -71,6 +124,7 @@ function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
     && typeof value.digest === "string"
     && typeof value.publicTitle === "string"
     && (value.publicSummary === null || typeof value.publicSummary === "string")
+    && isDocumentAccess(value.access)
     && isDocumentStatus(value.status)
     && isTimestamp(value.publishedAt)
     && isPerson(value.publishedBy)
@@ -125,7 +179,13 @@ export async function loadTrustCenter(access: WorkspaceAccess, signal: AbortSign
   ) {
     throw new Error("Invalid Trust Center overview response");
   }
-  return payload as unknown as TrustCenterOverview;
+  const overview = payload as unknown as TrustCenterOverview;
+  return {
+    ...overview,
+    settings: withSettingsDefaults(overview.settings),
+    frameworks: Array.isArray(payload.frameworks) ? payload.frameworks.map(withFrameworkDefaults) : [],
+    emailAvailable: payload.emailAvailable === true,
+  };
 }
 
 /** Updates Trust Center settings, such as turning the public subprocessor list on or off. */
@@ -140,6 +200,14 @@ export async function updateTrustCenterSettings(
     subprocessorsEnabled: input.subprocessorsEnabled,
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.summary !== undefined ? { summary: input.summary } : {}),
+    ...(input.frameworksEnabled !== undefined ? { frameworksEnabled: input.frameworksEnabled } : {}),
+    ...(input.ndaText !== undefined ? { ndaText: input.ndaText } : {}),
+    ...(input.accessDays !== undefined ? { accessDays: input.accessDays } : {}),
+    ...(input.contactEmail !== undefined ? { contactEmail: input.contactEmail } : {}),
+    ...(input.privacyUrl !== undefined ? { privacyUrl: input.privacyUrl } : {}),
+    ...(input.links !== undefined ? { links: input.links } : {}),
+    ...(input.autoApproveDomains !== undefined ? { autoApproveDomains: input.autoApproveDomains } : {}),
+    ...(input.frameworks !== undefined ? { frameworks: input.frameworks } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/settings`, access, {
     method: "PUT",
@@ -148,7 +216,7 @@ export async function updateTrustCenterSettings(
     signal,
   });
   if (!isTrustCenterSettings(payload.settings)) throw new Error("Invalid Trust Center settings response");
-  return payload.settings;
+  return withSettingsDefaults(payload.settings);
 }
 
 /** Publishes an existing workspace evidence document to the public Trust Center. */
@@ -167,6 +235,7 @@ export async function publishTrustCenterDocument(
     ...(input.publicTitle !== undefined ? { publicTitle: input.publicTitle } : {}),
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
+    ...(input.access && input.access !== "public" ? { access: input.access } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents`, access, {
     method: "POST",
@@ -191,6 +260,7 @@ export async function updateTrustCenterDocument(
     ...(input.publicTitle !== undefined ? { publicTitle: input.publicTitle } : {}),
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
+    ...(input.access !== undefined ? { access: input.access } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents/${encodeURIComponent(input.id)}`, access, {
     method: "PUT",
@@ -229,4 +299,55 @@ export async function withdrawTrustCenterDocument(
 /** Public anonymous download path for a published Trust Center document. */
 export function publicDocumentDownloadHref(slug: string, id: string): string {
   return `/api/public/trust-center/${encodeURIComponent(slug)}/documents/${encodeURIComponent(id)}/download`;
+}
+
+/** Loads every waiting access request, then the most recent decided ones. */
+export async function loadAccessRequests(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<TrustCenterAccessRequest[]> {
+  const payload = await requestJson(`${TRUST_CENTER_PATH}/access-requests`, access, { method: "GET", signal });
+  if (!Array.isArray(payload.requests) || !payload.requests.every(isAccessRequest)) {
+    throw new Error("Invalid Trust Center access request list");
+  }
+  return payload.requests;
+}
+
+export type AccessRequestAction = "approve" | "decline" | "revoke" | "link";
+
+/** Records an operator decision on an access request. */
+export async function decideAccessRequest(
+  access: WorkspaceAccess,
+  id: string,
+  action: AccessRequestAction,
+  extra: { days?: number; reason?: string },
+  signal: AbortSignal,
+): Promise<AccessRequestDecisionResult> {
+  const body = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    ...(action === "approve" && extra.days !== undefined ? { days: extra.days } : {}),
+    ...(action === "decline" && extra.reason ? { reason: extra.reason } : {}),
+  };
+  const payload = await requestJson(
+    `${TRUST_CENTER_PATH}/access-requests/${encodeURIComponent(id)}/${action}`,
+    access,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    },
+  );
+  if (
+    !isAccessRequest(payload.request)
+    || payload.request.id !== id
+    || (payload.accessUrl !== undefined && (typeof payload.accessUrl !== "string" || !/^https?:\/\/\S+$/.test(payload.accessUrl)))
+  ) {
+    throw new Error("Invalid Trust Center access request decision");
+  }
+  return {
+    request: payload.request,
+    ...(typeof payload.accessUrl === "string" ? { accessUrl: payload.accessUrl } : {}),
+  };
 }

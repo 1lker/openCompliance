@@ -1512,4 +1512,6 @@ mod iso27001_isms;
 mod people_in_links;
 mod policy_links;
 mod policy_templates;
+mod program_profile;
 mod register_and_history;
+mod responsibilities;

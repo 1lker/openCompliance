@@ -489,7 +489,7 @@ async fn deduplicates_byte_identical_reimports_and_supersedes_by_observation_tim
                 "access_events",
             ] {
                 let sql = format!("SELECT count(*) FROM {table} WHERE workspace_id = $1");
-                let n: i64 = sqlx::query_scalar(&sql)
+                let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(&sql[..]))
                     .bind(&workspace)
                     .fetch_one(&pool)
                     .await

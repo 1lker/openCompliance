@@ -1,6 +1,8 @@
 //! Role content for the approval example (the Open Compliance project's own workspace), created
 //! through the product's own API routes so every invariant and activity event applies.
 
+mod operations;
+
 use std::{error::Error, io, path::Path};
 
 use axum::{
@@ -12,7 +14,10 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, program, program_content as text, roster};
+use super::{
+    WORKSPACE, audit_requests, connectors, evidence_readiness, privacy, program,
+    program_content as text, public_signals, roster, samples, templates, test_owner,
+};
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
@@ -31,12 +36,23 @@ pub(super) struct Actor {
 }
 
 /// What the example still lacks. Each part has its own completion marker: the participant's
-/// acknowledgement assignment, the program's evidence request and the document's pin.
+/// acknowledgement assignment, the program's evidence request, the document's pin and the
+/// connectors' recorded health.
 #[derive(Clone, Copy)]
 pub(super) struct Pending {
     pub(super) roles: bool,
     pub(super) program: bool,
     pub(super) document: bool,
+    /// Evidence linked to the starter controls' items, so readiness reads in every state.
+    pub(super) evidence: bool,
+    pub(super) connectors: bool,
+    pub(super) samples: bool,
+    pub(super) privacy: bool,
+    pub(super) templates: bool,
+    pub(super) requests: bool,
+    pub(super) test_owner: bool,
+    pub(super) operations: bool,
+    pub(super) signals: bool,
 }
 
 impl Pending {
@@ -46,11 +62,32 @@ impl Pending {
             program: !program::seeded(&state.pool).await?,
             document: state.evidence_store.is_some()
                 && !program::document_seeded(&state.pool).await?,
+            evidence: state.evidence_store.is_some()
+                && !evidence_readiness::seeded(&state.pool).await?,
+            connectors: !connectors::seeded(&state.pool).await?,
+            samples: !samples::seeded(&state.pool).await?,
+            privacy: !privacy::seeded(&state.pool).await?,
+            templates: !templates::seeded(&state.pool).await?,
+            requests: !audit_requests::seeded(&state.pool).await?,
+            test_owner: !test_owner::seeded(&state.pool).await?,
+            operations: !operations::seeded(&state.pool).await?,
+            signals: !public_signals::seeded(&state.pool).await?,
         })
     }
 
     fn is_empty(self) -> bool {
-        !(self.roles || self.program || self.document)
+        !(self.roles
+            || self.program
+            || self.document
+            || self.evidence
+            || self.connectors
+            || self.samples
+            || self.requests
+            || self.privacy
+            || self.templates
+            || self.test_owner
+            || self.operations
+            || self.signals)
     }
 }
 
@@ -80,6 +117,40 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         if pending.document {
             program::seed_document(&app, state, &operator).await?;
         }
+        // After the document, which already answers the access review register.
+        if pending.evidence {
+            evidence_readiness::seed(&app, &state.pool, &operator).await?;
+        }
+        // Last, so the role content's engagement selects only the bundled pull requests.
+        if pending.connectors {
+            connectors::seed(&state.pool).await?;
+        }
+        // After the connector results, so the pull request population reads the schedule's run.
+        if pending.samples {
+            samples::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the program, so the policies link to the adopted starter controls.
+        if pending.templates {
+            templates::seed(&app, &operator).await?;
+        }
+        if pending.privacy {
+            privacy::seed(&app, &operator).await?;
+        }
+        // After the populations, so requests can point at sampled rows.
+        if pending.requests {
+            audit_requests::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the connector results, which hold the test's failure.
+        if pending.test_owner {
+            test_owner::seed(&app, &state.pool, &operator).await?;
+        }
+        // After the program, which creates the vendors the domains belong to.
+        if pending.signals {
+            public_signals::seed(&state.pool).await?;
+        }
+        if pending.operations {
+            operations::seed(&app, &state.pool, &operator).await?;
+        }
         Ok::<(), Box<dyn Error>>(())
     }
     .await;
@@ -88,6 +159,27 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         close(&mut connection, &state.access, &actor.cookie).await?;
     }
     result
+}
+
+/// Reads the public example's heavy reads once as the operator, whom a visitor enters as by
+/// default, so the first visitor finds them kept (`read_only_cache`) instead of waiting for them.
+/// `app` is the server's router, with every layer it serves with.
+pub(crate) async fn warm(state: &AppState, app: &Router) -> Result<(), Box<dyn Error>> {
+    let operator = open(state, roster::OPERATOR).await?;
+    // Only the failure's text is held across the session's close, so the reads can run as a task.
+    let mut failure = None;
+    for path in open_compliance_core::read_only_cache::CACHED_PATHS {
+        if let Err(error) = request(app, &operator, Method::GET, path, None).await {
+            failure = Some(format!("{path}: {error}"));
+            break;
+        }
+    }
+    let mut connection = state.pool.acquire().await?;
+    close(&mut connection, &state.access, &operator.cookie).await?;
+    match failure {
+        Some(failure) => Err(io::Error::other(failure).into()),
+        None => Ok(()),
+    }
 }
 
 async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {

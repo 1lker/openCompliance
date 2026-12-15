@@ -28,6 +28,8 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_policy_roster_read",
     "audit_iso27001_soa_read",
     "audit_risk_snapshot_read",
+    "audit_population_read",
+    "audit_request_attachment_read",
 ];
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
@@ -45,6 +47,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("finding_template_created", "Message template created"),
+    ("finding_template_updated", "Message template updated"),
+    ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
@@ -211,6 +216,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
+    (
+        "policy_control_link_restored",
+        "Policy link to a control restored",
+    ),
     ("policy_owner_changed", "Policy owner changed"),
     (
         "framework_requirement_mapped",
@@ -262,6 +271,24 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "trust_center_settings_updated",
         "Trust Center settings updated",
     ),
+    (
+        "trust_center_access_approved",
+        "Trust Center access request approved",
+    ),
+    (
+        "trust_center_access_declined",
+        "Trust Center access request declined",
+    ),
+    ("trust_center_access_revoked", "Trust Center access revoked"),
+    (
+        "trust_center_access_link_reissued",
+        "Trust Center access link reissued",
+    ),
+    ("connector_settings_saved", "Connector settings saved"),
+    ("connector_turned_off", "Connector turned off"),
+    ("connector_turned_on", "Connector turned on"),
+    ("gdpr_profile_updated", "GDPR role updated"),
+    ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
     (
@@ -525,6 +552,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "kandji_schedule_configured",
         "Kandji (Iru) schedule updated",
     ),
+    ("fleet_collected", "Fleet check run"),
+    ("fleet_schedule_configured", "Fleet schedule updated"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -655,6 +684,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("isms_register_recorded", "ISMS register recorded"),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
@@ -678,6 +708,33 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "audit_risk_snapshot_read",
         "Selected risk assessment snapshot viewed",
+    ),
+    ("audit_population_generated", "Audit population generated"),
+    (
+        "audit_population_released",
+        "Audit population shared with the audit team",
+    ),
+    ("audit_population_read", "Audit population viewed"),
+    ("audit_population_exported", "Audit population exported"),
+    ("audit_population_sample_drawn", "Audit samples drawn"),
+    ("audit_request_created", "Audit request made"),
+    ("audit_requests_imported", "Audit requests imported"),
+    ("audit_request_assigned", "Audit request assigned"),
+    (
+        "audit_request_message_posted",
+        "Audit request message posted",
+    ),
+    (
+        "audit_request_answer_prepared",
+        "Audit request answer prepared",
+    ),
+    ("audit_request_answer_sent", "Audit request answer sent"),
+    ("audit_request_accepted", "Audit request answer accepted"),
+    ("audit_request_returned", "Audit request answer returned"),
+    ("audit_request_withdrawn", "Audit request withdrawn"),
+    (
+        "audit_request_attachment_read",
+        "Audit request attachment downloaded",
     ),
     ("jira_collected", "Jira Cloud check run"),
     ("jira_schedule_configured", "Jira Cloud schedule updated"),
@@ -839,7 +896,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0254_record_comment_threads.sql");
+        include_str!("../../../../migrations/0305_isms_registers.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

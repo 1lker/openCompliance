@@ -1,14 +1,12 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { controlRecordHref } from "../controls/links";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
@@ -23,6 +21,8 @@ import { statementListHref, withStatementPeek } from "./route";
 import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { Pager, RecordNotFound } from "../ui/states";
 
 /**
  * Dedicated applicability statement record page (IAN-290, DESIGN.md pattern 1):
@@ -83,12 +83,7 @@ export default function StatementDetail({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <EmptyState
-          title="Applicability statements unavailable"
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          headingLevel={2}
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable back={{ href: resolvedListHref, label: "Back to statements" }} />
       </Page>
     );
   }
@@ -96,12 +91,7 @@ export default function StatementDetail({
   if (detail.notFound) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <EmptyState
-          title="Statement not found"
-          headingLevel={2}
-          description={`It may not exist in this workspace. Choose a statement from ${resolvedListLabel}.`}
-          actions={<Button label="Back to statements" variant="secondary" href={resolvedListHref} />}
-        />
+        <RecordNotFound title="Statement not found" back={{ href: resolvedListHref, label: "Back to statements" }} />
       </Page>
     );
   }
@@ -241,10 +231,11 @@ export default function StatementDetail({
           activeControlId={controlPeekId}
           originLabel={statement.title}
           pagination={isPaged ? (
-            <Pagination
-              variant="none"
+            <Pager
               label="Statement control pages"
               page={detail.page}
+              pageSize={REGISTER_PAGE_SIZE}
+              totalItems={statement.entryCount}
               hasMore={detail.hasMore}
               isDisabled={!detail.settled}
               onChange={detail.goTo}

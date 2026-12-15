@@ -140,11 +140,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut references = sqlx::query_as::<_, FrameworkReference>(&format!(
+    let mut references = sqlx::query_as::<_, FrameworkReference>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM control_framework_references
          WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR control_framework_references.id < $3)
          ORDER BY control_framework_references.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -193,11 +193,11 @@ pub async fn attach(
     require_control(&mut tx, &member, id, true).await?;
     require_not_retired(&mut tx, &member, id).await?;
 
-    let existing = sqlx::query_as::<_, FrameworkReference>(&format!(
+    let existing = sqlx::query_as::<_, FrameworkReference>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM control_framework_references
          WHERE workspace_id=$1 AND control_id=$2 AND control_revision=$3
            AND framework=$4 AND edition=$5 AND reference_code=$6"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.expected_revision)
@@ -214,11 +214,11 @@ pub async fn attach(
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        let reference = sqlx::query_as(&format!(
+        let reference = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "INSERT INTO control_framework_references
                 (workspace_id,control_id,control_revision,framework,edition,reference_code,mapped_by_member_id)
              VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING {FIELDS}"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.expected_revision)
@@ -267,11 +267,11 @@ pub async fn remove(
     let id = positive_id(&id)?;
     let reference_id = positive_id(&reference_id)?;
     require_active_control(&mut tx, &member, id).await?;
-    let reference = sqlx::query_as::<_, FrameworkReference>(&format!(
+    let reference = sqlx::query_as::<_, FrameworkReference>(sqlx::AssertSqlSafe(format!(
         "DELETE FROM control_framework_references
          WHERE workspace_id = $1 AND control_id = $2 AND id = $3
          RETURNING {FIELDS}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(reference_id)

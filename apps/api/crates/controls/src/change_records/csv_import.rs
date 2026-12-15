@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -295,7 +296,7 @@ pub fn compute_dedup_key(
         hasher.update([0]);
         hasher.update(normalize_key_part(description).as_bytes());
     }
-    format!("{:x}", hasher.finalize())
+    hex_lower(hasher.finalize())
 }
 
 struct SystemLookup {

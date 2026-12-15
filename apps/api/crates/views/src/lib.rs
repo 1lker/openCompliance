@@ -9,7 +9,9 @@ pub mod api_status;
 pub mod check_routes;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
+pub mod connector_settings_routes;
 pub mod custom_rule_view;
+pub mod gdpr_readiness;
 pub mod invitation_email;
 pub mod iso27001_isms;
 pub mod member_handover;
@@ -23,6 +25,7 @@ mod routes;
 pub mod setup_checklist;
 pub mod test_catalog_routes;
 pub mod test_catalog_view;
+pub mod test_owners;
 pub mod test_settings_routes;
 pub mod workspace_activity;
 
@@ -40,14 +43,15 @@ use open_compliance_controls::{
     test_catalog,
 };
 use open_compliance_core::{
-    ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
-    limits, net_guard, notification_events, oidc_provider, page_cursor, people, route_guard,
-    secret_wipe, server_secret, valid_id, validation,
+    ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,
+    config, errors, limits, net_guard, notification_events, oidc_provider, page_cursor, people,
+    route_guard, secret_wipe, server_secret, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
+use open_compliance_fleet::fleet;
 use open_compliance_github::{
     github_inventory, github_repositories, github_routes, github_store, github_tests,
     portable_bundle,

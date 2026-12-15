@@ -1,8 +1,7 @@
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
-import { InlineFacts, TightStack } from "../ui/layout";
+import { EmptyState, InlineFacts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   cadenceText, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
@@ -81,11 +80,12 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
         </CheckboxList>
       ) : (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No library items left to review"
-          description="All offered items have already been applied or withdrawn. Close this drawer to see the control's current items."
-        />
+          variant="first-use"
+          placement="region"
+          hint="All offered items have already been applied or withdrawn. Close this drawer to see the control's current items."
+        >
+          No library items left to review
+        </EmptyState>
       )}
     </FormDrawer>
   );

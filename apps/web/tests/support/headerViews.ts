@@ -126,11 +126,11 @@ export const connections = {
   googleCloud: {
     path: "**/api/connectors/google-cloud",
     notSetUp: {
-      access: operator, configured: false, tests: googleCloudTests, scopeKind: null, scope: [], serviceAccount: null,
+      access: operator, configured: false, disconnected: false, tests: googleCloudTests, scopeKind: null, scope: [], serviceAccount: null,
       credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
     },
     connected: {
-      access: operator, configured: true, tests: googleCloudTests, scopeKind: "projects", scope: ["northwind-prod-421"],
+      access: operator, configured: true, disconnected: false, tests: googleCloudTests, scopeKind: "projects", scope: ["northwind-prod-421"],
       serviceAccount: "open-compliance-reader@northwind-prod-421.iam.gserviceaccount.com",
       credentialSource: "application_default", schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T08:59:00Z" },
       health: "verified",
@@ -1448,6 +1448,8 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/session", operator);
   // A workspace that is not an example has no roster.
   replies.set("/api/example/roster", { status: 404, json: { error: "not_found" } });
+  // The inbox's unread count beside Search.
+  ok("/api/me/inbox/unread", { access: operator, unread: 0 });
   ok("/api/overview", overview);
   ok("/api/my-work", {
     access: operator, asOf: "2026-12-03T09:00:00Z", dueSoonDays: 7,
@@ -1460,6 +1462,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     ["/api/program/scope", { entries: [], nextBefore: null }],
     ["/api/program/applicability-statements", { statements: [], nextBefore: null }],
     ["/api/program/policies", { policies: [], nextBefore: null }],
+    ["/api/program/profile", { profile: null }],
     ["/api/program/policies/required", { required: [], notAdopted: [], nextAfter: null }],
     ["/api/program/policies/templates", { sourceNote: "", licenceNote: "", templates: [] }],
     ["/api/starter-controls", { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
@@ -1517,6 +1520,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
       },
       documents: [], publishedCount: 0, withdrawnCount: 0, subprocessors: [],
     }],
+    ["/api/trust-center/access-requests", { requests: [], pendingCount: 0 }],
     ["/api/notifications", { settings: notificationSettings, channels: [], deliveries: [], nextAfter: null }],
     ["/api/processing-activities", {
       summary: {
@@ -1629,6 +1633,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     }],
   ];
   for (const [path, body] of pages) ok(path, { access: operator, ...body });
+  ok("/api/external-findings/message-templates", []);
   ok("/api/workspace/setup-check", {
     access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
   });
@@ -1696,6 +1701,17 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/people-joins", peopleJoins.empty);
+  // GitHub's connection form and what the server says about itself, as a fresh install answers them.
+  ok("/api/connectors/github/settings", {
+    access: operator,
+    provider: "github",
+    fields: [{ key: "OPEN_COMPLIANCE_GITHUB_APP_ID", label: "App ID", hint: "", secret: false, optional: false, source: "unset" }],
+    turnedOff: false,
+    canSaveSecrets: true,
+    singleSignOn: false,
+    unreadable: [],
+  });
+  ok("/api/connectors/server-setup", { access: operator, origin: "http://127.0.0.1:4173", hostInstall: false });
   ok("/api/connectors/google-workspace/status", googleWorkspace.notConnected.status);
   ok("/api/connectors/google-workspace/latest", googleWorkspace.notConnected.latest);
 

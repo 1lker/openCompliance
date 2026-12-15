@@ -111,6 +111,8 @@ const activeIsoPack: PackSummary = {
 };
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
+  await page.route("**/api/iso-27001/registers*", route =>
+    route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -757,7 +759,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
 
   // Attempt 3 -> 201 seeded rotates requestId after refusal
   await soaSeedBtn.click();
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
+  await expect(page.getByText("93 of 93 controls")).toBeVisible();
   expect(seedPayloads).toHaveLength(3);
   expect(seedPayloads[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId });
   expect(typeof seedPayloads[2]?.requestId).toBe("string");
@@ -784,7 +786,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(soaSearch).toHaveValue("Physical");
   await expect(a71Link).toBeFocused();
   await soaSearch.fill("");
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
+  await expect(page.getByText("93 of 93 controls")).toBeVisible();
 
   // Open A.7.1 via URL-synced <Link>: verify human starter-control title (no raw slug or prefilled rationale/flipTrigger),
   // confirm exclusion keeps justification blank and focuses the textarea, then handle stale 409 and save.
@@ -1294,7 +1296,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
       ? route.fulfill({ json: { access: operator, snapshot: snap } })
       : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, risks: [liveRisk], nextBefore: null } }));
   await page.route("**/api/program/risks/1", (route) =>
@@ -1561,9 +1562,11 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   const secondSnapRow = snapshotsTable.getByRole("row").filter({ hasText: "Q1 2027 Post-Reassessment Freeze" });
   await expect(frozenRow).toBeVisible();
   await expect(secondSnapRow).toBeVisible();
-  const inspectSnapBtn = frozenRow.getByRole("button", { name: "Inspect", exact: true });
-  const inspectSecondSnapBtn = secondSnapRow.getByRole("button", { name: "Inspect", exact: true });
-  await inspectSnapBtn.click();
+  const snapLink = frozenRow.getByRole("link", { name: "Q4 2026 ISO Risk Freeze", exact: true });
+  const secondSnapLink = secondSnapRow.getByRole("link", { name: "Q1 2027 Post-Reassessment Freeze", exact: true });
+  // The row's menu inspects a snapshot; the row's own link inspects it too.
+  await frozenRow.getByRole("button", { name: "Actions for Q4 2026 ISO Risk Freeze" }).click();
+  await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
 
   const reopenedSnapDrawer = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(reopenedSnapDrawer).toBeVisible();
@@ -1574,13 +1577,19 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(reopenedSnapDrawer).not.toContainText("A.5.1");
   await page.keyboard.press("Escape");
   await expect(reopenedSnapDrawer).toHaveCount(0);
-  await expect(inspectSnapBtn).toBeFocused();
+  await expect.poll(() => frozenRow.evaluate((row) => row.contains(document.activeElement))).toBe(true);
+
+  await snapLink.click();
+  await expect(reopenedSnapDrawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reopenedSnapDrawer).toHaveCount(0);
+  await expect(snapLink).toBeFocused();
 
   // Switch snapshot "10" -> "11" behind the non-modal InfoDrawer (replace: true), then verify Browser Back & Escape
   // keep RisksSection mounted and restore focus to snapshot "11"'s trigger.
-  await inspectSnapBtn.click();
+  await snapLink.click();
   await expect(reopenedSnapDrawer).toBeVisible();
-  await inspectSecondSnapBtn.focus();
+  await secondSnapLink.focus();
   await page.keyboard.press("Enter");
   const snap11Drawer = page.getByRole("dialog", { name: "Q1 2027 Post-Reassessment Freeze" });
   await expect(snap11Drawer).toBeVisible();
@@ -1590,18 +1599,18 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(snap11Drawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=/);
   await expect.poll(() => readMountToken(snapshotsTable)).toBe("risks-snapshots-mounted");
-  await expect(inspectSecondSnapBtn).toBeFocused();
+  await expect(secondSnapLink).toBeFocused();
 
-  await inspectSnapBtn.click();
+  await snapLink.click();
   await expect(reopenedSnapDrawer).toBeVisible();
-  await inspectSecondSnapBtn.focus();
+  await secondSnapLink.focus();
   await page.keyboard.press("Enter");
   await expect(snap11Drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(snap11Drawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=/);
   await expect.poll(() => readMountToken(snapshotsTable)).toBe("risks-snapshots-mounted");
-  await expect(inspectSecondSnapBtn).toBeFocused();
+  await expect(secondSnapLink).toBeFocused();
 
   // Invalid deep link ?snapshot=999999 renders the not-found line, no Retry, and only the drawer's own Close
   await page.goto("/iso-27001?section=risks&snapshot=999999");
@@ -1615,6 +1624,66 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await notFoundCloseBtn.click();
   await expect(missingSnapDrawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=999999/);
+});
+
+test("a snapshot's Export JSON in its row menu says it is busy, then downloads the file", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const title = "Q1 2027 Post-Reassessment Freeze";
+  const snapshot = sampleRiskSnapshot("11", title, digestSnap2);
+  const { method: _method, risks: _risks, ...header } = snapshot;
+  const exports: string[] = [];
+  let releaseExport = () => {};
+  const exportHeld = new Promise<void>((resolve) => { releaseExport = resolve; });
+
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({
+    json: baseReadinessResponse(operator, {
+      riskSummary: {
+        methodDocumented: false,
+        methodUpdatedAt: null,
+        totalRisks: 1,
+        untreatedCount: 0,
+        acceptedWithoutApprovalCount: 0,
+        overdueTreatmentItemCount: 0,
+        latestSnapshot: header,
+        snapshotCount: 1,
+      },
+    }),
+  }));
+  await page.route("**/api/program/risks/method", (route) => route.fulfill({ json: { access: operator, method: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, snapshots: [header], nextBefore: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots\/(\d+)\/export$/, async (route) => {
+    exports.push(/\/snapshots\/(\d+)\/export$/.exec(route.request().url())?.[1] ?? "");
+    await exportHeld;
+    return route.fulfill({
+      headers: { "Content-Disposition": 'attachment; filename="risk-assessment-snapshot-11.json"' },
+      json: snapshot,
+    });
+  });
+
+  await page.goto("/iso-27001?section=risks");
+  const row = page.getByRole("table", { name: "Frozen risk assessment snapshots" }).getByRole("row").filter({ hasText: title });
+  const rowMenu = row.getByRole("button", { name: `Actions for ${title}` });
+  const download = page.waitForEvent("download");
+  await rowMenu.click();
+  await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
+  await expect.poll(() => exports).toEqual(["11"]);
+
+  // While the file is made, the row's menu button reads as busy.
+  await expect(rowMenu).toHaveAttribute("aria-busy", "true");
+
+  // Until the file is made, the row says so and offers no second export.
+  await rowMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Exporting…", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  releaseExport();
+  expect((await download).suggestedFilename()).toBe("risk-assessment-snapshot-11.json");
+  await expect(notifications(page)).toContainText("Risk assessment snapshot exported.");
+  await expect(rowMenu).not.toHaveAttribute("aria-busy", "true");
+  await rowMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Export JSON", exact: true })).toBeEnabled();
+  expect(exports).toEqual(["11"]);
 });
 
 test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and separate reviewer dispositions", async ({ page }) => {
@@ -2220,8 +2289,8 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
 
   // Part D: Operator sees reviewer dispositions separately on /iso-27001?section=overview without merging into org readiness
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0%");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100");
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable).toBeVisible();
   await expect(dispTable).toContainText("ISO/IEC 27001:2022 SoA v1");
@@ -2424,7 +2493,7 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(clausesRegion.getByRole("link", { name: /Internal audits & reviews/ })).toHaveAttribute("href", "/audits/internal");
   await expect(clausesRegion.getByRole("link", { name: /Corrective actions/ })).toHaveAttribute(
     "href",
-    "/audits/internal?section=corrective-actions",
+    "/corrective-actions",
   );
 
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
@@ -2675,8 +2744,8 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
 
   // Overview keeps canonical readiness summary without redundant ISO pack self-links.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0%");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100");
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 pack" })).toHaveCount(0);
 
@@ -2816,8 +2885,9 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(page.getByText("2 of 100", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 ISMS workspace" })).toHaveCount(0);
-  await expect(page.getByText("0% ready")).toBeVisible();
-  await expect(page.getByText("0 of 100 requirements met")).toBeVisible();
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness.getByText("0%", { exact: true })).toBeVisible();
+  await expect(readiness.getByText("0 of 100", { exact: true })).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
     "href",
@@ -2994,13 +3064,13 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // Narrow overflowing tab strip (/controls/101): roving focus, clipped-tab alignment, manual scroll, and resize reset.
   await page.goto("/controls/101");
-  const controlNav = page.getByRole("navigation", { name: "Control sections" });
-  const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
-  const historyTab = controlNav.getByRole("button", { name: "History", exact: true });
-  const activityTab = controlNav.getByRole("button", { name: "Activity", exact: true });
+  const controlNav = page.getByRole("tablist", { name: "Control sections" }).locator("..");
+  const evidenceTab = controlNav.getByRole("tab", { name: "Evidence", exact: true });
+  const historyTab = controlNav.getByRole("tab", { name: "History", exact: true });
+  const activityTab = controlNav.getByRole("tab", { name: "Activity", exact: true });
 
   // 1. Roving focus right after mount stays where the user put it (355-54).
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expect(evidenceTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "start");
   await evidenceTab.focus();
   for (let i = 0; i < 3; i += 1) {
@@ -3016,11 +3086,11 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
   // and roving focus right after a tab switch stays where the user put it (355-54).
   await page.keyboard.press("Enter");
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
 
   await evidenceTab.click();
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expect(evidenceTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "start");
   await evidenceTab.focus();
   for (let i = 0; i < 3; i += 1) {
@@ -3035,7 +3105,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // 3. Switching to the clipped end tab aligns it clear of the start arrow; Home moves focus back to start.
   await activityTab.click();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
 
   await activityTab.focus();
@@ -3063,7 +3133,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   // 5. ResizeObserver guards while overflowing: realigns active end tab on resize when untouched,
   //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone.
   await activityTab.click();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
   const at360 = await readTabGeometry(controlNav);
 
@@ -3115,7 +3185,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows.
   await historyTab.click();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
   await page.evaluate(() => {
     const link = document.createElement("a");
@@ -3126,15 +3196,15 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   });
   await page.locator('a[data-test-tab-link="1"]').click();
   await page.evaluate(() => document.querySelector('a[data-test-tab-link="1"]')?.remove());
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
   await scrollTabsToStart(controlNav);
   await page.goBack();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
   await scrollTabsToStart(controlNav);
   await page.goForward();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
 
   // 7. Narrow -> wide (no overflow) -> narrow resize realigns the end tab.
@@ -3186,4 +3256,113 @@ test("omits the stale-data refresh notice when a refetched engagement filter ret
   await expect(main.locator(".astryx-banner")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(main.getByLabel("ISO 27001 ISMS summary")).toHaveCount(0);
+});
+
+test("ISMS registers recover from a failed load and save a reviewed revision", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members*", route =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  let fail = true;
+  const writes: Record<string, unknown>[] = [];
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers**", route => {
+    const request = route.request();
+    if (fail) {
+      fail = false;
+      return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+    }
+    if (request.method() === "GET") {
+      const params = new URL(request.url()).searchParams;
+      const rows = params.has("history") ? records : records.slice(0, 1);
+      return route.fulfill({ json: { access: operator, records: rows, hasMore: false } });
+    }
+    const body = request.postDataJSON();
+    writes.push(body);
+    const revision = records.length + 1;
+    records.unshift({
+      ...body, id: "45", overdue: false, revision, actor: priya, owner: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
+    });
+    return route.fulfill({ json: { access: operator, id: "45", revision } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=metrics");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("No records yet", { exact: true })).toBeVisible();
+  const add = page.getByRole("button", { name: "Add metric", exact: true });
+  await add.click();
+  const form = page.getByRole("dialog", { name: "Add metric" });
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await add.click();
+  await form.getByLabel("Metric", { exact: true }).fill("Response time");
+  await form.getByLabel("Data source, calculation and frequency").fill("Monthly mean from tickets");
+  await form.getByLabel("Target and how results are evaluated").fill("Under two hours");
+  await form.getByLabel("Next review").fill("2027-04-01");
+  await form.getByRole("button", { name: "Add metric", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Response time" });
+  await history.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit metric" });
+  await edit.getByLabel("Metric", { exact: true }).fill("First response time");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  const updated = page.getByRole("dialog", { name: "First response time" });
+  await updated.getByRole("button", { name: "Review", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Review metric" });
+  await review.getByLabel("Review findings and decision").fill("Keep the target");
+  await review.getByRole("button", { name: "Record review" }).click();
+  await expect(updated).toContainText("Keep the target");
+  expect(writes).toHaveLength(3);
+  expect(writes[0]).toMatchObject({ kind: "metrics", ownerMemberId: operator.memberId, reviewOn: "2027-04-01" });
+  expect(writes[1]).toMatchObject({ expectedRevision: 1, title: "First response time" });
+  expect(writes[2]).toMatchObject({ expectedRevision: 2, reviewNote: "Keep the target" });
+  expect(new Set(writes.map(write => write.requestId)).size).toBe(3);
+  await expect(page).toHaveURL(/peek=45/);
+  await page.reload();
+  await expect(updated).toContainText("Keep the target");
+  await page.goBack();
+  await expect(updated).toHaveCount(0);
+  await expect(page.getByText("First response time", { exact: true })).toBeVisible();
+});
+
+test("clause links reset register filters and keep list and history pages on reload", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const readiness = baseReadinessResponse(operator);
+  const clause = readiness.clauses.find(row => row.clause === "9")!;
+  clause.links.push({ label: "Measurement metrics", view: "iso27001-register", section: "metrics", count: 31 });
+  await page.route("**/api/iso-27001/readiness*", route => route.fulfill({ json: readiness }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/iso-27001/registers**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const history = params.has("history");
+    const first = params.get("page") === "0";
+    const record = {
+      kind: "metrics", id: history || !first ? "45" : "46", title: history && !first ? "Old target" : "Review time",
+      revision: history && !first ? 1 : 31, status: "active", owner: priya, actor: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2026-11-01", overdue: true,
+      details: "Average hours", response: "Review monthly", reviewNote: null,
+    };
+    const rows = params.get("kind") === "metrics" ? [record] : [];
+    return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
+  });
+  await page.goto("/iso-27001?section=clauses&tab=roles&q=lead&state=draft");
+  await page.getByRole("link", { name: "Measurement metrics (31)" }).click();
+  await expect(page).toHaveURL(/tab=metrics/);
+  await expect(page).not.toHaveURL(/[?&](q|state)=/);
+  const region = page.getByRole("region", { name: "ISMS registers" });
+  await region.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(region).toContainText("Overdue");
+  await region.getByText("Review time", { exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2&peek=45&historyPage=2/);
+  await page.reload();
+  await panel.getByText("Show full revision").click();
+  await expect(panel).toContainText("Old target");
 });

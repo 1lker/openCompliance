@@ -1,10 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   proportional,
@@ -56,6 +54,7 @@ import {
   RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
+  NarrowFilters,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL, PersonFact } from "../ui/Person";
@@ -95,6 +94,7 @@ import {
   type RequestKey,
   type RunCursor,
 } from "./transport";
+import { Pager } from "../ui/states";
 
 const SKIP_REASONS = {
   not_open: "It no longer waits for evidence.",
@@ -284,18 +284,9 @@ function Filters({
         onChange={onSearchChange}
       />
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetControls}
+</NarrowFilters>
       ) : facetControls}
     </FilterBar>
   );
@@ -719,9 +710,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const onFirstPage = route.page === 1;
   const totalPages = Math.max(1, Math.ceil((page?.matching ?? 0) / REGISTER_PAGE_SIZE));
   const pagination = (totalPages > 1 || !onFirstPage) ? (
-    <Pagination label="Evidence request pages" page={route.page} totalPages={Math.max(totalPages, route.page)}
+    <Pager label="Evidence request pages" page={route.page} pageSize={REGISTER_PAGE_SIZE}
+      totalItems={page?.matching ?? 0} itemCount={rows.length} totalPages={Math.max(totalPages, route.page)}
       isDisabled={register.isFetching}
-      onChange={() => undefined}
       getPageHref={(target) => hrefForViewSearch(registerSearch(filters, Math.max(1, target)))} />
   ) : undefined;
 

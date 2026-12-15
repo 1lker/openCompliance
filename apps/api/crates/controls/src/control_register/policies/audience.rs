@@ -1157,13 +1157,15 @@ async fn load_exclusion(
     workspace_id: &str,
     exclusion_id: i64,
 ) -> Result<PolicyDirectoryExclusion, AppError> {
-    sqlx::query_as(&format!("{EXCLUSION_SELECT} AND e.id = $2"))
-        .bind(workspace_id)
-        .bind(exclusion_id)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{EXCLUSION_SELECT} AND e.id = $2"
+    )))
+    .bind(workspace_id)
+    .bind(exclusion_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 #[utoipa::path(
@@ -2296,22 +2298,23 @@ pub async fn list_exclusions(
     let active_only = query.active_only.unwrap_or(false);
     let before = query.before.as_deref().map(positive_id).transpose()?;
 
-    let mut exclusions = sqlx::query_as::<_, PolicyDirectoryExclusion>(&format!(
-        "{EXCLUSION_SELECT}
+    let mut exclusions =
+        sqlx::query_as::<_, PolicyDirectoryExclusion>(sqlx::AssertSqlSafe(format!(
+            "{EXCLUSION_SELECT}
          AND ($2::bigint IS NULL OR e.policy_id IS NULL OR e.policy_id = $2)
          AND (NOT $3 OR e.ended_at IS NULL)
          AND ($4::bigint IS NULL OR e.id < $4)
          ORDER BY e.id DESC
          LIMIT $5"
-    ))
-    .bind(&member.workspace_id)
-    .bind(policy_id)
-    .bind(active_only)
-    .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+        )))
+        .bind(&member.workspace_id)
+        .bind(policy_id)
+        .bind(active_only)
+        .bind(before)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let next_before = if exclusions.len() > PAGE_SIZE {
         exclusions.truncate(PAGE_SIZE);

@@ -87,6 +87,7 @@ const fullReview: VendorReview = {
   documentsNotShared: 0,
   decision: "continue_with_conditions",
   decisionNotes: "Continue while the breach notice addendum is finalised.",
+  publicSignals: null,
   findings: [{
     id: "54",
     title: "No breach notice window in the contract",
@@ -683,7 +684,7 @@ test("a vendor fact with no value is left out of the details facts", { tag: "@na
   await expect(panel.getByRole("term").filter({ hasText: /^Country$/ })).toHaveCount(0);
 });
 
-test("vendor details facts read as label beside value at 360 and as label over value from 640", { tag: "@narrow" }, async ({ page }) => {
+test("vendor details facts read as label over value at every width, two to a row at 360", { tag: "@narrow" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [], [activeVendor]));
 
@@ -696,11 +697,11 @@ test("vendor details facts read as label beside value at 360 and as label over v
   await expect(value).toBeVisible();
   const termBox = (await term.boundingBox())!;
   const valueBox = (await value.boundingBox())!;
+  expect(valueBox.y, "the value sits under its label").toBeGreaterThanOrEqual(termBox.y + termBox.height - 1);
   if (viewportWidth < 640) {
-    expect(valueBox.y, "the value shares its label's row").toBeLessThan(termBox.y + termBox.height);
-    expect(valueBox.x, "the value comes after its label").toBeGreaterThanOrEqual(termBox.x + termBox.width);
-  } else {
-    expect(valueBox.y, "the value sits under its label").toBeGreaterThanOrEqual(termBox.y + termBox.height - 1);
+    const nextBox = (await panel.getByRole("term").filter({ hasText: /^Processing role$/ }).boundingBox())!;
+    expect(Math.abs(nextBox.y - termBox.y), "the next fact shares the row").toBeLessThanOrEqual(1);
+    expect(nextBox.x, "the next fact sits in the second column").toBeGreaterThan(valueBox.x);
   }
 });
 

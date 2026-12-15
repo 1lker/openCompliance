@@ -19,7 +19,7 @@ import {
 } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   EMPTY_FINDINGS_FILTERS,
   scopeItemKindLabel,
@@ -59,7 +59,7 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="plain" label="Excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -161,7 +161,7 @@ export function ProwlerExpectedScopeRegion({
         renderCell: (row) =>
           row.assessmentState === "not_assessed"
             ? <CoverageText coverage="not_assessed" />
-            : <StatusMark form="done" label="Assessed" />,
+            : <CoverageText coverage="assessed" />,
       },
       {
         key: "verdict",
@@ -231,7 +231,7 @@ export function ProwlerExpectedScopeRegion({
                 <InlineRow>
                   {row.assessmentState === "not_assessed"
                     ? <CoverageText coverage="not_assessed" />
-                    : <StatusMark form="done" label="Assessed" />}
+                    : <CoverageText coverage="assessed" />}
                   {renderScopeVerdict(row)}
                 </InlineRow>
                 {row.assessmentState === "assessed" && (

@@ -36,6 +36,7 @@ import type {
   EngagementState,
 } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
+import { PageUnavailable } from "./routes/ViewUnavailable";
 
 const ALL_STATES_VALUE = "all";
 const STATE_LABELS: Record<EngagementState, string> = {
@@ -233,12 +234,7 @@ export default function AuditEngagements({
   if (access.role === "tester" || unavailableForRole) {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Audit engagements unavailable"
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -439,7 +435,7 @@ export default function AuditEngagements({
     : counts
       ? <VisuallyHidden role="status">{engagementCount(counts[list])}</VisuallyHidden>
       : engagements.length === 1
-        ? (hasMore ? "Showing 1+ engagement" : "1 engagement")
+        ? (hasMore ? "1+ engagement" : "1 engagement")
         : `${engagements.length}${hasMore ? "+" : ""} engagements`;
 
   function clearFilters() {
@@ -495,6 +491,7 @@ export default function AuditEngagements({
   const listTabs = showFilterBar ? (
     <ViewTabs
       label="Engagement lists"
+      level="secondary"
       tabs={[
         { id: "open", label: "Open", href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
         { id: "closed", label: "Closed", href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },

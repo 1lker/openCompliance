@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::HashSet,
     fs, io,
@@ -209,7 +210,7 @@ fn lazy_state() -> AppState {
 }
 
 fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 #[test]

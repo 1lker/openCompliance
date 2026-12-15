@@ -12,13 +12,13 @@ use crate::{
     AppState, audit_engagement, aws_connector, azure, azure_devops, azure_entra_groups, bamboohr,
     bitbucket, check_drafts, cloudflare, config::DueSoonWindow, control_register,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, email_domain, entra,
-    evidence_documents, evidence_retention, github_routes, github_schedule, gitlab, google_cloud,
-    google_routes, google_schedule, handoff_package, heroku_connector, intune, jamf_pro, jira,
-    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
+    google_cloud, google_routes, google_schedule, handoff_package, heroku_connector, intune,
+    jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
     pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
     signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
-    vercel,
+    test_owners, vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -52,10 +52,51 @@ impl BackgroundTasks {
 
 /// The workspace a connector's settings name, when they name a valid one. A refused connector
 /// still counts for it.
-fn named_workspace(key: &str) -> Option<String> {
-    crate::config::setting(key)
+fn named_workspace(setting: Option<String>) -> Option<String> {
+    setting
         .map(|workspace| workspace.trim().to_owned())
         .filter(|id| crate::valid_id(id) && id != crate::access::DEMO_WORKSPACE)
+}
+
+/// Which source-control connectors' settings were refused at startup.
+#[derive(Clone, Copy, Default)]
+struct RefusedSourceControl {
+    github: bool,
+    azure_devops: bool,
+    bitbucket: bool,
+    gitlab: bool,
+}
+
+/// Each refused source-control connector with the workspace its own settings name (read through
+/// `setting`). A refused connector still holds repositories for that workspace, so the checks that
+/// read the repository scope treat them as missing rather than absent; one that names no valid
+/// workspace counts for every workspace.
+fn refused_source_control(
+    refused: RefusedSourceControl,
+    setting: impl Fn(&str) -> Option<String>,
+) -> Vec<(Provider, Option<String>)> {
+    [
+        (
+            Provider::Github,
+            refused.github,
+            github_routes::WORKSPACE_SETTING,
+        ),
+        (
+            Provider::AzureDevops,
+            refused.azure_devops,
+            azure_devops::ENV_WORKSPACE,
+        ),
+        (
+            Provider::Bitbucket,
+            refused.bitbucket,
+            bitbucket::WORKSPACE_ENV,
+        ),
+        (Provider::Gitlab, refused.gitlab, gitlab::WORKSPACE_SETTING),
+    ]
+    .into_iter()
+    .filter(|(_, refused, _)| *refused)
+    .map(|(provider, _, key)| (provider, named_workspace(setting(key))))
+    .collect()
 }
 
 pub(super) async fn start_and_layer(
@@ -66,27 +107,40 @@ pub(super) async fn start_and_layer(
 ) -> Result<(Router, BackgroundTasks), Box<dyn Error>> {
     let (rippling, bamboohr, deel) = hr_connectors;
     // A connector whose settings are refused stays off; the server and the others start.
-    let oidc = state.oidc.is_some();
+    // Connectors start without shared sign-in: an administrator connects them from the app on any
+    // server (the connector settings routes admit administrators only).
+    let oidc = true;
     let scheduler = if github_routes::connection(state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
     } else {
         None
     };
-    let evidence_schedule =
-        tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
-    let evidence_retention_job = tokio::spawn(evidence_retention::job::run(
-        state.pool.clone(),
-        state.evidence_store.clone(),
-    ));
-    let policy_distribution_schedule = tokio::spawn(
-        control_register::policies::distribution::run_schedule(state.pool.clone()),
-    );
+    // The public example refuses every change and holds only synthetic data that never ages out,
+    // so nothing runs in its background: on the small machine it runs on, these jobs only competed
+    // with visitors for the database.
+    let background = !state.access.read_only;
+    let evidence_schedule = background
+        .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
+    let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
+    let evidence_retention_job = background.then(|| {
+        tokio::spawn(evidence_retention::job::run(
+            state.pool.clone(),
+            state.evidence_store.clone(),
+        ))
+    });
+    let policy_distribution_schedule = background.then(|| {
+        tokio::spawn(control_register::policies::distribution::run_schedule(
+            state.pool.clone(),
+        ))
+    });
     let dns = email_domain::system_resolver();
-    let email_domains = tokio::spawn(email_domain::run_scheduled(
-        state.pool.clone(),
-        Arc::clone(&dns),
-    ));
+    let email_domains = background.then(|| {
+        tokio::spawn(email_domain::run_scheduled(
+            state.pool.clone(),
+            Arc::clone(&dns),
+        ))
+    });
     let google = enabled_or_off(
         "Google Workspace",
         google_routes::Config::load(&state.access, oidc),
@@ -220,6 +274,10 @@ pub(super) async fn start_and_layer(
     let kandji_schedule = kandji
         .clone()
         .map(|config| tokio::spawn(kandji::schedule(state.pool.clone(), config)));
+    let fleet = enabled_or_off("Fleet", fleet::Config::load(&state.access, oidc));
+    let fleet_schedule = fleet
+        .clone()
+        .map(|config| tokio::spawn(fleet::schedule(state.pool.clone(), config)));
     let azure_devops = azure_devops::Config::load(&state.access, oidc);
     let azure_devops_refused = azure_devops.is_err();
     let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
@@ -302,30 +360,15 @@ pub(super) async fn start_and_layer(
         gitlab_workspace: gitlab
             .as_deref()
             .map(|config| config.workspace().to_owned()),
-        // A refused connector still holds repositories for the workspace its settings name, so
-        // the checks that read the repository scope treat it as missing rather than absent.
-        refused: [
-            (
-                Provider::Github,
-                startup.github_refused,
-                github_routes::WORKSPACE_SETTING,
-            ),
-            (
-                Provider::AzureDevops,
-                azure_devops_refused,
-                azure_devops::ENV_WORKSPACE,
-            ),
-            (
-                Provider::Bitbucket,
-                bitbucket_refused,
-                bitbucket::WORKSPACE_ENV,
-            ),
-            (Provider::Gitlab, gitlab_refused, gitlab::WORKSPACE_SETTING),
-        ]
-        .into_iter()
-        .filter(|(_, refused, _)| *refused)
-        .map(|(provider, _, key)| (provider, named_workspace(key)))
-        .collect(),
+        refused: refused_source_control(
+            RefusedSourceControl {
+                github: startup.github_refused,
+                azure_devops: azure_devops_refused,
+                bitbucket: bitbucket_refused,
+                gitlab: gitlab_refused,
+            },
+            crate::config::setting,
+        ),
     });
     let snyk = enabled_or_off("Snyk", snyk::Config::load(&state.access, oidc));
     let snyk_schedule = snyk.clone().map(|config| {
@@ -355,13 +398,18 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
-    let notifier = tokio::spawn(notifications::worker::run(
-        state.clone(),
-        notifier_config.clone(),
-        startup.notification_seal.clone(),
-    ));
+    let notifier = background.then(|| {
+        tokio::spawn(notifications::worker::run(
+            state.clone(),
+            notifier_config.clone(),
+            startup.notification_seal.clone(),
+        ))
+    });
 
+    let public_signals =
+        open_compliance_email_domain::public_signals::system_signal_reader(Arc::clone(&dns));
     router = router
+        .layer(Extension(public_signals))
         .layer(Extension(dns))
         .layer(Extension(scm_scope))
         .layer(Extension(notifier_config));
@@ -460,6 +508,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = kandji {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = fleet {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = azure_devops {
         router = router.layer(Extension(config));
     }
@@ -517,14 +568,15 @@ pub(super) async fn start_and_layer(
 
     let handles = [
         scheduler,
-        Some(evidence_schedule),
-        Some(evidence_retention_job),
-        Some(policy_distribution_schedule),
-        Some(email_domains),
+        evidence_schedule,
+        failing_tests,
+        evidence_retention_job,
+        policy_distribution_schedule,
+        email_domains,
         google_scheduler,
         google_cloud_schedule,
         slack_schedule,
-        Some(notifier),
+        notifier,
         azure_schedule,
         aws_schedule,
         entra_schedule,
@@ -542,6 +594,7 @@ pub(super) async fn start_and_layer(
         intune_schedule,
         jamf_pro_schedule,
         kandji_schedule,
+        fleet_schedule,
         azure_devops_schedule,
         bitbucket_schedule,
         gitlab_schedule,
@@ -567,3 +620,6 @@ pub(super) async fn start_and_layer(
 
     Ok((router, BackgroundTasks { handles }))
 }
+
+#[cfg(test)]
+mod tests;

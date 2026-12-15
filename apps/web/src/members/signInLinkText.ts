@@ -5,9 +5,19 @@ function invited(member: MemberRow): boolean {
   return member.lastSignedInAt === null;
 }
 
+/**
+ * A member's state: invited until their first sign-in, with an expired invitation asking an operator for a new
+ * link, then active until the membership ends. The example roster signs in by switching role, so it is active.
+ */
+export function memberState(member: MemberRow): "invited" | "invitation_expired" | "active" | "ended" {
+  if (member.role === null) return "ended";
+  if (member.exampleRoster || !invited(member)) return "active";
+  return member.codeExpiresAt ? "invited" : "invitation_expired";
+}
+
 /** How a member of an access-code workspace signs in. */
 export function signInLinkSummary(member: MemberRow): string {
-  return invited(member) && member.codeExpiresAt ? "Invited" : "Sign-in link";
+  return invited(member) && member.codeExpiresAt ? "Invitation link" : "Sign-in link";
 }
 
 /** Words before the expiry of a pending link. */

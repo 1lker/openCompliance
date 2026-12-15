@@ -7,10 +7,21 @@ use open_compliance_core::route_guard::{
     self, ANY_INTERNAL_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM,
 };
 
-use crate::control_register;
+use crate::{control_register, isms_registers};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/iso-27001/registers",
+            route_guard::get(Members(MANAGE_PROGRAM), isms_registers::list)
+                .post(Members(MANAGE_PROGRAM), isms_registers::create)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/registers/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), isms_registers::revise)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
         .route(
             "/program/scope",
             route_guard::get(
@@ -24,6 +35,41 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(
                 control_register::program_scope::BODY_LIMIT,
             )),
+        )
+        .route(
+            "/program/profile",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_profile::show,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                control_register::program_profile::update,
+            )
+            .layer(DefaultBodyLimit::max(
+                control_register::program_profile::PROFILE_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/responsibilities",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::responsibilities::list,
+            ),
+        )
+        .route(
+            "/program/responsibilities/{key}",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                control_register::responsibilities::update,
+            ),
+        )
+        .route(
+            "/program/responsibilities/{key}/open-items",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::responsibilities::open_items,
+            ),
         )
         .route(
             "/program/scope/{id}",

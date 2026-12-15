@@ -3,8 +3,11 @@ import {
   Children,
   Fragment,
   cloneElement,
+  createContext,
   isValidElement,
+  useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -24,14 +27,21 @@ export type FactsProps = {
   /**
    * `"page"` (default): one row of facts with top labels ([T:table-page:899-903]), no frame, each column as wide as
    * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
-   * onto a second line), the facts are inline "label value" pairs in one column instead, as they are below 640 px,
-   * so five facts take about 150 px and no value is crushed. A wider box tries the row again.
+   * onto a second line), the facts are inline "label value" pairs in one column instead, so five facts take about
+   * 150 px and no value is crushed. A wider box tries the row again. Inside `RecordHeaderFacts` (a record's strip above
+   * its tabs) the row first tries equal columns, as many as facts (`MetadataList columns={count}`), so the facts start
+   * at even steps; a value that would wrap there gives the row back its own widths before it turns into pairs, and
+   * pairs never stay in a pinned header (`RecordHeaderFacts`).
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
-   * `columns="multi"`), for record regions where many facts line up in columns; inline pairs below 640 px.
+   * `columns="multi"`), for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
-   * by side, the next fact on a new line of the strip when the pane is too narrow; inline pairs below 640 px.
+   * by side, the next fact on a new line of the strip when the pane is too narrow.
+   * Below 640 px these three are two even columns, label over value, so the facts sit two by two; a fact whose value
+   * does not fit its column (a word or a status would break, or content would be cut) takes the whole row.
    * `"peek"`: single-column MetadataList of inline "label value" pairs at every width. The label column is as wide as
-   * the longest label, so a two-word label never wraps and the values share one left edge.
+   * the longest label, so a two-word label never wraps and the values share one left edge. Below 640 px a list whose
+   * longest label takes more than three tenths of its width ("Closure timeliness") puts every label over its value, so one
+   * long label never squeezes the values.
    * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
    * and wide multi-line detail facts.
    * A fact whose value is empty (`null`, `undefined`, `false` or blank text) is not rendered and the facts close up.
@@ -44,6 +54,45 @@ export type FactsProps = {
 
 /** Set on label and value pairs whose words do not fit beside their labels: `ui.css` puts each label over its value. */
 const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
+/** Below 640 px, a label column wider than this share of its list puts every label of that list over its value. */
+const LONG_LABEL_SHARE = 0.3;
+
+export type RecordHeaderFactsPlace = {
+  /** `"header"`: between the title row and the tabs. `"content"`: opening the content, because they did not fit there. */
+  place: "header" | "content";
+  /** True while the header stays put and the content scrolls under it. */
+  pinned: boolean;
+  /** In a pinned header: the facts are label and value pairs, because one row did not fit a strip this wide. */
+  onRowMisfit: (width: number) => void;
+  /** In the content: one row fits a strip this wide again. */
+  onRowFits: (width: number) => void;
+};
+
+/** Where a record's header facts sit (`RecordHeaderFacts`, set by `Page`); `null` for every other `Facts`. */
+const RecordHeaderContext = createContext<RecordHeaderFactsPlace | null>(null);
+
+/**
+ * Marks the facts inside it as a record's header facts. Between the title row and the tabs they are one row of equal
+ * columns, as many as facts, while every value fits there; then the row with each column as wide as its fact; then
+ * label and value pairs. A pinned header keeps them only on one row: pairs there would hold a third of a tablet's screen
+ * for good, so `Page` opens the content with them instead, where they scroll with the page, until one row fits again.
+ */
+export function RecordHeaderFacts({
+  place,
+  pinned,
+  onRowMisfit,
+  onRowFits,
+  children,
+}: RecordHeaderFactsPlace & { children: ReactNode }) {
+  const value = useMemo(() => ({ place, pinned, onRowMisfit, onRowFits }), [place, pinned, onRowMisfit, onRowFits]);
+  return <RecordHeaderContext.Provider value={value}>{children}</RecordHeaderContext.Provider>;
+}
+
+/** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
+const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
+
+/** The narrow grid's two columns: the facts-strip spec's "two by two" below 640 px. */
+const NARROW_COLUMNS = 2;
 
 /** True when a fact's value has something to show; an empty value means the fact is left out. */
 function hasFactValue(value: ReactNode): boolean {
@@ -174,6 +223,15 @@ function textRects(root: Element, cell: Element, range: Range): DOMRect[] {
   return rects;
 }
 
+/** True when the label column of side-by-side pairs is wider than `LONG_LABEL_SHARE` of the list. */
+function labelColumnTooWide(root: Element): boolean {
+  const list = root.querySelector("dl");
+  const width = list?.getBoundingClientRect().width ?? 0;
+  if (width <= 0) return false;
+  const labels = [...root.querySelectorAll("dt")].map((label) => label.getBoundingClientRect().width);
+  return labels.length > 0 && Math.max(...labels) > width * LONG_LABEL_SHARE;
+}
+
 /**
  * True when a label or value beside its label does not fit its column: a word (a run of letters or digits) breaks
  * over two lines, a status badge's label takes two lines, content is cut off (a name), or content reaches past the
@@ -210,8 +268,8 @@ function pairWordDoesNotFit(root: Element): boolean {
 
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`, facts-strip spec).
- * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width, else
- * inline label and value pairs.
+ * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width (equal columns
+ * in a record's strip above its tabs), else inline label and value pairs; two by two below 640 px.
  * Labels are secondary 12 px text over primary 14 px values (`.oc-facts` in `ui.css`); facts with no value are dropped.
  */
 export function Facts({
@@ -224,6 +282,12 @@ export function Facts({
   const rootRef = useRef<HTMLDivElement | null>(null);
   // While the facts show as pairs because the row did not fit: the strip width at which it did not.
   const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);
+  // In a record's strip above its tabs, while the row shows each column as wide as its fact because equal columns
+  // wrapped a value: the strip width at which they did. Its retry width works as `retryWidthRef` does for the row.
+  const [equalMisfitAt, setEqualMisfitAt] = useState<number | null>(null);
+  const equalRetryWidthRef = useRef(0);
+  const headerPlace = useContext(RecordHeaderContext);
+  const inRecordStrip = headerPlace?.place === "header";
   // The strip width that prompted the row to be tried again, so a try that still does not fit is not tried again
   // at that width (a strip whose width moves with its layout would otherwise flip between the two every frame).
   const retryWidthRef = useRef(0);
@@ -238,12 +302,40 @@ export function Facts({
     : filledFacts(children);
   const itemCount = facts.length;
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
-  // Label and value pairs (below 640 px, and a peek) put each label over its value while a word does not fit beside
-  // its label. A CSS switch on the same elements, so no value remounts.
-  const pairs = placement === "peek" || (narrow && placement !== "stack");
+  const triesEqualColumns = measuresRow && inRecordStrip;
+  const showsEqualColumns = triesEqualColumns && equalMisfitAt === null && rowMisfitAt === null;
+  // A peek's label and value pairs put each label over its value while a word does not fit beside its label. A CSS
+  // switch on the same elements, so no value remounts.
+  const pairs = placement === "peek";
   const [pairsMisfit, setPairsMisfit] = useState(false);
   const labelsOnTop = pairs && pairsMisfit;
   const hasFacts = itemCount > 0;
+  // Below 640 px the facts sit two by two; a fact that does not fit its column takes the whole row.
+  const narrowGrid = narrow && placement !== "peek" && placement !== "stack" && itemCount > 1;
+
+  // Each fact of the narrow grid is measured in its own column, whatever it showed before; the facts whose words or
+  // status do not fit there are given the whole row before the browser paints. Measured again when the grid's box or
+  // its content changes. The attribute is set on the facts' own elements, so no value remounts.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!narrowGrid || !root) return undefined;
+    const check = () => {
+      if (root.getBoundingClientRect().width <= 0) return;
+      const cells = [...root.querySelectorAll(":scope > dl > *")];
+      for (const cell of cells) cell.removeAttribute(WIDE_FACT_ATTRIBUTE);
+      const wide = cells.filter((cell) => pairWordDoesNotFit(cell));
+      for (const cell of wide) cell.setAttribute(WIDE_FACT_ATTRIBUTE, "true");
+    };
+    check();
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(check);
+    resized?.observe(root);
+    const changed = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(check);
+    changed?.observe(root, { childList: true, characterData: true, subtree: true });
+    return () => {
+      resized?.disconnect();
+      changed?.disconnect();
+    };
+  }, [narrowGrid]);
 
   // Watched once per mounted list: measured again when its box or its content changes. Each measure lays the pairs out
   // side by side first, whatever they show, so labels go back beside their values once the words fit again (a wider
@@ -255,7 +347,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const shown = root.getAttribute(LABELS_TOP_ATTRIBUTE);
       root.removeAttribute(LABELS_TOP_ATTRIBUTE);
-      const misfit = pairWordDoesNotFit(root);
+      const misfit = pairWordDoesNotFit(root) || (narrow && labelColumnTooWide(root));
       if (shown !== null) root.setAttribute(LABELS_TOP_ATTRIBUTE, shown);
       setPairsMisfit(misfit);
     };
@@ -270,7 +362,7 @@ export function Facts({
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [pairs, hasFacts]);
+  }, [pairs, hasFacts, narrow]);
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a
@@ -289,10 +381,18 @@ export function Facts({
         }
         return;
       }
+      if (triesEqualColumns && equalMisfitAt !== null && width > equalMisfitAt) {
+        equalRetryWidthRef.current = width;
+        setEqualMisfitAt(null);
+        return;
+      }
       if (factValueWraps(root)) {
-        setRowMisfitAt(Math.max(width, retryWidthRef.current));
+        if (showsEqualColumns) setEqualMisfitAt(Math.max(width, equalRetryWidthRef.current));
+        else setRowMisfitAt(Math.max(width, retryWidthRef.current));
       } else {
         retryWidthRef.current = 0;
+        if (showsEqualColumns) equalRetryWidthRef.current = 0;
+        if (headerPlace?.place === "content") headerPlace.onRowFits(width);
       }
     };
     check();
@@ -303,6 +403,11 @@ export function Facts({
     if (list) observer.observe(list);
     return () => observer.disconnect();
   });
+
+  // Pairs in a pinned header go to the content (`RecordHeaderFacts`); `Page` moves them before the browser paints.
+  useLayoutEffect(() => {
+    if (headerPlace?.place === "header" && headerPlace.pinned && rowMisfitAt !== null) headerPlace.onRowMisfit(rowMisfitAt);
+  }, [headerPlace, rowMisfitAt]);
 
   if (itemCount === 0) return null;
 
@@ -340,12 +445,12 @@ export function Facts({
     return (
       <MetadataList
         ref={rootRef}
-        columns="single"
+        columns={narrowGrid ? NARROW_COLUMNS : "single"}
         orientation="vertical"
-        label={{ position: "start" }}
+        label={{ position: "top" }}
         aria-label={ariaLabel}
         className="oc-facts"
-        data-oc-facts-labels-top={labelsOnTop ? "true" : undefined}
+        data-oc-facts-narrow-grid={narrowGrid ? "true" : undefined}
       >
         {facts}
       </MetadataList>
@@ -387,7 +492,7 @@ export function Facts({
       label={{ position: "top" }}
       aria-label={ariaLabel}
       className="oc-facts"
-      data-oc-facts-row={itemCount > 1 && rowMisfitAt === null ? "true" : undefined}
+      data-oc-facts-row={itemCount > 1 && rowMisfitAt === null && !showsEqualColumns ? "true" : undefined}
       data-oc-facts-pairs={itemCount > 1 && rowMisfitAt !== null ? "true" : undefined}
     >
       {facts}

@@ -6,33 +6,65 @@ struct Format {
     media_type: &'static str,
     extensions: &'static [&'static str],
     matches: fn(&[u8]) -> bool,
+    /// Whether an operator may allow it for evidence documents. Slides, Word documents and
+    /// videos are accepted only as training material.
+    evidence: bool,
 }
 
-const FORMATS: [Format; 5] = [
+pub(crate) const PPTX: &str =
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+pub(crate) const DOCX: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub(crate) const MP4: &str = "video/mp4";
+
+const FORMATS: [Format; 8] = [
     Format {
         media_type: "application/pdf",
         extensions: &["pdf"],
         matches: |bytes| bytes.starts_with(b"%PDF-"),
+        evidence: true,
     },
     Format {
         media_type: "image/png",
         extensions: &["png"],
         matches: |bytes| bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        evidence: true,
     },
     Format {
         media_type: "image/jpeg",
         extensions: &["jpg", "jpeg"],
         matches: |bytes| bytes.starts_with(b"\xff\xd8\xff"),
+        evidence: true,
     },
     Format {
         media_type: "text/plain",
         extensions: &["txt"],
         matches: plain_text,
+        evidence: true,
     },
     Format {
         media_type: "text/csv",
         extensions: &["csv"],
         matches: plain_text,
+        evidence: true,
+    },
+    Format {
+        media_type: PPTX,
+        extensions: &["pptx"],
+        matches: |bytes| office_package(bytes, b"ppt/"),
+        evidence: false,
+    },
+    Format {
+        media_type: DOCX,
+        extensions: &["docx"],
+        matches: |bytes| office_package(bytes, b"word/"),
+        evidence: false,
+    },
+    Format {
+        media_type: MP4,
+        extensions: &["mp4"],
+        matches: |bytes| bytes.len() >= 12 && &bytes[4..8] == b"ftyp",
+        evidence: false,
     },
 ];
 
@@ -63,9 +95,13 @@ const TAG_TERMINATED_MARKUP_SIGNATURES: [&[u8]; 17] = [
 /// them: HTML comments (`<!--`) and XML prologs/processing instructions (`<?xml`, WHATWG §7.1).
 const UNTERMINATED_MARKUP_PREFIXES: [&[u8]; 2] = [b"<!--", b"<?xml"];
 
-/// The media types whose names and bytes the server can verify.
+/// The media types whose names and bytes the server can verify, and that evidence documents may
+/// allow.
 pub(crate) fn verifiable_types() -> impl Iterator<Item = &'static str> {
-    FORMATS.iter().map(|format| format.media_type)
+    FORMATS
+        .iter()
+        .filter(|format| format.evidence)
+        .map(|format| format.media_type)
 }
 
 /// True when the file name carries an extension of the media type as its last extension.
@@ -96,6 +132,14 @@ fn format(media_type: &str) -> Option<&'static Format> {
     FORMATS
         .iter()
         .find(|format| format.media_type == media_type)
+}
+
+/// An Office Open XML package (a ZIP archive with `[Content_Types].xml`) that holds a part under
+/// `folder`, such as `ppt/` for slides or `word/` for a document. ZIP local headers carry each
+/// part name in plain bytes.
+fn office_package(bytes: &[u8], folder: &[u8]) -> bool {
+    let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|window| window == needle);
+    bytes.starts_with(b"PK\x03\x04") && contains(b"[Content_Types].xml") && contains(folder)
 }
 
 /// UTF-8 text without NUL bytes that does not open with HTML, XML or SVG markup.
@@ -182,6 +226,28 @@ mod tests {
             ("image/svg+xml", "logo.svg"),
         ] {
             assert!(!name_matches(media_type, name), "{name}");
+        }
+    }
+
+    #[test]
+    fn training_formats_are_recognised_and_never_offered_for_evidence() {
+        let slides = b"PK\x03\x04....[Content_Types].xml....ppt/presentation.xml";
+        let document = b"PK\x03\x04....[Content_Types].xml....word/document.xml";
+        assert!(content_matches(PPTX, slides));
+        assert!(content_matches(DOCX, document));
+        assert!(!content_matches(PPTX, document));
+        assert!(!content_matches(DOCX, slides));
+        assert!(!content_matches(
+            PPTX,
+            b"PK\x03\x04ppt/ without content types"
+        ));
+        assert!(content_matches(MP4, b"\x00\x00\x00\x18ftypmp42\x00\x00"));
+        assert!(!content_matches(MP4, b"%PDF-1.7 body"));
+        assert!(name_matches(PPTX, "Awareness 2027.PPTX"));
+        assert!(name_matches(MP4, "phishing.mp4"));
+        assert!(!name_matches(MP4, "phishing.mp4.exe"));
+        for media_type in [PPTX, DOCX, MP4] {
+            assert!(verifiable_types().all(|allowed| allowed != media_type));
         }
     }
 

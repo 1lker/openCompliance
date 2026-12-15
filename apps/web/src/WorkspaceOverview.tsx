@@ -9,6 +9,7 @@ import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import "./ui/icons";
+import { ActionLink } from "./ui/layout/ActionLink";
 
 export { evidenceHref };
 
@@ -109,8 +110,8 @@ export function RecentChecks({ overview }: { overview: Overview }) {
     <Region
       title="Recent checks"
       headingId="recent-checks-heading"
-      meta={`Showing ${recentChecks.length} of ${total}`}
-      actions={<Link href={workspaceHref("evidence")} hasUnderline>View all checks</Link>}
+      meta={`${recentChecks.length} of ${total}`}
+      actions={<ActionLink href={workspaceHref("evidence")} label="View all checks" />}
     >
       <DividerRows as="ul" kind="log">
         {recentChecks.map((check) => {

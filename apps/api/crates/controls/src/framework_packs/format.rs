@@ -320,6 +320,8 @@ pub(crate) enum ProblemCode {
     InvalidReviewInterval,
     UnknownRequirement,
     AmbiguousRequirement,
+    /// A publisher's file is not in the form this version reads; `field` names the part.
+    UnreadablePublisherFile,
 }
 
 impl PackProblem {
@@ -1478,7 +1480,7 @@ mod tests {
     #[test]
     fn every_shipped_pack_loads() {
         let packs = catalogue::all();
-        assert_eq!(packs.len(), 22);
+        assert_eq!(packs.len(), 28);
         let iso = packs
             .iter()
             .find(|pack| pack.file.framework == "iso-iec-27001")

@@ -1,6 +1,7 @@
 //! Comprehensive unit, fixture, mock-HTTP, offline-replay, 64 KiB portable-export, and
 //! secret-redaction tests for all 12 Azure DevOps Services rules (IAN-216, IAN-503).
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::HashMap,
     fs,
@@ -178,7 +179,7 @@ fn assert_portable_replay(result: &CheckResult, expected: Outcome) {
     let bundle = portable::export(WORKSPACE, result).expect("bundle exports");
     let bytes = serde_json::to_vec(&bundle).expect("bundle serializes");
     assert!(bytes.len() <= 64 * 1024, "export was {} bytes", bytes.len());
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
     let verified = portable::verify_judged(&bytes[..], &digest, RULES, &JUDGES)
         .expect("bundle verifies and replays offline");
     assert_eq!(verified.outcome, expected);
@@ -4063,7 +4064,7 @@ fn readdress_ado_bundle(bundle: &mut Bundle, check_prefix: &str) {
     let mut canonical = bundle.record.clone();
     canonical.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
-    bundle.check_id = format!("{check_prefix}-{digest:x}");
+    bundle.check_id = format!("{check_prefix}-{}", hex_lower(digest));
 }
 
 #[tokio::test]

@@ -1,11 +1,10 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
 import { testRecordHref } from "../test-catalog/route";
 import { changesSettings } from "../test-catalog/TestSettings";
-import { TightStack } from "../ui/layout";
+import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 
@@ -122,6 +121,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   snowflake: { label: "Snowflake account", identifier: false },
   tenable_vm: { label: "Tenable VM deployment", identifier: false },
   qualys_vmdr: { label: "Qualys VMDR platform", identifier: false },
+  fleet: { label: "Fleet server", identifier: false },
   people_joins: { label: "People joins", identifier: false },
 };
 
@@ -161,7 +161,7 @@ export function CheckSourceFacts({
   const noun = sourceNoun(source);
   const location = omitSubject ? null : (
     <MetadataListItem label={noun.label}>
-      {noun.identifier ? <Code>{check.repository}</Code> : <Text>{source?.targetName ?? check.repository}</Text>}
+      {noun.identifier ? <MachineText>{check.repository}</MachineText> : <Text>{source?.targetName ?? check.repository}</Text>}
     </MetadataListItem>
   );
   if (!source) return location;
@@ -188,7 +188,7 @@ export function CheckSourceFacts({
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <Link href={settingsHref} color="inherit">Open test settings</Link>
+            <Link href={settingsHref} color="inherit" hasUnderline>Open test settings</Link>
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

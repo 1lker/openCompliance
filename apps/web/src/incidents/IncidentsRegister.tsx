@@ -1,17 +1,21 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useIsNarrow } from "../ui/breakpoints";
+import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
+import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
+import { myWorkKeys } from "../my-work/queries";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
@@ -19,11 +23,13 @@ import {
   FilterBar,
   InlineFacts,
   MachineText,
+  NarrowFilters,
   Page,
   PageFailure,
   PageHeaderMenu,
   RegisterTable,
   RowSummary,
+  SelectionToolbarSlot,
   ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -31,9 +37,10 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
+import { Pager } from "../ui/states";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
+import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
   BreachClockFact,
@@ -53,7 +60,8 @@ import {
   type SingleFactAction,
 } from "./forms";
 import IncidentPeek from "./IncidentPeek";
-import { useIncidentCacheSync, useIncidentDetail, useIncidentsPage } from "./queries";
+import { incidentKeys, useIncidentCacheSync, useIncidentDetail, useIncidentsPage } from "./queries";
+import { reassignIncidentOwners } from "./transport";
 import {
   buildIncidentDetailSearch,
   buildIncidentsRegisterSearch,
@@ -79,6 +87,7 @@ import {
   type IncidentState,
   type IncidentSummary,
 } from "./types";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type ActiveDrawer =
   | { kind: "create"; defaultExercise: boolean }
@@ -87,6 +96,16 @@ type ActiveDrawer =
   | { kind: "timeline"; incident: IncidentDetail }
   | { kind: "breach"; incident: IncidentDetail }
   | { kind: "close"; incidentId: string; incident: IncidentDetail | null };
+
+/** Bulk Reassign owner on the Incidents list; closed incidents keep their owner. */
+const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
+  noun: { one: "incident", many: "incidents" },
+  requestPrefix: "incident-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected incident. If this member already owns it or it is closed, it will be left unchanged."
+    : `Choose a new owner for ${count} selected incidents. Incidents already owned by this member or closed are left unchanged.`,
+  reassign: reassignIncidentOwners,
+};
 
 export default function IncidentsRegister({
   access,
@@ -151,6 +170,25 @@ export default function IncidentsRegister({
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
   const incidents = page?.incidents ?? [];
+  const queryClient = useQueryClient();
+  const isAutoHeight = useIsAutoHeightViewport();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const ownerBatch = useOwnerBatchSelection<IncidentSummary>({
+    access,
+    rows: incidents,
+    getLabel: (incident) => incident.title,
+    canReassign: reachesSection(access, "reassignIncidentOwners"),
+    register: incidentOwnerBatch,
+    toolbarLabel: "Bulk incident actions",
+    scopeKey: savedRowScopeKey,
+    tableRef,
+    onAccessChange,
+    onReassigned: (updatedIds) => {
+      if (updatedIds.length === 1) markSaved(updatedIds[0]!);
+      void queryClient.invalidateQueries({ queryKey: incidentKeys.all(access) });
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    },
+  });
   const returnQuery = useMemo(() => registerReturnQuery(route), [route]);
 
   // Detail read powers both the open peek and any row-invoked close drawer that needs full breach fields.
@@ -178,11 +216,10 @@ export default function IncidentsRegister({
   const searchBox = useDebouncedSearch(route.search, (committed) => {
     setCursorTrail({ key: filterKey, cursors: [] });
     updateRoute({ search: committed, before: null, page: 1 }, { replace: true, settled: true });
-  });
+  }, { discardOn: `${route.before}|${route.page}|${route.peekId}` });
 
-  function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
-    const nextSearch = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
-    if ("search" in patch) searchBox.reset(nextSearch);
+  function updateFilters(patch: Partial<Omit<IncidentsRegisterRoute, "search">>) {
+    const nextSearch = searchBox.takeCommittedDraft();
     setCursorTrail({ key: filterKey, cursors: [] });
     updateRoute({ ...patch, search: nextSearch, before: null, page: 1 }, { replace: true, settled: true });
   }
@@ -194,7 +231,6 @@ export default function IncidentsRegister({
   }
 
   function openPeek(id: string, replace = route.peekId !== null) {
-    searchBox.discardPending();
     setDrawer(null);
     updateRoute({ peekId: id }, { replace, settled: true });
   }
@@ -204,7 +240,6 @@ export default function IncidentsRegister({
   }
 
   function goToPage(targetPage: number) {
-    searchBox.discardPending();
     if (sorted) {
       updateRoute({ before: null, page: Math.max(targetPage, 1) }, { replace: true, settled: true });
       return;
@@ -405,22 +440,11 @@ export default function IncidentsRegister({
     ? (drawer.incident ?? (loadedDetail?.id === drawer.incidentId ? loadedDetail : null))
     : null;
 
-  if (list.unavailable) {
-    return (
-      <Page type="register">
-        <EmptyState
-          title="Incidents unavailable"
-          headingLevel={2}
-          description="Your workspace access changed while loading incidents."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
   if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   const overlays = (
     <>
+      {ownerBatch.dialog}
       {/* DESIGN.md 1.6: two drawers are never visible at once — opening a form drawer hides the peek. */}
       <IncidentPeek
         isOpen={Boolean(route.peekId) && drawer === null}
@@ -571,6 +595,14 @@ export default function IncidentsRegister({
     </>
   );
 
+  // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
+  if (list.unavailable) {
+    return (
+      <Page type="register" overlays={drawer !== null ? overlays : undefined}>
+        <PageUnavailable />
+      </Page>
+    );
+  }
   const searchInput = (
     <TextInput
       label={searchLabel}
@@ -635,18 +667,9 @@ export default function IncidentsRegister({
     >
       {searchInput}
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={activeFacetCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetSelectors}
+</NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   ) : undefined;
@@ -656,7 +679,7 @@ export default function IncidentsRegister({
   const selectMode = (value: string) => {
     updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null });
   };
-  const registerToolbar = page ? (
+  const listTabs = page ? (
     <ViewTabs
       label="Incident lists"
       tabs={[
@@ -675,6 +698,10 @@ export default function IncidentsRegister({
       onSelect={selectMode}
       end={filterBar}
     />
+  ) : undefined;
+  // While incidents are selected, their toolbar takes the place of the lists row (DESIGN.md 4.3, bulk actions).
+  const registerToolbar = listTabs || (!isAutoHeight && ownerBatch.selectionToolbar) ? (
+    <SelectionToolbarSlot filterBar={listTabs} selectionToolbar={!isAutoHeight ? ownerBatch.selectionToolbar : undefined} />
   ) : undefined;
 
   return (
@@ -706,6 +733,7 @@ export default function IncidentsRegister({
         />
       ) : undefined}
       toolbar={registerToolbar}
+      notice={ownerBatch.notice}
       overlays={overlays}
     >
       <ContentStack>
@@ -729,21 +757,25 @@ export default function IncidentsRegister({
         )}
 
         {page && incidents.length > 0 ? (
+          <>
           <RegisterTable
             kind="records"
+            tableRef={tableRef}
             aria-label={isExercises ? "Exercises" : "Incidents"}
             aria-busy={list.isFetching}
             data={incidents}
             idKey="id"
             columns={columns}
             isOneColumnList
+            plugins={ownerBatch.plugins}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(pastFirstPage || hasMore) ? (
-              <Pagination
-                variant="none"
+              <Pager
                 label="Incident pages"
                 page={currentPageNumber}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={incidents.length}
                 hasMore={hasMore}
                 isDisabled={list.isFetching}
                 onChange={goToPage}
@@ -751,6 +783,8 @@ export default function IncidentsRegister({
               />
             ) : undefined}
           />
+          {isAutoHeight && ownerBatch.selectionToolbar}
+          </>
         ) : page && pastFirstPage && page.total > 0 ? (
           <EmptyState
             isCompact
@@ -761,17 +795,14 @@ export default function IncidentsRegister({
               <Button
                 label="Go to the first page"
                 variant="secondary"
-                onClick={() => {
-                  searchBox.discardPending();
-                  updateRoute({ before: null, page: 1 }, { replace: true, settled: true });
-                }}
+                onClick={() => updateRoute({ before: null, page: 1 }, { replace: true, settled: true })}
               />
             }
           />
         ) : page && filtered ? (
           <EmptyState
             isCompact
-            headingLevel={3}
+            headingLevel={2}
             title={`No ${noun} match`}
             description="Change or clear the filters to see more records."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
@@ -779,7 +810,7 @@ export default function IncidentsRegister({
         ) : page && (
           <EmptyState
             isCompact
-            headingLevel={3}
+            headingLevel={2}
             title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
             description={isExercises
               ? (canManage

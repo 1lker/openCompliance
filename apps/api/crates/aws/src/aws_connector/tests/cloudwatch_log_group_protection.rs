@@ -2,6 +2,7 @@
 //! (`ISM-1815` / SOC 2 `CC6.1` / ISO 27001 `A.8.2`, `A.8.15` / GDPR `ART-32`).
 
 use chrono::{DateTime, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -667,13 +668,14 @@ async fn cloudwatch_log_group_protection_rejects_missing_min_finite_retention_ta
         format: portable::FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
         check_id: format!(
-            "{}-{stripped_digest:x}",
-            rules::CLOUDWATCH_LOG_GROUP_PROTECTION.check_prefix
+            "{}-{}",
+            rules::CLOUDWATCH_LOG_GROUP_PROTECTION.check_prefix,
+            hex_lower(stripped_digest)
         ),
         record: stripped_min,
     };
     let tampered_bytes = serde_json::to_vec(&tampered_bundle).unwrap();
-    let tampered_sha = format!("sha256:{:x}", Sha256::digest(&tampered_bytes));
+    let tampered_sha = format!("sha256:{}", hex_lower(Sha256::digest(&tampered_bytes)));
     assert!(
         portable::verify_judged(
             &tampered_bytes[..],

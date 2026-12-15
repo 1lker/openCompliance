@@ -1,8 +1,6 @@
-import { Code } from "@astryxdesign/core/Code";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { riskAcceptanceReasons } from "../risk-register/acceptance";
@@ -10,7 +8,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
+import { FoldedRows, InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
@@ -205,11 +203,20 @@ function InlinePersonSummary({
   );
 }
 
+/**
+ * True inside the event's peek, where a record the server could not name shows its identifier with a copy button
+ * (DESIGN.md "Identifiers": a details view). A register row shows the same identifier as plain monospace text.
+ */
+export const ActivityIdsCopyable = createContext(false);
+
 function ActivityId({ label, value, missingRecord = false }: { label: string; value: string; missingRecord?: boolean }) {
+  const copyable = useContext(ActivityIdsCopyable);
   return (
     <InlineRow>
       <Text type="supporting" color="secondary">{label}</Text>
-      <Identifier value={value} label={label.toLowerCase()} />
+      {copyable
+        ? <Identifier value={value} label={label.toLowerCase()} />
+        : <MachineText type="supporting" title={value}>{truncateMiddle(value)}</MachineText>}
       {missingRecord && (
         <Text type="supporting" color="secondary">{"· "}{MISSING_RECORD_TEXT}</Text>
       )}
@@ -338,7 +345,7 @@ function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLink
   );
 }
 
-/** Expandable structured details shown behind `Collapsible` for events with rich change metadata. */
+/** Expandable structured details folded behind `FoldedRows` for events with rich change metadata. */
 function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
   const lines: Array<{ key: string; label: string; value: ReactNode }> = [];
   if (event.testSettingBefore !== null && event.testSettingAfter !== null) {
@@ -385,15 +392,15 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
   }
   if (lines.length === 0) return null;
   return (
-    <Collapsible defaultIsOpen={false} trigger={<Text as="span" type="supporting">Details</Text>}>
+    <FoldedRows label="Details">
       <TightStack>
         {lines.map(({ key, label, value }) => (
-          <WrittenText key={key} type="supporting" color="secondary">
+          <WrittenText key={key} color="secondary">
             {label}: {value}
           </WrittenText>
         ))}
       </TightStack>
-    </Collapsible>
+    </FoldedRows>
   );
 }
 
@@ -485,14 +492,14 @@ function DueDateChangeDetails({
         <InlineRow>
           <ActivityId label="Control" value={missingControlId} missingRecord />
           {event.controlRevision !== null && (
-            <WrittenText type="supporting" color="secondary">
+            <WrittenText color="secondary">
               {numberedIdContent("controlRevision", "Revision", String(event.controlRevision))}
             </WrittenText>
           )}
         </InlineRow>
       )}
       {event.dueChangeReason !== null && (
-        <WrittenText type="supporting" color="secondary"><bdi>{event.dueChangeReason}</bdi></WrittenText>
+        <WrittenText color="secondary"><bdi>{event.dueChangeReason}</bdi></WrittenText>
       )}
     </TightStack>
   );
@@ -562,7 +569,7 @@ function ScopeFirstDayChangeDetails({
         <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
       )}
       {hasDates && (
-        <WrittenText type="supporting" color="secondary">
+        <WrittenText color="secondary">
           In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
           <DateText value={event.inScopeFrom!} />
         </WrittenText>
@@ -729,9 +736,9 @@ export function ActivityRecordDetails({
         content: (
           <>
             Repository:{" "}
-            <Code size="inherit">
+            <MachineText as="span">
               <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
-            </Code>
+            </MachineText>
           </>
         ),
       });
@@ -919,16 +926,16 @@ export function ActivityRecordDetails({
         <ActivityNamedTarget key={`${target.label}-${index}`} target={target} omitLinkHref={omitLinkHref} />
       ))}
       {feedbackItemTitle !== null && (
-        <WrittenText type="supporting" color="secondary"><bdi>{feedbackItemTitle}</bdi></WrittenText>
+        <WrittenText color="secondary"><bdi>{feedbackItemTitle}</bdi></WrittenText>
       )}
       <TimedRosterDetails fields={oktaRoster} />
       <TimedRosterDetails fields={entraRoster} />
       {event.githubRepositoryName !== null && (
         <Text>
           Repository:{" "}
-          <Code size="inherit">
+          <MachineText as="span">
             <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
-          </Code>
+          </MachineText>
         </Text>
       )}
       {event.actorMemberId !== null && renderPerson(eventPerson(event.member, event.memberId), "Member")}
@@ -943,7 +950,7 @@ export function ActivityRecordDetails({
         />
       )}
       {event.exceptionReasonCode !== null && (
-        <WrittenText type="supporting" color="secondary">
+        <WrittenText color="secondary">
           Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi>
           {event.exceptionReason !== null && (
             <>{" · "}<bdi>{event.exceptionReason}</bdi></>
@@ -969,7 +976,7 @@ export function ActivityRecordDetails({
         <InlineRow>
           {ids.map(({ field, label, value, missingRecord }) => isNumberedId(field, value)
             ? (
-              <WrittenText key={field} type="supporting" color="secondary">
+              <WrittenText key={field} color="secondary">
                 {numberedIdContent(field, label, value, missingRecord)}
               </WrittenText>
             )

@@ -4,7 +4,7 @@
   "name": "FedRAMP",
   "edition": "cr26-v33",
   "sourceEdition": "Consolidated Rules for 2026 (CR26, Version 33, last updated December 3, 2026)",
-  "sourceNote": "Identifiers, titles, roles, certification classes, and effective dates follow the official U.S. General Services Administration (GSA) FedRAMP Consolidated Rules for 2026 dataset (fedramp-consolidated-rules.json, CR26 Version 33, updated December 3, 2026, from https://www.fedramp.gov/2026/ and https://github.com/FedRAMP/rules). Covers all 46 active FedRAMP 20x Key Security Indicators (KSI across 10 thematic areas) and all 243 active FedRAMP Rules (FRR across 17 rule domains, including all 31 class-varying rules whose statements are defined under varies_by_class): 289 mappable FedRAMP requirements (318 entries including section and domain headers), with per-rule varies_by_class.applicable overrides and non-CSO subset applicability resolved per the FedRAMP/rules README. Underlying NIST SP 800-53 Rev. 5 baseline controls (155 Class B/Low, 322 Class C/Moderate, 409 Class D/High) are maintained separately in the NIST SP 800-53 Rev. 5 framework rather than duplicated here.",
+  "sourceNote": "Identifiers, titles, roles, certification classes, and effective dates follow the official U.S. General Services Administration (GSA) FedRAMP Consolidated Rules for 2026 dataset (fedramp-consolidated-rules.json, CR26 Version 33, updated December 3, 2026, from https://www.fedramp.gov/2026/ and https://github.com/FedRAMP/rules). Covers all 46 active FedRAMP 20x Key Security Indicators (KSI across 10 thematic areas) and all 243 active FedRAMP Rules (FRR across 17 rule domains, including all 31 class-varying rules whose statements are defined under varies_by_class): 289 mappable FedRAMP requirements (318 entries including section and domain headers), with per-rule varies_by_class.applicable overrides and non-CSO subset applicability resolved per the FedRAMP/rules README. Each indicator and rule carries its statement from the same dataset as its description, with any listed items numbered; where a rule's statement differs by class, the description says which class each wording applies to. Underlying NIST SP 800-53 Rev. 5 baseline controls (155 Class B/Low, 322 Class C/Moderate, 409 Class D/High) are maintained separately in the NIST SP 800-53 Rev. 5 framework rather than duplicated here.",
   "licenceNote": "Published by the U.S. General Services Administration (GSA) FedRAMP Program Management Office (https://www.fedramp.gov/2026/ and https://github.com/FedRAMP/rules). Pursuant to 17 U.S.C. § 105 and GSA Website Policies (https://www.gsa.gov/website-information/website-policies), works of the U.S. Federal Government are generally not protected by copyright and are in the public domain in the United States, and may be copied and distributed without permission with source citation. This pack is not endorsed by GSA or FedRAMP.",
   "requiredPolicies": [
     {
@@ -59,6 +59,7 @@
       "identifier": "KSI-CED-RAT",
       "title": "Reviewing All Training",
       "parent": "KSI-CED",
+      "description": "The effectiveness of relevant cybersecurity education and training is persistently reviewed, including at least general training for all employees, role-specific training for employees in high risk roles, training for development and engineering staff on secure software delivery, and training for staff involved with incident response or disaster recovery.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -72,6 +73,7 @@
       "identifier": "KSI-CMT-LMC",
       "title": "Logging Changes",
       "parent": "KSI-CMT",
+      "description": "Modifications to the cloud service offering are logged and monitored.",
       "role": "Providers",
       "riskClass": "20x MUST: A,B,C,D",
       "appliesFrom": "2027-01-01"
@@ -80,6 +82,7 @@
       "identifier": "KSI-CMT-RMV",
       "title": "Redeploying vs Modifying",
       "parent": "KSI-CMT",
+      "description": "Changes to machine-based information resources are executed through the redeployment of version controlled resources rather than direct modification wherever reasonable.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -88,6 +91,7 @@
       "identifier": "KSI-CMT-RVP",
       "title": "Reviewing Change Procedures",
       "parent": "KSI-CMT",
+      "description": "The effectiveness of documented change management procedures is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -96,6 +100,7 @@
       "identifier": "KSI-CMT-VTD",
       "title": "Validating Throughout Deployment",
       "parent": "KSI-CMT",
+      "description": "Persistent testing and validation of changes throughout deployment is automated.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -109,6 +114,7 @@
       "identifier": "KSI-CNA-DFP",
       "title": "Defining Functionality and Privileges",
       "parent": "KSI-CNA",
+      "description": "The functionality and privileges for infrastructure and services are strictly defined.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -117,6 +123,7 @@
       "identifier": "KSI-CNA-EIS",
       "title": "Enforcing Intended State",
       "parent": "KSI-CNA",
+      "description": "Automated services are used to persistently assess the security of all machine-based information resources and automatically enforce their intended operational state.",
       "role": "Providers",
       "riskClass": "20x MUST: C,D; MAY: A,B",
       "appliesFrom": "2027-01-01"
@@ -125,6 +132,7 @@
       "identifier": "KSI-CNA-IBP",
       "title": "Implementing Best Practices",
       "parent": "KSI-CNA",
+      "description": "The use and configuration of third-party machine-based information resources is persistently compared against the original provider's best practices and guidance.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -133,6 +141,7 @@
       "identifier": "KSI-CNA-MAT",
       "title": "Minimizing Attack Surface",
       "parent": "KSI-CNA",
+      "description": "Machine-based information resources are persistently reviewed to ensure they have a minimal attack surface and that lateral movement is minimized if compromised.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -141,6 +150,7 @@
       "identifier": "KSI-CNA-OFA",
       "title": "Optimizing for Availability",
       "parent": "KSI-CNA",
+      "description": "Machine-based information resources are persistently reviewed to ensure they are appropriately optimized for high availability and rapid recovery.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -149,6 +159,7 @@
       "identifier": "KSI-CNA-RNT",
       "title": "Restricting Network Traffic",
       "parent": "KSI-CNA",
+      "description": "Machine-based information resources are persistently reviewed to ensure they are appropriately configured to limit inbound and outbound network traffic.",
       "role": "Providers",
       "riskClass": "20x MUST: A,B,C,D",
       "appliesFrom": "2027-01-01"
@@ -157,6 +168,7 @@
       "identifier": "KSI-CNA-RVP",
       "title": "Reviewing Protections",
       "parent": "KSI-CNA",
+      "description": "The effectiveness of protection against denial of service attacks and other unwanted activity for machine-based information resources is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -165,6 +177,7 @@
       "identifier": "KSI-CNA-ULN",
       "title": "Using Logical Networking",
       "parent": "KSI-CNA",
+      "description": "Logical networking and related capabilities are used and persistently reviewed to enforce traffic flow controls.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -178,6 +191,7 @@
       "identifier": "KSI-IAM-AAM",
       "title": "Automating Account Management",
       "parent": "KSI-IAM",
+      "description": "The lifecycle and privileges of all accounts, roles, and groups are securely managed using automation.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -186,6 +200,7 @@
       "identifier": "KSI-IAM-APM",
       "title": "Adopting Passwordless Methods",
       "parent": "KSI-IAM",
+      "description": "Secure passwordless methods are used for user authentication and authorization when feasible, otherwise strong passwords with phishing-resistant MFA is used.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -194,6 +209,7 @@
       "identifier": "KSI-IAM-ELP",
       "title": "Ensuring Least Privilege",
       "parent": "KSI-IAM",
+      "description": "Identity and access management measures are used and persistently reviewed to ensure each user or device can only access the resources they need.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -202,6 +218,7 @@
       "identifier": "KSI-IAM-JIT",
       "title": "Authorizing Just-in-Time",
       "parent": "KSI-IAM",
+      "description": "A least-privileged, role and attribute-based, and just-in-time security authorization model is used and persistently reviewed for all user and non-user accounts and services.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -210,6 +227,7 @@
       "identifier": "KSI-IAM-SNU",
       "title": "Securing Non-User Authentication",
       "parent": "KSI-IAM",
+      "description": "Appropriately secure authentication methods are used and persistently reviewed for non-user accounts and services.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -218,6 +236,7 @@
       "identifier": "KSI-IAM-SUS",
       "title": "Responding to Suspicious Activity",
       "parent": "KSI-IAM",
+      "description": "Accounts with privileged access are disabled or otherwise secured in response to suspicious activity.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -231,6 +250,7 @@
       "identifier": "KSI-INR-AAR",
       "title": "Generating After Action Reports",
       "parent": "KSI-INR",
+      "description": "Incident after action reports are generated and lessons learned are persistently incorporated.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -239,6 +259,7 @@
       "identifier": "KSI-INR-RIR",
       "title": "Reviewing Incident Response Procedures",
       "parent": "KSI-INR",
+      "description": "The effectiveness of documented incident response procedures is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -247,6 +268,7 @@
       "identifier": "KSI-INR-RPI",
       "title": "Reviewing Past Incidents",
       "parent": "KSI-INR",
+      "description": "Past incidents are persistently reviewed for patterns or vulnerabilities that were not previously apparent or identified.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -260,6 +282,7 @@
       "identifier": "KSI-MLA-ALA",
       "title": "Authorizing Log Access",
       "parent": "KSI-MLA",
+      "description": "A least-privileged, role and attribute-based, and just-in-time access authorization model is used and persistently reviewed for access to log data based on organizationally defined data sensitivity.",
       "role": "Providers",
       "riskClass": "20x MUST: C,D; MAY: A,B",
       "appliesFrom": "2027-01-01"
@@ -268,6 +291,7 @@
       "identifier": "KSI-MLA-EVC",
       "title": "Evaluating Configurations",
       "parent": "KSI-MLA",
+      "description": "The configuration of machine-based information resources, especially infrastructure as code, is persistently evaluated and tested.",
       "role": "Providers",
       "riskClass": "20x MUST: C,D; MAY: A,B",
       "appliesFrom": "2027-01-01"
@@ -276,6 +300,7 @@
       "identifier": "KSI-MLA-LET",
       "title": "Logging Event Types",
       "parent": "KSI-MLA",
+      "description": "A list of information resources and event types that will be logged, monitored, and audited is maintained and persistently reviewed to ensure these activities occur.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -284,6 +309,7 @@
       "identifier": "KSI-MLA-OSM",
       "title": "Operating SIEM Capability",
       "parent": "KSI-MLA",
+      "description": "A Security Information and Event Management (SIEM) or similar system(s) is used and persistently reviewed for centralized, tamper-resistant logging of events, activities, and changes.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -292,6 +318,7 @@
       "identifier": "KSI-MLA-RVL",
       "title": "Reviewing Logs",
       "parent": "KSI-MLA",
+      "description": "Logs are persistently reviewed and audited.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -305,6 +332,7 @@
       "identifier": "KSI-PIY-GIV",
       "title": "Generating Inventories",
       "parent": "KSI-PIY",
+      "description": "Authoritative sources are used to automatically generate real-time inventories of all information resources when needed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -313,6 +341,7 @@
       "identifier": "KSI-PIY-RES",
       "title": "Reviewing Executive Support",
       "parent": "KSI-PIY",
+      "description": "Executive support for achieving the provider's security goals is persistently reviewed and demonstrated.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -321,6 +350,7 @@
       "identifier": "KSI-PIY-RIS",
       "title": "Reviewing Investments in Security",
       "parent": "KSI-PIY",
+      "description": "The effectiveness of the provider's investments in achieving security goals is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -329,6 +359,7 @@
       "identifier": "KSI-PIY-RSD",
       "title": "Reviewing Security in the SDLC",
       "parent": "KSI-PIY",
+      "description": "The effectiveness of building security and privacy considerations into the Software Development Lifecycle and aligning with CISA Secure By Design principles is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -337,6 +368,7 @@
       "identifier": "KSI-PIY-RVD",
       "title": "Reviewing Vulnerability Disclosures",
       "parent": "KSI-PIY",
+      "description": "The effectiveness of the provider's vulnerability disclosure program is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -350,6 +382,7 @@
       "identifier": "KSI-RPL-ABO",
       "title": "Aligning Backups with Objectives",
       "parent": "KSI-RPL",
+      "description": "The alignment of machine-based information resource backups with defined recovery objectives is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -358,6 +391,7 @@
       "identifier": "KSI-RPL-ARP",
       "title": "Aligning Recovery Plan",
       "parent": "KSI-RPL",
+      "description": "The alignment of recovery plans with defined recovery objectives is persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -366,6 +400,7 @@
       "identifier": "KSI-RPL-RRO",
       "title": "Reviewing Recovery Objectives",
       "parent": "KSI-RPL",
+      "description": "The desired Recovery Time Objectives (RTO) and Recovery Point Objectives (RPO) are defined and persistently reviewed for alignment with the provider's business needs and capabilities.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -374,6 +409,7 @@
       "identifier": "KSI-RPL-TRC",
       "title": "Testing Recovery Capabilities",
       "parent": "KSI-RPL",
+      "description": "The capability to recover from incidents and contingencies aligned with defined recovery objectives is persistently tested.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -387,6 +423,7 @@
       "identifier": "KSI-SCR-MIT",
       "title": "Mitigating Supply Chain Risk",
       "parent": "KSI-SCR",
+      "description": "Potential supply chain risks are persistently identified, reviewed, and mitigated.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -395,6 +432,7 @@
       "identifier": "KSI-SCR-MON",
       "title": "Monitoring Supply Chain Risk",
       "parent": "KSI-SCR",
+      "description": "Third party software information resources are automatically monitored for upstream vulnerabilities using mechanisms that may include contractual notification requirements or active monitoring services.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -408,6 +446,7 @@
       "identifier": "KSI-SVC-ACM",
       "title": "Automating Configuration Management",
       "parent": "KSI-SVC",
+      "description": "The configuration of machine-based information resources is managed using automation and persistently reviewed for drift.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -416,6 +455,7 @@
       "identifier": "KSI-SVC-ASM",
       "title": "Automating Secret Management",
       "parent": "KSI-SVC",
+      "description": "Management, protection, and regular rotation of digital keys, certificates, and other secrets is automated and persistently reviewed.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -424,6 +464,7 @@
       "identifier": "KSI-SVC-EIS",
       "title": "Evaluating and Improving Security",
       "parent": "KSI-SVC",
+      "description": "Information resources are persistently evaluated for opportunities to improve security and those improvements are persistently made.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -432,6 +473,7 @@
       "identifier": "KSI-SVC-PRR",
       "title": "Preventing Residual Risk",
       "parent": "KSI-SVC",
+      "description": "Plans, procedures, and the state of information resources are persistently reviewed after making changes to limit and remove unwanted residual elements that would likely negatively affect the confidentiality, integrity, or availability of federal customer data.",
       "role": "Providers",
       "riskClass": "20x MUST: C,D; MAY: A,B",
       "appliesFrom": "2027-01-01"
@@ -440,6 +482,7 @@
       "identifier": "KSI-SVC-RUD",
       "title": "Removing Unwanted Data",
       "parent": "KSI-SVC",
+      "description": "Unwanted federal customer data is removed promptly when requested by an agency in alignment with customer agreements, including from backups if appropriate; this typically applies when a customer spills information or when a customer seeks to remove information from a service due to a change in usage.",
       "role": "Providers",
       "riskClass": "20x MUST: C,D; MAY: A,B",
       "appliesFrom": "2027-01-01"
@@ -448,6 +491,7 @@
       "identifier": "KSI-SVC-SIN",
       "title": "Securing Information",
       "parent": "KSI-SVC",
+      "description": "Information is encrypted or otherwise secured from unwanted access or modification.",
       "role": "Providers",
       "riskClass": "20x MUST: A,B,C,D",
       "appliesFrom": "2027-01-01"
@@ -456,6 +500,7 @@
       "identifier": "KSI-SVC-VCM",
       "title": "Validating Communications",
       "parent": "KSI-SVC",
+      "description": "The authenticity and integrity of communications between machine-based information resources is persistently validated using automation.",
       "role": "Providers",
       "riskClass": "20x MUST: C,D; MAY: A,B",
       "appliesFrom": "2027-01-01"
@@ -464,6 +509,7 @@
       "identifier": "KSI-SVC-VRI",
       "title": "Validating Resource Integrity",
       "parent": "KSI-SVC",
+      "description": "Use cryptographic methods to validate the integrity of machine-based information resources.",
       "role": "Providers",
       "riskClass": "20x MUST: B,C,D; MAY: A",
       "appliesFrom": "2027-01-01"
@@ -481,6 +527,7 @@
       "identifier": "AFC-FRP-VRE",
       "title": "Verified Emails",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST send messages to cloud service providers using an official @fedramp.gov or @gsa.gov email address with properly configured Sender Policy Framework (SPF), DomainKeys Identified Mail (DKIM), and Domain-based Message Authentication Reporting and Conformance (DMARC) email authentication.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -489,6 +536,7 @@
       "identifier": "AFC-FRP-CDS",
       "title": "Criticality Designators",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST convey the criticality of the message in the subject line, IF the message requires an elevated reaction, using one of the following designators: (1) Emergency: There is a potential incident or crisis such that FedRAMP requires an extremely urgent reaction; emergency messages will contain aggressive timeframes for reaction and failure to meet these timeframes will result in corrective action. (2) Emergency Test: FedRAMP requires an extremely urgent reaction to confirm the functionality and effectiveness of the FedRAMP Security Inbox; emergency test messages will contain aggressive timeframes for reaction and failure to meet these timeframes will result in corrective action. (3) Important: There is an important issue that FedRAMP requires the cloud service provider to address; important messages will contain reasonable timeframes for reaction and failure to meet these timeframes may result in corrective action.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -497,6 +545,7 @@
       "identifier": "AFC-FRP-UFS",
       "title": "Use FedRAMP_Security Email in Emergencies",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST send Emergency and Emergency Test designated messages from fedramp_security@gsa.gov OR fedramp_security@fedramp.gov.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -505,6 +554,7 @@
       "identifier": "AFC-FRP-PNT",
       "title": "Public Notice of Emergency Tests",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST post a public notice at least 10 business days in advance of sending an Emergency Test message; such notices MUST include explanation of the likely expected actions and timeframes for the Emergency Test message.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -513,6 +563,7 @@
       "identifier": "AFC-FRP-RQA",
       "title": "Required Actions",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST clearly specify the required actions in the body of messages that require an elevated reaction.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -521,6 +572,7 @@
       "identifier": "AFC-FRP-ERT",
       "title": "Elevated Reaction Timeframes",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST clearly specify the expected timeframe for completing required actions in the body of messages that require an elevated reaction; timeframes for actions will vary depending on the situation but the default timeframes to provide an estimated resolution time for Emergency and Emergency Test designated messages will be as follows: (1) Class D: within 12 hours (2) Class C: by 3:00 p.m. Eastern Time on the 2nd business day (3) Class B: by 3:00 p.m. Eastern Time on the 3rd business day (4) Class A: by 3:00 p.m. Eastern Time on the 5th business day",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -529,6 +581,7 @@
       "identifier": "AFC-FRP-COR",
       "title": "Explain Corrective Actions",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MUST clearly specify the corrective actions that will result from failure to complete the required actions in the body of messages that require an elevated reaction; such actions may vary from negative ratings in the FedRAMP Marketplace to suspension of FedRAMP Certification depending on the severity of the event.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -537,6 +590,7 @@
       "identifier": "AFC-FRP-RPM",
       "title": "Reaction Metrics",
       "parent": "FRR-AFC",
+      "description": "FedRAMP MAY track and publicly share the time required by cloud service providers to take the actions specified in messages that require an elevated reaction.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -545,6 +599,7 @@
       "identifier": "AFC-CSO-INB",
       "title": "Maintain a FedRAMP Security Inbox",
       "parent": "FRR-AFC",
+      "description": "Providers MUST establish and maintain an email address to receive messages from FedRAMP; this inbox is a FedRAMP Security Inbox (FSI).",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -553,6 +608,7 @@
       "identifier": "AFC-CSO-NOC",
       "title": "Notification of Changes",
       "parent": "FRR-AFC",
+      "description": "Providers MUST immediately notify FedRAMP of any changes to the email address for their FedRAMP Security Inbox.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -561,6 +617,7 @@
       "identifier": "AFC-CSO-TFG",
       "title": "Trust @fedramp.gov and @gsa.gov",
       "parent": "FRR-AFC",
+      "description": "Providers MUST treat any email originating from an @fedramp.gov or @gsa.gov email address as if it was sent from FedRAMP by default; if such a message is confirmed to originate from someone other than FedRAMP then the FedRAMP Security Inbox rules no longer apply.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -569,6 +626,7 @@
       "identifier": "AFC-CSO-RCV",
       "title": "Receive Email Without Disruption",
       "parent": "FRR-AFC",
+      "description": "Providers MUST receive and react to email messages from FedRAMP without disruption and without requiring additional actions from FedRAMP.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -577,6 +635,7 @@
       "identifier": "AFC-CSO-CRA",
       "title": "Complete Required Actions",
       "parent": "FRR-AFC",
+      "description": "Providers MUST complete the required actions in Emergency or Emergency Test designated messages sent by FedRAMP within the timeframe included in the message.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -585,6 +644,7 @@
       "identifier": "AFC-CSO-EMR",
       "title": "Emergency Message Routing",
       "parent": "FRR-AFC",
+      "description": "Providers MUST route Emergency designated messages sent by FedRAMP to a senior security official for their awareness.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -593,6 +653,7 @@
       "identifier": "AFC-CSO-IMA",
       "title": "Important Message Actions",
       "parent": "FRR-AFC",
+      "description": "Providers SHOULD complete the required actions in Important designated messages sent by FedRAMP within the timeframe specified in the message.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -601,6 +662,7 @@
       "identifier": "AFC-CSO-ACK",
       "title": "Acknowledge Receipt",
       "parent": "FRR-AFC",
+      "description": "Providers SHOULD promptly and automatically acknowledge the receipt of messages received from FedRAMP in their FedRAMP Security Inbox.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-01-05"
@@ -614,6 +676,7 @@
       "identifier": "AGU-AGC-AIP",
       "title": "Agency Internal Policies",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST maintain agency-wide policy that aligns with the requirements in OMB Memorandum M-24-15.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -622,6 +685,7 @@
       "identifier": "AGU-AGC-NAA",
       "title": "Notify FedRAMP After Authorization",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST notify FedRAMP upon authorizing the use of a cloud service within the scope of FedRAMP, supplying at least the following information: (1) A copy of the agency's Authorization to Operate letter for the information system leveraging the cloud service, following agency policy and templates. (2) All other supplemental information requested in the Submit an ATO Letter form by FedRAMP.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -630,6 +694,7 @@
       "identifier": "AGU-AGC-GRC",
       "title": "Governance, Risk, and Compliance Tools",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST ensure that internal governance, risk, compliance, and inventory tools can produce and ingest machine-readable artifacts using formats identified by FedRAMP, including at least: (1) Open Security Controls Assessment Language (OSCAL) (2) JSON",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -638,6 +703,7 @@
       "identifier": "AGU-AGC-NAI",
       "title": "Notify Additional Information Requests",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST notify FedRAMP after requesting any additional information or materials from a FedRAMP Certified cloud service offering beyond those required by FedRAMP.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -646,6 +712,7 @@
       "identifier": "AGU-AGC-NAR",
       "title": "No Additional Security Requirements",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST NOT require additional information or materials from FedRAMP Certified cloud service offerings beyond those required by FedRAMP UNLESS the head of the agency or an authorized delegate determines there is a demonstrable need and notifies FedRAMP; this does not apply to seeking clarification or asking general questions about FedRAMP Certification Data.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -654,6 +721,7 @@
       "identifier": "AGU-AGC-TPP",
       "title": "No Certification Type or Path Preferences",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST NOT require cloud service offerings to obtain or maintain a specific FedRAMP Certification Type or FedRAMP Certification Path, UNLESS the head of the agency or an authorized delegate determines there is a demonstrable need and notifies FedRAMP.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -662,6 +730,7 @@
       "identifier": "AGU-AGC-WKG",
       "title": "FedRAMP Working Groups",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD participate in FedRAMP working groups, communities of practice, and stakeholder engagements to supply feedback and align practices across government.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -670,6 +739,7 @@
       "identifier": "AGU-AGC-LIA",
       "title": "Agency Liaison Program",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD assign at least 1 federal employee to be an active participant in the FedRAMP Agency Liaison program.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -678,6 +748,7 @@
       "identifier": "AGU-AGC-SIN",
       "title": "Shared FedRAMP Inbox",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD establish and maintain a dedicated shared FedRAMP agency inbox to serve as the official point of contact for communications between FedRAMP and the agency.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -686,6 +757,7 @@
       "identifier": "AGU-USE-ABU",
       "title": "Authorization Before Use",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST complete the Authorization to Operate process for federal information systems that use FedRAMP Certified cloud service offerings.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -694,6 +766,7 @@
       "identifier": "AGU-USE-RCF",
       "title": "Resolve Certification Package Conflicts",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST collaborate with FedRAMP when discrepancies or conflicts arise between agency-specific security determinations and the FedRAMP Certification Package.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -702,6 +775,7 @@
       "identifier": "AGU-USE-RSG",
       "title": "Review Secure Configuration Guides",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST review the Secure Configuration Guides supplied by Providers and configure relevant security settings.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -710,6 +784,7 @@
       "identifier": "AGU-USE-AFR",
       "title": "Accept FedRAMP Rules",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST allow FedRAMP Certified cloud service offerings to follow FedRAMP rules.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -718,6 +793,7 @@
       "identifier": "AGU-USE-NFC",
       "title": "Notify FedRAMP of Monitoring Concerns",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST notify FedRAMP if information presented in an Ongoing Certification Report, Quarterly Review, or other FedRAMP Certification Data causes significant concerns for the authorizing official that would likely result in rescission of their Authorization to Operate.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -726,6 +802,7 @@
       "identifier": "AGU-USE-ROR",
       "title": "Review Ongoing Certification Reports",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD review each Ongoing Certification Report to understand how changes to the cloud service offering may impact the risk tolerance documented in the agency Authorization to Operate for the federal information system that includes the cloud service offering in its boundary.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -734,6 +811,7 @@
       "identifier": "AGU-USE-DSO",
       "title": "Designate Senior Official",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD designate a federal senior information security official to review Ongoing Certification Reports and represent the agency at Quarterly Reviews for cloud service offerings included in agency information systems.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -742,6 +820,7 @@
       "identifier": "AGU-USE-NPC",
       "title": "Notify Provider of Concerns",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD formally notify the cloud service provider if information presented in an Ongoing Certification Report, Quarterly Review, or other FedRAMP Certification Data causes significant concerns for the authorizing official that would likely result in rescission of their Authorization to Operate.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -750,6 +829,7 @@
       "identifier": "AGU-USE-RIR",
       "title": "Review All Information Resources",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD consider third-party information resources used by the cloud service offering during initial and ongoing authorization activities.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -758,6 +838,7 @@
       "identifier": "AGU-USE-CLA",
       "title": "Using FedRAMP Class A Certifications",
       "parent": "FRR-AGU",
+      "description": "Agencies SHOULD NOT authorize the use of a FedRAMP Class A Certified cloud service offering for more than 12 months UNLESS the cloud service offering is actively seeking a FedRAMP Class B, C, or D Certification.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -766,6 +847,7 @@
       "identifier": "AGU-SPN-MRC",
       "title": "Most Recent Consolidated Rules",
       "parent": "FRR-AGU",
+      "description": "Agencies MUST follow the most recent FedRAMP Consolidated Rules when initiating agency-sponsored FedRAMP Certification.",
       "role": "Agencies",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -779,6 +861,7 @@
       "identifier": "CCM-AGM-ROR",
       "title": "Review Ongoing Reports",
       "parent": "FRR-CCM",
+      "description": "Agencies MUST review each Ongoing Certification Report to understand how changes to the cloud service offering may impact the previously agreed-upon risk tolerance documented in the agency's Authorization to Operate of a federal information system that includes the cloud service offering in its boundary.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -787,6 +870,7 @@
       "identifier": "CCM-AGM-CSC",
       "title": "Consider Security Category",
       "parent": "FRR-CCM",
+      "description": "Agencies SHOULD consider the Security Category noted in their Authorization to Operate of the federal information system that includes the cloud service offering in its boundary and assign appropriate information security resources for reviewing Ongoing Certification Reports, attending Quarterly Reviews, and other ongoing FedRAMP Certification Data.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -795,6 +879,7 @@
       "identifier": "CCM-OCR-AVL",
       "title": "Report Availability",
       "parent": "FRR-CCM",
+      "description": "Providers MUST supply an Ongoing Certification Report to all necessary parties every 3 months, covering the entire period since the previous summary, in a consistent format that is human readable; this report MUST include high-level summaries of at least the following information (if applicable): (1) Changes to FedRAMP Certification Data (2) Planned changes to FedRAMP Certification Data during at least the next 3 months (3) Accepted vulnerabilities (4) Transformative changes (5) Updated recommendations or best practices for security, configuration, usage, or similar aspects of the cloud service offering (6) A list of all agencies that are directly using the product (7) FedRAMP Reportable Incidents or an attestation that no such incidents occurred (8) Lessons learned and changes planned or made as a result of FedRAMP Reportable Incidents (if such occurred) (1) Changes to FedRAMP Certification Data (2) Planned changes to FedRAMP Certification Data during at least the next 3 months (3) Updated recommendations or best practices for security, configuration, usage, or similar aspects of the cloud service offering (4) A list of all agencies that are directly using the product (5) FedRAMP Reportable Incidents or an attestation that no such incidents occurred (6) Lessons learned and changes planned or made as a result of FedRAMP Reportable Incidents (if such occurred)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -803,6 +888,7 @@
       "identifier": "CCM-OCR-NRD",
       "title": "Next Report Date",
       "parent": "FRR-CCM",
+      "description": "Providers MUST supply the target date for their next Ongoing Certification Report with other public FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -811,6 +897,7 @@
       "identifier": "CCM-OCR-FBM",
       "title": "Feedback Mechanism",
       "parent": "FRR-CCM",
+      "description": "Providers MUST supply an asynchronous mechanism for all necessary parties to provide feedback or ask questions about each Ongoing Certification Report.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -819,6 +906,7 @@
       "identifier": "CCM-OCR-AFS",
       "title": "Anonymized Feedback Summary",
       "parent": "FRR-CCM",
+      "description": "Providers MUST supply an anonymized and desensitized summary of the feedback, questions, and answers about each Ongoing Certification Report as an addendum to the Ongoing Certification Report OR in the next Ongoing Certification Report.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -827,6 +915,7 @@
       "identifier": "CCM-OCR-LSI",
       "title": "Limit Sensitive Information",
       "parent": "FRR-CCM",
+      "description": "Providers MUST NOT irresponsibly disclose sensitive information in an Ongoing Certification Report that would likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -835,6 +924,7 @@
       "identifier": "CCM-OCR-SOR",
       "title": "Spread Out Reports",
       "parent": "FRR-CCM",
+      "description": "Providers SHOULD establish a regular 3 month cycle for Ongoing Certification Reports that is spread out from the beginning, middle, or end of each quarter.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -843,6 +933,7 @@
       "identifier": "CCM-OCR-RPS",
       "title": "Responsible Public Certification Report Sharing",
       "parent": "FRR-CCM",
+      "description": "Providers MAY responsibly supply some or all of the information an Ongoing Certification Report to the public or other parties if the provider determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -851,6 +942,7 @@
       "identifier": "CCM-QTR-MTG",
       "title": "Quarterly Review Meeting",
       "parent": "FRR-CCM",
+      "description": "(SHOULD for class B; MUST for class C,D) Providers MUST host a synchronous Quarterly Review every 3 months, open to all necessary parties, to review aspects of the most recent Ongoing Certification Reports that the provider determines are of the most relevance to agencies.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -859,6 +951,7 @@
       "identifier": "CCM-QTR-REG",
       "title": "Meeting Registration Info",
       "parent": "FRR-CCM",
+      "description": "Providers MUST supply either a registration link or a downloadable calendar file with meeting information for Quarterly Reviews to all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -867,6 +960,7 @@
       "identifier": "CCM-QTR-NRD",
       "title": "Next Review Date",
       "parent": "FRR-CCM",
+      "description": "Providers MUST publicly supply the target date for their next Quarterly Review with other public FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -875,6 +969,7 @@
       "identifier": "CCM-QTR-NID",
       "title": "No Irresponsible Disclosure",
       "parent": "FRR-CCM",
+      "description": "Providers MUST NOT irresponsibly disclose sensitive information in a Quarterly Review that would likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -883,6 +978,7 @@
       "identifier": "CCM-QTR-SAR",
       "title": "Schedule Around Reports",
       "parent": "FRR-CCM",
+      "description": "Providers SHOULD regularly schedule Quarterly Reviews to occur at least 3 business days after releasing an Ongoing Certification Report AND within 10 business days of such release.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -891,6 +987,7 @@
       "identifier": "CCM-QTR-ACT",
       "title": "Additional Content",
       "parent": "FRR-CCM",
+      "description": "Providers SHOULD supply additional information in Quarterly Reviews that the provider determines is of interest, use, or otherwise relevant to agencies.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -899,6 +996,7 @@
       "identifier": "CCM-QTR-RTR",
       "title": "Record/Transcribe Reviews",
       "parent": "FRR-CCM",
+      "description": "Providers SHOULD record or transcribe Quarterly Reviews and supply them to all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -907,6 +1005,7 @@
       "identifier": "CCM-QTR-RTP",
       "title": "Restrict Third Parties",
       "parent": "FRR-CCM",
+      "description": "Providers SHOULD NOT invite third parties to attend Quarterly Reviews intended for agencies unless they have specific relevance.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -915,6 +1014,7 @@
       "identifier": "CCM-QTR-SRR",
       "title": "Share Recordings Responsibly",
       "parent": "FRR-CCM",
+      "description": "Providers MAY responsibly supply recordings or transcriptions of Quarterly Reviews to the public or other parties ONLY if the provider removes all agency information (comments, questions, names, etc.) AND determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -923,6 +1023,7 @@
       "identifier": "CCM-QTR-SCR",
       "title": "Share Content Responsibly",
       "parent": "FRR-CCM",
+      "description": "Providers MAY responsibly supply content prepared for a Quarterly Review to the public or other parties if the provider determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -936,6 +1037,7 @@
       "identifier": "CDS-CSO-PUB",
       "title": "Public Information",
       "parent": "FRR-CDS",
+      "description": "Providers MUST publicly share up-to-date information about the cloud service offering in both human-readable and JSON formats, including at least the following information that is available and applicable: (Most complete list, class B; lower classes need fewer items:) (1) FedRAMP ID (2) Service Model (3) Deployment Model (4) Business Category (5) UEI Number (6) Sales Contact Information (7) Security Contact Information (8) Product Website Link (9) Link to Product Logo (must be a valid image link, properly named, that will display in a browser without processing - transparent PNG preferred) (10) Overall Service Description (11) Detailed list of specific services and their security categories (see CDS-CSO-SVC (Public Service List)) (12) Overview of documentation supplied by the provider for the cloud service offering (13) Link to Trust Center landing page that includes instructions on accessing information in the trust center (14) Next Ongoing Certification Report date (see CCM-OCR-NRD (Next Report Date)) (15) Link to Secure Configuration Guidance (16) Current FedRAMP Recognized independent assessment service",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -944,6 +1046,7 @@
       "identifier": "CDS-CSO-SVC",
       "title": "Public Service List",
       "parent": "FRR-CDS",
+      "description": "Providers MUST publicly share a detailed list of specific services and their security categories that are included in the cloud service offering using clear feature or service names that align with standard public marketing materials; this list MUST be complete enough for a potential customer to determine which services are and are not included in the FedRAMP Minimum Assessment Scope without requesting access to underlying FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -952,6 +1055,7 @@
       "identifier": "CDS-CSO-FID",
       "title": "Always Include FedRAMP ID",
       "parent": "FRR-CDS",
+      "description": "Providers MUST always include the FedRAMP ID of the related cloud service offering in all FedRAMP Certification Data once assigned, including all reports, notifications, and other communication that results from FedRAMP rules.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -960,6 +1064,7 @@
       "identifier": "CDS-CSO-FRC",
       "title": "FedRAMP Certification Reports",
       "parent": "FRR-CDS",
+      "description": "Providers MUST include FedRAMP Certification Reports with their FedRAMP Certification Data without inappropriate modifications, and make such reports available within 2 weeks of receiving the materials from FedRAMP.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -968,6 +1073,7 @@
       "identifier": "CDS-CSO-AVR",
       "title": "Availability Reporting",
       "parent": "FRR-CDS",
+      "description": "(SHOULD for class A; MUST for class B,C,D) Providers MUST maintain a web service, available to all necessary parties, that indicates current and historical availability of core services within the cloud service offering over at least the past 30 days, including availability incidents, in both human-readable and machine-readable formats; this service MUST be available even if the primary cloud service offering is unavailable.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -976,6 +1082,7 @@
       "identifier": "CDS-CSO-UTC",
       "title": "Use Trust Centers",
       "parent": "FRR-CDS",
+      "description": "(MAY for class A; MUST for class B,C,D) Providers MUST use a FedRAMP-compatible trust center to store and share FedRAMP Certification Data with all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -984,6 +1091,7 @@
       "identifier": "CDS-CSO-CBF",
       "title": "Consistency Between Formats",
       "parent": "FRR-CDS",
+      "description": "Providers MUST use automation to ensure information remains consistent between human-readable and machine-readable formats when FedRAMP Certification Data is provided in both formats.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -992,6 +1100,7 @@
       "identifier": "CDS-CSO-RIS",
       "title": "Responsible Information Sharing",
       "parent": "FRR-CDS",
+      "description": "Providers MUST provide sufficient information in FedRAMP Certification Data to support agency authorization decisions but SHOULD NOT include sensitive information that would likely enable a threat actor to gain unauthorized access, cause harm, disrupt operations, or otherwise have a negative adverse impact on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1000,6 +1109,7 @@
       "identifier": "CDS-CSO-IRP",
       "title": "Include Relevant Policies",
       "parent": "FRR-CDS",
+      "description": "Providers MUST supply all relevant policies and procedures in the FedRAMP Certification Data, including a human-readable and machine-readable reference that explains at least the following about each included policy and procedure: (1) Name of policy or procedure (2) Name of file, document, web page, etc. (3) Brief summary of policy or procedure (4) Word count of document (5) Current version (6) Date of last update (7) Related FedRAMP Practices (if applicable)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1008,6 +1118,7 @@
       "identifier": "CDS-CSO-HAD",
       "title": "Historical FedRAMP Certification Data",
       "parent": "FRR-CDS",
+      "description": "(MAY for class A; MUST for class B,C,D) Providers MUST supply snapshots of FedRAMP Certification Data aligned to Ongoing Certification Reports to all necessary parties; these snapshots MUST be available for the duration of FedRAMP Certification.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1016,6 +1127,7 @@
       "identifier": "CDS-CSO-PSM",
       "title": "Per-Service Certification Materials",
       "parent": "FRR-CDS",
+      "description": "(MAY for class B,C; MUST for class D) Providers MUST supply per-service FedRAMP Certification materials.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1024,6 +1136,7 @@
       "identifier": "CDS-CSO-RPS",
       "title": "Responsible Public Package Sharing",
       "parent": "FRR-CDS",
+      "description": "Providers MAY responsibly share some or all of the information in a FedRAMP Certification Package publicly or with other parties if the provider determines doing so will NOT likely have an adverse effect on the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1032,6 +1145,7 @@
       "identifier": "CDS-TRC-USH",
       "title": "Uninterrupted Sharing",
       "parent": "FRR-CDS",
+      "description": "Trust centers MUST share FedRAMP Certification Data with all necessary parties without interruption.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1040,6 +1154,7 @@
       "identifier": "CDS-TRC-PAC",
       "title": "Programmatic Access",
       "parent": "FRR-CDS",
+      "description": "Trust centers MUST provide documented programmatic access to all FedRAMP Certification Data, including programmatic access to human-readable materials.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1048,6 +1163,7 @@
       "identifier": "CDS-TRC-AAI",
       "title": "Agency Access Inventory",
       "parent": "FRR-CDS",
+      "description": "Trust centers MUST maintain an inventory and history of federal agency users or systems with access to FedRAMP Certification Data and MUST make this information available to FedRAMP upon request.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1056,6 +1172,7 @@
       "identifier": "CDS-TRC-ACL",
       "title": "Access Logging",
       "parent": "FRR-CDS",
+      "description": "Trust centers MUST log access to FedRAMP Certification Data and store summaries of access for at least six months; such information, as it pertains to specific parties, SHOULD be made available upon request by those parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1064,6 +1181,7 @@
       "identifier": "CDS-TRC-NDA",
       "title": "No Required Agreements for FedRAMP",
       "parent": "FRR-CDS",
+      "description": "Trust centers MUST NOT require FedRAMP to accept an agreement on behalf of the General Services Administration to access FedRAMP Certification Data; this includes non-disclosure agreements, terms of service, license agreements, or any other agreement.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1072,6 +1190,7 @@
       "identifier": "CDS-TRC-HMR",
       "title": "Human and Machine-Readable Certification Data",
       "parent": "FRR-CDS",
+      "description": "Trust centers SHOULD make FedRAMP Certification Data available to view and download in both human-readable and machine-readable formats.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1080,6 +1199,7 @@
       "identifier": "CDS-TRC-SSM",
       "title": "Self-Service Access Management",
       "parent": "FRR-CDS",
+      "description": "Trust centers SHOULD include features that encourage all necessary parties to provision and manage access to FedRAMP Certification Data for their users and services directly.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1088,6 +1208,7 @@
       "identifier": "CDS-TRC-NAA",
       "title": "No Required Agreements for Agencies",
       "parent": "FRR-CDS",
+      "description": "Trust centers SHOULD NOT require federal agency representatives to accept an agreement on behalf of their agency to access FedRAMP Certification Data; this includes non-disclosure agreements, terms of service, license agreements, or any other agreement.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1096,6 +1217,7 @@
       "identifier": "CDS-UTC-AGA",
       "title": "Agency Access",
       "parent": "FRR-CDS",
+      "description": "Providers SHOULD supply access to the FedRAMP Certification Package with agencies upon request.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1104,6 +1226,7 @@
       "identifier": "CDS-CSF-TCM",
       "title": "Trust Center Migration",
       "parent": "FRR-CDS",
+      "description": "Providers MUST notify all necessary parties when migrating to a trust center and MUST provide information in their existing USDA Connect Community Portal secure folders explaining how to use the trust center to obtain FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1117,6 +1240,7 @@
       "identifier": "CMU-CSO-CMD",
       "title": "Cryptographic Module Documentation",
       "parent": "FRR-CMU",
+      "description": "Providers MUST document the cryptographic modules used in each service (or groups of services that use the same modules) where cryptographic services are used to protect federal customer data, including whether these modules are validated under the NIST Cryptographic Module Validation Program or are update streams of such modules.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1125,6 +1249,7 @@
       "identifier": "CMU-CSO-UVM",
       "title": "Using Validated Cryptographic Modules",
       "parent": "FRR-CMU",
+      "description": "(MAY for class A,B; SHOULD for class C; MUST for class D) Providers MUST use cryptographic modules or update streams of cryptographic modules with active validations under the NIST Cryptographic Module Validation Program when using cryptographic services to protect federal customer data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1133,6 +1258,7 @@
       "identifier": "CMU-CSO-CAT",
       "title": "Configuration of Agency Tenants",
       "parent": "FRR-CMU",
+      "description": "Providers SHOULD configure agency tenants by default to use cryptographic services that use cryptographic modules or update streams of cryptographic modules with active validations under the NIST Cryptographic Module Validation Program when such modules are available.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1146,6 +1272,7 @@
       "identifier": "CPO-CSO-OVR",
       "title": "Overview of the Cloud Service Offering",
       "parent": "FRR-CPO",
+      "description": "Providers MUST supply a Certification Package Overview within their FedRAMP Certification Package, in both human-readable and JSON formats, that includes at least all of the information required by the following rules: (1) Certification Package Overview: CPO-CSO-MTD (Certification Package Overview Metadata) (2) Certification Data Sharing: CDS-CSO-PUB (Public Information) (3) Certification Data Sharing: CDS-CSO-SVC (Public Service List) (4) Certification Data Sharing: CDS-CSO-IRP (Include Relevant Policies) (5) Minimum Assessment Scope: MAS-CSO-IIR (Identify Information Resources) (6) Minimum Assessment Scope: MAS-CSO-FLO (Information Flows and Security Categories) (7) Minimum Assessment Scope: MAS-CSO-TPR (Third-Party Information Resources) (8) Using Cryptographic Modules: CMU-CSO-CMD (Cryptographic Module Documentation) (9) Independent Verification and Validation: IVV-CSO-ICP (Inclusion in Certification Package) (1) Certification Package Overview: CPO-CSO-MTD (Certification Package Overview Metadata) (2) Certification Data Sharing: CDS-CSO-PUB (Public Information) (3) Certification Data Sharing: CDS-CSO-SVC (Public Service List) (4) Certification Data Sharing: CDS-CSO-IRP (Include Relevant Policies) (5) Minimum Assessment Scope: MAS-CSO-IIR (Identify Information Resources)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1154,6 +1281,7 @@
       "identifier": "CPO-CSO-MTD",
       "title": "Certification Package Overview Metadata",
       "parent": "FRR-CPO",
+      "description": "Providers MUST also include the following basic metadata in their Certification Package Overview: (1) Name, title, and contact information of official that is responsible and accountable for the FedRAMP Certification Package (2) Version (3) Date and time of last update (4) Source of update",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1162,6 +1290,7 @@
       "identifier": "CPO-CSO-OSA",
       "title": "Overall Summary of Assessment in Certification Package",
       "parent": "FRR-CPO",
+      "description": "Providers MUST also include the overall summary of their FedRAMP independent assessment, supplied by the assessor per IVV-IAS-OSA (Overall Summary of Assessment), in their Certification Package Overview.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1170,6 +1299,7 @@
       "identifier": "CPO-CSX-CPM",
       "title": "Certification Package Maintenance for 20x",
       "parent": "FRR-CPO",
+      "description": "Class A: Providers SHOULD persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every 3 months. Class B: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every month. Class C: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every 2 weeks. Class D: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every week.",
       "role": "Providers",
       "riskClass": "20x (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1178,6 +1308,7 @@
       "identifier": "CPO-CSF-CPM",
       "title": "Certification Package Maintenance for Rev5",
       "parent": "FRR-CPO",
+      "description": "Class B: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every year. Class C: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every year. Class D: Providers MUST persistently maintain their FedRAMP Certification Package to ensure it is up to date and complete at least once every six months.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1191,6 +1322,7 @@
       "identifier": "FRC-CSO-FCP",
       "title": "FedRAMP Certification Profile",
       "parent": "FRR-FRC",
+      "description": "Providers MUST identify a target FedRAMP Certification Profile and apply all relevant FedRAMP Practices to the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1199,6 +1331,7 @@
       "identifier": "FRC-CSO-PKG",
       "title": "FedRAMP Certification Package",
       "parent": "FRR-FRC",
+      "description": "Providers MUST supply a complete FedRAMP Certification Package to FedRAMP for initial certification; the FedRAMP Certification Package MUST include at least the following information: (1) Information about the Cloud Service Offering following CPO-CSO-OVR (Overview of the Cloud Service Offering) (2) A Security Decision Record (SDR) that includes all required information for each applicable FedRAMP Practice, following the applicable rules in the SDR Ruleset (3) A real or example Ongoing Certification Report following CCM-OCR-AVL (Report Availability)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1207,6 +1340,7 @@
       "identifier": "FRC-CSO-JSN",
       "title": "FedRAMP JSON Schemas",
       "parent": "FRR-FRC",
+      "description": "Providers MUST supply machine-readable information in JSON documents that are valid against the corresponding JSON schema when a rule contains a FedRAMP JSON schema, UNLESS otherwise specified in the rule; public JSON data MUST be supplied in a manner compatible with modern web frameworks, including: (1) Cross-Origin Resource Sharing (CORS) should allow web applications running on a different domain to access the public JSON data directly. (2) Proper web application headers should be supplied for public JSON data, including at least setting Content-Type to application/json and X-Content-Type-Options: nosniff.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1215,6 +1349,7 @@
       "identifier": "FRC-CSO-MRA",
       "title": "Maintain Responsibility and Accountability",
       "parent": "FRR-FRC",
+      "description": "Providers MUST maintain responsibility and accountability for the accuracy and completeness of all information in the FedRAMP Certification Package, especially when they engage a third party (such as an independent assessor, advisory service, or external tools) to supply information on their behalf.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1223,6 +1358,7 @@
       "identifier": "FRC-CSO-POP",
       "title": "Pick One Program Certification Type",
       "parent": "FRR-FRC",
+      "description": "Providers MUST NOT seek both FedRAMP Rev5 Program Certification and FedRAMP 20x Program Certification for the same cloud service offering; pick one type.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1231,6 +1367,7 @@
       "identifier": "FRC-CLA-ASF",
       "title": "Approved Alternative Security Frameworks",
       "parent": "FRR-FRC",
+      "description": "Providers MUST have completed a certification or equivalent process, including an independent assessment if applicable, from one of the following alternative security frameworks within the past 12 months: (1) FedRAMP Rev5 (including FedRAMP Ready) at any historical Impact Level (2) SOC 2 Type II (3) GovRAMP at any Impact Level",
       "role": "Providers",
       "riskClass": "20x (A)",
       "appliesFrom": "2027-01-01"
@@ -1239,6 +1376,7 @@
       "identifier": "FRC-CLA-EAM",
       "title": "External Assessment Materials",
       "parent": "FRR-FRC",
+      "description": "Providers MUST supply the following materials from their alternative security framework assessment to all necessary parties: (1) SOC 2 Type II: Complete report, bridge or gap letter (if applicable), verified audit engagement documentation, estimated schedule for upcoming report, supplemental compliance evidence (if applicable) (2) FedRAMP Ready: Readiness Assessment Report, Security Assessment Plan, and any other materials required by FedRAMP. (3) GovRAMP: Readiness Assessment Report, Security Assessment Plan, and any other materials required by GovRAMP.",
       "role": "Providers",
       "riskClass": "20x (A)",
       "appliesFrom": "2027-01-01"
@@ -1247,6 +1385,7 @@
       "identifier": "FRC-CLA-KSI",
       "title": "Class A Key Security Indicators",
       "parent": "FRR-FRC",
+      "description": "Providers MUST address the 3 required Key Security Indicators along with any 5 optional Key Security Indicators of their choice in their Security Decision Record.",
       "role": "Providers",
       "riskClass": "20x (A)",
       "appliesFrom": "2027-01-01"
@@ -1255,6 +1394,7 @@
       "identifier": "FRC-APP-MLF",
       "title": "Marketplace Listing First",
       "parent": "FRR-FRC",
+      "description": "Providers MUST be listed in the FedRAMP Marketplace before applying for FedRAMP Certification, including: (1) FedRAMP Marketplace: MKT-CSO-MLR (Marketplace Listing Requirements), (2) FedRAMP Marketplace: MKT-CSO-PML (Provider Marketplace Listing Requests) (3) FedRAMP Marketplace: MKT-IIP-AGU (Agency Use Cases) (4) FedRAMP Marketplace: MKT-IIP-DCP (Demonstrating Continuous Progress)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1263,6 +1403,7 @@
       "identifier": "FRC-APP-AFC",
       "title": "Applying for FedRAMP Certification",
       "parent": "FRR-FRC",
+      "description": "Providers MUST complete the FedRAMP Certification Application Form in full to request an initial assessment by FedRAMP.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1271,6 +1412,7 @@
       "identifier": "FRC-APP-FCP",
       "title": "Fresh FedRAMP Certification Package",
       "parent": "FRR-FRC",
+      "description": "Providers MUST supply a fresh initial FedRAMP Certification Package that shows the current status of the cloud service offering as verified and validated by the provider within the previous 7 days.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1279,6 +1421,7 @@
       "identifier": "FRC-APP-FIA",
       "title": "Fresh Independent Assessment",
       "parent": "FRR-FRC",
+      "description": "Providers MUST supply a fresh initial FedRAMP independent assessment that was completed by a FedRAMP Recognized independent assessment service within the previous 3 months.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1287,6 +1430,7 @@
       "identifier": "FRC-APP-NTP",
       "title": "No Third-Party Applicants",
       "parent": "FRR-FRC",
+      "description": "Providers MUST NOT use a third party to apply for a FedRAMP Certification on their behalf; this includes independent assessment services.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1295,6 +1439,7 @@
       "identifier": "FRC-APP-USA",
       "title": "Updating Stale Assessments",
       "parent": "FRR-FRC",
+      "description": "Providers MAY freshen a stale initial independent verification and validation assessment by having a FedRAMP Recognized independent assessment service review any changes between the original assessment and the current status of the cloud service offering in place of a full re-assessment, UNLESS the stale assessment is more than 9 months old.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1303,6 +1448,7 @@
       "identifier": "FRC-APS-ATO",
       "title": "Agency Authorization to Operate",
       "parent": "FRR-FRC",
+      "description": "Providers MUST have completed the Authorization to Operate (ATO) process with their agency sponsor for the cloud service offering, concluding with a formal signed ATO letter that the agency has sent over official government channels to FedRAMP.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1311,6 +1457,7 @@
       "identifier": "FRC-CCL-UCC",
       "title": "Upgrading Certification Class",
       "parent": "FRR-FRC",
+      "description": "Providers MUST apply for a new FedRAMP Certification to upgrade their Certification Class; all applicable requirements to obtain the new FedRAMP Certification MUST be met in advance.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1319,6 +1466,7 @@
       "identifier": "FRC-CCL-DCC",
       "title": "Downgrading Certification Class",
       "parent": "FRR-FRC",
+      "description": "Providers MUST apply for a new FedRAMP Certification to downgrade their Certification Class.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1327,6 +1475,7 @@
       "identifier": "FRC-CCL-DNP",
       "title": "Downgrade Notification Period",
       "parent": "FRR-FRC",
+      "description": "Providers SHOULD notify all necessary parties at least 120 days in advance of an intended downgrade or cancellation of FedRAMP Certification.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1335,6 +1484,7 @@
       "identifier": "FRC-CSX-VVK",
       "title": "Automated Verification and Validation of Key Security Indicators",
       "parent": "FRR-FRC",
+      "description": "Class B: Providers SHOULD implement automated methods to persistently verify and validate the accuracy and completeness of Key Security Indicators with at least 1 automated method for each Key Security Indicator. Class C: Providers MUST implement automated methods to persistently verify and validate the accuracy and completeness of Key Security Indicators with at least 2 automated methods for each Key Security Indicator. Class D: Providers MUST implement automated methods to persistently verify and validate the accuracy and completeness of Key Security Indicators with at least 4 automated methods for each Key Security Indicator.",
       "role": "Providers",
       "riskClass": "20x (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1343,6 +1493,7 @@
       "identifier": "FRC-CSX-VVR",
       "title": "Automated Verification and Validation of FedRAMP Rules",
       "parent": "FRR-FRC",
+      "description": "Providers SHOULD implement automated methods to persistently verify and validate the accuracy and completeness of the Security Decision Record for FedRAMP rules when applicable.",
       "role": "Providers",
       "riskClass": "20x (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1351,6 +1502,7 @@
       "identifier": "FRC-CSX-MAS",
       "title": "Application within MAS",
       "parent": "FRR-FRC",
+      "description": "Providers SHOULD apply ALL Key Security Indicators to ALL aspects of their cloud service offering that are within the FedRAMP Minimum Assessment Scope.",
       "role": "Providers",
       "riskClass": "20x (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1359,6 +1511,7 @@
       "identifier": "FRC-CSF-BSL",
       "title": "FedRAMP Rev5 Baselines",
       "parent": "FRR-FRC",
+      "description": "Providers MUST include at least the following NIST SP 800-53 Rev. 5 controls in their Security Decision Record:",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1367,6 +1520,7 @@
       "identifier": "FRC-CSF-ACP",
       "title": "Assign Control Parameters",
       "parent": "FRR-FRC",
+      "description": "Providers MUST assign all organization-defined control parameters, following FedRAMP Rev5 Controls Guidance, and ensure that all control parameter assignments are documented in the Security Decision Record (SDR).",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1375,6 +1529,7 @@
       "identifier": "FRC-CSF-FFG",
       "title": "Follow FedRAMP Rev5 Controls Guidance",
       "parent": "FRR-FRC",
+      "description": "Providers MUST follow FedRAMP Rev5 Controls Guidance for the implementation and documentation of all applicable controls.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1383,6 +1538,7 @@
       "identifier": "FRC-CSF-RDY",
       "title": "FedRAMP Ready Conversion",
       "parent": "FRR-FRC",
+      "description": "Providers with FedRAMP Rev5 Ready status MUST convert to a FedRAMP Certification by whichever of the following dates is later: the expiration of their annual assessment or November 17, 2026 (the legacy FedRAMP Ready status will be entirely removed on December 31, 2027).",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1396,6 +1552,7 @@
       "identifier": "IEC-FRP-ORV",
       "title": "Ongoing Review",
       "parent": "FRR-IEC",
+      "description": "FedRAMP MUST periodically review FedRAMP Incident Evaluation and Communication implementation with providers based on lack of reporting or other information.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1404,6 +1561,7 @@
       "identifier": "IEC-CSO-EFR",
       "title": "Evaluate FedRAMP Reportability",
       "parent": "FRR-IEC",
+      "description": "Providers MUST promptly evaluate incidents to determine if they affect confidentiality or integrity of federal customer data or are likely to affect confidentiality or integrity of federal customer data; such incidents are FedRAMP Reportable Incidents and MUST be reported following the FedRAMP Incident Evaluation and Communication rules.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1412,6 +1570,7 @@
       "identifier": "IEC-CSO-DPR",
       "title": "Default PAIN Rating",
       "parent": "FRR-IEC",
+      "description": "Providers MUST treat FedRAMP Reportable Incidents as if they have a Potential Agency Impact N-rating (PAIN) of 5 UNLESS they promptly estimate the PAIN rating following the rule in IEC-CSO-EFI (Estimate Federal Impact).",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1420,6 +1579,7 @@
       "identifier": "IEC-CSO-IIR",
       "title": "Initial Incident Report",
       "parent": "FRR-IEC",
+      "description": "(SHOULD for class A; MUST for class B,C,D) Providers MUST responsibly notify all affected parties after identifying FedRAMP Reportable Incidents by providing an Initial Incident Report with as much of the following information that is available at the time of reporting and/or the current relevant status for each item: (1) Contact information for the federal incident response coordinator. (2) Provider's internally assigned tracking identifier (3) Description of the incident (4) Timeline of the incident, including start time, time and source of detection, time of completed FedRAMP Reportable Incident evaluation, and other major incident milestones determined by the provider (5) Historically and currently estimated Potential Agency Impact N-rating (PAIN) of the incident, including an explanation of the evaluation following the requirements in IEC-CSO-EFI (Estimate Federal Impact) (if applicable) (6) Functional impact to federal agency customers (include impact to confidentiality and/or integrity and the impacted federal customer data types) (7) Estimated recovery plan, milestones, and timelines (8) List of likely affected customer agencies",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1428,6 +1588,7 @@
       "identifier": "IEC-CSO-OIR",
       "title": "Ongoing Incident Reports",
       "parent": "FRR-IEC",
+      "description": "(SHOULD for class A; MUST for class B,C,D) Providers MUST responsibly notify all affected parties of ongoing activity as new information becomes available during incident response for FedRAMP Reportable Incidents, including updates (or lack of updates) to all previously reported information and as much of the following additional information that is available and/or the current relevant status for each item: (1) Observed incident activity (2) Indicators of compromise (3) Related Common Vulnerabilities and Exposures (CVE) identifier, if applicable (4) Root cause (5) Response and recovery activities",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1436,6 +1597,7 @@
       "identifier": "IEC-CSO-FIR",
       "title": "Final Incident Report",
       "parent": "FRR-IEC",
+      "description": "Providers MUST responsibly notify all affected parties by providing a Final Incident Report once the incident has been resolved and recovery is complete, including final updates to all previously reported information.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1444,6 +1606,7 @@
       "identifier": "IEC-CSO-EFI",
       "title": "Estimate Federal Impact",
       "parent": "FRR-IEC",
+      "description": "Providers SHOULD promptly estimate the likely adverse impact of an incident on agency customers to assign a Potential Agency Impact N-rating; this step is called Incident Rating. (1) N1 for a likely minimal customer effect on 1 or more agencies. (2) N2 for a likely narrow customer effect on 1 or more agencies. (3) N3 for a likely disruptive customer effect on 1 agency. (4) N4 for a likely debilitating customer effect on 1 agency or a likely disruptive customer effect on more than 1 agency. (5) N5 for a likely debilitating customer effect on more than 1 agency.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1452,6 +1615,7 @@
       "identifier": "IEC-CSO-AIR",
       "title": "Automated Incident Reporting",
       "parent": "FRR-IEC",
+      "description": "Providers SHOULD use automation to minimize human intervention in the process of reporting FedRAMP Reportable Incidents to all affected parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1465,6 +1629,7 @@
       "identifier": "IVV-CSO-FIA",
       "title": "FedRAMP Independent Assessments",
       "parent": "FRR-IVV",
+      "description": "Providers MUST persistently complete an independent verification and validation assessment of all applicable FedRAMP rules with a FedRAMP Recognized independent assessment service OR FedRAMP at least once per year; this is a FedRAMP independent assessment.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1473,6 +1638,7 @@
       "identifier": "IVV-CSO-SEI",
       "title": "Supply Evidence of Implementation",
       "parent": "FRR-IVV",
+      "description": "Providers MUST supply evidence to all necessary assessors of the implementation of the measures that have been documented to meet FedRAMP Practices; this evidence is the result of verification.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1481,6 +1647,7 @@
       "identifier": "IVV-CSO-SEE",
       "title": "Supply Evidence of Effectiveness",
       "parent": "FRR-IVV",
+      "description": "Providers MUST supply evidence to all necessary assessors of the effectiveness of the measures that have been implemented to meet FedRAMP Practices; this evidence is the result of validation.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1489,6 +1656,7 @@
       "identifier": "IVV-CSO-ICP",
       "title": "Inclusion in Certification Package",
       "parent": "FRR-IVV",
+      "description": "Providers MUST supply the results of FedRAMP independent assessments in their FedRAMP Certification Package without inappropriate modification.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1497,6 +1665,7 @@
       "identifier": "IVV-CSO-DUS",
       "title": "Document Use of Representative Samples",
       "parent": "FRR-IVV",
+      "description": "Providers MUST document and explain the use of representative samples during verification and validation when using representative samples as allowed by IVV-CSO-USR (Use Representative Samples).",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1505,6 +1674,7 @@
       "identifier": "IVV-CSO-STE",
       "title": "Supply Technical Explanations",
       "parent": "FRR-IVV",
+      "description": "Providers SHOULD supply all necessary assessors with technical explanations, demonstrations, and other relevant supporting information about the technical capabilities they employ to address FedRAMP rules; this SHOULD be supplied as necessary to ensure the assessor can effectively complete verification and validation.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1513,6 +1683,7 @@
       "identifier": "IVV-CSO-USR",
       "title": "Use Representative Samples",
       "parent": "FRR-IVV",
+      "description": "Providers MAY use representative samples as appropriate during verification and validation.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1521,6 +1692,7 @@
       "identifier": "IVV-CSO-RAA",
       "title": "Receiving Assessor Advice",
       "parent": "FRR-IVV",
+      "description": "Providers MAY ask for and accept advice from their assessor during assessment regarding techniques and procedures that will improve their security posture or the effectiveness, clarity, and accuracy of their verification, validation and reporting procedures, UNLESS doing so is likely to compromise the objectivity and integrity of the assessment.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1529,6 +1701,7 @@
       "identifier": "IVV-IAS-VIM",
       "title": "Verify Implementation",
       "parent": "FRR-IVV",
+      "description": "Assessors MUST verify that the measures implemented by the cloud service offering matches the measures they documented to meet FedRAMP Practices.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1537,6 +1710,7 @@
       "identifier": "IVV-IAS-VEF",
       "title": "Validate Effectiveness",
       "parent": "FRR-IVV",
+      "description": "Assessors MUST validate the effectiveness of the implemented measures to ensure they have the intended outcome for meeting FedRAMP Practices.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1545,6 +1719,7 @@
       "identifier": "IVV-IAS-SUM",
       "title": "Assessment Summary",
       "parent": "FRR-IVV",
+      "description": "Assessors MUST supply the provider with a high-level summary of their assessment process and findings for each FedRAMP Practice; this summary will be included by the provider in the FedRAMP Security Decision Record for the cloud service offering.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1553,6 +1728,7 @@
       "identifier": "IVV-IAS-OSA",
       "title": "Overall Summary of Assessment",
       "parent": "FRR-IVV",
+      "description": "Assessors MUST supply the provider with an overall summary of the verification and validation assessment results, including any resulting failures or areas of dispute; this summary will be included by the provider in the FedRAMP Certification Package Overview for the cloud service offering.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1561,6 +1737,7 @@
       "identifier": "IVV-IAS-VIP",
       "title": "Verify Inclusion in Certification Package",
       "parent": "FRR-IVV",
+      "description": "Assessors MUST verify that information supplied during a FedRAMP independent assessment is included in the FedRAMP Certification Package by the provider without inappropriate modification.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1569,6 +1746,7 @@
       "identifier": "IVV-IAS-EPX",
       "title": "Engage Provider Experts",
       "parent": "FRR-IVV",
+      "description": "Assessors SHOULD engage provider experts in discussion to understand the decisions made by the provider and inform expert qualitative assessment, and SHOULD perform independent research to test such information as part of the expert qualitative assessment process.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1577,6 +1755,7 @@
       "identifier": "IVV-IAS-SHA",
       "title": "Sharing Advice",
       "parent": "FRR-IVV",
+      "description": "Assessors MAY share advice with providers they are assessing about techniques and procedures that will improve the provider's security posture or the effectiveness, clarity, and accuracy of their verification, validation and reporting procedures, UNLESS doing so is likely to compromise the objectivity and integrity of the assessment.",
       "role": "Assessors",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1585,6 +1764,7 @@
       "identifier": "IVV-CSX-AIA",
       "title": "Annual Independent Assessments for 20x",
       "parent": "FRR-IVV",
+      "description": "Class A: Providers MUST meet the expectations of their underlying alternative security framework as part of their persistent independent verification and validation assessment; a separate FedRAMP independent assessment is not necessary. Class B: Providers MUST include all Key Security Indicators in a FedRAMP independent assessment at least once per year. Class C: Providers MUST include all Key Security Indicators in a FedRAMP independent assessment at least once per year. Class D: Providers MUST include all Key Security Indicators in a FedRAMP independent assessment at least once per year.",
       "role": "Providers",
       "riskClass": "20x (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1593,6 +1773,7 @@
       "identifier": "IVV-CSF-AIA",
       "title": "Annual Independent Assessments for Rev5",
       "parent": "FRR-IVV",
+      "description": "Providers MUST include the following Rev5 Controls in a FedRAMP independent assessment at least once per year:",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1601,6 +1782,7 @@
       "identifier": "IVV-CSF-MCA",
       "title": "Mandatory Control Assessment",
       "parent": "FRR-IVV",
+      "description": "Providers MUST have all applicable Rev5 Controls included in FedRAMP independent assessments every 3 years but are not required to have all Rev5 Controls included in the same FedRAMP independent assessment.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1609,6 +1791,7 @@
       "identifier": "IVV-CSF-ACF",
       "title": "Assessment of Rev5 Controls with Findings",
       "parent": "FRR-IVV",
+      "description": "Providers MUST have Rev5 Controls with negative findings from the previous FedRAMP independent assessment included in the next FedRAMP independent assessment.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1617,6 +1800,7 @@
       "identifier": "IVV-CSF-PCA",
       "title": "Preferred Control Assessment",
       "parent": "FRR-IVV",
+      "description": "Providers SHOULD include all applicable Rev5 Controls in each FedRAMP independent assessment.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1630,6 +1814,7 @@
       "identifier": "MAS-CSO-IIR",
       "title": "Identify Information Resources",
       "parent": "FRR-MAS",
+      "description": "Providers MUST identify a set of information resources to assess for FedRAMP Certification that includes all information resources that are likely to handle federal customer data or likely to impact the confidentiality, integrity, or availability of federal customer data handled by the cloud service offering; this set of information resources is the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1638,6 +1823,7 @@
       "identifier": "MAS-CSO-FLO",
       "title": "Information Flows and Security Categories",
       "parent": "FRR-MAS",
+      "description": "Providers MUST clearly identify, document, and explain information flows and security categories for ALL information resources or sets of information resources in the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1646,6 +1832,7 @@
       "identifier": "MAS-CSO-TPR",
       "title": "Third-Party Information Resources",
       "parent": "FRR-MAS",
+      "description": "Providers MUST address the potential impact to federal customer data from third-party information resources used by the cloud service offering, ONLY IF MAS-CSO-IIR (Identify Information Resources) APPLIES, by documenting the following information about each applicable third-party information resource: (1) General usage and configuration (2) Explanation or justification for use (3) Mitigation measures in place to reduce the potential impact to federal customer data (4) Compensating controls in place to reduce the potential impact to federal customer data",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1654,6 +1841,7 @@
       "identifier": "MAS-CSO-MDI",
       "title": "Metadata Inclusion",
       "parent": "FRR-MAS",
+      "description": "Providers MUST include metadata (including metadata about federal customer data) in the Minimum Assessment Scope ONLY IF MAS-CSO-IIR (Identify Information Resources) APPLIES.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1662,6 +1850,7 @@
       "identifier": "MAS-CSO-SUP",
       "title": "Supplemental Information",
       "parent": "FRR-MAS",
+      "description": "Providers MAY include additional materials about other information resources that are not part of the cloud service offering in a FedRAMP Certification Package supplement; these resources will not be FedRAMP Certified and MUST be clearly marked and separated from the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1675,6 +1864,7 @@
       "identifier": "MKT-FRP-SOF",
       "title": "Scope of FedRAMP",
       "parent": "FRR-MKT",
+      "description": "FedRAMP MUST NOT list cloud service offerings in the Marketplace or perform any FedRAMP Certification activities unless it determines the cloud service offering is within the scope of FedRAMP.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -1683,6 +1873,7 @@
       "identifier": "MKT-CSO-MLR",
       "title": "Marketplace Listing Requirements",
       "parent": "FRR-MKT",
+      "description": "Providers MUST address at least these FedRAMP rules to apply for a new FedRAMP Marketplace listing OR to request updates to an existing listing: (1) Certification Data Sharing: CDS-CSO-PUB (Public Information)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -1691,6 +1882,7 @@
       "identifier": "MKT-CSO-PML",
       "title": "Provider Marketplace Listing Requests",
       "parent": "FRR-MKT",
+      "description": "Providers MUST notify FedRAMP using the FedRAMP Marketplace Provider Listing Request Form to request a listing in the FedRAMP Marketplace.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -1699,6 +1891,7 @@
       "identifier": "MKT-IAS-OFR",
       "title": "Only FedRAMP Recognized Assessors",
       "parent": "FRR-MKT",
+      "description": "Assessors MUST obtain and maintain FedRAMP Recognition to be listed in the FedRAMP Marketplace.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1707,6 +1900,7 @@
       "identifier": "MKT-IAS-WEB",
       "title": "Website Requirements for Assessors",
       "parent": "FRR-MKT",
+      "description": "Assessors MUST have an appropriate web site that publicly supplies at least the following information in human-readable and JSON formats: (1) General description of the independent assessment service (2) Contact information (3) Types of independent services offered (4) Optional: Positive attestations from customers or customer references",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1715,6 +1909,7 @@
       "identifier": "MKT-IAS-LRQ",
       "title": "Listing Requests for Assessors",
       "parent": "FRR-MKT",
+      "description": "Assessors MUST complete the Assessor Listing Request Form to request listing in the FedRAMP Marketplace.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1723,6 +1918,7 @@
       "identifier": "MKT-CAS-WEB",
       "title": "Website Requirements for Advisors",
       "parent": "FRR-MKT",
+      "description": "Advisors MUST have an appropriate web site that publicly supplies at least the following information in consistent machine-readable and human-readable formats: (1) General description of the consulting or advisory service (2) Contact information (3) Types of consulting or advisory services offered (4) Optional: Positive attestations from customers or customer references",
       "role": "Advisors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1731,6 +1927,7 @@
       "identifier": "MKT-CAS-LRQ",
       "title": "Listing Requests for Advisors",
       "parent": "FRR-MKT",
+      "description": "Advisors MUST complete the Advisor Listing Request Form to request listing in the FedRAMP Marketplace.",
       "role": "Advisors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1739,6 +1936,7 @@
       "identifier": "MKT-CAS-RFR",
       "title": "Advisor Responses to FedRAMP",
       "parent": "FRR-MKT",
+      "description": "Advisors MUST reply to all requests from @fedramp.gov or @gsa.gov email addresses sent to the contact information provided in their advisor listing within 5 business days.",
       "role": "Advisors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1747,6 +1945,7 @@
       "identifier": "MKT-IIP-AGU",
       "title": "Agency Use Cases",
       "parent": "FRR-MKT",
+      "description": "Providers MUST demonstrate that a cloud service offering is intended for one of the following use cases: (1) Direct Use: The product will be used directly by agency customers for integration into a federal information system that falls within the scope of 44 USC § 3506 and will receive an agency Authorization to Operate. (2) Indirect Use: The product will be included as a third-party information resource in other cloud service offerings that are directly used by agency customers.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -1755,6 +1954,7 @@
       "identifier": "MKT-IIP-DCP",
       "title": "Demonstrating Continuous Progress",
       "parent": "FRR-MKT",
+      "description": "Providers MUST demonstrate continuous progress towards a FedRAMP Certification, documented in their Trust Center or website and updated at least quarterly; progress is measured by the provider against documented goals and milestones.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -1763,6 +1963,7 @@
       "identifier": "MKT-IIP-DLA",
       "title": "Deadline for Assessment",
       "parent": "FRR-MKT",
+      "description": "Providers MUST advance from the Initial Implementation Phase within 2 years of initial listing, either by applying for a FedRAMP Certification or scheduling an Initial FedRAMP Assessment.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-07-04"
@@ -1776,6 +1977,7 @@
       "identifier": "REC-FRP-FOC",
       "title": "Foreign Ownership Collection",
       "parent": "FRR-REC",
+      "description": "FedRAMP MUST maintain a process to collect foreign ownership, control, or influence declarations from FedRAMP Recognized assessors and updates to those declarations.",
       "role": "FedRAMP",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1784,6 +1986,7 @@
       "identifier": "REC-FRP-RAO",
       "title": "Recognized Assessors Only",
       "parent": "FRR-REC",
+      "description": "FedRAMP MUST NOT accept verification, validation, or other attestations from independent assessors who are not FedRAMP Recognized.",
       "role": "FedRAMP",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1792,6 +1995,7 @@
       "identifier": "REC-FRP-DRD",
       "title": "Double Revocation Disqualification",
       "parent": "FRR-REC",
+      "description": "FedRAMP MUST NOT restore FedRAMP Recognition for an assessor after FedRAMP has revoked that assessor's FedRAMP Recognition 2 times.",
       "role": "FedRAMP",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1800,6 +2004,7 @@
       "identifier": "REC-IAS-ACC",
       "title": "A2LA Accreditation",
       "parent": "FRR-REC",
+      "description": "Assessors MUST obtain and maintain accreditation through the American Association for Laboratory Accreditation (A2LA) Cybersecurity Inspection Body Program to qualify for FedRAMP Recognition.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1808,6 +2013,7 @@
       "identifier": "REC-IAS-ADA",
       "title": "Actually Do Assessments",
       "parent": "FRR-REC",
+      "description": "Assessors MUST complete at least 2 initial or ongoing assessments for Class B, C, or D FedRAMP Certifications every 2 years to maintain FedRAMP Recognition.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1816,6 +2022,7 @@
       "identifier": "REC-IAS-PSC",
       "title": "Policy and Standards Compliance",
       "parent": "FRR-REC",
+      "description": "Assessors MUST maintain compliance with the latest American Association for Laboratory Accreditation (A2LA) R311 - Specific Requirements - Federal Risk and Authorization Management Program to maintain FedRAMP Recognition.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1824,6 +2031,7 @@
       "identifier": "REC-IAS-ANR",
       "title": "Annual Surveillance Assessment",
       "parent": "FRR-REC",
+      "description": "Assessors MUST achieve a favorable annual surveillance assessment by the American Association for Laboratory Accreditation (A2LA) to maintain FedRAMP Recognition.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1832,6 +2040,7 @@
       "identifier": "REC-IAS-RAS",
       "title": "Full A2LA Reassessment",
       "parent": "FRR-REC",
+      "description": "Assessors MUST achieve a favorable full reassessment by the American Association for Laboratory Accreditation (A2LA) at least once every 2 years to maintain FedRAMP Recognition.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1840,6 +2049,7 @@
       "identifier": "REC-IAS-RAR",
       "title": "Re-entry after Revocation",
       "parent": "FRR-REC",
+      "description": "Assessors MUST satisfy all American Association for Laboratory Accreditation (A2LA) re-entry conditions before regaining FedRAMP Recognition after revocation.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1848,6 +2058,7 @@
       "identifier": "REC-IAS-RQU",
       "title": "Roles and Qualifications",
       "parent": "FRR-REC",
+      "description": "Assessors MUST staff FedRAMP assessments with all roles required by the American Association for Laboratory Accreditation (A2LA) R311, including personnel who meet the qualifications for each role, unless FedRAMP publishes a specific exception for a limited pilot or other explicitly scoped process.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1856,6 +2067,7 @@
       "identifier": "REC-IAS-AFI",
       "title": "Annual Foreign Interest Reports",
       "parent": "FRR-REC",
+      "description": "Assessors MUST report information relating to any foreign interest, foreign influence, or foreign control of the independent assessment service to FedRAMP annually.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1864,6 +2076,7 @@
       "identifier": "REC-IAS-CFI",
       "title": "Changes in Foreign Interest",
       "parent": "FRR-REC",
+      "description": "Assessors MUST report updated information relating to any foreign interest, foreign influence, or foreign control of the independent assessment service within 48 hours of any change in foreign ownership or control.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1872,6 +2085,7 @@
       "identifier": "REC-IAS-PST",
       "title": "Performance Standards",
       "parent": "FRR-REC",
+      "description": "Assessors MUST meet FedRAMP performance standards for assessor deliverables to support independent, risk-based reviews by FedRAMP and federal agencies, including at least: (1) Complete Assessment Packages: Supplies complete and thoroughly prepared documents on the first submission. (2) Deliverable Quality: Ensures documentation content is clear, complete, concise, and consistent. (3) Deliverable Format: Follows applicable FedRAMP rules. (4) Timeliness and Responsiveness: Delivers documents on time according to the schedule agreed to by the federal government, provider, and assessor. (5) Testing Accuracy and Completeness: Ensures accurate and complete testing of a cloud service offering in accordance with ISO 17020 and FedRAMP security rules. (6) Assessment Integrity: Submits independent assessments of provider security implementations that are not influenced by provider demands. (7) Chain of Custody: Preserves the integrity and chain of custody of assessor-authored documents and provider-supplied evidence used in FedRAMP assessments.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1880,6 +2094,7 @@
       "identifier": "REC-IAS-CAP",
       "title": "Corrective Action Plan",
       "parent": "FRR-REC",
+      "description": "Assessors MUST supply a corrective action plan when FedRAMP requires one for performance standards deficiencies or organizational risks.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1888,6 +2103,7 @@
       "identifier": "REC-IAS-INV",
       "title": "Invalid Deliverables",
       "parent": "FRR-REC",
+      "description": "Assessors MUST treat deliverables prepared, performed, or submitted by personnel who do not meet required role qualifications as invalid for FedRAMP purposes.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1896,6 +2112,7 @@
       "identifier": "REC-IAS-SEP",
       "title": "Advisory Separation",
       "parent": "FRR-REC",
+      "description": "Assessors MUST NOT perform a FedRAMP independent assessment of the same cloud service offering within 2 years after supplying advisory or consulting services for that offering, unless FedRAMP publishes a specific exception for a limited pilot or other explicitly scoped process.",
       "role": "Assessors",
       "riskClass": "Program-wide (no CSO class)",
       "appliesFrom": "2026-07-04"
@@ -1909,6 +2126,7 @@
       "identifier": "SCG-CSO-RSC",
       "title": "Recommended Secure Configuration",
       "parent": "FRR-SCG",
+      "description": "Providers MUST create, maintain, and make available recommendations for securely configuring their cloud services (the Secure Configuration Guide) that includes at least the following information: (1) Required: Instructions on how to securely access, configure, operate, and decommission top-level administrative accounts that control enterprise access to the entire cloud service offering. (2) Required: Explanations of security-related settings that can be operated only by top-level administrative accounts and their security implications. (3) Recommended: Explanations of security-related settings that can be operated only by privileged accounts and their security implications.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1917,6 +2135,7 @@
       "identifier": "SCG-CSO-AUP",
       "title": "Use Instructions",
       "parent": "FRR-SCG",
+      "description": "Providers MUST include instructions in the FedRAMP Certification Package that explain how to obtain and use the Secure Configuration Guide.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1925,6 +2144,7 @@
       "identifier": "SCG-CSO-PUB",
       "title": "Public Secure Configuration Guidance",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD make the Secure Configuration Guide available publicly.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1933,6 +2153,7 @@
       "identifier": "SCG-CSO-SDF",
       "title": "Secure Defaults",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD set all settings to their recommended secure defaults for top-level administrative accounts and privileged accounts when initially provisioned.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1941,6 +2162,7 @@
       "identifier": "SCG-ENH-CMP",
       "title": "Comparison Capability",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD offer the capability to compare all current settings for top-level administrative accounts and privileged accounts to the recommended secure defaults.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1949,6 +2171,7 @@
       "identifier": "SCG-ENH-EXP",
       "title": "Export Capability",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD offer the capability to export all security settings in a machine-readable format.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1957,6 +2180,7 @@
       "identifier": "SCG-ENH-API",
       "title": "API Capability",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD offer the capability to view and adjust security settings via an API or similar capability.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1965,6 +2189,7 @@
       "identifier": "SCG-ENH-MRG",
       "title": "Machine-Readable Guidance",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD also provide the Secure Configuration Guide in a machine-readable format that can be used by customers or third-party tools to compare against current settings.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1973,6 +2198,7 @@
       "identifier": "SCG-ENH-VRH",
       "title": "Versioning and Release History",
       "parent": "FRR-SCG",
+      "description": "Providers SHOULD provide versioning and a release history for recommended secure default settings for top-level administrative accounts and privileged accounts as they are adjusted over time.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-03-01"
@@ -1986,6 +2212,7 @@
       "identifier": "SCN-FRP-CAP",
       "title": "Corrective Action Plan Conditions",
       "parent": "FRR-SCN",
+      "description": "FedRAMP MAY require providers to delay significant changes beyond the standard Significant Change Notification period and/or submit significant changes for approval in advance as a condition of a formal FedRAMP Corrective Action Plan or other agreement.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -1994,6 +2221,7 @@
       "identifier": "SCN-CSO-EVA",
       "title": "Evaluate Changes",
       "parent": "FRR-SCN",
+      "description": "Providers MUST evaluate all potential significant changes to determine the type of significant change and follow the appropriate Significant Change Notification rules. (1) Is it a significant change? --> Continue evaluation and follow the Significant Change Notification rules. (2) If it is, is it a FedRAMP Certification class change? --> This requires a new assessment and cannot be done under the Significant Change Notification rules. (3) If it is not, is it a routine recurring change? --> Follow the Routine Recurring Change rules (SCN-RTR Routine Recurring Changes). (4) If it is not, is it a transformative change? --> Follow the Transformative Change rules (SCN-TRF Transformative Changes). (5) If it is not, then it is an adaptive change --> Follow the Adaptive Change rules (SCN-ADP Adaptive Changes).",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2002,6 +2230,7 @@
       "identifier": "SCN-CSO-MAR",
       "title": "Maintain Audit Records",
       "parent": "FRR-SCN",
+      "description": "Providers MUST maintain auditable records of the significant change evaluation activities required by SCN-CSO-EVA (Evaluate Changes) and make them available to FedRAMP as requested.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2010,6 +2239,7 @@
       "identifier": "SCN-CSO-INF",
       "title": "Required Information",
       "parent": "FRR-SCN",
+      "description": "Providers MUST include at least the following information in Significant Change Notifications: (1) Service Offering FedRAMP ID (2) Assessor Name (if applicable) (3) Related Vulnerability (if applicable) (4) Significant Change type and explanation of categorization (5) Short description of change (6) Reason for change (7) Summary of customer impact, including changes to services and customer configuration responsibilities (8) Plan and timeline for the change, including for the verification, assessment, and/or validation of impacted Key Security Indicators or Rev5 Controls (9) Copy of the business or security impact analysis (10) Name and title of approver",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2018,6 +2248,7 @@
       "identifier": "SCN-CSO-HIS",
       "title": "Historical Notifications",
       "parent": "FRR-SCN",
+      "description": "Providers MUST keep 12 months of historical Significant Change Notifications available with their FedRAMP Certification Data.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2026,6 +2257,7 @@
       "identifier": "SCN-CSO-HRM",
       "title": "Human and Machine-Readable Notifications",
       "parent": "FRR-SCN",
+      "description": "Providers MUST make ALL Significant Change Notifications and related audit records available in human-readable and JSON formats.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2034,6 +2266,7 @@
       "identifier": "SCN-CSO-ARI",
       "title": "Additional Relevant Information",
       "parent": "FRR-SCN",
+      "description": "Providers MAY include additional relevant information in Significant Change Notifications.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2042,6 +2275,7 @@
       "identifier": "SCN-CSO-NOM",
       "title": "Notification Mechanisms",
       "parent": "FRR-SCN",
+      "description": "Providers MAY notify necessary parties in a variety of ways as long as the mechanism for notification is clearly documented in the FedRAMP Certification Package and easily accessible.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2050,6 +2284,7 @@
       "identifier": "SCN-CSO-EMG",
       "title": "Emergency Changes",
       "parent": "FRR-SCN",
+      "description": "Providers MAY execute significant changes (including transformative changes) during an emergency or incident without following the Significant Change Notification rules in advance. In such emergencies, providers MUST follow all relevant procedures, notify all necessary parties, retroactively provide all Significant Change Notification materials, and complete appropriate assessment after the incident.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2058,6 +2293,7 @@
       "identifier": "SCN-ADP-NTF",
       "title": "Notification Requirements",
       "parent": "FRR-SCN",
+      "description": "Providers MUST notify all necessary parties within 10 business days after finishing adaptive changes, also including the following information: (1) Summary of any new risks identified and/or vulnerabilities resulting from the change (if applicable)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2066,6 +2302,7 @@
       "identifier": "SCN-RTR-NNR",
       "title": "No Notification Requirements",
       "parent": "FRR-SCN",
+      "description": "Providers SHOULD NOT make formal Significant Change Notifications for routine recurring changes; this type of change is exempted from notification requirements.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2074,6 +2311,7 @@
       "identifier": "SCN-TRF-NIP",
       "title": "Notification of Initial Plans",
       "parent": "FRR-SCN",
+      "description": "Providers MUST notify all necessary parties of initial plans for transformative changes at least 30 business days before starting transformative changes, including a summary of any likely security impacts or changes in risk.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2082,6 +2320,7 @@
       "identifier": "SCN-TRF-NFP",
       "title": "Notification of Final Plans",
       "parent": "FRR-SCN",
+      "description": "Providers MUST notify all necessary parties of final plans for transformative changes at least 10 business days before starting transformative changes, including updates to all previously sent information.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2090,6 +2329,7 @@
       "identifier": "SCN-TRF-NAF",
       "title": "Notification After Finishing",
       "parent": "FRR-SCN",
+      "description": "Providers MUST notify all necessary parties within 5 business days after finishing transformative changes, including updates to all previously sent information.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2098,6 +2338,7 @@
       "identifier": "SCN-TRF-NAV",
       "title": "Notification After Verification",
       "parent": "FRR-SCN",
+      "description": "Providers MUST notify all necessary parties within 5 business days after completing the verification, assessment, and/or validation of transformative changes, also including the following information: (1) Updates to all previously sent information (2) Summary of any new risks identified and/or vulnerabilities resulting from the change (if applicable) (3) Copy of the security assessment report (if applicable)",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2106,6 +2347,7 @@
       "identifier": "SCN-TRF-UPD",
       "title": "Update Documentation",
       "parent": "FRR-SCN",
+      "description": "Providers MUST publish updated service documentation and other materials to reflect transformative changes within 30 business days after finishing transformative changes.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2114,6 +2356,7 @@
       "identifier": "SCN-TRF-TPR",
       "title": "Third-Party Review",
       "parent": "FRR-SCN",
+      "description": "Providers SHOULD engage a third-party assessor to review the scope and impact of the planned change before starting transformative changes if human validation is necessary; such reviews SHOULD be limited to security decisions that require human validation.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2127,6 +2370,7 @@
       "identifier": "SDR-CSO-FRR",
       "title": "FedRAMP Rules",
       "parent": "FRR-SDR",
+      "description": "Providers MUST supply a Security Decision Record, in both human-readable and JSON formats, that includes at least all of the following information for each applicable FedRAMP rule: (Most complete list, class B; lower classes need fewer items:) (1) Explanation of how the rule is implemented, or an explanation of the reason and resulting risk to customers for not implementing the rule; partial implementations must include both. (2) Verification that the implementation is appropriate for the rule, or that the reason for not implementing is accepted by a senior official. (3) Validation that the implementation is in place and working as intended, or that the reason for not implementing is accepted by a senior official. (4) Independent verification. (5) Independent validation. (6) Any responses or clarifications to the comments in the independent verification or validation. (7) Rule-specific artifacts (if applicable).",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2135,6 +2379,7 @@
       "identifier": "SDR-CSO-MTD",
       "title": "Security Decision Record Metadata",
       "parent": "FRR-SDR",
+      "description": "Providers MUST also include the following basic metadata in their Security Decision Record: (1) Version (2) Date and time of last update (3) Source of update",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2143,6 +2388,7 @@
       "identifier": "SDR-CSX-KSI",
       "title": "Key Security Indicators",
       "parent": "FRR-SDR",
+      "description": "Providers MUST also include short and simple high-level summaries of at least the following for each applicable Key Security Indicator: (1) Explanation of measures (and their objectives) that demonstrate the Key Security Indicator, or an explanation of the reason and resulting risk to customers for not having measures available for that Key Security Indicator. (2) Explanation of the cycle for any measures that are implemented persistently (if applicable). (3) Verification that the measures demonstrate the Key Security Indicator, or that the reason for not having them is accepted. (4) Verification that the automation in place is accurate and sufficient to demonstrate appropriate measures for the Key Security Indicator, or that automation is not necessary for each measure. (5) Validation that the measures are accurately produced and are in place and working as intended, or that the reason for not having them is valid.",
       "role": "Providers",
       "riskClass": "20x (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2151,6 +2397,7 @@
       "identifier": "SDR-CSX-KMT",
       "title": "Key Security Indicator Metrics",
       "parent": "FRR-SDR",
+      "description": "Class A: Providers MAY also include historical metrics in their Security Decision Record. Class B: Providers SHOULD also include historical metrics in their Security Decision Record, supplying at least the following information for each applicable Key Security Indicator: (1) Summary of each metric over the past 30 days (2) Summary of metric up to the past year (where available) Class C: Providers MUST also include historical metrics in their Security Decision Record, supplying at least the following information for each applicable Key Security Indicator: (1) Summary of each metric over the past 30 days (2) Summary of metric up to the past year (where available) (3) All daily metric data (including status of persistent validation) up to the past year (where available) Class D: Providers MUST significantly supersede the minimum requirements for lower Classes, with specifics to be set during the 20x Phase 4 Pilot.",
       "role": "Providers",
       "riskClass": "20x (A,B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2159,6 +2406,7 @@
       "identifier": "SDR-CSF-CTF",
       "title": "Rev5 Controls",
       "parent": "FRR-SDR",
+      "description": "Providers MUST also include short and simple high-level summaries of at least the following for each applicable Rev5 Control: (1) Any organization-defined parameter values. (2) Implementation status, one of Implemented, Partially Implemented, Planned, Alternative Implementation, or Not Applicable. (3) The mechanisms or activities that address the control, including inheritance from another cloud service offering if applicable. (4) The verification that is in place to ensure the implementation is appropriate for the control. (5) The validation that is in place to ensure the implementation is working as intended. (6) Independent verification. (7) Independent validation. (8) Any responses or clarifications to the comments in the independent verification or validation. (9) Control-specific artifacts (if applicable).",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2027-01-01"
@@ -2172,6 +2420,7 @@
       "identifier": "VDR-CSO-DET",
       "title": "Vulnerability Detection",
       "parent": "FRR-VDR",
+      "description": "Providers MUST systematically, persistently, and promptly discover and identify vulnerabilities within their cloud service offering using appropriate techniques such as assessment, scanning, threat intelligence, vulnerability disclosure mechanisms, bug bounties, penetration testing, incident response, automated control testing, supply chain monitoring, and other relevant capabilities; this process is called vulnerability detection. Vulnerability detection includes persistently verifying and validating that information resources and processes are operating as intended and documented for FedRAMP Practices.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2180,6 +2429,7 @@
       "identifier": "VDR-CSO-RES",
       "title": "Vulnerability Response",
       "parent": "FRR-VDR",
+      "description": "Providers MUST systematically, persistently, and promptly track, evaluate, monitor, mitigate, remediate, assess exploitation of, report, and otherwise manage all detected vulnerabilities within their cloud service offering; this process is called vulnerability response.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2188,6 +2438,7 @@
       "identifier": "VDR-CSO-FAV",
       "title": "Failures Are Vulnerabilities",
       "parent": "FRR-VDR",
+      "description": "Providers MUST treat problems or failures with their vulnerability detection and response processes as vulnerabilities.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2196,6 +2447,7 @@
       "identifier": "VDR-CSO-DFR",
       "title": "Design For Resilience",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD make design and architecture decisions for their cloud service offering that mitigate the risk of vulnerabilities by default AND decrease the risk and complexity of vulnerability detection and response.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2204,6 +2456,7 @@
       "identifier": "VDR-CSO-ADT",
       "title": "Automate Detection",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD use automated services to improve and streamline vulnerability detection and response.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2212,6 +2465,7 @@
       "identifier": "VDR-CSO-DAC",
       "title": "Detect After Changes",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD automatically perform vulnerability detection on representative samples of new or significantly changed information resources.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2220,6 +2474,7 @@
       "identifier": "VDR-CSO-MSP",
       "title": "Maintain Security",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD NOT weaken the security of information resources to facilitate vulnerability scanning, detection, or assessment activities.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2228,6 +2483,7 @@
       "identifier": "VDR-CSO-AKE",
       "title": "Avoid KEVs",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD NOT deploy or otherwise activate new machine-based information resources with Known Exploited Vulnerabilities.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2236,6 +2492,7 @@
       "identifier": "VDR-CSO-SIR",
       "title": "Sampling",
       "parent": "FRR-VDR",
+      "description": "Providers MAY sample effectively identical information resources, especially machine-based information resources, when performing vulnerability detection UNLESS doing so would decrease the efficiency or effectiveness of vulnerability detection.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2244,6 +2501,7 @@
       "identifier": "VDR-TFR-NMV",
       "title": "Non-Machine Verification and Validation",
       "parent": "FRR-VDR",
+      "description": "Providers MUST verify and validate the status of non-machine-based information resources at least once every 3 months.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2252,6 +2510,7 @@
       "identifier": "VDR-TFR-PDD",
       "title": "Persistent Drift Detection",
       "parent": "FRR-VDR",
+      "description": "Class A: Providers SHOULD persistently perform vulnerability detection on all information resources that are likely to drift, at least once every 3 months. Class B: Providers SHOULD persistently perform vulnerability detection on all information resources that are likely to drift, at least once every month. Class C: Providers SHOULD persistently perform vulnerability detection on all information resources that are likely to drift, at least once every 14 days. Class D: Providers SHOULD persistently perform vulnerability detection on all information resources that are likely to drift, at least once every 7 days.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2260,6 +2519,7 @@
       "identifier": "VDR-TFR-PCD",
       "title": "Persistently Complete Detection",
       "parent": "FRR-VDR",
+      "description": "Class A: Providers SHOULD persistently perform vulnerability detection on all information resources that are NOT likely to drift, at least once every 6 months. Class B: Providers SHOULD persistently perform vulnerability detection on all information resources that are NOT likely to drift, at least once every 6 months. Class C: Providers SHOULD persistently perform vulnerability detection on all information resources that are NOT likely to drift, at least once every month. Class D: Providers SHOULD persistently perform vulnerability detection on all information resources that are NOT likely to drift, at least once every month.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2268,6 +2528,7 @@
       "identifier": "VDR-TFR-PVR",
       "title": "Mitigation and Remediation Expectations",
       "parent": "FRR-VDR",
+      "description": "Class A: Providers SHOULD partially mitigate vulnerabilities, fully mitigate vulnerabilities, or remediate vulnerabilities to a lower potential agency impact within appropriate timeframes. Class B: Providers SHOULD partially mitigate vulnerabilities, fully mitigate vulnerabilities, or remediate vulnerabilities to a lower potential agency impact within the timeframes from evaluation shown below, factoring for the current Potential Agency Impact N-rating as defined in VER-EVA-EPA (Estimate Potential Agency Impact), internet reachability, and likely exploitability: Class C: Providers SHOULD partially mitigate vulnerabilities, fully mitigate vulnerabilities, or remediate vulnerabilities to a lower Potential Agency Impact N-rating within the timeframes from evaluation shown below, factoring for the current Potential Agency Impact N-rating as defined in VER-EVA-EPA (Estimate Potential Agency Impact), internet reachability, and likely exploitability: Class D: Providers SHOULD partially mitigate vulnerabilities, fully mitigate vulnerabilities, or remediate vulnerabilities to a lower Potential Agency Impact N-rating within the maximum timeframes from evaluation shown below, factoring for the current Potential Agency Impact N-rating as defined in VER-EVA-EPA (Estimate Potential Agency Impact), internet reachability, and likely exploitability:",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2276,6 +2537,7 @@
       "identifier": "VDR-TFR-RMN",
       "title": "Remaining Vulnerabilities",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD mitigate or remediate remaining vulnerabilities during routine operations as determined necessary by the provider.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2284,6 +2546,7 @@
       "identifier": "VDR-TFR-KEV",
       "title": "Remediate KEVs",
       "parent": "FRR-VDR",
+      "description": "Providers SHOULD remediate Known Exploited Vulnerabilities according to the due dates in the CISA Known Exploited Vulnerabilities Catalog (even if the vulnerability has been fully mitigated) as required by CISA Binding Operational Directive (BOD) 26-04 or any successor guidance from CISA.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2292,6 +2555,7 @@
       "identifier": "VDR-TFR-PSD",
       "title": "Persistent Sample Detection",
       "parent": "FRR-VDR",
+      "description": "Class A: Providers SHOULD persistently perform vulnerability detection on representative samples of similar machine-based information resources, at least once every 14 days. Class B: Providers SHOULD persistently perform vulnerability detection on representative samples of similar machine-based information resources, at least once every 7 days. Class C: Providers SHOULD persistently perform vulnerability detection on representative samples of similar machine-based information resources, at least once every 3 days. Class D: Providers SHOULD persistently perform vulnerability detection on representative samples of similar machine-based information resources, at least once per day.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2300,6 +2564,7 @@
       "identifier": "VDR-TFR-MVX",
       "title": "Persistent Machine Verification and Validation for 20x",
       "parent": "FRR-VDR",
+      "description": "Class A: Providers SHOULD verify and validate the status of machine-based information resources at least once every month. Class B: Providers MUST verify and validate the status of machine-based information resources at least once every 7 days. Class C: Providers MUST verify and validate the status of machine-based information resources at least once every 3 days. Class D: Providers MUST verify and validate the status of machine-based information resources at least once every 3 days.",
       "role": "Providers",
       "riskClass": "20x (A,B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2308,6 +2573,7 @@
       "identifier": "VDR-TFR-MVF",
       "title": "Persistent Machine Verification and Validation for Rev5",
       "parent": "FRR-VDR",
+      "description": "(SHOULD for class B; MUST for class C,D) Providers MUST verify and validate the status of machine-based information resources at least once every month.",
       "role": "Providers",
       "riskClass": "Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2321,6 +2587,7 @@
       "identifier": "VER-FRP-ARP",
       "title": "Additional Requirements",
       "parent": "FRR-VER",
+      "description": "FedRAMP MAY require providers to share additional vulnerability information, alternative reports, or to report at an alternative frequency as a condition of a FedRAMP Corrective Action Plan or other agreements with federal agencies.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2329,6 +2596,7 @@
       "identifier": "VER-FRP-ADV",
       "title": "Sensitive Details",
       "parent": "FRR-VER",
+      "description": "FedRAMP MAY require providers to share additional information or details about vulnerabilities, including sensitive information that would likely lead to exploitation, as part of review, response or investigation by necessary parties.",
       "role": "FedRAMP",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2337,6 +2605,7 @@
       "identifier": "VER-AGM-RVR",
       "title": "Review Vulnerability Reports",
       "parent": "FRR-VER",
+      "description": "Agencies SHOULD review the information provided in vulnerability reports at appropriate and reasonable intervals commensurate with the expectations and risk posture indicated by their Authorization to Operate, and SHOULD use automated processing and filtering of machine readable information from cloud service providers.",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2345,6 +2614,7 @@
       "identifier": "VER-AGM-MAP",
       "title": "Maintain Agency Plans of Action and Milestones",
       "parent": "FRR-VER",
+      "description": "Agencies SHOULD use vulnerability information reported by the Provider to maintain Plans of Action and Milestones for agency security programs when relevant according to agency security policies (such as if the agency takes action to mitigate the risk of exploitation or authorized the continued use of a cloud service with accepted vulnerabilities that put agency information systems at risk).",
       "role": "Agencies",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2353,6 +2623,7 @@
       "identifier": "VER-EVA-ELX",
       "title": "Evaluate Exploitability",
       "parent": "FRR-VER",
+      "description": "Providers MUST evaluate detected vulnerabilities, considering the context of the cloud service offering, to determine if they are likely exploitable vulnerabilities.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2361,6 +2632,7 @@
       "identifier": "VER-EVA-EIR",
       "title": "Evaluate Internet-Reachability",
       "parent": "FRR-VER",
+      "description": "Providers MUST evaluate detected vulnerabilities, considering the context of the cloud service offering, to determine if they are internet-reachable vulnerabilities.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2369,6 +2641,7 @@
       "identifier": "VER-EVA-EPA",
       "title": "Estimate Potential Agency Impact",
       "parent": "FRR-VER",
+      "description": "Providers MUST evaluate detected vulnerabilities, considering the context of the cloud service offering, to estimate the likely potential agency impact of exploitation on government customers AND assign one of the following Potential Agency Impact N-ratings (PAIN): (1) N0: Exploitation is extremely unlikely to have any adverse effects on agencies that use the cloud service offering. (2) N1: Exploitation could be expected to have minimal customer effects on one or more agencies that use the cloud service offering. (3) N2: Exploitation could be expected to have narrow customer effects on one or more agencies that use the cloud service offering. (4) N3: Exploitation could be expected to have a disruptive customer effect on one agency that uses the cloud service offering. (5) N4: Exploitation could be expected to have a debilitating customer effect on one agency that uses the cloud service offering OR a disruptive customer effect on more than one federal agency that uses the cloud service offering. (6) N5: Exploitation could be expected to have a debilitating customer effect on more than one agency that uses the cloud service offering.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2377,6 +2650,7 @@
       "identifier": "VER-EVA-AIA",
       "title": "Assume It's Automatable",
       "parent": "FRR-VER",
+      "description": "Providers MUST assume the exploitation of vulnerabilities can be automated UNLESS they have evidence proving otherwise.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2385,6 +2659,7 @@
       "identifier": "VER-EVA-GRV",
       "title": "Group Vulnerabilities",
       "parent": "FRR-VER",
+      "description": "Providers SHOULD evaluate detected vulnerabilities, considering the context of the cloud service offering, to identify logical groupings of affected information resources that may improve the efficiency and effectiveness of vulnerability response by consolidating further activity; FedRAMP Vulnerability Detection and Response rules are then applied to these consolidated groupings of vulnerabilities instead of each individual detected instance.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2393,6 +2668,7 @@
       "identifier": "VER-EVA-EFP",
       "title": "Evaluate False Positives",
       "parent": "FRR-VER",
+      "description": "Providers SHOULD evaluate detected vulnerabilities, considering the context of the cloud service offering, to determine if they are false positive vulnerabilities.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2401,6 +2677,7 @@
       "identifier": "VER-EVA-EFA",
       "title": "Evaluation Factors",
       "parent": "FRR-VER",
+      "description": "Providers SHOULD consider at least the following factors when considering the context of the cloud service offering to evaluate detected vulnerabilities: (1) Criticality: How important are the systems or information that might be impacted by the vulnerability? (2) Reachability: How might a threat actor reach the vulnerability and how likely is that? (3) Exploitability: How easy is it for a threat actor to exploit the vulnerability and how likely is that? (4) Detectability: How easy is it for a threat actor to become aware of the vulnerability and how likely is that? (5) Prevalence: How much of the cloud service offering is affected by the vulnerability? (6) Privilege: How much privileged authority or access is granted or can be gained from exploiting the vulnerability? (7) Proximate Vulnerabilities: How does this vulnerability interact with previously detected vulnerabilities, especially partially or fully mitigated vulnerabilities? (8) Known Threats: How might already known threats leverage the vulnerability and how likely is that?",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2409,6 +2686,7 @@
       "identifier": "VER-RPT-PER",
       "title": "Persistent Reporting",
       "parent": "FRR-VER",
+      "description": "Providers MUST responsibly report vulnerability detection and response activity (including persistent verification and validation) to all necessary parties persistently, summarizing ALL activity since the previous report; these reports are FedRAMP Certification Data and are subject to FedRAMP Certification Data Sharing rules.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2417,6 +2695,7 @@
       "identifier": "VER-RPT-VDT",
       "title": "Vulnerability Details",
       "parent": "FRR-VER",
+      "description": "Providers MUST include the following information (if applicable) on detected vulnerabilities when reporting on vulnerability detection and response activity, UNLESS it is an accepted vulnerability: (1) Provider's internally assigned tracking identifier (2) Time and source of the detection (3) Time of completed evaluation (4) Is it an internet-reachable vulnerability or not? (5) Is it a likely exploitable vulnerability or not? (6) Historically and currently estimated Potential Agency Impact N-rating of exploitation (7) Time and Potential Agency Impact N-rating of each completed and evaluated reduction in Potential Agency Impact N-rating (8) Estimated time and target Potential Agency Impact N-rating of next reduction in Potential Agency Impact N-rating (9) Is it currently or is it likely to become an overdue vulnerability or not? If so, explain. (10) Any supplementary information the provider responsibly determines will help federal agencies assess or mitigate the risk to their federal customer data within the cloud service offering resulting from the vulnerability (11) Final disposition of the vulnerability",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2425,6 +2704,7 @@
       "identifier": "VER-RPT-AVI",
       "title": "Accepted Vulnerability Info",
       "parent": "FRR-VER",
+      "description": "Providers MUST include the following information on accepted vulnerabilities when reporting on vulnerability detection and response activity: (1) Provider's internally assigned tracking identifier (2) Time and source of the detection (3) Time of completed evaluation (4) Is it an internet-reachable vulnerability or not? (5) Is it a likely exploitable vulnerability or not? (6) Currently estimated Potential Agency Impact N-rating (7) Explanation of why this is an accepted vulnerability (8) Any supplementary information the provider determines will responsibly help federal agencies assess or mitigate the risk to their federal customer data within the cloud service offering resulting from the accepted vulnerability",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2433,6 +2713,7 @@
       "identifier": "VER-RPT-NID",
       "title": "Responsible Disclosure",
       "parent": "FRR-VER",
+      "description": "Providers MUST NOT irresponsibly disclose specific sensitive information about vulnerabilities that would likely lead to exploitation, but MUST disclose sufficient information for informed risk-based decision-making to all necessary parties.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2441,6 +2722,7 @@
       "identifier": "VER-RPT-HLO",
       "title": "High-Level Overviews",
       "parent": "FRR-VER",
+      "description": "Providers SHOULD include high-level overviews of ALL vulnerability detection and response activities conducted during this period for the cloud service offering; this includes vulnerability disclosure programs, bug bounty programs, penetration testing, assessments, etc.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2449,6 +2731,7 @@
       "identifier": "VER-RPT-RPD",
       "title": "Responsible Public Disclosure",
       "parent": "FRR-VER",
+      "description": "Providers MAY responsibly disclose vulnerabilities publicly or with other parties if the provider determines doing so will NOT likely lead to exploitation.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2457,6 +2740,7 @@
       "identifier": "VER-TFR-MHR",
       "title": "Monthly Activity Report",
       "parent": "FRR-VER",
+      "description": "Providers MUST report vulnerability detection and response activity to all necessary parties in a consistent format that is human readable at least monthly.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2465,6 +2749,7 @@
       "identifier": "VER-TFR-MAV",
       "title": "Mark Accepted Vulnerabilities",
       "parent": "FRR-VER",
+      "description": "Providers MUST categorize any vulnerability that is not or will not be fully mitigated or remediated within 192 days of evaluation as an accepted vulnerability.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2473,6 +2758,7 @@
       "identifier": "VER-TFR-MRH",
       "title": "Historical Activity",
       "parent": "FRR-VER",
+      "description": "Class B: Providers SHOULD make all recent historical vulnerability detection and response activity available in JSON format for automated retrieval by all necessary parties (e.g. using an API service or similar); this information SHOULD be updated persistently, at least once every month. Class C: Providers SHOULD make all recent historical vulnerability detection and response activity available in JSON format for automated retrieval by all necessary parties (e.g. using an API service or similar); this information SHOULD be updated persistently, at least once every 14 days. Class D: Providers SHOULD make all recent historical vulnerability detection and response activity available in JSON format for automated retrieval by all necessary parties (e.g. using an API service or similar); this information SHOULD be updated persistently, at least once every 7 days.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2481,6 +2767,7 @@
       "identifier": "VER-TFR-EVU",
       "title": "Evaluate Vulnerabilities Quickly",
       "parent": "FRR-VER",
+      "description": "Class B: Providers SHOULD evaluate ALL vulnerabilities as required by VER-EVA (Evaluation) within 7 days of detection. Class C: Providers SHOULD evaluate ALL vulnerabilities as required by VER-EVA (Evaluation) within 5 days of detection. Class D: Providers SHOULD evaluate ALL vulnerabilities as required by VER-EVA (Evaluation) within 2 days of detection.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2489,6 +2776,7 @@
       "identifier": "VER-TFR-IRI",
       "title": "Internet-Reachable Incidents",
       "parent": "FRR-VER",
+      "description": "(MAY for class B; SHOULD for class C,D) Providers SHOULD treat internet-reachable likely exploitable vulnerabilities where Potential Agency Impact N-rating > 3 as a FedRAMP Reportable Incident until they are partially mitigated vulnerabilities at N3 or below.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"
@@ -2497,6 +2785,7 @@
       "identifier": "VER-TFR-NRI",
       "title": "Non-Internet-Reachable Incidents",
       "parent": "FRR-VER",
+      "description": "(MAY for class B,C; SHOULD for class D) Providers SHOULD treat likely exploitable vulnerabilities that are NOT internet-reachable where Potential Agency Impact N-rating = 5 as a FedRAMP Reportable Incident until they are partially mitigated vulnerabilities at N4 or below.",
       "role": "Providers",
       "riskClass": "20x/Rev5 (B,C,D)",
       "appliesFrom": "2026-12-07"

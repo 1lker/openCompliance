@@ -57,8 +57,9 @@ pub(super) async fn build_traceability(
         "c.workspace_id",
         "COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id)",
     );
-    let active_links: Vec<ActiveTreatmentControlRow> = sqlx::query_as(&format!(
-        "SELECT DISTINCT ON (link.risk_id, link.control_id)
+    let active_links: Vec<ActiveTreatmentControlRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT ON (link.risk_id, link.control_id)
                 link.risk_id,
                 c.id AS control_id,
                 COALESCE(latest.revision, 1) AS control_revision,
@@ -73,12 +74,12 @@ pub(super) async fn build_traceability(
            AND link.unlinked_at IS NULL
            AND c.retired_at IS NULL
          ORDER BY link.risk_id ASC, link.control_id ASC, link.id DESC"
-    ))
-    .bind(workspace_id)
-    .bind(&risk_ids)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(database_unavailable)?;
+        )))
+        .bind(workspace_id)
+        .bind(&risk_ids)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
 
     let control_ids: Vec<i64> = active_links
         .iter()
@@ -102,7 +103,7 @@ pub(super) async fn build_traceability(
             "statement_timestamp()",
             None,
         );
-        let standing_rows: Vec<ControlStandingRow> = sqlx::query_as(&format!(
+        let standing_rows: Vec<ControlStandingRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT c.id,
                     COALESCE(latest.definition->>'applicability', c.applicability::text)
                         = 'excluded' AS excluded,
@@ -147,7 +148,7 @@ pub(super) async fn build_traceability(
              ) snapshot
              {freshness}
              WHERE c.workspace_id = $1 AND c.id = ANY($2)"
-        ))
+        )))
         .bind(workspace_id)
         .bind(&control_ids)
         .fetch_all(&mut *connection)

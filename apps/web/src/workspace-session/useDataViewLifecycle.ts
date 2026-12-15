@@ -2,7 +2,7 @@ import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction }
 import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
 import { pageKey, parseEvidenceRoute } from "../evidence/route";
 import { sameAccess, sameMember } from "../shared/access";
-import { withRequestTimeout } from "../shared/timeouts";
+import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { deferFormAuthFailure, deferFormSessionChange, releaseDeferredFormSignIns } from "../ui/overlay/formAuthGuard";
 import { readEvidence } from "./readEvidence";
 import { accessFailure, isRoleRestricted } from "./selectors";
@@ -86,6 +86,8 @@ export function useDataViewLifecycle({
   setAttempt: Dispatch<SetStateAction<number>>;
 }) {
   const heldPageRef = useRef<HeldPage | undefined>(undefined);
+  /** Counts held role or scope changes; a later session check that finds the shown access again drops the held one. */
+  const heldSwitchSeq = useRef(0);
 
   useEffect(() => {
     if (!checkView) {
@@ -118,6 +120,17 @@ export function useDataViewLifecycle({
     inFlightDataControllerRef.current = controller;
     const active = () => !controller.signal.aborted && revision === scopeRevision.current;
     const signal = withRequestTimeout(controller.signal);
+    // A read that times out (a slow link busy with the app's own scripts, say) is read once more with a longer wait
+    // before the view says its data could not be refreshed.
+    const readWithRetry = async <T,>(read: (readSignal: AbortSignal) => Promise<T>): Promise<T> => {
+      try {
+        return await read(signal);
+      } catch (failure) {
+        const timedOut = failure instanceof DOMException && failure.name === "TimeoutError";
+        if (!timedOut || controller.signal.aborted) throw failure;
+        return read(withRequestTimeout(controller.signal, EXTENDED_REQUEST_TIMEOUT_MS));
+      }
+    };
 
     const settleInFlight = () => {
       if (inFlightDataSeq.current === requestSeq) {
@@ -238,7 +251,7 @@ export function useDataViewLifecycle({
         return;
       }
       if (targetView === "overview") {
-        const overview = await loadOverview(signal);
+        const overview = await readWithRetry((readSignal) => loadOverview(readSignal));
         settleInFlight();
         if (isSuperseded()) return;
         applyAuthorizedResult(overview.access, {
@@ -253,7 +266,7 @@ export function useDataViewLifecycle({
         const sameVisit = held !== undefined && held.attempt === attempt && held.revision === revision;
         // Only the opened check changed since the held page was read: read that check, not the page again.
         const reusable = sameVisit && held.key === key && held.search !== evidenceSearch ? held.page : undefined;
-        const read = await readEvidence(route, reusable, signal);
+        const read = await readWithRetry((readSignal) => readEvidence(route, reusable, readSignal));
         settleInFlight();
         if (isSuperseded()) return;
         if (read.kind === "invalid_cursor") {
@@ -331,6 +344,7 @@ export function useDataViewLifecycle({
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
           setSessionResolved(true);
+          heldSwitchSeq.current += 1;
           if (pendingSessionDenialRef.current && pendingSessionDenialRef.current.seq < sessionSeq) {
             pendingSessionDenialRef.current = undefined;
           }
@@ -347,8 +361,9 @@ export function useDataViewLifecycle({
         };
         // The same member's new role or scope waits for a drawer that holds typed input to close.
         const applySwitch = () => {
+          const held = ++heldSwitchSeq.current;
           if (access && sameMember(access, next) && deferFormSessionChange(() => {
-            if (revision === scopeRevision.current) switchSession();
+            if (revision === scopeRevision.current && held === heldSwitchSeq.current) switchSession();
           })) {
             return;
           }

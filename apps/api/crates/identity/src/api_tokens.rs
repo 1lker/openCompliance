@@ -270,7 +270,7 @@ pub(crate) async fn row(
     id: i64,
 ) -> Result<Option<ApiTokenRow>, sqlx::Error> {
     Ok(
-        sqlx::query_as::<_, StoredRow>(&row_statement("AND t.id = $2"))
+        sqlx::query_as::<_, StoredRow>(sqlx::AssertSqlSafe(&(row_statement("AND t.id = $2"))[..]))
             .bind(workspace)
             .bind(id)
             .fetch_optional(connection)
@@ -346,8 +346,8 @@ pub async fn list(
         .map(|after| token_id(after).map_err(|_| errors::invalid()))
         .transpose()?;
     let settings = settings(extension);
-    let mut tokens: Vec<ApiTokenRow> = sqlx::query_as::<_, StoredRow>(&row_statement(
-        "AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT $3",
+    let mut tokens: Vec<ApiTokenRow> = sqlx::query_as::<_, StoredRow>(sqlx::AssertSqlSafe(
+        &(row_statement("AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT $3"))[..],
     ))
     .bind(&actor.workspace_id)
     .bind(after)
@@ -513,11 +513,11 @@ pub async fn create(
     } else if let Some(own) = actor.contribution_scope() {
         // A creator whose contribution reaches only their own controls cannot target another
         // owner's control; it reads like a missing one.
-        sqlx::query_scalar::<_, i64>(&format!(
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM program_controls control
              WHERE control.workspace_id = $1 AND control.id = ANY($2) AND {owner} = $3",
             owner = current_control_owner("control"),
-        ))
+        )))
         .bind(&actor.workspace_id)
         .bind(&input.controls)
         .bind(own)

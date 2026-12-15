@@ -50,7 +50,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     );
 
     let templates = catalog["templates"].as_array().unwrap();
-    assert_eq!(templates.len(), 29);
+    assert_eq!(templates.len(), 32);
 
     let returned_ids: HashSet<&str> = templates
         .iter()
@@ -58,6 +58,10 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         .collect();
     let shipped_packs = [
         ("aicpa-soc2-security", "2017"),
+        ("aicpa-soc2-availability", "2017"),
+        ("aicpa-soc2-confidentiality", "2017"),
+        ("aicpa-soc2-processing-integrity", "2017"),
+        ("aicpa-soc2-privacy", "2017"),
         ("iso-iec-27001", "2022"),
         ("eu-gdpr", "2016-679"),
         ("tr-kvkk", "6698-2024"),
@@ -79,6 +83,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("ccpa-cpra", "2026"),
         ("nydfs-500", "23nycrr500-2023"),
         ("ftc-safeguards", "16cfr314-2024"),
+        ("pci-dss", "4.0.1"),
     ];
     let listed = || {
         shipped_packs.into_iter().flat_map(|(framework, edition)| {
@@ -88,7 +93,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     // Every policy a shipped pack lists is served, flagged as a shipped required policy, and no
     // other template carries the flag.
     let required_slugs: HashSet<&str> = listed().map(|item| item.policy.as_str()).collect();
-    assert_eq!(required_slugs.len(), 15);
+    assert_eq!(required_slugs.len(), 18);
     let flagged: HashSet<&str> = templates
         .iter()
         .filter(|template| template["inShippedRequiredPolicies"] == true)
@@ -128,12 +133,26 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
             );
         }
 
+        assert_eq!(
+            template["version"], 1,
+            "{id}: every template starts at version 1"
+        );
+        let guidance = template["guidance"].as_array().unwrap();
+        assert!(!guidance.is_empty(), "{id}: expected guidance notes");
+        for note in guidance {
+            assert!(
+                !content.contains(note.as_str().unwrap()),
+                "{id}: a guidance note is part of the policy text"
+            );
+        }
+
         let create = json!({
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": format!("from-{id}"),
             "title": title,
             "content": content,
+            "template": {"id": id, "version": 1},
         });
         let (created_status, created) = call(&app, POLICIES, Some(&operator), Some(create)).await;
         assert_eq!(created_status, StatusCode::CREATED, "{id}: {created}");
@@ -151,7 +170,108 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         .await;
         assert_eq!(detail_status, StatusCode::OK, "{id}: {detail}");
         assert_eq!(detail["currentRevision"]["content"], content);
+        assert_eq!(
+            detail["policy"]["template"],
+            json!({"id": id, "version": 1, "title": title, "latestVersion": 1}),
+            "{id}: the policy names the template version it was started from"
+        );
     }
+
+    // A retry with the same request ID but another template is a different request.
+    let first = &templates[0];
+    let retry = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": format!("from-{}", first["id"].as_str().unwrap()),
+        "title": first["title"],
+        "content": first["content"],
+        "template": {"id": templates[1]["id"], "version": 1},
+    });
+    assert_eq!(
+        call(&app, POLICIES, Some(&operator), Some(retry)).await,
+        (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
+    );
+    // Only a template this release ships, at the version it ships, can be named.
+    for template in [
+        json!({"id": "no-such-template", "version": 1}),
+        json!({"id": first["id"], "version": 2}),
+        json!({"id": first["id"], "version": 0}),
+    ] {
+        let create = json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "unknown-template",
+            "title": "Policy",
+            "content": "Text",
+            "template": template,
+        });
+        let (status, body) = call(&app, POLICIES, Some(&operator), Some(create)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{template}: {body}");
+    }
+    // A policy written from scratch names no template.
+    let blank = json!({
+        "workspaceId": workspace,
+        "memberId": "operator",
+        "requestId": "blank-policy",
+        "title": "Policy",
+        "content": "Text",
+    });
+    let (status, created) = call(&app, POLICIES, Some(&operator), Some(blank)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let policy_id = created["revision"]["policyId"].as_str().unwrap();
+    let (_, detail) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(detail["policy"]["template"], Value::Null);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/template-comparison"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a policy without a template has nothing to compare"
+    );
+
+    // The policy's text beside the template text this release ships: unchanged until edited.
+    let (_, list) = call(
+        &app,
+        &format!("{POLICIES}?q=Access%20Control"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    let from_template = list["policies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|policy| policy["template"]["id"] == "access-control-policy")
+        .expect("the register lists the template a policy came from");
+    assert_eq!(from_template["template"]["latestVersion"], 1);
+    let compared_id = from_template["id"].as_str().unwrap();
+    let (status, compared) = call(
+        &app,
+        &format!("{POLICIES}/{compared_id}/template-comparison"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compared}");
+    assert_eq!(compared["template"]["id"], "access-control-policy");
+    assert_eq!(compared["revision"]["revision"], 1);
+    let changes = compared["changes"].as_array().unwrap();
+    assert!(!changes.is_empty());
+    assert!(
+        changes.iter().all(|change| change["kind"] == "unchanged"),
+        "{compared}"
+    );
 
     let password_template = templates
         .iter()

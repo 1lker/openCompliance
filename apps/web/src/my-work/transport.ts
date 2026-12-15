@@ -195,6 +195,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   snowflake: "connectors",
   tenable_vm: "connectors",
   qualys_vmdr: "connectors",
+  fleet: "connectors",
   people_joins: "people-joins",
 };
 
@@ -252,9 +253,18 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     || (canMoveDueDate !== undefined && typeof canMoveDueDate !== "boolean")) {
     throw new MyWorkScopeError();
   }
+  // Older queues and standalone checks have no account. Never infer one from the subject.
+  const account = value.checkAccount;
+  const checkAccount = (kind === "failed_check" || kind === "insufficient_evidence")
+    && checkId && !selfReported
+    && isRecord(account) && isText(account.provider) && Object.hasOwn(connectionViews, account.provider)
+    && isText(account.targetId) && typeof account.targetName === "string" && !account.targetName.includes("\0")
+    ? { provider: account.provider as ConnectorProvider, targetId: account.targetId, targetName: account.targetName }
+    : undefined;
   const decodedOwner = decodeOwner(owner);
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    ...(checkAccount ? { checkAccount } : {}),
     ...(selfReported ? { selfReported } : {}),
     ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),
     ...(typeof ownerActive === "boolean" ? { ownerActive } : {}),
@@ -519,6 +529,8 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
       const pack = parsePackKey(item.parentId);
       return pack ? workspaceHref("frameworks", { pack: packKey(pack) }) : workspaceHref("frameworks");
     }
+    case "responsibilities_assigned":
+      return workspaceHref("responsibilities");
     case "reviews_scheduled":
     case "evidence_collected":
       return workspaceHref("controls");

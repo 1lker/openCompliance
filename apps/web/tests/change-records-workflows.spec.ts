@@ -12,7 +12,7 @@ import type {
 import type { EvidenceDocument } from "../src/evidence-documents/transport";
 import { person } from "./support/people";
 import { dismissToasts, notifications } from "./support/toast";
-import { expectGroupUnanswered } from "./support/submitReason";
+import { expectBlockedWithDescribedReason, expectGroupUnanswered } from "./support/submitReason";
 
 const workspaceId = "northwind-changes";
 const programManagement = { capability: "program_management", reach: "workspace" } as const;
@@ -1095,7 +1095,7 @@ test("CSV import previews invalid/new/duplicate rows, imports records, and re-im
   expect(api.changes.size).toBe(2);
 });
 
-test("Back after a refused CSV import keeps the recovery banner", async ({ page }) => {
+test("Back waits while a refused CSV import holds the drawer, and the preview and recovery banner stay", async ({ page }) => {
   await installWorkflowApi(page, { initialAccess: operatorPriya });
   await page.route("**/api/changes/imports", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
 
@@ -1113,8 +1113,9 @@ test("Back after a refused CSV import keeps the recovery banner", async ({ page 
   const banner = drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
   await expect(banner).toBeVisible();
 
-  await drawer.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(drawer.getByRole("textbox", { name: /^Source name/ })).toHaveValue("Jira");
+  // Leaving the preview would settle the refusal and close the drawer, so Back says it is unavailable instead.
+  await expectBlockedWithDescribedReason(drawer.getByRole("button", { name: "Back", exact: true }));
+  await expect(drawer.getByRole("button", { name: "Import changes", exact: true })).toBeEnabled();
   await expect(banner).toBeVisible();
 });
 

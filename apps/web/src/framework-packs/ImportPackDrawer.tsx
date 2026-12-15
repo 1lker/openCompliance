@@ -63,7 +63,41 @@ export const problemText: Record<PackProblem["code"], string> = {
   invalid_review_interval: "Review interval must be monthly, quarterly, half-yearly or yearly",
   unknown_requirement: "No active framework has this requirement",
   ambiguous_requirement: "More than one active framework has this requirement",
+  unreadable_publisher_file: "This is not the publisher's file in a form Open Compliance reads",
 };
+
+type Publisher = Extract<ImportSource, { format: "publisher" }>["publisher"];
+type FileFormat = "csv" | "json" | Publisher;
+
+/** Publisher files, read as the publisher ships them. Their licences let a workspace use them but not let us ship them. */
+const publisherFiles: Record<Publisher, { accept: string; description: string }> = {
+  bsi_c5: {
+    accept: ".zip,application/zip",
+    description: "The BSI's machine-readable C5 archive (C5_machine_readable.zip), unchanged, as downloaded from bsi.bund.de. Its content stays in this workspace.",
+  },
+  iso_iec_42001: {
+    accept: ".epub,application/epub+zip",
+    description: "Choose your licensed English ISO/IEC 42001:2023 EPUB. Only clauses 4 to 10 are imported. Annexes are excluded. The content stays in this workspace.",
+  },
+  vda_isa: {
+    accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    description: "The VDA ISA workbook (such as isa2027-en.xlsx), unchanged, as downloaded from enx.com or vda.de. Its content stays in this workspace.",
+  },
+};
+
+function isPublisherFormat(format: string): format is Publisher {
+  return Object.hasOwn(publisherFiles, format);
+}
+
+/** Base64 of a file's bytes, in chunks small enough for String.fromCharCode. */
+async function base64Of(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
+}
 
 const policyProblemCodes: ReadonlySet<PackProblem["code"]> = new Set<PackProblem["code"]>([
   "unknown_policy_need",
@@ -80,7 +114,8 @@ function isPolicyProblem(problem: PackProblem) {
 }
 
 // A JSON pack's problems count requirements or required policies; only an unreadable file points at a line.
-function problemPlaceParts(problem: PackProblem, format: "csv" | "json") {
+function problemPlaceParts(problem: PackProblem, format: FileFormat) {
+  if (isPublisherFormat(format)) return problem.field ? [`Part ${problem.field}`] : [];
   const position = !problem.line ? ""
     : format !== "json" || problem.code === "malformed_file" ? `Line ${problem.line}`
     : isPolicyProblem(problem) ? `Policy ${problem.line}` : `Requirement ${problem.line}`;
@@ -94,7 +129,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
   onImported: (pack: PackSummary) => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
-  const [format, setFormat] = useState<"csv" | "json">("csv");
+  const [format, setFormat] = useState<FileFormat>("csv");
   const [file, setFile] = useState<File | null>(null);
   const [framework, setFramework] = useState("");
   const [name, setName] = useState("");
@@ -133,6 +168,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
 
   async function source(): Promise<ImportSource | undefined> {
     if (!file) return undefined;
+    if (isPublisherFormat(format)) return { format: "publisher", publisher: format, content: await base64Of(file) };
     const content = await file.text();
     return format === "json" ? { format, content } : { format, content, framework, name, edition, sourceNote, licenceNote };
   }
@@ -155,7 +191,9 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     }
   }
 
-  const missing = !file ? "Choose a file to check." : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
+  const missing = !file ? "Choose a file to check."
+    : format === "iso_iec_42001" && file.size >= 1.5 * 1024 * 1024 ? "Choose an EPUB smaller than 1.5 MiB."
+    : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
     ? "Fill in the framework details." : "";
   const valid = preview && preview.problems.length === 0;
 
@@ -166,14 +204,21 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
       isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
       <RadioList label="File format" value={format} orientation="horizontal" isDisabled={busy}
-        onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); changed(); }}>
+        onChange={(value) => {
+          setFormat(value === "json" || isPublisherFormat(value) ? value : "csv");
+          setFile(null);
+          changed();
+        }}>
         <RadioListItem value="csv" label="CSV" />
         <RadioListItem value="json" label="Pack file (JSON)" />
+        <RadioListItem value="bsi_c5" label="BSI C5 archive" />
+        <RadioListItem value="vda_isa" label="VDA ISA workbook" />
+        <RadioListItem value="iso_iec_42001" label="ISO/IEC 42001 EPUB" />
       </RadioList>
       <FileInput key={openSession} label="File" value={file} isDisabled={busy}
-        accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-        description={format === "csv"
-          ? "Columns: identifier, title, parent. A header row is optional."
+        accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
+        description={isPublisherFormat(format) ? publisherFiles[format].description
+          : format === "csv" ? "Columns: identifier, title, parent. A header row is optional."
           : "Fields: formatVersion (1 or 2), framework, name, edition, sourceNote, licenceNote and requirements."}
         onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
       {format === "json" && (

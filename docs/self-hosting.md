@@ -35,7 +35,7 @@ OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24) \
 
 Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
 
-The demo serves only its synthetic workspace. Run it with the provider settings unset. Its startup leaves stored authentication policy intact. Regular workspaces require a session to read or export evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
+The demo serves only its synthetic workspace. Run it with the provider settings unset. It answers only on a loopback address unless you set `PUBLIC_DEMO_HOSTED=true` and an HTTPS `APP_ORIGIN`, for a demo that others reach over the internet; without `DEMO_DATA` or over plain HTTP the server refuses to start. Its startup leaves stored authentication policy intact. Regular workspaces require a session to read or export evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
 
 When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
 

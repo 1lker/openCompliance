@@ -57,6 +57,7 @@ import {
   type DatadogRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const DATADOG_MARK = { kind: "connector", id: "datadog" } as const;
 
@@ -471,12 +472,7 @@ export default function DatadogConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={DATADOG_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Datadog connection is not available"
-          description="Only an operator of this workspace can see the Datadog connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
@@ -503,7 +499,7 @@ export default function DatadogConnection({ access }: {
           provider="datadog"
           labelledBy={headingId}
           access={access}
-          consequence="Log retention, archive, and detection rule checks cannot run until the server administrator connects a Datadog site with operator-managed API and application key files."
+          consequence="Log retention, archive, and detection rule checks cannot run until an administrator connects a Datadog site with operator-managed API and application key files."
           permissions={(
             <DatadogAccessRegion
               permissions={connection.permissions}

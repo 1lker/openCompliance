@@ -13,6 +13,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { postOwnerBatch, type OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 
 export type Vendor = components["schemas"]["Vendor"];
 export type VendorOwnerRef = components["schemas"]["PersonRef"];
@@ -38,6 +39,8 @@ export type VendorChange = components["schemas"]["VendorChange"];
 export type DataDisposition = components["schemas"]["DataDisposition"];
 export type ReviewDecision = components["schemas"]["VendorReviewDecision"];
 export type VendorFields = components["schemas"]["VendorFields"];
+export type VendorSignalSummary = components["schemas"]["VendorSignalSummary"];
+export type ReviewSignals = components["schemas"]["ReviewSignals"];
 export type VendorView = "all" | "subprocessors";
 export type VendorCatalog = components["schemas"]["VendorCatalogResponse"];
 export type CatalogVendor = components["schemas"]["CatalogVendor"];
@@ -90,6 +93,14 @@ export const statusLabels: Record<VendorStatus, string> = {
 
 export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };
 
+/** How often a tier's vendors are reviewed, as the tier drawer and its confirmation say it. */
+export const reviewIntervalLabels: Record<components["schemas"]["ReviewInterval"], string> = {
+  monthly: "Every month",
+  quarterly: "Every quarter",
+  half_yearly: "Every half year",
+  yearly: "Every year",
+};
+
 export const decisionLabels: Record<ReviewDecision, string> = {
   continue: "Continue",
   continue_with_conditions: "Continue with conditions",
@@ -117,51 +128,64 @@ async function readJson(response: Response): Promise<unknown> {
   throw await readApiError(response);
 }
 
-const VALID_TIERS: readonly VendorTier[] = ["low", "medium", "high"];
-const VALID_DATA_SHARED: readonly DataShared[] = ["none", "internal", "personal", "special_category"];
-const VALID_PROCESSING_ROLES: readonly ProcessingRole[] = ["none", "processor", "subprocessor"];
-const VALID_STATUSES: readonly VendorStatus[] = ["proposed", "approved", "in_use", "ended"];
-const VALID_CHANGES: readonly VendorChange[] = ["created", "edited", "tiered", "approved", "in_use", "reviewed", "ended", "reopened"];
-const VALID_DISPOSITIONS: readonly DataDisposition[] = ["returned", "deleted"];
-const VALID_REVIEW_STATES: readonly components["schemas"]["ReviewState"][] = ["not_scheduled", "upcoming", "due_soon", "overdue"];
-const VALID_CERTIFICATE_STATES: readonly components["schemas"]["CertificateState"][] = ["no_certificate", "valid", "expiring", "expired"];
-const VALID_REVIEW_INTERVALS: readonly components["schemas"]["ReviewInterval"][] = ["monthly", "quarterly", "half_yearly", "yearly"];
-const VALID_DECISIONS: readonly ReviewDecision[] = ["continue", "continue_with_conditions", "end_relationship"];
-const VALID_REMEDIATION_STATUSES: readonly components["schemas"]["FindingRemediationStatus"][] = ["open", "fixed", "verified"];
-const VALID_SEVERITIES: readonly components["schemas"]["Severity"][] = ["critical", "high", "medium", "low"];
-const VALID_VENDOR_CATEGORIES: readonly VendorCategory[] = [
-  "ai-providers",
-  "analytics-and-product",
-  "cloud-infrastructure",
-  "communication-and-email-delivery",
-  "crm-support-and-marketing",
-  "data-and-databases",
-  "developer-and-code",
-  "e-signature-and-documents",
-  "identity-and-access",
-  "monitoring-and-incident",
-  "payments-and-finance",
-  "people-hr-and-recruiting",
-  "productivity-and-collaboration",
-  "security-and-endpoint",
-];
-const VALID_CERTIFICATION_ACCESS: readonly components["schemas"]["CertificationAccess"][] = [
-  "public",
-  "trust-portal",
-  "on-request",
-  "gated",
-];
-const VALID_EXAMINED_KINDS: readonly ExaminedKind[] = ["report", "questionnaire", "certificate"];
-const VALID_ANSWER_TYPES: readonly AnswerType[] = [
-  "short_text",
-  "yes_no",
-  "yes_no_na",
-  "single_choice",
-  "multi_choice",
-  "date",
-  "document_or_url",
-];
-const VALID_CONDITION_OPERATORS: readonly ConditionOperator[] = ["eq", "in"];
+/**
+ * Every value of a union, from a record keyed by all of them: a value added to the API contract fails to compile here
+ * until it is listed, so a decoder never refuses a value the contract allows. Label maps serve where there is one.
+ */
+function everyValue<T extends string>(values: Record<T, unknown>): readonly T[] {
+  return Object.keys(values) as T[];
+}
+
+const VALID_TIERS = everyValue(tierLabels);
+const VALID_DATA_SHARED = everyValue(dataSharedLabels);
+const VALID_PROCESSING_ROLES = everyValue(processingRoleLabels);
+const VALID_STATUSES = everyValue(statusLabels);
+const VALID_CHANGES = everyValue(changeLabels);
+const VALID_DISPOSITIONS = everyValue(dispositionLabels);
+const VALID_DECISIONS = everyValue(decisionLabels);
+const VALID_EXAMINED_KINDS = everyValue(examinedKindNouns);
+const VALID_REVIEW_STATES = everyValue<components["schemas"]["ReviewState"]>({
+  not_scheduled: true, upcoming: true, due_soon: true, overdue: true,
+});
+const VALID_CERTIFICATE_STATES = everyValue<components["schemas"]["CertificateState"]>({
+  no_certificate: true, valid: true, expiring: true, expired: true,
+});
+const VALID_REVIEW_INTERVALS = everyValue<components["schemas"]["ReviewInterval"]>({
+  monthly: true, quarterly: true, half_yearly: true, yearly: true,
+});
+const VALID_REMEDIATION_STATUSES = everyValue<components["schemas"]["FindingRemediationStatus"]>({
+  open: true, fixed: true, verified: true,
+});
+const VALID_SEVERITIES = everyValue<components["schemas"]["Severity"]>({ critical: true, high: true, medium: true, low: true });
+const VALID_VENDOR_CATEGORIES = everyValue<VendorCategory>({
+  "ai-providers": true,
+  "analytics-and-product": true,
+  "cloud-infrastructure": true,
+  "communication-and-email-delivery": true,
+  "crm-support-and-marketing": true,
+  "data-and-databases": true,
+  "developer-and-code": true,
+  "e-signature-and-documents": true,
+  "identity-and-access": true,
+  "monitoring-and-incident": true,
+  "payments-and-finance": true,
+  "people-hr-and-recruiting": true,
+  "productivity-and-collaboration": true,
+  "security-and-endpoint": true,
+});
+const VALID_CERTIFICATION_ACCESS = everyValue<components["schemas"]["CertificationAccess"]>({
+  public: true, "trust-portal": true, "on-request": true, gated: true,
+});
+const VALID_ANSWER_TYPES = everyValue<AnswerType>({
+  short_text: true,
+  yes_no: true,
+  yes_no_na: true,
+  single_choice: true,
+  multi_choice: true,
+  date: true,
+  document_or_url: true,
+});
+const VALID_CONDITION_OPERATORS = everyValue<ConditionOperator>({ eq: true, in: true });
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 
 function decodeAccess(value: unknown): WorkspaceAccess {
@@ -278,7 +302,17 @@ function decodeVendor(value: unknown): Vendor {
     tierAssessedOn: value.tierAssessedOn,
     trustPageUrl: value.trustPageUrl,
     website: value.website,
+    ...(value.publicSignals != null ? { publicSignals: decodeSignalSummary(value.publicSignals) } : {}),
   };
+}
+
+/** Decodes a vendor's signal summary, or undefined when the payload carries none. */
+export function decodeSignalSummary(value: unknown): VendorSignalSummary | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value) || !isNonNegativeSafeInteger(value.met) || !isNonNegativeSafeInteger(value.total) || value.met > value.total) {
+    throw new ApiError(500);
+  }
+  return { met: value.met, total: value.total };
 }
 
 function decodeTierOption(value: unknown): components["schemas"]["TierOption"] {
@@ -410,6 +444,18 @@ function decodeVendorCertificate(value: unknown): components["schemas"]["VendorC
   };
 }
 
+/** What a review kept of the vendor's public signals; null when it kept none. */
+function decodeReviewSignals(value: unknown): ReviewSignals | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) throw new ApiError(500);
+  const { met, total, readAt } = value;
+  if (!isNonNegativeSafeInteger(met) || !isNonNegativeSafeInteger(total) || met > total) throw new ApiError(500);
+  if (readAt === null) return { met, total, readAt };
+  if (!isTimestamp(readAt)) throw new ApiError(500);
+  return { met, total, readAt };
+}
+
+
 function decodeVendorReview(value: unknown): VendorReview {
   if (
     !isRecord(value)
@@ -437,6 +483,7 @@ function decodeVendorReview(value: unknown): VendorReview {
     reviewer: decodePersonRef(value.reviewer),
     decision: value.decision,
     decisionNotes: value.decisionNotes,
+    publicSignals: decodeReviewSignals(value.publicSignals),
     documentsNotShared: value.documentsNotShared,
     report: value.report === null ? null : decodeExaminedDocument(value.report),
     questionnaire: value.questionnaire === null ? null : decodeExaminedDocument(value.questionnaire),
@@ -1011,6 +1058,26 @@ export async function changeVendor(
   }, signal);
   if (!isRecord(payload)) throw new ApiError(500);
   return { vendor: decodeVendor(payload.vendor) };
+}
+
+/** Moves up to one page of vendors to one owner, each in a new revision; ended vendors and ones already theirs are skipped. */
+export function reassignVendorOwners(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<OwnerBatchOutcome<"unchanged" | "ended">> {
+  return postOwnerBatch({
+    path: "/api/vendors/reassign-owner",
+    idsField: "vendorIds",
+    reasons: ["unchanged", "ended"],
+    access,
+    ids,
+    ownerMemberId,
+    requestId,
+    signal,
+  });
 }
 
 /** Refusal reasons the review drawer shows on the field they belong to instead of in the banner. */

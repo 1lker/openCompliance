@@ -27,7 +27,9 @@ pub mod updates;
 pub fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
     library::require_valid()?;
     super::starter_risks::require_valid()?;
+    super::responsibilities::require_valid()?;
     super::evidence_items::shipped::require_valid()?;
+    super::audit_request_lists::require_valid()?;
     import::configure()
 }
 
@@ -170,11 +172,11 @@ async fn map_requirements(
     }
     // Every code must name a requirement controls can be mapped to (not a section) in the
     // workspace's copy of the pack; mappings that already exist are kept.
-    let mappable = sqlx::query_scalar::<_, i64>(&format!(
+    let mappable = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = ANY($3)
            AND NOT {REQUIREMENT_IS_SECTION}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(codes)

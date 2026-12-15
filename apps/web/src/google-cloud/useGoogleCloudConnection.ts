@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { ApiError } from "../shared/apiError";
+import { collectionRefusals } from "../connectors/CollectionNotice";
+import { ApiError, apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { googleCloudConnectionQuery, googleCloudKeys } from "./queries";
 import {
@@ -39,7 +40,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
 
   const { mutate: mutateVerify, isPending: verifying } = useMutation({
     mutationFn: () => verifyConnection(access),
-    // A verify in flight or one that fails must not leave an earlier verify's identity on screen.
+    // Clear the earlier verify's whole result, so a verify in flight or one that fails shows none of it.
     onMutate: () => setVerification(null),
     onSuccess: (result) => {
       setVerification(result);
@@ -51,6 +52,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     mutateVerify(undefined, {
       onError: (error) => {
         if (error instanceof ControlScopeError) onAccessChange();
+        else if (apiErrorCode(error) === "connector_disconnected") toast.failed(collectionRefusals.get("connector_disconnected")!);
         else toast.failed("Connection not verified", { retry: verify });
       },
     });
@@ -67,6 +69,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     mutateRun(undefined, {
       onError: (error) => {
         if (error instanceof ControlScopeError) onAccessChange();
+        else if (apiErrorCode(error) === "connector_disconnected") toast.failed(collectionRefusals.get("connector_disconnected")!);
         else if (error instanceof ApiError && error.status === 409) toast.failed("A run is already in progress");
         else toast.failed("Run not started", { retry: run });
       },

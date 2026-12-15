@@ -69,3 +69,52 @@ test("Tab stays inside a peek while it covers the list below 1024 px, and closin
   await expect(peek).toHaveCount(0);
   await expect(row).toBeFocused();
 });
+
+test("a covering peek's own menu takes Tab and arrow keys, and closing it returns focus inside the peek", { tag: "@tablet" }, async ({ page }) => {
+  const covering = (page.viewportSize()?.width ?? 1440) < 1024;
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+
+  await page.goto("/controls");
+  await page.getByRole("main").getByRole("link", { name: control.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: control.title, exact: true });
+  await expect(peek).toBeVisible();
+  await waitForFiniteAnimations(page);
+
+  const menuButton = peek.getByRole("button", { name: `Actions for ${control.title}`, exact: true });
+  await menuButton.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  const items = menu.getByRole("menuitem");
+  await expect(items).toHaveCount(2);
+
+  // The trap that holds a covering peek yields to the peek's own menu: arrow keys move between its items.
+  await expect.poll(() => menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  await expect(items.nth(1)).toBeFocused();
+
+  // Escape closes only the menu; focus goes back to its button inside the peek, and the peek stays open.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(peek).toBeVisible();
+  await expect(menuButton).toBeFocused();
+
+  // Tab from an open menu closes it and leaves focus inside the peek while the peek covers the list.
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  // The reopened menu takes focus before Tab is pressed, so Tab acts on the menu and not on its button.
+  await expect.poll(() => menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeHidden();
+  await expect(peek).toBeVisible();
+  if (covering) {
+    await expect.poll(() => peek.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+    expect(await pressThrough(page, peek, "Tab"), "Tab stays inside the covering peek after its menu closed").not.toContain(false);
+  }
+});

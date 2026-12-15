@@ -6,7 +6,7 @@
 //! documents and, when enabled, only the public subprocessor fields named by IAN-311.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     response::Response,
@@ -21,17 +21,29 @@ use crate::{
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents,
-    limits::{BODY_LIMIT_16K, TEXT_MAX, TITLE_MAX},
+    limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, TEXT_MAX, TITLE_MAX},
+    outbound_mail::Mailer,
     people::{PersonRef, person_json},
     route_guard, valid_id,
-    validation::{optional_text, positive_id, text},
+    validation::{multiline_text, optional_text, positive_id, text},
     vendors::{ProcessingRole, VendorStatus},
 };
 
+pub mod access_requests;
+pub mod extras;
 pub mod pages;
+
+use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
 pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
+/// Maximum JSON request body size of a settings update, which may carry the confidentiality terms.
+pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K;
+/// Longest confidentiality terms (NDA) text, in Unicode scalar values.
+pub const NDA_TEXT_MAX: usize = 10_000;
+/// Default and bounds of how many days an approved access request stays open.
+pub const DEFAULT_ACCESS_DAYS: i32 = 30;
+pub const MAX_ACCESS_DAYS: i32 = 365;
 
 const DEFAULT_TITLE: &str = "Trust Center";
 const DIGEST_PREFIX: &str = "sha256:";
@@ -50,6 +62,29 @@ pub(crate) enum TrustCenterDocumentStatus {
     Withdrawn,
 }
 
+/// Who may download a published Trust Center document.
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum TrustCenterDocumentAccess {
+    /// Anyone with the page can download it.
+    #[default]
+    Public,
+    /// Visitors see it listed and download it only through an approved access request.
+    OnRequest,
+}
+
+impl TrustCenterDocumentAccess {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::OnRequest => "on_request",
+        }
+    }
+}
+
 /// Workspace Trust Center display and subprocessor publication settings.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +97,27 @@ pub(crate) struct TrustCenterSettings {
     #[schema(required = true)]
     summary: Option<String>,
     subprocessors_enabled: bool,
+    /// Whether the public page lists the workspace's active frameworks.
+    frameworks_enabled: bool,
+    /// Confidentiality terms a visitor accepts before opening documents shared on request.
+    #[schema(required = true)]
+    nda_text: Option<String>,
+    /// Version of `ndaText`; it goes up each time the text changes.
+    #[schema(required = true)]
+    nda_version: Option<i32>,
+    /// Days an approved access request stays open, unless the approver picks another length.
+    access_days: i32,
+    /// Address visitors write to with security questions.
+    #[schema(required = true)]
+    contact_email: Option<String>,
+    /// The organisation's privacy notice.
+    #[schema(required = true)]
+    privacy_url: Option<String>,
+    /// The organisation's own links, in the order the page lists them.
+    links: Vec<TrustCenterLink>,
+    /// Work domains whose access requests are approved on arrival and their link emailed. Used
+    /// only while the server can send email.
+    auto_approve_domains: Vec<String>,
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -84,6 +140,9 @@ pub(crate) struct TrustCenterDocument {
     public_title: String,
     #[schema(required = true)]
     public_summary: Option<String>,
+    access: TrustCenterDocumentAccess,
+    /// Downloads recorded since publication, anonymous and through access requests.
+    download_count: i64,
     status: TrustCenterDocumentStatus,
     published_at: DateTime<Utc>,
     published_by: PersonRef,
@@ -120,6 +179,13 @@ pub struct TrustCenterOverview {
     published_count: i64,
     withdrawn_count: i64,
     subprocessors: Vec<PublicSubprocessor>,
+    /// Active frameworks the public page lists when `settings.frameworksEnabled` is on, with the
+    /// status and certificate it shows for each.
+    frameworks: Vec<TrustCenterFramework>,
+    /// Access requests waiting for a decision.
+    pending_request_count: i64,
+    /// Whether the server can email an access link, which approving by domain needs.
+    email_available: bool,
 }
 
 fn deserialize_optional_nullable<'de, D>(
@@ -145,6 +211,35 @@ pub struct UpdateTrustCenterSettings {
     #[serde(default, deserialize_with = "deserialize_optional_nullable")]
     #[schema(value_type = Option<String>)]
     summary: Option<Option<String>>,
+    /// Whether the public page lists active frameworks; omitted preserves the current choice.
+    #[serde(default)]
+    frameworks_enabled: Option<bool>,
+    /// Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted
+    /// preserves them. A changed text becomes a new version.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    nda_text: Option<Option<String>>,
+    /// Days an approved request stays open by default, 1 to 365; omitted preserves the current length.
+    #[serde(default)]
+    access_days: Option<i32>,
+    /// Address visitors write to; null or blank removes it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    contact_email: Option<Option<String>>,
+    /// An `https://` privacy notice; null or blank removes it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    privacy_url: Option<Option<String>>,
+    /// The full list of links, in order; omitted preserves it.
+    #[serde(default)]
+    links: Option<Vec<TrustCenterLink>>,
+    /// The full list of work domains approved on arrival; omitted preserves it.
+    #[serde(default)]
+    auto_approve_domains: Option<Vec<String>>,
+    /// What the page says about each active framework; omitted preserves it. A framework left out
+    /// is listed by name only.
+    #[serde(default)]
+    frameworks: Option<Vec<FrameworkSetting>>,
 }
 
 /// Response after updating Trust Center settings.
@@ -177,6 +272,9 @@ pub struct PublishTrustCenterDocument {
     /// or `restricted` evidence document publicly on the Trust Center.
     #[serde(default)]
     confirm_non_public_disclosure: bool,
+    /// Who may download it; defaults to anyone.
+    #[serde(default)]
+    access: TrustCenterDocumentAccess,
 }
 
 /// Response after publishing or withdrawing a Trust Center document.
@@ -208,6 +306,9 @@ pub struct UpdateTrustCenterDocument {
     /// `internal`, `confidential`, or `restricted` evidence document.
     #[serde(default)]
     confirm_non_public_disclosure: bool,
+    /// Who may download it; omitted preserves the current choice.
+    #[serde(default)]
+    access: Option<TrustCenterDocumentAccess>,
 }
 
 /// Request body to withdraw a published Trust Center document immediately.
@@ -230,7 +331,10 @@ pub(crate) struct PublicTrustCenterDocument {
     content_type: String,
     size_bytes: i64,
     published_at: DateTime<Utc>,
-    download_path: String,
+    access: TrustCenterDocumentAccess,
+    /// Anonymous download path; null for a document shared on request.
+    #[schema(required = true)]
+    download_path: Option<String>,
 }
 
 /// Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors.
@@ -246,6 +350,17 @@ pub struct PublicTrustCenter {
     documents: Vec<PublicTrustCenterDocument>,
     subprocessors_enabled: bool,
     subprocessors: Vec<PublicSubprocessor>,
+    /// Active frameworks, listed only when the workspace chose to show them.
+    frameworks: Vec<PublicFramework>,
+    /// Whether a visitor must accept confidentiality terms before opening documents shared on request.
+    nda_required: bool,
+    /// Address visitors write to with security questions.
+    #[schema(required = true)]
+    contact_email: Option<String>,
+    /// The organisation's privacy notice.
+    #[schema(required = true)]
+    privacy_url: Option<String>,
+    links: Vec<TrustCenterLink>,
 }
 
 #[derive(FromRow)]
@@ -253,6 +368,13 @@ struct StoredSettings {
     title: String,
     summary: Option<String>,
     subprocessors_enabled: bool,
+    frameworks_enabled: bool,
+    nda_text: Option<String>,
+    nda_version: Option<i32>,
+    access_days: i32,
+    contact_email: Option<String>,
+    privacy_url: Option<String>,
+    auto_approve_domains: Vec<String>,
     updated_at: DateTime<Utc>,
     #[sqlx(json)]
     updated_by: PersonRef,
@@ -270,6 +392,8 @@ struct StoredDocument {
     digest: String,
     public_title: String,
     public_summary: Option<String>,
+    access: TrustCenterDocumentAccess,
+    download_count: i64,
     published_at: DateTime<Utc>,
     #[sqlx(json)]
     published_by: PersonRef,
@@ -299,6 +423,8 @@ impl From<StoredDocument> for TrustCenterDocument {
             digest: row.digest,
             public_title: row.public_title,
             public_summary: row.public_summary,
+            access: row.access,
+            download_count: row.download_count,
             status,
             published_at: row.published_at,
             published_by: row.published_by,
@@ -319,10 +445,12 @@ struct StoredPublicDocument {
     content_type: String,
     size_bytes: i64,
     published_at: DateTime<Utc>,
+    access: TrustCenterDocumentAccess,
 }
 
 #[derive(FromRow)]
 struct StoredDownload {
+    document_version: i32,
     content_digest: String,
     content_type: String,
     file_name: String,
@@ -355,7 +483,11 @@ fn document_select_sql() -> String {
         "SELECT t.id, t.document_id::text AS document_id, d.title AS document_title,
                 t.document_version, v.file_name, v.content_type, v.size_bytes,
                 '{DIGEST_PREFIX}' || t.content_digest AS digest,
-                t.public_title, t.public_summary, t.published_at,
+                t.public_title, t.public_summary, t.access,
+                (SELECT coalesce(sum(dl.downloads), 0) FROM trust_center_document_downloads dl
+                 WHERE (dl.workspace_id, dl.trust_center_document_id) = (t.workspace_id, t.id))
+                    AS download_count,
+                t.published_at,
                 {published_by} AS published_by, t.updated_at,
                 {updated_by} AS updated_by, t.withdrawn_at,
                 {withdrawn_by} AS withdrawn_by
@@ -378,17 +510,22 @@ async fn load_settings(
 ) -> Result<TrustCenterSettings, AppError> {
     let public_url = public_url(access, workspace_id);
     let statement = format!(
-        "SELECT s.title, s.summary, s.subprocessors_enabled, s.updated_at,
+        "SELECT s.title, s.summary, s.subprocessors_enabled, s.frameworks_enabled,
+                n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
+                s.privacy_url, s.auto_approve_domains, s.updated_at,
                 {updated_by} AS updated_by
          FROM trust_center_settings s
+         LEFT JOIN trust_center_nda_versions n
+           ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
          WHERE s.workspace_id = $1",
         updated_by = person_json("s.workspace_id", "s.updated_by_member_id"),
     );
-    let stored = sqlx::query_as::<_, StoredSettings>(&statement)
+    let stored = sqlx::query_as::<_, StoredSettings>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
-        .fetch_optional(connection)
+        .fetch_optional(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
+    let links = extras::load_links(connection, workspace_id).await?;
     Ok(match stored {
         Some(row) => TrustCenterSettings {
             slug: workspace_id.to_owned(),
@@ -396,6 +533,14 @@ async fn load_settings(
             title: row.title,
             summary: row.summary,
             subprocessors_enabled: row.subprocessors_enabled,
+            frameworks_enabled: row.frameworks_enabled,
+            nda_text: row.nda_text,
+            nda_version: row.nda_version,
+            access_days: row.access_days,
+            contact_email: row.contact_email,
+            privacy_url: row.privacy_url,
+            links,
+            auto_approve_domains: row.auto_approve_domains,
             updated_at: Some(row.updated_at),
             updated_by: Some(row.updated_by),
         },
@@ -405,6 +550,14 @@ async fn load_settings(
             title: DEFAULT_TITLE.to_owned(),
             summary: None,
             subprocessors_enabled: false,
+            frameworks_enabled: false,
+            nda_text: None,
+            nda_version: None,
+            access_days: DEFAULT_ACCESS_DAYS,
+            contact_email: None,
+            privacy_url: None,
+            links,
+            auto_approve_domains: Vec::new(),
             updated_at: None,
             updated_by: None,
         },
@@ -413,9 +566,9 @@ async fn load_settings(
 
 /// The `WHERE` condition that selects the vendors a Trust Center lists as subprocessors from
 /// `vendor_current v`: the workspace's subprocessors that are in use. `workspace` is an SQL
-/// expression for the workspace ID. The page lists exactly these ([`load_subprocessors`]) and the
+/// expression for the workspace ID, a literal in the code (`'static`), never request input. The page lists exactly these ([`load_subprocessors`]) and the
 /// sitemaps ask whether there is one, so the two cannot drift apart.
-pub(crate) fn listed_subprocessor_condition(workspace: &str) -> String {
+pub(crate) fn listed_subprocessor_condition(workspace: &'static str) -> String {
     format!(
         "v.workspace_id = {workspace}
            AND v.processing_role = 'subprocessor'
@@ -434,7 +587,7 @@ async fn load_subprocessors(
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
         listed_subprocessor_condition("$1")
     );
-    sqlx::query_as::<_, PublicSubprocessor>(&statement)
+    sqlx::query_as::<_, PublicSubprocessor>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .fetch_all(connection)
         .await
@@ -450,7 +603,7 @@ async fn load_document(
         "{} WHERE t.workspace_id = $1 AND t.id = $2",
         document_select_sql()
     );
-    let row = sqlx::query_as::<_, StoredDocument>(&statement)
+    let row = sqlx::query_as::<_, StoredDocument>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .bind(id)
         .fetch_optional(connection)
@@ -468,7 +621,7 @@ async fn load_document_by_request(
         "{} WHERE t.workspace_id = $1 AND t.published_by_member_id = $2 AND t.request_id = $3",
         document_select_sql()
     );
-    let row = sqlx::query_as::<_, StoredDocument>(&statement)
+    let row = sqlx::query_as::<_, StoredDocument>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(request_id)
@@ -489,6 +642,7 @@ async fn load_document_by_request(
 pub async fn overview(
     State(state): State<AppState>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
 ) -> Result<Json<TrustCenterOverview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let settings = load_settings(&mut tx, &state.access, &member.workspace_id).await?;
@@ -506,15 +660,25 @@ pub async fn overview(
         "{} WHERE t.workspace_id = $1 ORDER BY t.published_at DESC, t.id DESC",
         document_select_sql()
     );
-    let documents: Vec<TrustCenterDocument> = sqlx::query_as::<_, StoredDocument>(&list_sql)
-        .bind(&member.workspace_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .into_iter()
-        .map(TrustCenterDocument::from)
-        .collect();
+    let documents: Vec<TrustCenterDocument> =
+        sqlx::query_as::<_, StoredDocument>(sqlx::AssertSqlSafe(&list_sql[..]))
+            .bind(&member.workspace_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(TrustCenterDocument::from)
+            .collect();
     let subprocessors = load_subprocessors(&mut tx, &member.workspace_id).await?;
+    let frameworks = extras::load_frameworks(&mut tx, &member.workspace_id).await?;
+    let pending_request_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND status = 'pending'",
+    )
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrustCenterOverview {
         access: member,
@@ -524,6 +688,9 @@ pub async fn overview(
         published_count,
         withdrawn_count,
         subprocessors,
+        frameworks,
+        pending_request_count,
+        email_available: mailer.is_some(),
     }))
 }
 
@@ -546,34 +713,128 @@ pub async fn update_settings(
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
 
-    let existing: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT title, summary FROM trust_center_settings WHERE workspace_id = $1 FOR UPDATE",
+    #[derive(FromRow)]
+    struct Existing {
+        title: String,
+        summary: Option<String>,
+        frameworks_enabled: bool,
+        nda_text: Option<String>,
+        nda_version: Option<i32>,
+        access_days: i32,
+        contact_email: Option<String>,
+        privacy_url: Option<String>,
+        auto_approve_domains: Vec<String>,
+    }
+    // Serialize settings writes per workspace: the first save has no row to lock, and the NDA
+    // version number below must not be chosen twice.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('trust_center_settings:' || $1, 0))",
+    )
+    .bind(&member.workspace_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let existing: Option<Existing> = sqlx::query_as(
+        "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
+                s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains
+         FROM trust_center_settings s
+         LEFT JOIN trust_center_nda_versions n
+           ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
+         WHERE s.workspace_id = $1
+         FOR UPDATE OF s",
     )
     .bind(&member.workspace_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
 
-    let (existing_title, existing_summary) =
-        existing.unwrap_or_else(|| (DEFAULT_TITLE.to_owned(), None));
+    let existing = existing.unwrap_or_else(|| Existing {
+        title: DEFAULT_TITLE.to_owned(),
+        summary: None,
+        frameworks_enabled: false,
+        nda_text: None,
+        nda_version: None,
+        access_days: DEFAULT_ACCESS_DAYS,
+        contact_email: None,
+        privacy_url: None,
+        auto_approve_domains: Vec::new(),
+    });
     let title = match input.title.as_deref() {
         Some(raw) => text(raw, TITLE_MAX)?,
-        None => existing_title,
+        None => existing.title,
     };
     let summary = match input.summary {
-        None => existing_summary,
+        None => existing.summary,
         Some(None) => None,
         Some(Some(raw)) => optional_text(Some(&raw), TEXT_MAX)?,
+    };
+    let frameworks_enabled = input
+        .frameworks_enabled
+        .unwrap_or(existing.frameworks_enabled);
+    let access_days = match input.access_days {
+        Some(days) if (1..=MAX_ACCESS_DAYS).contains(&days) => days,
+        Some(_) => return Err(invalid()),
+        None => existing.access_days,
+    };
+    let contact_email = match input.contact_email {
+        None => existing.contact_email,
+        Some(raw) => extras::contact_email(raw.as_deref())?,
+    };
+    let privacy_url = match input.privacy_url {
+        None => existing.privacy_url,
+        Some(raw) => extras::https_url(raw.as_deref())?,
+    };
+    let auto_approve_domains = match input.auto_approve_domains {
+        None => existing.auto_approve_domains,
+        Some(raw) => extras::domains(raw)?,
+    };
+    let links = input.links.map(extras::links).transpose()?;
+    let nda_text = match input.nda_text {
+        None => existing.nda_text.clone(),
+        Some(None) => None,
+        Some(Some(raw)) if raw.trim().is_empty() => None,
+        Some(Some(raw)) => Some(multiline_text(
+            &raw,
+            NDA_TEXT_MAX,
+            ErrorCode::InvalidRequest,
+        )?),
+    };
+    let nda_version = if nda_text == existing.nda_text {
+        existing.nda_version
+    } else if let Some(body) = &nda_text {
+        let version: i32 = sqlx::query_scalar(
+            "INSERT INTO trust_center_nda_versions (workspace_id, version, body, recorded_by_member_id)
+             SELECT $1, coalesce(max(version), 0) + 1, $2, $3
+             FROM trust_center_nda_versions WHERE workspace_id = $1
+             RETURNING version",
+        )
+        .bind(&member.workspace_id)
+        .bind(body)
+        .bind(&member.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        Some(version)
+    } else {
+        None
     };
 
     sqlx::query(
         "INSERT INTO trust_center_settings
-             (workspace_id, title, summary, subprocessors_enabled, updated_by_member_id, updated_at)
-         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+             (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
+              nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
+              auto_approve_domains, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
                  subprocessors_enabled = EXCLUDED.subprocessors_enabled,
+                 frameworks_enabled = EXCLUDED.frameworks_enabled,
+                 nda_version = EXCLUDED.nda_version,
+                 access_days = EXCLUDED.access_days,
+                 contact_email = EXCLUDED.contact_email,
+                 privacy_url = EXCLUDED.privacy_url,
+                 auto_approve_domains = EXCLUDED.auto_approve_domains,
                  updated_by_member_id = EXCLUDED.updated_by_member_id,
                  updated_at = statement_timestamp()",
     )
@@ -581,10 +842,22 @@ pub async fn update_settings(
     .bind(&title)
     .bind(&summary)
     .bind(input.subprocessors_enabled)
+    .bind(frameworks_enabled)
+    .bind(nda_version)
+    .bind(access_days)
     .bind(&member.member_id)
+    .bind(&contact_email)
+    .bind(&privacy_url)
+    .bind(&auto_approve_domains)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    if let Some(links) = &links {
+        extras::store_links(&mut tx, &member.workspace_id, links).await?;
+    }
+    if let Some(frameworks) = input.frameworks {
+        extras::store_frameworks(&mut tx, &member.workspace_id, frameworks).await?;
+    }
 
     access::event(
         &mut tx,
@@ -631,11 +904,13 @@ fn matches_publish_request(
     requested_version: Option<i32>,
     final_title: &str,
     requested_summary: Option<&str>,
+    requested_access: TrustCenterDocumentAccess,
 ) -> bool {
     existing.document_id == document_id.to_string()
         && requested_version.is_none_or(|version| version == existing.document_version)
         && existing.public_title == final_title
         && existing.public_summary.as_deref() == requested_summary
+        && existing.access == requested_access
 }
 
 #[utoipa::path(
@@ -702,6 +977,7 @@ pub async fn publish_document(
             input.version,
             &final_title,
             requested_summary.as_deref(),
+            input.access,
         ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
@@ -795,8 +1071,8 @@ pub async fn publish_document(
         "INSERT INTO trust_center_documents
              (workspace_id, id, document_id, document_version, content_digest,
               public_title, public_summary, published_by_member_id, request_id,
-              published_document_classification, disclosure_confirmed_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+              published_document_classification, disclosure_confirmed_by_member_id, access)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          ON CONFLICT (workspace_id, published_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -811,6 +1087,7 @@ pub async fn publish_document(
     .bind(&input.request_id)
     .bind(&doc_classification)
     .bind(confirmed_by)
+    .bind(input.access.as_str())
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -825,6 +1102,7 @@ pub async fn publish_document(
             input.version,
             &final_title,
             requested_summary.as_deref(),
+            input.access,
         ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
@@ -941,10 +1219,11 @@ pub async fn update_document(
         document_version: i32,
         public_title: String,
         public_summary: Option<String>,
+        access: TrustCenterDocumentAccess,
         withdrawn_at: Option<DateTime<Utc>>,
     }
     let existing: LockedPublication = sqlx::query_as(
-        "SELECT document_id, document_version, public_title, public_summary, withdrawn_at
+        "SELECT document_id, document_version, public_title, public_summary, access, withdrawn_at
          FROM trust_center_documents
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -971,6 +1250,8 @@ pub async fn update_document(
     let version_changed = input
         .version
         .is_some_and(|requested| requested != existing.document_version);
+    let next_access = input.access.unwrap_or(existing.access);
+    let access_changed = next_access != existing.access;
 
     let mut changed_fields: Vec<&'static str> = Vec::new();
     if title_changed {
@@ -981,6 +1262,9 @@ pub async fn update_document(
     }
     if version_changed {
         changed_fields.push("version");
+    }
+    if access_changed {
+        changed_fields.push("access");
     }
 
     if changed_fields.is_empty() {
@@ -1058,7 +1342,8 @@ pub async fn update_document(
                  updated_at = statement_timestamp(),
                  updated_by_member_id = $7,
                  published_document_classification = $8,
-                 disclosure_confirmed_by_member_id = $9
+                 disclosure_confirmed_by_member_id = $9,
+                 access = $10
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -1070,6 +1355,7 @@ pub async fn update_document(
         .bind(&member.member_id)
         .bind(&doc_classification)
         .bind(confirmed_by)
+        .bind(next_access.as_str())
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -1100,6 +1386,7 @@ pub async fn update_document(
             "UPDATE trust_center_documents
              SET public_title = $3,
                  public_summary = $4,
+                 access = $6,
                  updated_at = statement_timestamp(),
                  updated_by_member_id = $5
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
@@ -1109,6 +1396,7 @@ pub async fn update_document(
         .bind(&next_title)
         .bind(&next_summary)
         .bind(&member.member_id)
+        .bind(next_access.as_str())
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -1269,8 +1557,20 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         return Ok(None);
     }
 
-    let settings_row: Option<(String, Option<String>, bool, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT title, summary, subprocessors_enabled, updated_at
+    #[derive(FromRow)]
+    struct PublicSettings {
+        title: String,
+        summary: Option<String>,
+        subprocessors_enabled: bool,
+        frameworks_enabled: bool,
+        nda_required: bool,
+        contact_email: Option<String>,
+        privacy_url: Option<String>,
+        updated_at: DateTime<Utc>,
+    }
+    let settings_row: Option<PublicSettings> = sqlx::query_as(
+        "SELECT title, summary, subprocessors_enabled, frameworks_enabled,
+                nda_version IS NOT NULL AS nda_required, contact_email, privacy_url, updated_at
          FROM trust_center_settings
          WHERE workspace_id = $1",
     )
@@ -1279,14 +1579,41 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .await
     .map_err(errors::database_unavailable)?;
 
-    let (title, summary, subprocessors_enabled, settings_updated_at) = match settings_row {
-        Some((title, summary, enabled, updated_at)) => (title, summary, enabled, Some(updated_at)),
-        None => (DEFAULT_TITLE.to_owned(), None, false, None),
+    let (
+        title,
+        summary,
+        subprocessors_enabled,
+        frameworks_enabled,
+        nda_required,
+        contact_email,
+        privacy_url,
+        settings_updated_at,
+    ) = match settings_row {
+        Some(row) => (
+            row.title,
+            row.summary,
+            row.subprocessors_enabled,
+            row.frameworks_enabled,
+            row.nda_required,
+            row.contact_email,
+            row.privacy_url,
+            Some(row.updated_at),
+        ),
+        None => (
+            DEFAULT_TITLE.to_owned(),
+            None,
+            false,
+            false,
+            false,
+            None,
+            None,
+            None,
+        ),
     };
 
     let stored_docs: Vec<StoredPublicDocument> = sqlx::query_as(
         "SELECT t.id, t.public_title AS title, t.public_summary AS summary,
-                v.file_name, v.content_type, v.size_bytes, t.published_at
+                v.file_name, v.content_type, v.size_bytes, t.published_at, t.access
          FROM trust_center_documents t
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
@@ -1308,7 +1635,8 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     let documents: Vec<PublicTrustCenterDocument> = stored_docs
         .into_iter()
         .map(|doc| {
-            let download_path = public_download_path(&slug, &doc.id);
+            let download_path = (doc.access == TrustCenterDocumentAccess::Public)
+                .then(|| public_download_path(&slug, &doc.id));
             PublicTrustCenterDocument {
                 id: doc.id,
                 title: doc.title,
@@ -1317,6 +1645,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
                 content_type: doc.content_type,
                 size_bytes: doc.size_bytes,
                 published_at: doc.published_at,
+                access: doc.access,
                 download_path,
             }
         })
@@ -1327,6 +1656,12 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     } else {
         Vec::new()
     };
+    let frameworks = if frameworks_enabled {
+        extras::load_public_frameworks(&mut tx, &slug).await?
+    } else {
+        Vec::new()
+    };
+    let links = extras::load_links(&mut tx, &slug).await?;
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(!documents.is_empty(), !subprocessors.is_empty());
@@ -1339,6 +1674,11 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
             documents,
             subprocessors_enabled,
             subprocessors,
+            frameworks,
+            nda_required,
+            contact_email,
+            privacy_url,
+            links,
         },
         has_content,
     }))
@@ -1367,7 +1707,7 @@ pub async fn public_download(
         return Err(not_found());
     }
     let stored: StoredDownload = sqlx::query_as(
-        "SELECT t.content_digest, v.content_type, v.file_name
+        "SELECT t.document_version, t.content_digest, v.content_type, v.file_name
          FROM trust_center_documents t
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
@@ -1375,7 +1715,8 @@ pub async fn public_download(
          WHERE t.workspace_id = $1
            AND t.workspace_id <> $2
            AND t.id = $3
-           AND t.withdrawn_at IS NULL",
+           AND t.withdrawn_at IS NULL
+           AND t.access = 'public'",
     )
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
@@ -1390,6 +1731,7 @@ pub async fn public_download(
         tracing::error!("Published Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
+    record_download(&state, &slug, &id, stored.document_version, None).await;
     let mut response =
         evidence_documents::attachment(&stored.content_type, &stored.file_name, bytes);
     // The Trust Center page is what search results lead to; its files are reached from there.
@@ -1398,6 +1740,36 @@ pub async fn public_download(
         axum::http::HeaderValue::from_static(route_guard::NOINDEX),
     );
     Ok(response)
+}
+
+/// Records one download of a published document, anonymous or through an access request.
+///
+/// Counting is best-effort: the file is served even when the count cannot be written.
+pub(crate) async fn record_download(
+    state: &AppState,
+    workspace_id: &str,
+    trust_center_document_id: &str,
+    document_version: i32,
+    access_request_id: Option<&str>,
+) {
+    let recorded = sqlx::query(
+        "INSERT INTO trust_center_document_downloads AS d
+             (workspace_id, trust_center_document_id, document_version, access_request_id,
+              hour, downloads, last_downloaded_at)
+         VALUES ($1, $2, $3, $4, date_bin('1 hour', statement_timestamp(), 'epoch'), 1,
+                 statement_timestamp())
+         ON CONFLICT ON CONSTRAINT trust_center_document_downloads_bucket DO UPDATE
+         SET downloads = d.downloads + 1, last_downloaded_at = excluded.last_downloaded_at",
+    )
+    .bind(workspace_id)
+    .bind(trust_center_document_id)
+    .bind(document_version)
+    .bind(access_request_id)
+    .execute(&state.pool)
+    .await;
+    if let Err(error) = recorded {
+        tracing::warn!(?error, "a Trust Center download could not be counted");
+    }
 }
 
 #[cfg(test)]
@@ -1595,7 +1967,8 @@ mod tests {
             published_at: DateTime::parse_from_rfc3339("2026-12-06T12:00:00Z")
                 .unwrap()
                 .with_timezone(&Utc),
-            download_path: public_download_path("acme", "abc123"),
+            access: TrustCenterDocumentAccess::Public,
+            download_path: Some(public_download_path("acme", "abc123")),
         };
         let value: Value = serde_json::to_value(&doc).unwrap();
         let keys: BTreeSet<&str> = value
@@ -1614,6 +1987,7 @@ mod tests {
                 "contentType",
                 "sizeBytes",
                 "publishedAt",
+                "access",
                 "downloadPath",
             ]),
             "{value}"

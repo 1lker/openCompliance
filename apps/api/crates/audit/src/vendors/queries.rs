@@ -15,7 +15,14 @@ use crate::{
 
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
 /// due-soon window in days (NULL when the deployment sets none).
-pub(super) fn vendor_fields(due: &str) -> String {
+pub(super) fn vendor_fields(due: &str, member: &Member) -> String {
+    let contacts = if member.is_operator() && !access::assistant::is_token_read() {
+        "COALESCE((SELECT jsonb_agg(c.details || jsonb_build_object('recordId', 'vendor_contact:' || c.id) ORDER BY link.pos)
+          FROM unnest(v.contact_ids) WITH ORDINALITY link(id,pos)
+          JOIN vendor_contacts c ON (c.workspace_id,c.vendor_id,c.id)=(v.workspace_id,v.vendor_id,link.id)), '[]'::jsonb)"
+    } else {
+        "'[]'::jsonb"
+    };
     format!(
         "v.vendor_id::text AS id,v.revision,v.change,v.name,v.service,v.owner_member_id,
          {owner} AS owner,v.data_shared,v.processing_role,v.country,v.contract_reference,
@@ -26,16 +33,20 @@ pub(super) fn vendor_fields(due: &str) -> String {
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
          v.disposition_confirmation,v.reopen_reason,v.legal_entity,v.website,v.trust_page_url,
          v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
+         {contacts} AS contacts,
+         jsonb_build_object('inherent',v.inherent_risk,'residual',v.residual_risk) AS risk,
          certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
          COALESCE(certificate.certificate_documented,false) AS certificate_documented,
          v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
-         created.created_by_member_id,created.created_at",
+         created.created_by_member_id,created.created_at,
+         {public_signals} AS public_signals",
         owner = person_json("v.workspace_id", "v.owner_member_id"),
         approver = person_json("v.workspace_id", "v.approved_by_member_id"),
         reviser = person_json("v.workspace_id", "v.revised_by_member_id"),
         review_state = attention::review_state("v", due),
         certificate_state = attention::certificate_state("v", "certificate", due),
+        public_signals = super::public_signals::summary_sql("v"),
     )
 }
 
@@ -111,10 +122,10 @@ pub(super) async fn readable_vendor(
     reader: Reader,
     id: i64,
 ) -> Result<(), AppError> {
-    let selected = sqlx::query_scalar::<_, bool>(&format!(
+    let selected = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_current v WHERE (v.workspace_id,v.vendor_id)=($1,$2)",
         selected_for("$3")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -137,13 +148,13 @@ pub(super) async fn revision_page(
     before: Option<i32>,
     due: Option<i32>,
 ) -> Result<(Vec<Vendor>, Option<String>), AppError> {
-    let mut revisions = sqlx::query_as::<_, Vendor>(&format!(
+    let mut revisions = sqlx::query_as::<_, Vendor>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision<$3)
          ORDER BY v.revision DESC LIMIT $4",
-        vendor_fields("$5"),
+        vendor_fields("$5", member),
         joins = vendor_joins()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -177,13 +188,13 @@ pub(super) async fn at_revision(
     revision: Option<i32>,
     due: Option<i32>,
 ) -> Result<Vendor, AppError> {
-    sqlx::query_as::<_, Vendor>(&format!(
+    sqlx::query_as::<_, Vendor>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision=$3)
          ORDER BY v.revision DESC LIMIT 1",
-        vendor_fields("$4"),
+        vendor_fields("$4", member),
         joins = vendor_joins()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
@@ -205,7 +216,7 @@ pub(super) async fn writer(
 
 /// Today's date in UTC on the database clock.
 pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)

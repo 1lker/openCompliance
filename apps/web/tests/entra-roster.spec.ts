@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { truncateMiddle } from "../src/ui/truncate";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 type Connection = components["schemas"]["EntraConnection"];
@@ -317,6 +318,10 @@ const differencesRegion = (page: Page) => section(page, "Differences");
 const rosterTable = (page: Page) => page.getByRole("table", { name: "Administrator roster", exact: true });
 const otherHoldersTable = (page: Page) => page.getByRole("table", { name: "Other role holders", exact: true });
 const banners = (page: Page) => page.getByRole("main").locator(".astryx-banner-message");
+/** The one refusal a 403 leaves in place of the screen. */
+const roleRefusal = (page: Page) => page.getByRole("main").getByRole("alert").filter({
+  has: page.getByRole("heading", { level: 2, name: "View unavailable" }),
+});
 const rowWith = (container: Locator, text: string) => container.getByRole("row").filter({ hasText: text });
 const submitButton = (drawer: Locator) => drawer.locator('button[type="submit"]');
 
@@ -1121,7 +1126,8 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
   await expect(rosterRegion(page)).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(roleRefusal(page)).toBeVisible();
+  await expect(banners(page)).toHaveCount(0);
 
   // 404 on a roster write transitions the screen to unavailable without wedging on loading.
   serve(makeConnection());
@@ -1135,7 +1141,8 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
   await expect(rosterRegion(page)).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(banners(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 
   // 401 on a roster write withdraws the screen through the session-expiry flow without wedging.
   serve(makeConnection());
@@ -1148,6 +1155,47 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
   await expect(page.getByRole("heading", { level: 1, name: /^Sign in/ })).toBeVisible();
   await expect(rosterRegion(page)).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});
+
+test("a refused exclusion keeps the drawer with what was typed, and the retry after signing in again saves it", async ({ page }) => {
+  let refusal: Awaited<ReturnType<typeof refusedSave>> | undefined;
+  await openEntra(page, makeConnection(), (route, request, state) => refusal!.answer(route, async () => {
+    const next: Connection = {
+      ...state.current,
+      roster: [
+        ...state.current.roster.filter((entry) => entry.objectId !== request.objectId),
+        makeRosterEntry(request.objectId, {
+          displayName: "Chloe Martin",
+          userPrincipalName: "chloe.martin@northwind.example",
+          decision: "excluded",
+          reason: "Kept through a refusal",
+          expiresOn: "2999-03-01",
+          decidedBy: priyaActor,
+          decidedAt,
+        }),
+      ],
+    };
+    state.set(next);
+    await route.fulfill({ json: next });
+  }));
+  refusal = await refusedSave(page, operator);
+
+  await openRowActions(differencesRegion(page), "Chloe Martin");
+  await page.getByRole("menuitem", { name: "Exclude", exact: true }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel(/Reason/).fill("Kept through a refusal");
+  await drawer.getByLabel("Excluded until (UTC)").fill("2999-03-01");
+
+  await refusal.run({
+    drawer,
+    submit: () => submitButton(drawer).click(),
+    expectKept: async () => {
+      await expect(drawer.getByLabel(/Reason/)).toHaveValue("Kept through a refusal");
+      await expect(drawer.getByLabel("Excluded until (UTC)")).toHaveValue("1 Mar 2999");
+    },
+  });
+  expect(refusal.bodies.at(-1)).toEqual({ change: "excluded", reason: "Kept through a refusal", expiresOn: "2999-03-01" });
+  await expect(rowWith(rosterTable(page), "Chloe Martin")).toContainText("Kept through a refusal");
 });
 
 test("keeps newly confirmed roster state when an older in-flight connection GET settles after the roster POST", async ({ page }) => {

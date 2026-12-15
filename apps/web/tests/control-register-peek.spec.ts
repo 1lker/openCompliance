@@ -113,6 +113,42 @@ async function mockRegister(page: Page, requests: URLSearchParams[] = []) {
   });
 }
 
+for (const [evidenceItems, expectedHealth] of [
+  [3, "3 items, none current"],
+  [1, "1 item, not current"],
+  [0, "No evidence"],
+] as const) {
+  test(`peek reports ${evidenceItems} evidence items with no current evidence`, async ({ page }) => {
+    await mockSession(page);
+    const control: Control = {
+      ...baseControl,
+      freshness: { state: "never_provided", date: null },
+      health: {
+        state: "never_provided", evidenceDate: null, latestCheckResult: null, latestCheckAt: null,
+        failedChecks: 0, insufficientChecks: 0, notReportedChecks: 0, passedChecks: 0,
+        missingRequiredItems: 0, totalRequiredItems: 0, sourceProvider: null,
+        sourceDisconnected: false, sourceExplicitlyDisconnected: false,
+        openRemediationCount: 0, openRemediationDueOn: null,
+      },
+      sectionCounts: {
+        evidenceItems, openEvidenceRequests: 0, frameworkRequirements: 0,
+        policies: 0, scopeEntries: 0, reviews: 0, activityEvents: 0,
+      },
+    };
+    await page.route(controlsPath, (route) => route.fulfill({
+      json: { access: operator, controls: [control], nextBefore: null, hasMore: false, owners },
+    }));
+
+    await page.goto(`/controls?peek=control%3A${control.id}`);
+    const peek = page.getByRole("dialog", { name: control.title });
+    await expect(peek.getByText(expectedHealth, { exact: true })).toBeVisible();
+    const evidence = peek.getByRole("listitem").filter({
+      has: page.getByRole("link", { name: "Evidence", exact: true }),
+    });
+    await expect(evidence.getByText(String(evidenceItems), { exact: true })).toBeVisible();
+  });
+}
+
 test("All and Yours tabs scope the register to the signed-in owner and keep the scope in the URL", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page);
   const requests: URLSearchParams[] = [];
@@ -372,7 +408,7 @@ test("loads a directly linked peek outside the current page and rejects malforme
   expect(revisionReads).toEqual(["/api/controls/99/revisions"]);
 
   await page.goto("/controls?peek=control%3Anot-a-number");
-  await expect(page.getByRole("dialog", { name: "Control unavailable" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Control", exact: true })).toBeVisible();
   expect(revisionReads).toEqual(["/api/controls/99/revisions"]);
 });
 
@@ -415,7 +451,7 @@ test("Search controls reads the register once when typing settles, not once per 
   expect(requests.filter((request) => request.has("q")).map((request) => request.get("q"))).toEqual(["access"]);
 });
 
-test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {
+test("a control peek stops growing with the window at the wide-panel cap of 760 px", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route("**/api/controls/*/revisions*", (route) =>
@@ -431,6 +467,7 @@ test("a control peek stops growing with the window at the wide-panel cap", async
     widths.push((await peek.boundingBox())?.width ?? 0);
   }
   const cap = await widePanelCap(page);
+  expect(cap).toBe(760);
   expect(widths[0]).toBeCloseTo(cap, 0);
   expect(widths[1]).toBeCloseTo(cap, 0);
 });

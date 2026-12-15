@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { mockNotificationChoices } from "./support/notificationChoices";
 import { expectNotSetUp } from "./support/notSetUp";
 
 type Notifications = components["schemas"]["Notifications"];
@@ -151,6 +152,8 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
   await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);
   await expect(page.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/notifications\.md$/);
+  await expect(page.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on email and webhook notifications" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
@@ -196,8 +199,9 @@ test("filters the delivery log by status on the server and offers the way back t
   expect(statuses).toEqual([null, "failed", "sent"]);
 });
 
-test("keeps notifications away from reviewers", async ({ page }) => {
+test("shows reviewers only their own notification choices, never the workspace channels or delivery log", async ({ page }) => {
   await mockSession(page, reviewer);
+  await mockNotificationChoices(page, () => reviewer);
   let reads = 0;
   await page.route(notificationsPath, (route) => {
     reads += 1;
@@ -205,7 +209,10 @@ test("keeps notifications away from reviewers", async ({ page }) => {
   });
   await page.goto("/?view=notifications");
 
-  await expect(page.getByRole("link", { name: "Notifications" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Your notifications", exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Auditor follow-ups: email" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Defaults for members", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send test" })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Delivery log" })).toHaveCount(0);
   expect(reads).toBe(0);
 });

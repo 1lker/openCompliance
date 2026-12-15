@@ -1,19 +1,26 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, type ReactNode } from "react";
-import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
-import { packsQuery } from "../framework-packs/queries";
-import { readinessFigureFacts, readinessWords } from "../framework-packs/Readiness";
-import { packKey, type PackSummary } from "../framework-packs/transport";
+import { Fragment, useCallback, useEffect } from "react";
+import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
+import { dayBefore } from "../audit-engagements/assurance";
+import { auditEngagementKeys } from "../audit-engagements/queries";
+import { listAuditEngagements } from "../audit-engagements/transport";
+import { packHref } from "../framework-packs/pack-display";
+import { packsQuery, readinessQuery } from "../framework-packs/queries";
+import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
+import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { myWorkQuery } from "../my-work/queries";
 import { workspaceHref } from "../routes/paths";
-import { sessionScopeKey } from "../shared/access";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, StatTile, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, InlineRow, ProgressRing, Region, StatTile, TightStack, Tile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckCounts } from "../WorkspaceOverview";
+import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -67,85 +74,148 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
   );
 }
 
-/**
- * One row per active framework: how ready it is, the percentage always with its count, linked to the framework.
- * With none active, activating one is the next step. A failed read is the page's one banner; these counts keep the
- * earlier result, or say they have none. While they load, the skeleton keeps as many rows as this device last saw,
- * so the work queue beneath does not move when they arrive; the first time, it keeps one.
- */
-function FrameworkCounts({ access, active, failed, loaded, extra }: {
-  access: WorkspaceAccess;
-  active: PackSummary[];
-  failed: boolean;
-  loaded: boolean;
-  /** A tile that follows the framework tiles in the same grid (the next audit). */
-  extra?: ReactNode;
-}) {
-  const extraGrid = extra && <TileGrid maxColumns={3} aria-label="Readiness">{extra}</TileGrid>;
-  if (!loaded) {
-    return (
-      <>
-        {failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />}
-        {extraGrid}
-      </>
-    );
+/** A gap can cite several requirements, and several gaps can cite the same requirement. */
+function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
+  const unmapped = pack.requirementCount - pack.mappedRequirementCount;
+  let count = unmapped;
+  let reason = "a mapped control";
+  if (detail && detail.figure.met === pack.readiness?.met && detail.figure.applicable === pack.readiness.applicable) {
+    const unmet = new Set(detail.requirements.map((row) => row.identifier));
+    for (const [part, need] of [
+      [detail.policies, "a policy in force"],
+      [detail.evidenceDocuments, "evidence documents"],
+      [detail.controls, "current control evidence"],
+      [detail.checks, "passing checks"],
+    ] as const) {
+      const affected = new Set(part.missing.flatMap((gap) => gap.requirements).filter((id) => unmet.has(id)));
+      if (affected.size > count) {
+        count = affected.size;
+        reason = need;
+      }
+    }
   }
-  if (active.length === 0) {
-    return (
-      <>
-        {!isRoleRestricted(access, "frameworks") && (
-          <EmptyState variant="first-use" placement="region">
-            No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
-          </EmptyState>
-        )}
-        {extraGrid}
-      </>
-    );
-  }
-  return (
-    <TileGrid maxColumns={3} aria-label="Readiness">
-      {active.map((pack) => <FrameworkTile key={packKey(pack)} pack={pack} />)}
-      {extra}
-    </TileGrid>
-  );
+  if (count <= 0) return "View unmet requirements";
+  return count === 1 ? `1 requirement needs ${reason}` : `${count} requirements need ${reason}`;
 }
 
-/** One active framework as a stat tile: its mark and name, the readiness bar, the percentage with its count; the tile opens the framework. */
-function FrameworkTile({ pack }: { pack: PackSummary }) {
+function FrameworkTile({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
   const figure = pack.readiness;
+  const explain = figure?.percent === 0 && figure.notMet > 0;
+  const detail = useQuery({
+    ...readinessQuery(access, pack, null),
+    enabled: explain && pack.mappedRequirementCount > 0,
+  });
   const label = <Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>;
   const link = { href: workspaceHref("frameworks", { pack: packKey(pack) }) };
   if (!figure || figure.percent === null || figure.percent === undefined) {
     const words = figure ? readinessWords(figure, "short") : "No requirement applies";
     return <StatTile {...link} linkLabel={`${pack.name} readiness: ${words}`} label={label} value={<Text color="secondary">{words}</Text>} />;
   }
+  const gap = explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   return (
-    <StatTile
+    <Tile
+      href={packHref(pack, undefined, gap ? "requirements" : undefined)}
+      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`}
+    >
+      {label}
+      <ReadinessFigure figure={figure} />
+      {gap && <Text type="supporting" color="secondary">{gap}</Text>}
+    </Tile>
+  );
+}
+
+/** Compare UTC calendar days, including the last day of an audit period in its displayed range. */
+function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
+  const day = milestone.kind === "period_ends" ? dayBefore(milestone.date) : milestone.date;
+  const today = new Date(asOf).toISOString().slice(0, 10);
+  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
+  if (!Number.isFinite(days) || days < 0) return null;
+  if (days === 0) return "today";
+  const duration = days === 1 ? "1 day" : `${days} days`;
+  return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `in ${duration}`;
+}
+
+function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
+  const title = milestone.engagementTitle.trim();
+  const canOpen = !isRoleRestricted(access, "engagements");
+  // Observe the queue already fetched by HomeQueue. Never start a second read or use the device clock.
+  const queue = useQuery({ ...myWorkQuery(access), enabled: false, select: (work) => work.asOf });
+  // Read only register summaries. An engagement's pinned evidence does not belong on Home.
+  const summary = useQuery({
+    queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
+    enabled: canOpen,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      let after: string | undefined;
+      do {
+        const page = await listAuditEngagements(after, withRequestTimeout(signal), { q: title });
+        if (!sameMemberScope(access, page.access)) return null;
+        const match = page.engagements.find((row) => row.id === milestone.engagementId && row.workspaceId === access.workspaceId);
+        if (match) return match;
+        after = page.nextAfter ?? undefined;
+      } while (after);
+      return null;
+    },
+  });
+  const audit = canOpen && !summary.isError ? summary.data : null;
+  const countdown = queue.isSuccess ? milestoneCountdown(milestone, queue.data) : null;
+  const when = countdown ? `${milestoneDate(milestone)} (${countdown})` : milestoneDate(milestone);
+  const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
+  const progress = audit && reviewed != null
+    ? audit.reviewItems === 0 ? "No review items" : `${reviewed} of ${reviewed + audit.itemsToReview} reviewed`
+    : null;
+  const flagged = audit?.flaggedItems ? `${audit.flaggedItems} flagged` : null;
+  const review = [progress, flagged].filter(Boolean).join(", ");
+  const link = canOpen ? {
+    href: workspaceHref("engagements", { engagement: milestone.engagementId }),
+    linkLabel: [`Next audit: ${title}`, when, review].filter(Boolean).join(", "),
+  } : {};
+  return (
+    <WideTile
       {...link}
-      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
-      label={label}
-      progress={{ label: "Readiness", value: figure.met, max: Math.max(figure.applicable, 1) }}
-      facts={readinessFigureFacts(figure)}
+      label={<Text type="supporting" color="secondary">Next audit</Text>}
+      value={<Text>{title}</Text>}
+      facts={review ? [when, review] : [when]}
     />
   );
 }
 
-/** The next date of an open audit engagement as a stat tile; the tile opens the engagement when the member may. */
-function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
-  const title = milestone.engagementTitle.trim();
-  const when = milestoneDate(milestone);
-  const tile = {
-    label: <Text type="supporting" color="secondary">Next audit</Text>,
-    value: <Text>{title}</Text>,
-    facts: [<Text key="when" type="supporting" color="secondary">{when}</Text>] as const,
-  };
-  if (isRoleRestricted(access, "engagements")) return <StatTile {...tile} />;
+/** The ring shows the share passing. Its centre supplies one denominator for all the result links. */
+function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
+  const { total, passed, failed, insufficientEvidence } = overview;
+  const notApplicable = Math.max(0, total - failed - insufficientEvidence - passed);
+  const results: [CheckStatus, number][] = [
+    ["failed", failed],
+    ["insufficient_evidence", insufficientEvidence],
+    ["passed", passed],
+  ];
+  if (notApplicable > 0) results.push(["not_applicable", notApplicable]);
+  const canOpen = !isRoleRestricted(access, "evidence");
+  const denominator = ` of ${total} ${total === 1 ? "check" : "checks"}`;
   return (
-    <StatTile
-      {...tile}
-      href={workspaceHref("engagements", { engagement: milestone.engagementId })}
-      linkLabel={`Next audit: ${title}, ${when}`}
-    />
+    <Tile>
+      <Text>Checks</Text>
+      <InlineRow role="group" aria-label="Check results">
+        <ProgressRing value={passed} max={total} centre={total} caption="total" label={`Checks passing: ${passed} of ${total}`} />
+        <TightStack>
+          {results.map(([result, count]) => {
+            const label = CHECK_RESULT_FORMS[result].label;
+            const line = (
+              <InlineRow as="span">
+                <Text hasTabularNumbers>{count}<VisuallyHidden>{denominator}</VisuallyHidden></Text>
+                {count > 0 ? <CheckResultBadge result={result} /> : <Text color="secondary">{label}</Text>}
+              </InlineRow>
+            );
+            return canOpen ? (
+              <Link key={result} color="inherit" href={workspaceHref("evidence", { result })} label={`${label}: ${count}${denominator}`}>
+                {line}
+              </Link>
+            ) : <Fragment key={result}>{line}</Fragment>;
+          })}
+          {passed === total && <Text type="supporting" color="secondary">Every check passes</Text>}
+        </TightStack>
+      </InlineRow>
+    </Tile>
   );
 }
 
@@ -192,7 +262,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
   const { active, failed, withdrawn, loaded, loadedAt } = useFrameworkCounts(access, onAccessChange);
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn;
   const milestone = access.workspaceId !== "demo" ? overview?.nextAuditMilestone ?? undefined : undefined;
-  const nextAudit = milestone && <NextAuditTile access={access} milestone={milestone} />;
+  const frameworks = showsFrameworks && loaded ? active : [];
   return (
     <Region
       title="Coverage"
@@ -203,10 +273,22 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       ])}
     >
       <ContentStack>
-        {overview && hasChecks ? <CheckCounts access={access} overview={overview} /> : <NoChecks access={access} />}
-        {showsFrameworks ? (
-          <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} extra={nextAudit} />
-        ) : nextAudit && <TileGrid maxColumns={3} aria-label="Readiness">{nextAudit}</TileGrid>}
+        {!hasChecks && <NoChecks access={access} />}
+        {(hasChecks || frameworks.length > 0 || milestone) && (
+          <TileGrid maxColumns={hasChecks ? 2 : 3} aria-label={frameworks.length || milestone ? "Readiness" : "Checks"}>
+            {overview && hasChecks && <ChecksTile access={access} overview={overview} />}
+            {frameworks.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
+            {milestone && <NextAuditTile access={access} milestone={milestone} />}
+          </TileGrid>
+        )}
+        {showsFrameworks && !loaded && (
+          failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />
+        )}
+        {showsFrameworks && loaded && active.length === 0 && !isRoleRestricted(access, "frameworks") && (
+          <EmptyState variant="first-use" placement="region">
+            No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
+          </EmptyState>
+        )}
       </ContentStack>
     </Region>
   );

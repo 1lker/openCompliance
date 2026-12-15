@@ -382,7 +382,7 @@ test("a past period offers a retired entry that was in scope then, not one that 
 
   await scopeTable.getByRole("checkbox", { name: "Legacy billing", exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2026-07-06");
-  await drawer.getByLabel("Access ends").fill("2026-09-30");
+  await drawer.getByLabel("Access ends").fill("2027-09-30");
   await continueToEvidence(drawer);
   await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
@@ -439,7 +439,7 @@ test("a refusal after an entry is retired on its first day says it was in scope 
 
   await scopeTable.getByRole("checkbox", { name: "Same-day sandbox", exact: true }).check();
   await drawer.getByLabel("Access starts").fill("2026-07-06");
-  await drawer.getByLabel("Access ends").fill("2026-09-30");
+  await drawer.getByLabel("Access ends").fill("2027-09-30");
   await continueToEvidence(drawer);
   await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   retiredOn = firstDay;

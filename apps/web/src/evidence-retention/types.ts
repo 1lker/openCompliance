@@ -174,7 +174,7 @@ export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
 export const EVIDENCE_CLASS_DESCRIPTIONS: Record<EvidenceRetentionClass, string> = {
   connector_receipts: "Automated check results, connector records, and review receipts.",
   uploaded_documents: "Uploaded evidence documents and file versions.",
-  people_records: "Deactivated member profiles, directory accounts, HR rosters, and code-host identities.",
+  people_records: "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
   activity_log: "Workspace activity events.",
 };
 

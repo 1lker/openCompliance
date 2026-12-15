@@ -346,7 +346,7 @@ async fn another_reviewer(
     member: &Member,
     control_id: i64,
 ) -> Result<bool, AppError> {
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1 FROM workspace_members other
              WHERE other.workspace_id=$1 AND other.member_id<>$2
@@ -359,7 +359,7 @@ async fn another_reviewer(
         workspace = roles::WORKSPACE_REVIEWERS.member_sql("other"),
         own = roles::OWN_CONTROL_REVIEWERS.member_sql("other"),
         current = current_control_definitions_including_retired(),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(control_id)

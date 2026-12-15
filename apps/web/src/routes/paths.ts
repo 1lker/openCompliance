@@ -11,9 +11,12 @@ export const viewPaths = {
   engagements: "/audits/engagements",
   findings: "/audits/findings",
   "internal-audits": "/audits/internal",
-  "access-reviews": "/audits/access-reviews",
+  "access-reviews": "/access-reviews",
+  questionnaires: "/audits/questionnaires",
   controls: "/controls",
   "program-scope": "/settings/program-scope",
+  responsibilities: "/settings/responsibilities",
+  "program-profile": "/settings/company",
   "risk-register": "/risk-register",
   people: "/people",
   incidents: "/incidents",
@@ -26,6 +29,7 @@ export const viewPaths = {
   activity: "/settings/activity",
   github: "/github",
   "my-work": "/my-work",
+  inbox: "/inbox",
   vendors: "/vendors",
   changes: "/changes",
   frameworks: "/frameworks",
@@ -82,6 +86,7 @@ export const viewPaths = {
   audits: "/audits",
 } as const satisfies Record<WorkspaceView, `/${string}`>;
 
+export const correctiveActionsPath = "/corrective-actions";
 const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
 const viewSearchKey = "view";
 const vulnerabilityRecordPath = /^\/vulnerabilities\/([^/]+)$/;
@@ -123,6 +128,7 @@ const LEGACY_REDIRECT_VIEW_BY_PATH: ReadonlyMap<string, WorkspaceView> = new Map
   ["/data-subject-requests", "data-subject-requests"],
   ["/processing-activities", "processing-activities"],
   ["/audit-engagements", "engagements"],
+  ["/audits/access-reviews", "access-reviews"],
   ["/internal-audits", "internal-audits"],
   ["/external-findings", "findings"],
 ]);
@@ -238,6 +244,7 @@ function legacyRedirectViewForPath(path: string): WorkspaceView | undefined {
 export function viewForPath(pathname: string): WorkspaceView | undefined {
   const path = trimTrailingSlash(pathname);
   if (path === homePath) return "overview";
+  if (path === correctiveActionsPath) return "internal-audits";
   if (isProcessingActivityRecordPath(path)) return "processing-activities";
   if (path === `${changeDetailPrefix}$changeId` || changeDetailSegment(path) !== undefined) return "changes";
   if (incidentDetailIdFromPath(path) !== null) return "incidents";
@@ -259,9 +266,19 @@ function withQuery(path: string, params: URLSearchParams) {
   return query ? `${path}?${query}` : path;
 }
 
+export function isCorrectiveActionQuery(params: URLSearchParams): boolean {
+  return Boolean(params.get("nonconformity"))
+    || (!params.get("audit") && !params.get("review") && params.get("section") === "corrective-actions");
+}
+
 /** Link to a workspace view with the search parameters that view reads. */
 export function workspaceHref(view: WorkspaceView, params?: Record<string, string> | URLSearchParams): string {
-  return withQuery(viewPaths[view], new URLSearchParams(params));
+  const query = new URLSearchParams(params);
+  if (view === "internal-audits" && isCorrectiveActionQuery(query)) {
+    query.delete("section");
+    return withQuery(correctiveActionsPath, query);
+  }
+  return withQuery(viewPaths[view], query);
 }
 
 /** Link to one vulnerability record page (`/vulnerabilities/<id>`). */
@@ -336,7 +353,7 @@ export function hrefForViewSearch(search: string): string {
       return withQuery(`${policyRecordPathPrefix}${encodeURIComponent(policyId)}`, params);
     }
   }
-  return withQuery(viewPaths[view], params);
+  return workspaceHref(view, params);
 }
 
 /**
@@ -352,6 +369,7 @@ export function viewSearchForLocation(pathname: string, search: string): string 
     return query ? `?${query}` : "";
   }
   params.delete(viewSearchKey);
+  if (path === correctiveActionsPath) params.set("section", "corrective-actions");
   if (view === "iso27001-isms") {
     const next = new URLSearchParams();
     next.set("pack", params.get("pack") || ISO27001_PACK_ID);
@@ -426,8 +444,30 @@ export function isUnknownWorkspaceLocation(pathname: string, search: string): bo
 /** Public anonymous Trust Center route pattern (`/trust/$slug`), mounted outside the workspace shell. */
 export const publicTrustCenterPath = "/trust/$slug";
 
-/** True when a pathname addresses the anonymous public Trust Center route (`/trust/<slug>`). */
+/** Link to a workspace's anonymous public Trust Center page. */
+export function publicTrustCenterHref(slug: string): string {
+  return `/trust/${encodeURIComponent(slug)}`;
+}
+
+/** Public page an approved Trust Center access link opens (`/trust/$slug/access/$token`). */
+export const publicTrustCenterAccessPath = "/trust/$slug/access/$token";
+
+/** Public page an email's "Turn off these emails" link opens (`/unsubscribe?token=`), outside sign-in. */
+export const unsubscribePath = "/unsubscribe";
+
+/** True when a pathname is a public page that renders without the workspace session: a Trust Center page or unsubscribe. */
+export function isPublicPagePath(pathname: string): boolean {
+  return isPublicTrustCenterPath(pathname) || trimTrailingSlash(pathname) === unsubscribePath;
+}
+
+/**
+ * True when a pathname addresses an anonymous public Trust Center page: the page itself
+ * (`/trust/<slug>`) or an access link (`/trust/<slug>/access/<token>`).
+ */
 export function isPublicTrustCenterPath(pathname: string): boolean {
   const path = trimTrailingSlash(pathname);
-  return path.startsWith("/trust/") && path.length > "/trust/".length && !path.slice("/trust/".length).includes("/");
+  if (!path.startsWith("/trust/")) return false;
+  const parts = path.slice("/trust/".length).split("/");
+  if (parts.length === 1) return parts[0] !== "";
+  return parts.length === 3 && parts[0] !== "" && parts[1] === "access" && parts[2] !== "";
 }

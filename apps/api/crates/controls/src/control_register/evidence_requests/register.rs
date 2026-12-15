@@ -487,7 +487,7 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let filters = Filters::parse(&query)?;
-    let snapshot: Snapshot = sqlx::query_as(&register_sql())
+    let snapshot: Snapshot = sqlx::query_as(sqlx::AssertSqlSafe(&(register_sql())[..]))
         .bind(&member.workspace_id)
         .bind(filters.owners.as_deref())
         .bind(filters.no_owner)
@@ -845,7 +845,7 @@ async fn matching_read(
         Target::Assignee(assignee) => (Some(assignee), None),
         Target::DueOn(due_on) => (None, Some(due_on)),
     };
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ctes}, awaiting AS MATERIALIZED (
             SELECT matching.control_id,matching.id,
                    $8::bigint IS NOT NULL AND (matching.control_id,matching.id)<=($8,$9) AS behind,
@@ -867,7 +867,7 @@ async fn matching_read(
             ({AHEAD_DIGEST} WHERE ahead.position>$10) AS rest,
             (SELECT count(*) FROM awaiting WHERE awaiting.behind AND awaiting.differs) AS passed_over",
         ctes = register_ctes(),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(filters.owners.as_deref())
     .bind(filters.no_owner)
@@ -1202,11 +1202,12 @@ pub async fn change_due_date(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, outcome(member, result)));
     }
-    let upcoming: bool = sqlx::query_scalar(&format!("SELECT $1::date>={TODAY_UTC}"))
-        .bind(input.due_on)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let upcoming: bool =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT $1::date>={TODAY_UTC}")))
+            .bind(input.due_on)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
     if !upcoming {
         return Err(invalid_code(ErrorCode::InvalidDueDate));
     }

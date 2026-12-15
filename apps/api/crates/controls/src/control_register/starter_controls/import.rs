@@ -431,10 +431,10 @@ async fn mappable_requirements(
     packs: &[ActivePack],
 ) -> Result<HashMap<String, Vec<usize>>, AppError> {
     let ids: Vec<i64> = packs.iter().map(|pack| pack.id).collect();
-    let rows = sqlx::query_as::<_, (i64, String)>(&format!(
+    let rows = sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT r.pack_id, r.identifier FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = ANY($2) AND NOT {REQUIREMENT_IS_SECTION}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&ids)
     .fetch_all(connection)

@@ -6,13 +6,13 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -36,12 +36,12 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { Pager } from "../ui/states";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
-import { StatusMark } from "../ui/status/StatusMark";
 import {
   changesControl,
   lacksViewCapability,
@@ -97,7 +97,7 @@ function ProwlerVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="plain" label="Excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -408,7 +408,7 @@ export default function ControlProwlerEvidence({
                   count={
                     findingsData.findings.length > 0
                       ? [
-                          `Showing ${findingsData.findings.length} ${findingsData.findings.length === 1 ? "finding" : "findings"}`,
+                          `${findingsData.findings.length} ${findingsData.findings.length === 1 ? "finding" : "findings"}`,
                           vm.findingsPageNumber > 1 ? `page ${vm.findingsPageNumber}` : undefined,
                         ]
                           .filter(Boolean)
@@ -517,10 +517,11 @@ export default function ControlProwlerEvidence({
               )}
 
               {showFindingsPagination && (
-                <Pagination
-                  variant="none"
+                <Pager
                   label="Prowler scan findings pagination"
                   page={vm.findingsPageNumber}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  itemCount={findingsData.findings.length}
                   hasMore={vm.findingsHasMore}
                   isDisabled={findingsBusy}
                   onChange={vm.goToFindingsPage}
@@ -563,7 +564,7 @@ export default function ControlProwlerEvidence({
             <Banner
               status="warning"
               role="alert"
-              title="The control revision changed."
+              title="The control revision changed"
               description={
                 vm.reloadError
                 || (vm.attachAvailability.latestObservedRevision

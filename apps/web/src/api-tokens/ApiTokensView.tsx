@@ -1,13 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -25,6 +24,7 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -33,6 +33,7 @@ import ApiTokenValueDialog from "./ApiTokenValueDialog";
 import CreateApiTokenDrawer, { type CreateApiTokenPreset } from "./CreateApiTokenDrawer";
 import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport";
 import { isFailure, useApiTokens, type ApiTokenFailure } from "./useApiTokens";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const CREATE_API_TOKEN_BUTTON_ID = "create-api-token";
 
@@ -356,13 +357,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   if (vm.status === "unavailable") {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="API tokens unavailable"
-          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -403,9 +398,10 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     />
   ) : undefined;
   const pagination = (vm.page > 1 || vm.hasMore) ? (
-    <Pagination
-      variant="none"
+    <Pager
       page={vm.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={count}
       hasMore={vm.hasMore}
       onChange={vm.goTo}
       isDisabled={!vm.settled}

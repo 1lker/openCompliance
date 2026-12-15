@@ -166,10 +166,17 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
             .find(|migration| is_headings_migration(migration))
             .map(|migration| migration.sql.clone());
         let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        // Stop just before this migration, so it and every later pack refresh run in order.
+        let headings_version = full
+            .migrations
+            .iter()
+            .find(|migration| is_headings_migration(migration))
+            .map(|migration| migration.version)
+            .expect("headings migration must exist");
         earlier.migrations = std::borrow::Cow::Owned(
             full.migrations
                 .iter()
-                .filter(|migration| !is_headings_migration(migration))
+                .filter(|migration| migration.version < headings_version)
                 .cloned()
                 .collect(),
         );
@@ -438,7 +445,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
         for run in 0..2 {
             if run > 0 {
                 let sql = headings_sql
-                    .as_deref()
+                    .clone()
                     .expect("official_pack_headings migration must exist");
                 let rerun = sqlx::raw_sql(sql).execute(&pool).await.unwrap();
                 assert_eq!(

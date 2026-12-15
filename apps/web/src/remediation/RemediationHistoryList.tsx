@@ -52,6 +52,7 @@ export function RemediationHistoryList({
   kind = "records",
   showDueReason = false,
   assignedLabel = "Task assigned",
+  openedAutomatically = false,
 }: {
   history: readonly HistoryDisplayEntry[];
   access: WorkspaceAccess;
@@ -60,6 +61,8 @@ export function RemediationHistoryList({
   kind?: RowsKind;
   showDueReason?: boolean;
   assignedLabel?: string;
+  /** The task was opened for the failing test's owner by the job that follows failing tests: its first assignment names no person as the one who opened it. */
+  openedAutomatically?: boolean;
 }) {
   const opensDocuments = access.role === "operator" && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
@@ -75,7 +78,8 @@ export function RemediationHistoryList({
     >
       {newestFirst.map((entry, index) => {
         const body = entry.note ?? (showDueReason && entry.kind === "assigned" ? entry.dueReason : null);
-        const actorName = !(entry.kind === "verified" && !entry.actor)
+        const automatic = openedAutomatically && index === firstAssignedReversed;
+        const actorName = !(entry.kind === "verified" && !entry.actor) && !automatic
           ? (entry.actor ? personInSentence(entry.actor) : "Former member")
           : null;
         const metaTitle = [actorName, formatDateTime(entry.recordedAt)].filter(Boolean).join(", ");
@@ -83,7 +87,7 @@ export function RemediationHistoryList({
         return (
           <ListRow
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
-            title={<Text weight="semibold">{historyTitle(entry, index === firstAssignedReversed, assignedLabel)}</Text>}
+            title={<Text weight="semibold">{automatic ? "Opened when the test failed" : historyTitle(entry, index === firstAssignedReversed, assignedLabel)}</Text>}
             meta={(
               <InlineFacts
                 items={[
@@ -102,6 +106,8 @@ export function RemediationHistoryList({
                         Handed over from <bdi>{personInSentence(entry.handover.from)}</bdi> to{" "}
                         <bdi>{personInSentence(entry.owner)}</bdi>
                       </>
+                    ) : automatic ? (
+                      <>Assigned to the test's owner, <bdi>{personInSentence(entry.owner)}</bdi></>
                     ) : (
                       <>Assigned to <bdi>{personInSentence(entry.owner)}</bdi></>
                     )}

@@ -221,9 +221,10 @@ test(
     await expect(roleDialog).toBeHidden();
     await expect(discard).toHaveCount(0);
 
-    // 4. Closed ConfirmDialogs leave no dangling aria-labelledby or aria-describedby IDREFs.
-    await page.goto("/evidence");
-    await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+    // 4. Closed ConfirmDialogs leave no dangling aria-labelledby or aria-describedby IDREFs. The engagement record keeps
+    // its command ConfirmDialogs mounted while closed; the Evidence list no longer mounts a closed record drawer.
+    await page.goto("/audits/engagements?engagement=eng-1&section=evidence");
+    await expect(page.getByRole("button", { name: `More actions for ${check.title}` })).toBeVisible();
     const closedAlertState = await page.evaluate(() => {
       const closed = Array.from(document.querySelectorAll('dialog[role="alertdialog"]:not([open])'));
       const dangling = closed.flatMap((el) => {
@@ -577,6 +578,17 @@ async function setupEdgeCaseRoutes(page: Page) {
   });
 }
 
+test("a form dialog is 520 px wide on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setupEdgeCaseRoutes(page);
+  await page.goto("/data-subject-requests");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export data subject requests" });
+  await expect(dialog).toBeVisible();
+  await waitForFiniteAnimations(page);
+  expect((await dialog.boundingBox())?.width).toBeCloseTo(520, 0);
+});
+
 test(
   "FormDialog resets cleanly after persistent DateField submit, guards searchable MultiSelector edits, and ignores non-editing pagination",
   async ({ page }) => {
@@ -679,13 +691,13 @@ test(
     const pagedUntouched = await openPinDialog();
     await pagedUntouched
       .getByRole("navigation", { name: "Audit engagement pages" })
-      .getByRole("button", { name: "Go to next page" })
+      .getByRole("button", { name: "Next page" })
       .click();
     await expect(pagedUntouched.getByRole("combobox", { name: /^Audit engagement/ })).toBeVisible();
     await expect(
       pagedUntouched
         .getByRole("navigation", { name: "Audit engagement pages" })
-        .getByRole("button", { name: "Go to previous page" }),
+        .getByRole("button", { name: "Previous page" }),
     ).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(pagedUntouched).toBeHidden();
@@ -698,13 +710,13 @@ test(
     await redactBox.check();
     await pagedReverted
       .getByRole("navigation", { name: "Audit engagement pages" })
-      .getByRole("button", { name: "Go to next page" })
+      .getByRole("button", { name: "Next page" })
       .click();
     await expect(pagedReverted.getByRole("combobox", { name: /^Audit engagement/ })).toBeVisible();
     await expect(
       pagedReverted
         .getByRole("navigation", { name: "Audit engagement pages" })
-        .getByRole("button", { name: "Go to previous page" }),
+        .getByRole("button", { name: "Previous page" }),
     ).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(pagedReverted).toBeHidden();
@@ -714,14 +726,14 @@ test(
     const pagedEdited = await openPinDialog();
     await pagedEdited
       .getByRole("navigation", { name: "Audit engagement pages" })
-      .getByRole("button", { name: "Go to next page" })
+      .getByRole("button", { name: "Next page" })
       .click();
     const engagementCombo = pagedEdited.getByRole("combobox", { name: /^Audit engagement/ });
     await expect(engagementCombo).toBeVisible();
     await expect(
       pagedEdited
         .getByRole("navigation", { name: "Audit engagement pages" })
-        .getByRole("button", { name: "Go to previous page" }),
+        .getByRole("button", { name: "Previous page" }),
     ).toBeEnabled();
     await engagementCombo.click();
     await page.getByRole("option", { name: /ISO 27001 Surveillance 2026/ }).click();

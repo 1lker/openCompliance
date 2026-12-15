@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
+import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import { publicTrustCenterKeys } from "../public/queries";
 import { trustCenterKeys } from "../queries";
 import {
@@ -125,13 +126,27 @@ export function useTrustCenter(access: WorkspaceAccess) {
   const overviewKey = useMemo(() => trustCenterKeys.overview(access), [scopeSignature]);
   const pendingPublish = useRef<{ key: string; id: string } | undefined>(undefined);
 
-  const rejectScope = useCallback((error: unknown): boolean => {
-    if (!isScopeError(error)) return false;
+  const withdrawOverview = useCallback(() => {
     setUnavailable(true);
     void queryClient.cancelQueries({ queryKey: overviewKey, exact: true });
     queryClient.removeQueries({ queryKey: overviewKey, exact: true });
-    return true;
   }, [overviewKey, queryClient]);
+
+  /** A refused read withdraws the Trust Center, also behind an open drawer: only a refused save is held. */
+  const rejectRead = useCallback((error: unknown): boolean => {
+    if (!isScopeError(error)) return false;
+    withdrawOverview();
+    return true;
+  }, [withdrawOverview]);
+
+  const rejectScope = useCallback((error: unknown): boolean => {
+    if (!isScopeError(error)) return false;
+    // The query cache already told the session of a 401 or 403. A refused save in an open drawer, such as Publish
+    // document, holds the refusal with what was chosen, and the Trust Center stays.
+    if (isAuthError(error)) stopUnlessDeferred(withdrawOverview);
+    else withdrawOverview();
+    return true;
+  }, [withdrawOverview]);
 
   const query = useQuery({
     queryKey: overviewKey,
@@ -141,8 +156,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
 
   const queryError = query.error;
   useLayoutEffect(() => {
-    if (queryError) rejectScope(queryError);
-  }, [queryError, rejectScope]);
+    if (queryError) rejectRead(queryError);
+  }, [queryError, rejectRead]);
 
   const publishMutation = useMutation({
     mutationFn: async (input: PublishDocumentInput) => {

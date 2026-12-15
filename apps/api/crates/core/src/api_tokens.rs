@@ -459,7 +459,7 @@ async fn found(
          WHERE workspace_id = $1 AND member_id = $2{}",
         if lock { " FOR SHARE" } else { "" }
     );
-    let Some(creator) = sqlx::query_as::<_, Member>(&member_sql)
+    let Some(creator) = sqlx::query_as::<_, Member>(sqlx::AssertSqlSafe(&member_sql[..]))
         .bind(&stored.workspace_id)
         .bind(&stored.created_by_member_id)
         .fetch_optional(&mut *connection)
@@ -474,11 +474,12 @@ async fn found(
         return Err(invalid_token());
     };
     let stored = if lock {
-        let locked = sqlx::query_as::<_, Stored>(&format!("{read_token} FOR SHARE"))
-            .bind(presented.public_id)
-            .fetch_optional(connection)
-            .await
-            .map_err(token_unavailable)?;
+        let locked =
+            sqlx::query_as::<_, Stored>(sqlx::AssertSqlSafe(format!("{read_token} FOR SHARE")))
+                .bind(presented.public_id)
+                .fetch_optional(connection)
+                .await
+                .map_err(token_unavailable)?;
         match locked {
             Some(locked)
                 if locked.id == stored.id && !locked.secret_lapsed && locked.proves(presented) =>
@@ -589,7 +590,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
     const SAME_WINDOW: &str = "window_started_at > statement_timestamp() - interval '1 minute'
         AND (LEAST(revoked_at, expires_at) > statement_timestamp()
              OR window_started_at >= LEAST(revoked_at, expires_at))";
-    sqlx::query_as::<_, Counted>(&format!(
+    sqlx::query_as::<_, Counted>(sqlx::AssertSqlSafe(format!(
         "UPDATE api_tokens SET
              window_started_at = CASE WHEN {SAME_WINDOW} THEN window_started_at
                                       ELSE statement_timestamp() END,
@@ -603,7 +604,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
                        AS retry_after,
                    revoked_at IS NOT NULL AS revoked,
                    expires_at <= statement_timestamp() AS expired"
-    ))
+    )))
     .bind(&stored.workspace_id)
     .bind(stored.id)
     .fetch_one(connection)

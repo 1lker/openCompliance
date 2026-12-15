@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,7 +6,7 @@ import { memberLabel } from "../people/personRecord";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Facts, ListRow, Rows } from "../ui/layout";
+import { EmptyState, Facts, ListRow, Rows } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -15,7 +14,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
-import { newLinkLabel, signInLinkSummary } from "./signInLinkText";
+import { memberState, newLinkLabel, signInLinkSummary } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export const MEMBER_PEEK_PREFIX = "member:";
@@ -34,7 +33,7 @@ function signInSummary(member: MemberRow, method: SignInMethod): string {
   if (member.role === null) return "Not available";
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked";
   }
   return signInLinkSummary(member);
 }
@@ -110,11 +109,12 @@ function MemberPeekBody({
         focusKey={`member-${peekId}`}
       >
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="Member not on this page"
-          description="Return to the members list or search by name to find this member."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Return to the members list or search by name to find this member."
+        >
+          Member not on this page
+        </EmptyState>
       </PeekPanel>
     );
   }
@@ -187,7 +187,7 @@ function MemberPeekBody({
       <PeekBlock title="Details">
         <Facts placement="peek">
           <MetadataListItem label="Status">
-            <LifecycleText kind="member" state={member.role ? "active" : "ended"} />
+            <LifecycleText kind="member" state={memberState(member)} />
           </MetadataListItem>
           <MetadataListItem label="Role">
             <Text>{member.role ? memberRoles[member.role] : "None"}</Text>

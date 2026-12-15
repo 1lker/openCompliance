@@ -1,10 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -35,8 +33,12 @@ import {
   SelectionToolbarSlot,
   useBulkSelection,
   ViewTabs,
+  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { FullPageState, Pager } from "../ui/states";
+import { viewLabel, views } from "../workspace-nav";
+import { roleStartView } from "../workspace-session/selectors";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -78,6 +80,8 @@ import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
 export const NEW_CONTROL_BUTTON_ID = "new-control";
@@ -274,17 +278,8 @@ export default function ControlRegister({
   const searchBox = useDebouncedSearch(
     route.q,
     (committed) => navigateRoute({ ...route, q: committed, page: 1 }, true),
-    { maxLength: TITLE_MAX },
+    { maxLength: TITLE_MAX, discardOn: String(route.page) },
   );
-  const { discardPending } = searchBox;
-  const shownSearch = useRef({ q: route.q, page: route.page });
-  useEffect(() => {
-    const previous = shownSearch.current;
-    shownSearch.current = { q: route.q, page: route.page };
-    // A search that goes back to page 1 changes the page along with the text; what is typed after it is
-    // still on its way, so only a page change on its own (Next, Previous) drops the pending text.
-    if (previous.page !== route.page && previous.q === route.q) discardPending();
-  }, [discardPending, route.page, route.q]);
 
   function updateFilters(
     patch: Partial<Pick<ControlsRegisterRoute, "framework" | "owner" | "review" | "applicability" | "evidence" | "freshness" | "sort">>,
@@ -497,7 +492,7 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register" description="">
-          <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />
+          <PageUnavailable />
         </Page>
         {formDrawer}
       </>
@@ -507,7 +502,16 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register" description="">
-          <PageFailure kind="load" title="Could not load controls" onRetry={retry} />
+          <FullPageState
+            kind="load-failed"
+            isAlert
+            headingLevel={2}
+            title="Could not load controls"
+            description="The server did not answer in time. Nothing was changed; try again in a moment."
+            onRetry={retry}
+            reference={state.reference}
+            home={{ href: views[roleStartView(access)].href, label: `Go to ${viewLabel(roleStartView(access), access)}` }}
+          />
         </Page>
         {formDrawer}
       </>
@@ -690,18 +694,9 @@ export default function ControlRegister({
         onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {secondaryFilterControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={secondaryFilterCount}>
+{secondaryFilterControls}
+</NarrowFilters>
       ) : secondaryFilterControls}
       {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
     </FilterBar>
@@ -890,12 +885,14 @@ export default function ControlRegister({
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(totalPages > 1 || route.page > 1) ? (
-                <Pagination
+                <Pager
                   label="Controls pages"
                   page={route.page}
-                  totalPages={totalPages}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  totalItems={Math.max(state.totalCount, (route.page - 1) * REGISTER_PAGE_SIZE + controls.length)}
+                  itemCount={controls.length}
+                  hasMore={state.hasMore}
                   isDisabled={filtering}
-                  onChange={() => undefined}
                   getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
                 />
               ) : undefined}
@@ -907,7 +904,7 @@ export default function ControlRegister({
             title="No controls on this page"
             headingLevel={2}
             description="The controls changed since this page was read; they start again on the first page."
-            actions={<Link href={controlsRegisterHref({ ...route, page: 1, peek: undefined })}>Go to the first page</Link>}
+            actions={<ActionLink href={controlsRegisterHref({ ...route, page: 1, peek: undefined })} label="Go to the first page" />}
           />
         ) : filtered ? (
           <EmptyState

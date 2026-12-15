@@ -174,8 +174,8 @@ function foldFooterNodes(ordered: KeyedActionNode[]): { kept: KeyedActionNode[];
 }
 
 const FOOTER_MORE_KEY = "oc-footer-more";
-/** Sets the footer's menu apart from a peek header's record menu (`More actions for <title>`). */
-const FOOTER_MORE_LABEL = "More footer actions";
+/** Without `moreLabel`; a peek names its footer menu after its record (`Other actions for <title>`). */
+const FOOTER_MORE_LABEL = "Other actions";
 
 export type OverlayFooterActionsProps =
   | {
@@ -194,6 +194,11 @@ export type OverlayFooterActionsProps =
        * lead action stays and the other buttons fold into a More menu.
        */
       foldBelowNarrow?: boolean;
+      /**
+       * Accessible name of the More menu the footer folds into, naming what its actions act on (a peek passes
+       * `Other actions for <title>`, apart from its header's record menu).
+       */
+      moreLabel?: string;
     };
 
 /**
@@ -271,7 +276,7 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
         )),
         fold ? (
           <Fragment key={FOOTER_MORE_KEY}>
-            <MoreMenu label={FOOTER_MORE_LABEL} alignment="end" placement="above" items={fold.folded} />
+            <MoreMenu label={("moreLabel" in props && props.moreLabel) || FOOTER_MORE_LABEL} alignment="end" placement="above" items={fold.folded} />
           </Fragment>
         ) : null,
       ] : structuredPrimaryFirst ? [

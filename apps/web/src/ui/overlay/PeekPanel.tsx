@@ -31,6 +31,7 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { usePaneBox, usePeekPane } from "./PeekPane";
+import { usePeekReservesPage } from "./peekReserve";
 import {
   findFilterControlTarget,
   findMainContainer,
@@ -306,6 +307,8 @@ export function PeekPanel({
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
+  // Beside a page (not covering it), the page's column moves out from under the peek where it has room.
+  usePeekReservesPage(effectiveOpen && !compact && !inPane, dialogElRef);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -856,7 +859,7 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <OverlayFooterActions foldBelowNarrow>{retained.footer}</OverlayFooterActions>
+              <OverlayFooterActions foldBelowNarrow moreLabel={`Other actions for ${retained.title}`}>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}
         />

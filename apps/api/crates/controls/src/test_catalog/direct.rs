@@ -458,6 +458,11 @@ mod tests {
         assert!(mappings().of("aws-account-security-contact").is_empty());
         assert!(
             mappings()
+                .of("google-cloud.essential-contacts-security")
+                .is_empty()
+        );
+        assert!(
+            mappings()
                 .of("azure-defender-alert-notifications")
                 .is_empty()
         );
@@ -770,6 +775,38 @@ mod tests {
         ids.iter().copied().collect()
     }
 
+    /// SOC 2 Availability follows the NIS2 backup rule: backup coverage, protection and
+    /// resilience (NIS2 `CIR-4.2.2`) carry `A1.2`, restore testing (`CIR-4.2.6`) carries `A1.3`,
+    /// and no shipped test carries anything else of the four added SOC 2 categories.
+    #[test]
+    fn soc2_availability_follows_the_nis2_backup_rule_and_the_other_categories_carry_no_test() {
+        let availability = "aicpa-soc2-availability";
+        assert_eq!(
+            rules_with(availability, "A1.2"),
+            rules_with("eu-nis2", "CIR-4.2.2")
+        );
+        assert_eq!(
+            rules_with(availability, "A1.3"),
+            rules_with("eu-nis2", "CIR-4.2.6")
+        );
+        assert_eq!(rules_with(availability, "A1.2").len(), 28);
+        assert_eq!(rules_with(availability, "A1.3").len(), 5);
+        for rule in SHIPPED {
+            let id = rule.rule.id;
+            assert!(
+                codes_in(id, availability)
+                    .is_subset(&BTreeSet::from(["A1.2".to_owned(), "A1.3".to_owned()]))
+            );
+            for framework in [
+                "aicpa-soc2-confidentiality",
+                "aicpa-soc2-processing-integrity",
+                "aicpa-soc2-privacy",
+            ] {
+                assert!(codes_in(id, framework).is_empty(), "{id} {framework}");
+            }
+        }
+    }
+
     #[test]
     fn uk_gdpr_article_32_follows_eu_gdpr_article_32_across_shipped_tests() {
         let eu_art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());
@@ -801,7 +838,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 198);
+        assert_eq!(count, 201);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -1025,6 +1062,7 @@ mod tests {
             "github.dependabot-critical-within-sla",
             "aws-guardduty-enabled",
             "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
             "aws-rds-encrypted",
             "aws-backup-plan-coverage-and-jobs",
             "azure-backup-coverage-and-jobs",
@@ -1124,6 +1162,7 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
+                "google-cloud.scc-threat-detection-enabled",
                 "jumpcloud.directory-insights-enabled",
                 "vercel-audit-log-drain-enabled-and-healthy",
                 "cloudflare-audit-logs-active",
@@ -1144,7 +1183,11 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-3.2.2"),
-            rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"])
+            rule_set(&[
+                "aws-guardduty-enabled",
+                "azure-defender-plans-enabled",
+                "google-cloud.scc-threat-detection-enabled",
+            ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-4.2.2"),
@@ -1432,7 +1475,11 @@ mod tests {
             rules_with("eu-dora", "DORA-ART-8(4)-(6)"),
             rule_set(&["aws-config-recorder-enabled"])
         );
-        let threat = rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"]);
+        let threat = rule_set(&[
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
+        ]);
         assert_eq!(rules_with("eu-dora", "DORA-ART-10"), threat);
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-23"), threat);
 
@@ -1531,6 +1578,7 @@ mod tests {
                 "jamf-pro.filevault-enabled",
                 "jumpcloud.disk-encryption",
                 "kandji.filevault-enabled",
+                "fleet.disk-encryption-enabled",
                 "microsoft-intune.defender-protection-state",
                 "microsoft-intune.disk-encryption",
                 "github.default-code-security-configuration",
@@ -2118,6 +2166,15 @@ mod tests {
                 "google-cloud.unsupported-online-service-runtimes",
                 &["ISM-1905"],
             ),
+            ("google-cloud.scc-threat-findings-triaged", &["ISM-1228"]),
+            (
+                "google-cloud.logging-sinks-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
+            (
+                "google-cloud.logging-bucket-and-sink-immutability",
+                &["ISM-1815"],
+            ),
         ];
 
         let mut aws_gcp_e8 = BTreeSet::new();
@@ -2146,9 +2203,14 @@ mod tests {
             !direct_codes("aws-security-findings-timely-triage")
                 .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
         );
+        assert_eq!(
+            direct_codes("google-cloud.scc-threat-findings-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
+        );
         for log_protection_rule in [
             "aws-cloudtrail-log-protection",
             "aws-cloudwatch-log-group-protection",
+            "google-cloud.logging-bucket-and-sink-immutability",
         ] {
             assert_eq!(
                 codes_in(log_protection_rule, "aicpa-soc2-security"),
@@ -2300,7 +2362,11 @@ mod tests {
                 .as_str()
         };
 
-        for rule in ["aws-guardduty-enabled", "azure-defender-plans-enabled"] {
+        for rule in [
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
+        ] {
             assert!(
                 find(SHIPPED, rule).is_some(),
                 "{rule} is missing from SHIPPED"

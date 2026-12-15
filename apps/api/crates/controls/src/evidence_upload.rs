@@ -149,7 +149,7 @@ pub async fn control_choices(
     let (mut tx, actor) = access::guard(&state, &headers).await?;
     let ChoiceRead { after, search } = choice_read(query)?;
     let controls = if let Some(own) = actor.contribution_scope() {
-        sqlx::query_as::<_, TokenControl>(&format!(
+        sqlx::query_as::<_, TokenControl>(sqlx::AssertSqlSafe(format!(
             "SELECT control.id::text AS id, {title} AS title FROM program_controls control
              WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
                AND ($5::text IS NULL OR strpos(lower({title}), lower($5)) > 0)
@@ -157,7 +157,7 @@ pub async fn control_choices(
              ORDER BY control.id LIMIT $3",
             title = current_control_title("control"),
             owner = current_control_owner("control"),
-        ))
+        )))
         .bind(&actor.workspace_id)
         .bind(after)
         .bind((PAGE_SIZE + 1) as i64)
@@ -167,13 +167,13 @@ pub async fn control_choices(
         .await
         .map_err(database_unavailable)?
     } else {
-        sqlx::query_as::<_, TokenControl>(&format!(
+        sqlx::query_as::<_, TokenControl>(sqlx::AssertSqlSafe(format!(
             "SELECT control.id::text AS id, {title} AS title FROM program_controls control
              WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
                AND ($4::text IS NULL OR strpos(lower({title}), lower($4)) > 0)
              ORDER BY control.id LIMIT $3",
             title = current_control_title("control"),
-        ))
+        )))
         .bind(&actor.workspace_id)
         .bind(after)
         .bind((PAGE_SIZE + 1) as i64)
@@ -211,7 +211,7 @@ pub async fn evidence_request_choices(
 ) -> Result<Json<EvidenceRequestChoices>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
     let ChoiceRead { after, search } = choice_read(query)?;
-    let requests = sqlx::query_as::<_, TokenEvidenceRequest>(&format!(
+    let requests = sqlx::query_as::<_, TokenEvidenceRequest>(sqlx::AssertSqlSafe(format!(
         "SELECT request.id::text AS id, control.id::text AS control_id,
                 {title} AS control_title, request.prompt
          FROM control_evidence_requests request
@@ -225,7 +225,7 @@ pub async fn evidence_request_choices(
          ORDER BY request.id LIMIT $3",
         title = current_control_title("control"),
         awaiting = evidence_requests::REQUEST_AWAITING_SUBMISSION,
-    ))
+    )))
     .bind(&actor.workspace_id)
     .bind(after)
     .bind((PAGE_SIZE + 1) as i64)
@@ -368,11 +368,11 @@ async fn creator_may_upload_to_target(
             let Some(own) = creator.contribution_scope() else {
                 return Ok(true);
             };
-            let owner = sqlx::query_scalar::<_, Option<String>>(&format!(
+            let owner = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(format!(
                 "SELECT {owner} FROM program_controls control
                  WHERE control.workspace_id = $1 AND control.id = $2",
                 owner = current_control_owner("control"),
-            ))
+            )))
             .bind(&creator.workspace_id)
             .bind(id)
             .fetch_optional(connection)
@@ -508,7 +508,7 @@ pub async fn upload_to_control(
         (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body = ApiError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token's upload scope does not name this evidence request, or it does not exist", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
-        (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first)", body = ApiError),
+        (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body = ApiError),

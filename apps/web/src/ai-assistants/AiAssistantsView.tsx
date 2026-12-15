@@ -3,9 +3,9 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -18,6 +18,7 @@ import { apiErrorCode } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -25,6 +26,7 @@ import { formatDate } from "../ui/format";
 import { CopyInline } from "../ui/Identifier";
 import {
   ContentStack,
+  EmptyState,
   InlineFacts,
   InlineRow,
   ItemLines,
@@ -112,26 +114,43 @@ const clientSteps: Record<Client, string> = {
     "In ChatGPT, open Plugins, choose + and Add custom MCP server, paste the server address and set authentication to OAuth. ChatGPT then sends you here to allow it, so it needs no token. ChatGPT has to reach the address from the internet.",
 };
 
+const clientOptions: Array<{ value: Client; label: string }> = [
+  { value: "claude-code", label: "Claude Code" },
+  { value: "claude-desktop", label: "Claude Desktop" },
+  { value: "cursor", label: "Cursor" },
+  { value: "chatgpt", label: "ChatGPT" },
+];
+
+function isClient(value: string | null | undefined): value is Client {
+  return clientOptions.some((option) => option.value === value);
+}
+
 /** The steps for one assistant, with the server's address and the token, or a placeholder for it. */
 export function SetupSteps({ url, token }: { url: string; token?: string }) {
   const [client, setClient] = useState<Client>("claude-code");
+  // Four names do not fit side by side on a phone, so the picker becomes a dropdown there instead of cutting them.
+  const isNarrow = useIsNarrow();
   const code = setupCode(client, url, token ?? TOKEN_PLACEHOLDER);
   return (
     <ContentStack>
-      <SegmentedControl
-        label="Assistant"
-        value={client}
-        onChange={(value) => {
-          if (value === "claude-code" || value === "claude-desktop" || value === "cursor" || value === "chatgpt") {
-            setClient(value);
-          }
-        }}
-      >
-        <SegmentedControlItem value="claude-code" label="Claude Code" />
-        <SegmentedControlItem value="claude-desktop" label="Claude Desktop" />
-        <SegmentedControlItem value="cursor" label="Cursor" />
-        <SegmentedControlItem value="chatgpt" label="ChatGPT" />
-      </SegmentedControl>
+      {isNarrow ? (
+        <Selector
+          label="Assistant"
+          options={clientOptions}
+          value={client}
+          onChange={(value) => { if (isClient(value)) setClient(value); }}
+        />
+      ) : (
+        <SegmentedControl
+          label="Assistant"
+          value={client}
+          onChange={(value) => { if (isClient(value)) setClient(value); }}
+        >
+          {clientOptions.map((option) => (
+            <SegmentedControlItem key={option.value} value={option.value} label={option.label} />
+          ))}
+        </SegmentedControl>
+      )}
       <Text as="p" color="secondary">
         {clientSteps[client]}
         {code.code.includes(TOKEN_PLACEHOLDER) && ` Replace ${TOKEN_PLACEHOLDER} with your token.`}
@@ -373,7 +392,12 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         toast.failed("An administrator turned AI assistant access off.");
         return;
       }
-      setTask({ kind: "create", error: "Could not create the token. Try again." });
+      setTask({
+        kind: "create",
+        error: code === "ai_assistant_token_limit"
+          ? "You have 20 active tokens, the most one person may hold. Revoke one you no longer use, then create this one."
+          : "Could not create the token. Try again.",
+      });
     },
   });
   const revoke = useMutation({
@@ -501,11 +525,12 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
               <TokenTable tokens={settings.tokens} onRevoke={(token) => setTask({ kind: "revoke", token })} />
             ) : (
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No tokens yet"
-                description="Create one for each assistant you connect, so you can revoke one without the others."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Create one for each assistant you connect, so you can revoke one without the others."
+              >
+                No tokens yet
+              </EmptyState>
             )}
           </Region>
           <Region title="Connect an assistant">
@@ -514,13 +539,15 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         </>
       ) : (
         <EmptyState
-          isCompact
           headingLevel={2}
-          title="AI assistant access is off"
-          description={canTurn
+          variant="first-use"
+          placement="region"
+          hint={canTurn
             ? "Turn it on to let members connect Claude or Cursor to this workspace with their own access."
             : "An administrator of this workspace can turn it on."}
-        />
+        >
+          AI assistant access is off
+        </EmptyState>
       )}
     </Page>
   );

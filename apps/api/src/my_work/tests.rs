@@ -55,7 +55,7 @@ fn app(pool: &PgPool, due_soon_days: Option<u16>) -> Router {
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(pool)
         .await
         .unwrap()

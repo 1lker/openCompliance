@@ -33,8 +33,39 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn register_body(workspace: &str, member: &str) -> Value {
+    json!({
+        "workspaceId": workspace, "memberId": member, "requestId": "register-lock",
+        "kind": "roles", "title": "Coordinator", "details": "Schedule meetings",
+        "response": "Review minutes", "ownerMemberId": member, "reviewOn": "2027-01-01",
+        "status": "active", "linkedControlIds": []
+    })
+}
+
+fn writers() -> [Writer; 179] {
     [
+        Writer {
+            name: "save an evidence form",
+            method: Method::POST,
+            path: "/api/evidence-forms",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "form",
+                    "evidence": {
+                        "evidenceOn": "2026-01-01", "controls": [{"id":"1","revision":1}],
+                        "answers": {"kind":"not_applicable","form":"board_minutes","reason":"No meeting"}
+                    }
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "change a directory manager",
+            method: Method::PUT,
+            path: "/api/program/people/1/manager",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "managerId": null}),
+            event: None,
+        },
         Writer {
             name: "record a remediation fix",
             method: Method::POST,
@@ -1391,6 +1422,21 @@ fn writers() -> [Writer; 174] {
             event: Some("iso27001_soa_exported"),
         },
         Writer {
+            name: "save a company profile step",
+            method: Method::PUT,
+            path: "/api/program/profile",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 0,
+                    "step": "company",
+                    "answers": {"markets": ["eu"]},
+                })
+            },
+            event: Some("program_profile_updated"),
+        },
+        Writer {
             name: "update the risk assessment method",
             method: Method::PUT,
             path: "/api/program/risks/method",
@@ -1467,6 +1513,24 @@ fn writers() -> [Writer; 174] {
                 })
             },
             event: Some("risk_snapshot_exported"),
+        },
+        Writer {
+            name: "create an ISMS register record",
+            method: Method::POST,
+            path: "/api/iso-27001/registers",
+            body: register_body,
+            event: Some("isms_register_recorded"),
+        },
+        Writer {
+            name: "revise an ISMS register record",
+            method: Method::PUT,
+            path: "/api/iso-27001/registers/1",
+            body: |workspace, member| {
+                let mut input = register_body(workspace, member);
+                input["expectedRevision"] = json!(1);
+                input
+            },
+            event: Some("isms_register_recorded"),
         },
         Writer {
             name: "create an ISMS objective",
@@ -1960,6 +2024,47 @@ async fn blocked_by(pool: &sqlx::PgPool, holder: i32) -> bool {
     .unwrap()
 }
 
+fn template_writers() -> [Writer; 3] {
+    [
+        Writer {
+            name: "create a message template",
+            method: Method::POST,
+            path: "/api/external-findings/message-templates",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "reply-lock",
+                    "title": "Scope", "message": "Confirm the scope.", "revision": 1
+                })
+            },
+            event: Some("finding_template_created"),
+        },
+        Writer {
+            name: "update a message template",
+            method: Method::PUT,
+            path: "/api/external-findings/message-templates/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "reply-lock",
+                    "title": "Scope", "message": "Confirm the scope.", "revision": 1
+                })
+            },
+            event: Some("finding_template_updated"),
+        },
+        Writer {
+            name: "delete a message template",
+            method: Method::DELETE,
+            path: "/api/external-findings/message-templates/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "reply-lock",
+                    "title": "Scope", "message": "Confirm the scope.", "revision": 1
+                })
+            },
+            event: Some("finding_template_deleted"),
+        },
+    ]
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL for a database the test may switch to another sign-in mode"]
 async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode() {
@@ -1968,7 +2073,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
     let (api, source) = github_source().await;
     let mut failures = Vec::new();
 
-    for writer in writers() {
+    for writer in writers().into_iter().chain(template_writers()) {
         // Every writer starts from a signed-in operator in preview mode, the old mode.
         crate::oidc_store::activate_policy(&pool, None, true)
             .await
@@ -2074,10 +2179,10 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
         let mut hold = pool.begin().await.unwrap();
         let hold_pid = backend(&mut hold).await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "LOCK TABLE {} IN ACCESS EXCLUSIVE MODE",
             writer.table
-        ))
+        )))
         .execute(&mut *hold)
         .await
         .unwrap();

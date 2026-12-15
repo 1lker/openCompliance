@@ -152,7 +152,7 @@ async fn adopted(
     member: &Member,
     control_id: Option<i64>,
 ) -> Result<Vec<AdoptedRow>, AppError> {
-    sqlx::query_as::<_, AdoptedRow>(&format!(
+    sqlx::query_as::<_, AdoptedRow>(sqlx::AssertSqlSafe(format!(
         "SELECT e.control_id, COALESCE(u.library_version, a.library_version) AS version,
                 COALESCE(u.library_entry, e.library_entry) AS entry,
                 COALESCE(latest.revision, 1) AS revision,
@@ -170,7 +170,7 @@ async fn adopted(
            AND ($2::bigint IS NULL OR e.control_id = $2)
            AND (c.retired_at IS NULL OR $2::bigint IS NOT NULL)
          ORDER BY e.control_id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(control_id)
     .fetch_all(connection)
@@ -341,12 +341,12 @@ async fn current(
     control_id: i64,
 ) -> Result<(ControlDefinition, i32), AppError> {
     let (DbJson(definition), revision) =
-        sqlx::query_as::<_, (DbJson<ControlDefinition>, i32)>(&format!(
+        sqlx::query_as::<_, (DbJson<ControlDefinition>, i32)>(sqlx::AssertSqlSafe(format!(
             "SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}), COALESCE(latest.revision, 1)
              FROM program_controls c
              {LATEST_CONTROL_REVISION}
              WHERE c.workspace_id = $1 AND c.id = $2"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(control_id)
         .fetch_optional(connection)

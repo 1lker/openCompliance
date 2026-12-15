@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { SCOPE_DESCRIPTION_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -13,6 +12,7 @@ import { formatDate } from "../ui/format";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import CorrectScopeFirstDayDialog from "./CorrectScopeFirstDayDialog";
@@ -26,6 +26,7 @@ import {
   reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
 import { usePagedScopeRecords } from "./useScopeRecords";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
@@ -359,13 +360,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   if (records.status === "unavailable") {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Program scope unavailable"
-          description="Could not confirm program management access in this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -435,10 +430,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   ) : undefined;
 
   const pageActions = isPaged ? (
-    <Pagination
-      variant="none"
+    <Pager
       label="Scope entry pages"
       page={records.pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={items.length}
       hasMore={records.hasMore}
       isDisabled={!records.settled}
       onChange={records.goTo}

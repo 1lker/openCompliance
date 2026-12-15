@@ -503,7 +503,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     releaseChecks?.();
   }
 
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
@@ -533,7 +533,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   ]);
   await page.goBack();
   await expect(page).toHaveURL("/evidence?check=revoked-grant");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
   await startLeakWatch("/my-work", ["Revoked audit check"]);
@@ -546,7 +546,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await startLeakWatch("/evidence?check=revoked-grant", ["Revoked audit check", "Download evidence"]);
   await page.goForward();
   await expect(page).toHaveURL("/evidence?check=revoked-grant");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
   expect(await readSpaInstance(page)).toBe(spaInstance);
   expect(await sidebar.evaluate((element, original) => element === original, originalSidebar!)).toBe(true);
@@ -576,6 +576,8 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   let staleSessionSettled!: () => void;
   const holdStaleSession = new Promise<void>((resolve) => { releaseStaleSession = resolve; });
   const staleCompleted = new Promise<void>((resolve) => { staleSessionSettled = resolve; });
+  let staleSessionHeld!: () => void;
+  const staleSessionArrived = new Promise<void>((resolve) => { staleSessionHeld = resolve; });
   let sessionCallCount = 0;
   let overviewCallCount = 0;
   let checksCallCount = 0;
@@ -595,6 +597,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     sessionCallCount += 1;
     if (sessionCallCount === 1) return route.fulfill({ json: access });
     if (sessionCallCount === 2) {
+      staleSessionHeld();
       await holdStaleSession;
       try {
         await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -620,10 +623,10 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     const spaInstance = await markSpaInstance(page);
     const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
-    // 1. Start an old in-flight GET /api/session monitor check and hold it.
-    const firstSessionStarted = page.waitForRequest("**/api/session");
+    // 1. Start an old in-flight GET /api/session monitor check and hold it. Wait for the route to hold it: the request
+    // event fires before the route handler counts the call.
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await firstSessionStarted;
+    await staleSessionArrived;
     expect(sessionCallCount).toBe(2);
 
     // 2. Start & complete a newer GET /api/check-summaries confirming authorization for the exact same identity.

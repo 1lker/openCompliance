@@ -112,10 +112,12 @@ From the CLI, put `tenancy_ocid`, `compartment_ocid`, `region` and `admin_email`
 ## A public demo
 
 Every package has a demo option (`demo` in Terraform, `Demo` in CloudFormation, **Public demo with
-fictional records** on Oracle). It runs
-`compose.demo.yaml`: anyone can look around the fictional workspace, nobody can sign up, and nothing
-is backed up. Use it to show Open Compliance, never for real records. The demo cannot also publish a
-separate Trust Center site; its Trust Center is at `/trust/<workspace>` on the demo's own address.
+fictional records** on Oracle). It runs `compose.public-example.yaml`: the
+[change approval example](../../docs/approval-example.md), Open Compliance's own synthetic
+compliance program, with the same sign-in page, role switch and pages as a local example. Anyone
+can pick a role and look around; every change other than a role switch or sign-out is refused
+(`example_read_only`), nobody can sign up, and nothing is backed up. Use it to show Open
+Compliance, never for real records. The demo cannot also publish a separate Trust Center site.
 
 ## Run the server
 
@@ -127,7 +129,7 @@ Open a shell on the server and run `sudo opencompliance help`:
 | `setup-link` | A new one-time administrator setup link while no administrator exists |
 | `logs [app\|db\|proxy] [-f]` | Recent logs |
 | `backup` | Back up now and copy the backup to the bucket |
-| `update [VERSION]` | Back up, then move to the newest image of the current version, or to `VERSION` |
+| `update [--verify] [VERSION]` | Back up, then move to the newest image of the current version, or to `VERSION`. `--verify` first checks the image's build provenance |
 | `check` | `check-deployment --live`: sign-in, certificates, connectors, clock and disk |
 | `compose ...` | `docker compose` with this server's settings |
 
@@ -138,6 +140,26 @@ settings, such as SMTP for email invitations or single sign-on, to
 `/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see
 [Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
 disk, so it is kept across updates and a replaced server.
+
+To turn on a connector whose secret is a file (most of them, see [Connector setup](../../docs/connector-setup.md)),
+first set up shared sign-in in `settings.env` (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings): the server
+keeps every connector off while it signs people in with invitation links. Then:
+
+1. Copy each secret file to the data disk, readable only by the app (UID 10001):
+   `sudo install -o 10001 -g 10001 -m 0400 github-app.pem /var/lib/opencompliance/secrets/github-app.pem`
+2. Add the connector's settings to `settings.env`, with each `_FILE` setting set to that host path.
+3. Name the connector's overlay in `settings.env` too, as its file name in `deploy/compose` without `.yaml`,
+   separated by spaces: `OC_CONNECTORS=github google-workspace slack`. A connector with several kinds of
+   credentials has one overlay for each (`slack` or `slack-token`, `azure` or `azure-certificate`): name the one
+   for the credentials you made. `settings.env` wins over an `OC_CONNECTORS` line in `deploy.env`.
+4. Run `sudo opencompliance update`. It stops, says why and leaves the running server as it was when an
+   overlay's setting is missing, a secret file does not exist, is empty or cannot be read by UID 10001, or
+   `OC_CONNECTORS` names something that is not a connector overlay. A wrong name never stops the nightly
+   backup: `sudo opencompliance status` shows it until you fix it.
+
+The encryption secret that some connectors also need is already part of every installed server: do not set
+`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` in `settings.env`. Keep copies of `settings.env` and the connector
+secret files with the encryption secret: a restore needs them.
 
 Containers cannot reach the cloud's metadata service, where the server's own credentials are. A
 Google Cloud connector that should use the server's identity
@@ -156,8 +178,17 @@ ignores it and says so in the install log.
   `sudo opencompliance update 1.3.0` moves to another release.
 - With `auto_update` on, the server does the same every Sunday at about 04:00 UTC. It is off by
   default, so the server never changes on its own.
+- `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was
+  built by this repository's Image workflow, and changes nothing when it was not. It installs the GitHub
+  CLI from cli.github.com on first use. `OC_VERIFY_IMAGE='true'` in `deploy.env` checks every update,
+  the automatic ones too; `OC_VERIFY_REPOSITORY` names another `owner/repository` for your own images.
+- The update replaces the server's copy of the repository. A file you edited there by hand is saved as
+  a patch under `/var/lib/opencompliance/local-changes/`, named in the update's output, and put back as
+  released. Keep your own settings in `settings.env` instead.
 - Database migrations only go forward. To return to an older version, restore the backup taken
-  before the update into a new install.
+  before the update into a new install. An older version refuses to start on a database a newer one
+  has migrated, and names the release that migrated it.
+- `opencompliance status` shows the release the server runs (`"version"`), as `/api/health` does.
 
 ### Backups
 
@@ -199,7 +230,9 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 4. generates the database password and encryption secret (once);
 5. writes `.env` for Compose with `compose.yaml`, `compose.image.yaml`, `compose.evidence-store.yaml`,
    `compose.encryption-secret.yaml`, `compose.https.yaml`, `compose.trust-center.yaml` when a Trust
-   Center domain is set, and [`host/compose.host.yaml`](host/compose.host.yaml);
+   Center domain is set, the connector overlays named in `OC_CONNECTORS`, and
+   [`host/compose.host.yaml`](host/compose.host.yaml), and checks that they merge and that every secret file they
+   name exists, is not empty and is readable by the container that uses it before it replaces the old `.env`;
 6. starts the stack, gets the Let's Encrypt certificates and writes the setup link to the console;
 7. installs the systemd timers for certificates, backups and, if on, updates.
 
@@ -207,7 +240,10 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 `deploy/cloud/test/host-config.sh` checks the Compose settings it writes, and
 `deploy/cloud/test/host-e2e.sh` runs its steps against a real Docker with an image built from the
 commit: the stack behind the HTTPS proxy, the first administrator's link, a backup, a certificate
-deployment and a second run. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
+deployment and a second run. `deploy/cloud/test/upgrade-e2e.sh` updates a server through published
+releases with the example program's data, the way `opencompliance update` does, then rebuilds it from
+its last backup on a new server; the [Upgrade and restore](../../.github/workflows/upgrade-restore.yml)
+workflow runs it every week through the last two releases and `main`. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
 runs both, with `terraform validate` for every cloud and `cfn-lint`. While the repository is private,
 the hour-long `host-e2e` job runs only when the workflow is started by hand (Actions → Deploy checks →
 Run workflow), to save Actions minutes.

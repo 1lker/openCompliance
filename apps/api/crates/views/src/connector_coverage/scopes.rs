@@ -19,7 +19,7 @@ use crate::{
     azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
-    crowdstrike_falcon, datadog, deel, digitalocean_connector,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, fleet,
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
@@ -164,6 +164,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Intune => ScopeKind::Tenant,
         Provider::JamfPro => ScopeKind::Server,
         Provider::Kandji => ScopeKind::Tenant,
+        Provider::Fleet => ScopeKind::Server,
         Provider::AzureDevops if ADO_ORGANIZATION_RULES.contains(&rule_id) => {
             ScopeKind::Organization
         }
@@ -205,6 +206,7 @@ pub(super) struct Configured {
     intune_decided: BTreeSet<&'static str>,
     jamf_pro_decided: BTreeSet<&'static str>,
     kandji_decided: BTreeSet<&'static str>,
+    fleet_decided: BTreeSet<&'static str>,
     crowdstrike_decided: BTreeSet<&'static str>,
     defender_decided: BTreeSet<&'static str>,
     datadog_decided: bool,
@@ -417,6 +419,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Kandji, Listed::Only(kandji_scopes)));
+        let mut fleet_scopes = BTreeSet::new();
+        let mut fleet_decided = BTreeSet::new();
+        if let Some(config) = fleet::routes::configured_for(&platforms.fleet, workspace) {
+            fleet_scopes.insert(config.api_host().to_owned());
+            for rule in fleet::rules::RULES {
+                if fleet::rule_scope_decided(connection, workspace, config.api_host(), rule.id)
+                    .await?
+                {
+                    fleet_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Fleet, Listed::Only(fleet_scopes)));
         // CrowdStrike Falcon reads the deployment's cloud base URL. Keeping that target in scope
         // preserves unread scopes, partial reasons, and earlier complete run times while
         // `crowdstrike_decided` tracks per-rule decidedness so each rule stays uncovered unless
@@ -970,6 +985,7 @@ impl Configured {
             intune_decided,
             jamf_pro_decided,
             kandji_decided,
+            fleet_decided,
             crowdstrike_decided,
             defender_decided,
             datadog_decided,
@@ -1023,6 +1039,7 @@ impl Configured {
             Provider::Intune => self.intune_decided.contains(rule_id),
             Provider::JamfPro => self.jamf_pro_decided.contains(rule_id),
             Provider::Kandji => self.kandji_decided.contains(rule_id),
+            Provider::Fleet => self.fleet_decided.contains(rule_id),
             Provider::CrowdstrikeFalcon => self.crowdstrike_decided.contains(rule_id),
             Provider::MicrosoftDefenderEndpoint => self.defender_decided.contains(rule_id),
             Provider::Datadog => self.datadog_decided,

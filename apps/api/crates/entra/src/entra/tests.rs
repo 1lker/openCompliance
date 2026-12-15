@@ -4,6 +4,7 @@ mod essential_eight;
 mod m365;
 mod risk_detections;
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{collections::HashMap, sync::Mutex};
 
 use serde_json::{Value, json};
@@ -1518,7 +1519,7 @@ fn replayed(
     crate::connector_contract::portable::Bundle {
         format: crate::connector_contract::portable::FORMAT.into(),
         workspace_id: "northwind".into(),
-        check_id: format!("{}-{digest:x}", rules::RULE.check_prefix),
+        check_id: format!("{}-{}", rules::RULE.check_prefix, hex_lower(digest)),
         record,
     }
     .replay([rules::RULE])

@@ -34,6 +34,16 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
+  "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
+  "/api/program/responsibilities": "the fixed set of five program responsibilities and their 500 newest changes",
+  "/api/trainings/mine": "the trainings assigned to the signed-in member, at most 200",
+  "/api/ai-assistant": "the signed-in member's own AI assistant tokens, of which the list holds the 50 newest",
+  "/api/connectors/{provider}/settings": "the fields are the fixed set of connection settings the release defines for the connector, and the unreadable keys are a subset of them",
+  "/api/me/notifications/preferences": "one choice per kind of event the release defines that the member's role is asked about",
+  "/api/notifications/defaults": "one workspace default per kind of event the release defines",
+  "/api/audit-request-lists": "the fixed set of starter request lists the release ships, each with readiness counts",
+  "/api/audit-engagements/{id}/requests": "an engagement holds at most 2,000 requests (MAX_REQUESTS), which the audit team works through as one list",
+  "/api/starter-risks": "the risks and categories of the starter risk library the release ships",
   "/api/connectors/aws": "the tests are the shipped AWS set; the Regions are the ones the server's settings name or the account's enabled Regions, which every run reads in full, and the unread Regions are a subset of them",
   "/api/connectors/okta": "the scopes are the fixed read-only set the release asks for; the roster holds the operator's decisions for the org's administrators, and the latest run lists the administrators, which every run reads in full",
   "/api/connectors/rippling": "the scopes are the fixed read-only set the release asks for; the roster is the company's workers and the latest run lists its managed devices, both of which every run reads in full",
@@ -72,6 +82,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/example/roster": "the bundled example workspace has a fixed roster",
   "/api/vendors/catalog": "the starter vendor catalog ships with the product and has a fixed size",
   "/api/vendors/{id}": "a vendor returns its 30 newest reviews and the first page of its revisions; older ones page through /revisions",
+  "/api/vendors/{id}/public-signals": "a vendor lists at most five domains, each with its one latest read of a fixed set of signals",
   "/api/vendors/{id}/review-questions": "the review questionnaire ships with the product as a fixed set of at most 78 questions across 10 domains, filtered for the vendor's tier and conditions",
   "/api/overview": "recent checks are the latest five",
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods and its 30 newest first-day corrections",
@@ -96,9 +107,18 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/retention/records/{evidence_class}/{record_id}/status": "active holders blocking one evidence record's deletion are bounded by that single record's pins, open engagements, publications and holds",
 };
 
+/** Lists that use fixed-size numbered pages and report a total or whether more rows remain. */
+const PAGED_BY_NUMBER: Record<string, string> = {
+  "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
+  "/api/program/people": "50 people a page, by name",
+  "/api/program/people/org-chart": "50 active people a page, by manager and department",
+  "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
+};
+
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
 const UNPAGED_PER_RECORD: Record<string, string> = {
   "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
+  "/api/audit-engagements/{id}/populations": "the sampling populations an auditor generated for one engagement, each a frozen list",
 };
 
 const shape = (path: string) => path
@@ -146,7 +166,7 @@ test("every list route the web app calls pages by a cursor or is bounded by defi
 
   const unbounded = calledLists
     .filter(({ path, query }) => !query.some((name) => PAGING_PARAMETER.test(name))
-      && !(path in BOUNDED_BY_DEFINITION) && !(path in UNPAGED_PER_RECORD))
+      && !(path in BOUNDED_BY_DEFINITION) && !(path in PAGED_BY_NUMBER) && !(path in UNPAGED_PER_RECORD))
     .map(({ path }) => path);
   expect(unbounded).toEqual([]);
 });
@@ -163,7 +183,10 @@ test("the checks list is read only through the paged summaries route", () => {
 
 test("the exceptions to paging name routes that exist and are still called", () => {
   const known = new Set(listRoutes().map(({ path }) => path));
-  for (const path of [...Object.keys(BOUNDED_BY_DEFINITION), ...Object.keys(UNPAGED_PER_RECORD)]) {
+  for (const path of [...Object.keys(BOUNDED_BY_DEFINITION), ...Object.keys(PAGED_BY_NUMBER), ...Object.keys(UNPAGED_PER_RECORD)]) {
     expect(known.has(path)).toBe(true);
+  }
+  for (const { path, query } of listRoutes().filter(({ path }) => path in PAGED_BY_NUMBER)) {
+    expect(query, path).toContain("page");
   }
 });

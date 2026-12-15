@@ -1,4 +1,5 @@
 use chrono::{DateTime, Days, NaiveDate, TimeZone, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde_json::{Value, json};
 
 use super::{
@@ -223,7 +224,7 @@ fn readdress(mut bundle: Bundle) -> Bundle {
         .find(|rule| rule.id == rule_id)
         .unwrap()
         .check_prefix;
-    bundle.check_id = format!("{prefix}-{digest:x}");
+    bundle.check_id = format!("{prefix}-{}", hex_lower(digest));
     bundle
 }
 

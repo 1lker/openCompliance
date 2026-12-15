@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -25,8 +24,10 @@ import {
   ListRow,
   Page,
   PageFailure,
+  DividerRows,
   Rows,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -78,6 +79,7 @@ import {
   type ManagementReviewInputKey,
   type PinnedGovernanceRead,
 } from "./types";
+import { Pager, RecordNotFound } from "../ui/states";
 
 const TABS: readonly ReviewRecordTab[] = ["inputs", "decisions", "history"];
 
@@ -199,7 +201,7 @@ function ManagementReviewHistory({
             <RegionSkeleton label="Loading revision history" rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <Rows kind="log" aria-label="Management review revisions">
+              <DividerRows kind="log" aria-label="Management review revisions">
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [review];
                   const byRev = new Map<number, ManagementReview>();
@@ -216,12 +218,15 @@ function ManagementReviewHistory({
                     />
                   ));
                 })()}
-              </Rows>
+              </DividerRows>
               {revisions.totalPages > 1 && (
-                <Pagination
+                <Pager
                   label="Management review revision pages"
                   page={page}
+                  pageSize={revisions.pageSize}
+                  itemCount={revisions.revisions.length}
                   totalPages={revisions.totalPages}
+                  hasMore={revisions.hasMore}
                   isDisabled={revisions.busy}
                   onChange={setPage}
                 />
@@ -296,6 +301,7 @@ export default function ManagementReviewRecord({
   const detail = detailQuery.data;
   const review = detail?.review;
   useRecordTitle(review?.title);
+  const { tabId, panelId } = useTabPanelIds<ReviewRecordTab>();
 
   useEffect(() => {
     if (review?.id) headingRef.current?.focus();
@@ -411,16 +417,8 @@ export default function ManagementReviewRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Management review not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to management reviews" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Management review" breadcrumbs={crumbs} overlays={overlays}>
+        <RecordNotFound title="Management review not found" back={{ href: listHref, label: "Back to management reviews" }} />
       </Page>
     );
   }
@@ -481,21 +479,26 @@ export default function ManagementReviewRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={tab}
       onChange={(value) => onTab(value as ReviewRecordTab)}
       aria-label="Management review sections"
     >
       <Tab
+        id={tabId("inputs")}
+        panelId={panelId("inputs")}
         value="inputs"
         label="Inputs"
         endContent={<Text type="supporting">{coveredCount}/{MANAGEMENT_REVIEW_INPUTS.length}</Text>}
       />
       <Tab
+        id={tabId("decisions")}
+        panelId={panelId("decisions")}
         value="decisions"
         label="Decisions & actions"
         endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
       />
-      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
     </TabList>
   );
 
@@ -566,8 +569,10 @@ export default function ManagementReviewRecord({
         </>
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={tab === "inputs" ? facts : undefined}
+      factsOnTab
       overlays={overlays}
     >
       {tab === "inputs" && (

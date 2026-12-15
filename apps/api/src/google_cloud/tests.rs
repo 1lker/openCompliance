@@ -24,6 +24,8 @@ use crate::{
     },
 };
 
+mod inventory;
+
 const PROJECT: &str = "northwind-prod-421";
 const PROJECT_NUMBER: &str = "415104041262";
 const ZONE: &str = "australia-southeast1-a";
@@ -47,7 +49,11 @@ const CLOUD_KMS: &str = "https://cloudkms.googleapis.com/v1";
 const BIGQUERY: &str = "https://bigquery.googleapis.com/bigquery/v2";
 const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
 const CONTAINER: &str = "https://container.googleapis.com/v1";
+const ESSENTIAL_CONTACTS: &str = "https://essentialcontacts.googleapis.com/v1";
+const MONITORING: &str = "https://monitoring.googleapis.com/v3";
+const SECURITY_CENTER_MANAGEMENT: &str = "https://securitycentermanagement.googleapis.com/v1";
 const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
+const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22THREAT%22";
 const ACCOUNT: &str = "deploy@northwind-prod-421.iam.gserviceaccount.com";
 
 #[derive(Default)]
@@ -151,6 +157,18 @@ fn full_e8_settings() -> EssentialEightSettings {
         .with_app_control_log_window_hours(24)
         .with_backup_buckets(&["northwind-invoices"])
         .with_bucket_min_backup_retention_days(30)
+        .with_triage_min_severity("low")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
+        .with_low_triage_sla_hours(168)
+        .with_siem_sink_destinations(&[
+            "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
+        ])
+        .with_log_alert_policies(&["Suspicious sudo"])
+        .with_log_buckets(&["_Default"])
+        .with_min_log_retention_days(30)
+        .with_approved_log_admins(&["group:log-admins@northwind.example"])
 }
 
 /// A project where every test passes at `reference`.
@@ -427,11 +445,77 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         Ok(json!({ "listFindingsResults": [] })),
     );
     source.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": format!("projects/{PROJECT}/sources/2/locations/global/findings/t1"),
+                "category": "Persistence: IAM Anomalous Grant",
+                "resourceName": format!("//cloudresourcemanager.googleapis.com/projects/{PROJECT}"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "THREAT",
+                "severity": "HIGH",
+                "createTime": recent_2h
+            }
+        }] })),
+    );
+    source.set(
+        format!(
+            "{ESSENTIAL_CONTACTS}/projects/{PROJECT_NUMBER}/contacts:compute?notificationCategories=ALL"
+        ),
+        Ok(json!({ "contacts": [{
+            "name": "organizations/1234/contacts/7",
+            "email": "security@northwind.example",
+            "notificationCategorySubscriptions": ["SECURITY", "TECHNICAL"],
+            "languageTag": "en",
+            "validationState": "VALID",
+            "validateTime": past_lock
+        }] })),
+    );
+    source.set(
+        format!(
+            "{SECURITY_CENTER_MANAGEMENT}/projects/{PROJECT}/locations/global/securityCenterServices"
+        ),
+        Ok(json!({ "securityCenterServices": [
+            {
+                "name": format!("projects/{PROJECT_NUMBER}/locations/global/securityCenterServices/event-threat-detection"),
+                "intendedEnablementState": "INHERITED",
+                "effectiveEnablementState": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT_NUMBER}/locations/global/securityCenterServices/vm-threat-detection"),
+                "intendedEnablementState": "ENABLED",
+                "effectiveEnablementState": "ENABLED"
+            }
+        ] })),
+    );
+    source.set(
         format!("{LOGGING}/projects/{PROJECT}/sinks"),
         Ok(json!({ "sinks": [{
             "name": "central-siem",
             "destination": "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
             "disabled": false
+        }] })),
+    );
+    source.set(
+        format!("{LOGGING}/projects/{PROJECT}/locations/-/buckets"),
+        Ok(json!({ "buckets": [{
+            "name": format!("projects/{PROJECT}/locations/global/buckets/_Default"),
+            "lifecycleState": "ACTIVE",
+            "locked": true,
+            "retentionDays": 400
+        }] })),
+    );
+    source.set(
+        format!("{MONITORING}/projects/{PROJECT}/alertPolicies"),
+        Ok(json!({ "alertPolicies": [{
+            "name": format!("projects/{PROJECT}/alertPolicies/41"),
+            "displayName": "Suspicious sudo",
+            "enabled": true,
+            "conditions": [{
+                "conditionMatchedLog": { "filter": "logName:\"syslog\" AND textPayload:\"sudo\"" }
+            }],
+            "notificationChannels": [format!("projects/{PROJECT}/notificationChannels/9")]
         }] })),
     );
     source.set_post_resource(
@@ -659,6 +743,9 @@ fn organization(source: &mut Recorded) {
         format!("{RM}/folders/77:getIamPolicy"),
         Ok(json!({ "bindings": [{ "role": "roles/compute.viewer", "members": ["group:platform@northwind.example"] }] })),
     );
+    // Neither the organization nor the folder routes logs anywhere of its own.
+    source.set(format!("{LOGGING}/organizations/1234/sinks"), Ok(json!({})));
+    source.set(format!("{LOGGING}/folders/77/sinks"), Ok(json!({})));
 }
 
 /// Every read of project `id` is refused: the service account has no permission on it.
@@ -680,7 +767,12 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!(
             "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"
         ),
+        format!(
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"
+        ),
         format!("{LOGGING}/projects/{id}/sinks"),
+        format!("{MONITORING}/projects/{id}/alertPolicies"),
+        format!("{LOGGING}/projects/{id}/locations/-/buckets"),
         format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
         format!("{CLOUD_FUNCTIONS_V1}/projects/{id}/locations/-/functions"),
         format!("{CLOUD_RUN_V1}/projects/{id}/locations"),
@@ -688,6 +780,9 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!("{BIGQUERY}/projects/{id}/datasets?all=true"),
         format!("{APP_ENGINE}/apps/{id}/services"),
         format!("{CONTAINER}/projects/{id}/locations/-/clusters"),
+        format!(
+            "{SECURITY_CENTER_MANAGEMENT}/projects/{id}/locations/global/securityCenterServices"
+        ),
     ] {
         source.set(url, Err(SourceError::PermissionDenied));
     }
@@ -773,7 +868,7 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         assert_eq!(result.collection().target.id, PROJECT);
         assert_eq!(result.collection().target.name, "Northwind production");
     }
-    // Under default (unset) Essential Eight test settings, the 8 non-EOL parameterized rules read
+    // Under default (unset) Essential Eight test settings, the 11 non-EOL parameterized rules read
     // insufficient evidence rather than inventing defaults, while the 2 EOL rules evaluate against
     // the shipped lifecycle catalog by default.
     let defaults = run(&compliant(), &Parameters::default()).await;
@@ -786,6 +881,9 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
         rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
         rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        rules::SCC_THREAT_FINDINGS_TRIAGED,
+        rules::LOGGING_SINKS_AND_ALERTS,
+        rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
     ] {
         assert_eq!(
             outcome_of(&defaults, rule).0,
@@ -1660,6 +1758,11 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
             "cloudkms.cryptoKeys.list",
             "cloudkms.keyRings.getIamPolicy",
             "cloudkms.cryptoKeys.getIamPolicy",
+            "essentialcontacts.contacts.list",
+            "securitycentermanagement.securityCenterServices.list",
+            "compute.instances.list",
+            "monitoring.alertPolicies.list",
+            "logging.buckets.list",
         ],
         "roles/osconfig.viewer" => &[
             "osconfig.vulnerabilityReports.list",
@@ -5143,6 +5246,8 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
         "cloudfunctions.googleapis.com",
         "cloudkms.googleapis.com",
         "bigquery.googleapis.com",
+        "essentialcontacts.googleapis.com",
+        "monitoring.googleapis.com",
     ] {
         assert!(
             script.contains(required),
@@ -5328,7 +5433,7 @@ mod fake_google {
     pub(super) const VERIFY_KEY_FILE_NAME: &str = "sentinel-gcp-verify-key-5a1d9c.json";
     pub(super) const BAD_KEY_FILE_NAME: &str = "sentinel-gcp-bad-key-2e6f1b.json";
 
-    const HOSTS: [&str; 19] = [
+    const HOSTS: [&str; 22] = [
         "oauth2.googleapis.com",
         "iamcredentials.googleapis.com",
         "cloudresourcemanager.googleapis.com",
@@ -5348,6 +5453,9 @@ mod fake_google {
         "bigquery.googleapis.com",
         "appengine.googleapis.com",
         "container.googleapis.com",
+        "essentialcontacts.googleapis.com",
+        "securitycentermanagement.googleapis.com",
+        "monitoring.googleapis.com",
     ];
 
     #[derive(Clone, Debug)]
@@ -5810,9 +5918,15 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
         let (verify_projects, _) =
             verify_with(&google, &Scope::Projects(vec![PROJECT.into()])).await;
         let e8 = full_e8_settings();
+        // Resource Manager resolves the project number in a real run; Essential Contacts
+        // reads the project by it.
+        let numbered = Project {
+            number: Some(PROJECT_NUMBER.into()),
+            ..project()
+        };
         let snapshot = collect::snapshot(
             &google,
-            project(),
+            numbered,
             &mut AncestorPolicies::default(),
             e8.app_control_log_window_hours(),
             now(),
@@ -6187,7 +6301,7 @@ mod routes {
 
         let mut tx = pool.begin().await.unwrap();
         let params = crate::google_cloud::rule_parameters();
-        let updates: [(&str, &str, SettingValue); 11] = [
+        let updates: [(&str, &str, SettingValue); 21] = [
             (
                 crate::google_cloud::rules::BACKUPDR_VAULT_IAM_CONTROLS.id,
                 "approved_backup_admin_principals",
@@ -6256,6 +6370,77 @@ mod routes {
                 crate::google_cloud::rules::STORAGE_BUCKET_LOCK_IMMUTABILITY.id,
                 "min_backup_retention_days",
                 SettingValue::Days { days: 30 },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "min_severity",
+                SettingValue::Label {
+                    label: "low".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "critical_triage_sla_hours",
+                SettingValue::Label {
+                    label: "4".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "high_triage_sla_hours",
+                SettingValue::Label {
+                    label: "24".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "medium_triage_sla_hours",
+                SettingValue::Label {
+                    label: "72".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::SCC_THREAT_FINDINGS_TRIAGED.id,
+                "low_triage_sla_hours",
+                SettingValue::Label {
+                    label: "168".to_owned(),
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_SINKS_AND_ALERTS.id,
+                "siem_sink_destinations",
+                SettingValue::Names {
+                    names: vec![
+                        "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security"
+                            .to_owned(),
+                    ],
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_SINKS_AND_ALERTS.id,
+                "log_alert_policies",
+                SettingValue::Names {
+                    names: vec!["Suspicious sudo".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+                "log_buckets",
+                SettingValue::Names {
+                    names: vec!["_Default".to_owned()],
+                },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+                "min_log_retention_days",
+                SettingValue::Days { days: 30 },
+            ),
+            (
+                crate::google_cloud::rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+                "approved_log_admin_principals",
+                SettingValue::Names {
+                    names: vec!["group:log-admins@northwind.example".to_owned()],
+                },
             ),
         ];
         for (rule_id, key, value) in updates {
@@ -7032,9 +7217,9 @@ mod routes {
         let count = |table: &'static str| {
             let (pool, workspace) = (pool.clone(), workspace.clone());
             async move {
-                sqlx::query_scalar::<_, i64>(&format!(
+                sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                     "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-                ))
+                )))
                 .bind(workspace)
                 .fetch_one(&pool)
                 .await
@@ -7323,6 +7508,7 @@ mod routes {
     }
 
     const NEW_PROJECT: &str = "northwind-new-10";
+    const NEW_PROJECT_NUMBER: &str = "880011220010";
 
     /// An organization walk that could not list the subfolders of folder 77, so it did not list
     /// every project, and found `NEW_PROJECT` in the organization's root, which the service
@@ -7337,10 +7523,19 @@ mod routes {
         walk.set(
             format!("{RM}/projects?parent=organizations/1234"),
             Ok(json!({ "projects": [{
+                "name": format!("projects/{NEW_PROJECT_NUMBER}"),
                 "projectId": NEW_PROJECT, "displayName": "Northwind new", "state": "ACTIVE"
             }] })),
         );
         unreadable(&mut walk, NEW_PROJECT);
+        // Essential Contacts names the project by its number.
+        walk.set(
+            format!(
+                "{}/projects/{NEW_PROJECT_NUMBER}/contacts:compute?notificationCategories=ALL",
+                super::ESSENTIAL_CONTACTS
+            ),
+            Err(SourceError::PermissionDenied),
+        );
         walk
     }
 

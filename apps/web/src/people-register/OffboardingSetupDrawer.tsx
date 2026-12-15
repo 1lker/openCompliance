@@ -1,3 +1,4 @@
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -8,11 +9,15 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { personFact } from "../ui/Person";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, Rows, RowSummary } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -23,7 +28,7 @@ import {
   type OffboardingConnector,
   type OffboardingSettings,
   type OffboardingSystem,
-  type OffboardingSystemKind,
+  type NewSystem,
 } from "./offboardingTransport";
 import { peopleKeys } from "./queries";
 
@@ -61,11 +66,17 @@ export default function OffboardingSetupDrawer({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [days, setDays] = useState("");
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<OffboardingSystemKind>("system");
+  const [kind, setKind] = useState<NewSystem["kind"]>("system");
+  const [ownerMemberId, setOwner] = useState("");
+  const [offset, setOffset] = useState("0");
+  const [required, setRequired] = useState(true);
+  const checklist = kind === "checklist";
+  const dueOffsetDays = /^\d{1,3}$/.test(offset.trim()) ? Number(offset) : NaN;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
+  const hasChecklist = systems.some((system) => system.kind === "checklist");
   const active = systems.filter((system) => !system.archivedAt);
 
   const close = () => { if (!running.current) { setOpened(null); setError(""); } };
@@ -97,19 +108,32 @@ export default function OffboardingSetupDrawer({
     });
   };
 
+  const startAdd = (next: "system" | "checklist") => {
+    setName("");
+    setKind(next);
+    setOwner("");
+    setOffset("0");
+    setRequired(true);
+    setError("");
+    setOpened({ kind: "add" });
+  };
+  const create = (signal: AbortSignal) => addSystem(access, kind === "checklist"
+    ? { name: name.trim(), kind, ownerMemberId, dueOffsetDays, evidenceRequired: required }
+    : { name: name.trim(), kind }, signal);
+
   const parsedDays = /^\d{1,2}$/.test(days.trim()) ? Number(days.trim()) : NaN;
 
   return (
     <>
       <InfoDrawer
-        title="Systems & deadline"
-        subtitle="What every leaver's access is checked against"
+        title={hasChecklist ? "Offboarding settings" : "Systems & deadline"}
+        subtitle={hasChecklist ? "Access removal and checklist items" : "What every leaver's access is checked against"}
         isOpen={isOpen && opened === null}
         isBusy={busy}
         onClose={onClose}
       >
         <PeekBlock
-          title="Deadline"
+          title={hasChecklist ? "Access deadline" : "Deadline"}
           actions={settings && (
             <Button label="Change" variant="secondary"
               onClick={() => { setDays(String(settings.removalDays)); setError(""); setOpened({ kind: "days" }); }} />
@@ -143,8 +167,10 @@ export default function OffboardingSetupDrawer({
         <PeekBlock
           title={`Tracked by hand (${active.length})`}
           actions={(
-            <Button label="Add system" variant="secondary"
-              onClick={() => { setName(""); setKind("system"); setError(""); setOpened({ kind: "add" }); }} />
+            <>
+              <Button label="Add system" variant="secondary" onClick={() => startAdd("system")} />
+              <Button label="Add checklist item" variant="secondary" onClick={() => startAdd("checklist")} />
+            </>
           )}
         >
           {active.length === 0 ? (
@@ -154,12 +180,15 @@ export default function OffboardingSetupDrawer({
               each one.
             </Text>
           ) : (
-            <Rows aria-label="Systems tracked by hand">
+            <Rows aria-label={hasChecklist ? "Tracked by hand" : "Systems tracked by hand"}>
               {active.map((system) => (
                 <RowSummary
                   key={system.id}
                   title={<Text><bdi>{system.name}</bdi></Text>}
-                  meta={<InlineFacts items={[system.kind === "shared_account" ? "Shared account: rotate credentials" : "Remove the account"]} />}
+                  meta={<InlineFacts items={system.kind === "checklist"
+                    ? [`Owner ${personFact(system.owner)}`, deadlineText(system.dueOffsetDays),
+                      system.ownerEligible ? null : "Owner no longer eligible", system.evidenceRequired ? "Evidence required" : "Evidence optional"]
+                    : [system.kind === "shared_account" ? "Shared account: rotate credentials" : "Remove the account"]} />}
                   menu={<MoreMenu alignment="end" label={`Actions for ${system.name}`}
                     items={[{ label: "Archive", onClick: () => { setError(""); setOpened({ kind: "archive", system }); } }]} />}
                   keepsMenuSlot
@@ -193,40 +222,63 @@ export default function OffboardingSetupDrawer({
       </OverlayPresence>
 
       <OverlayPresence value={opened?.kind === "add" ? true : null}>
-        <FormDialog
-          title="Add a system"
+        <FormDrawer
+          isDirty={Boolean(name || ownerMemberId || offset !== "0" || !required || kind === "shared_account")}
+          title={checklist ? "Add checklist item" : "Add a system"}
           onClose={close}
-          onSubmit={() => run((signal) => addSystem(access, { name: name.trim(), kind }, signal), "System added.",
-            (code) => code === "offboarding_system_name_taken" ? "Another system has this name."
-              : code === "offboarding_system_limit" ? "Archive a system before adding another." : "Could not add the system. Try again.")}
-          submitLabel="Add system"
+          onSubmit={() => run(create, checklist ? "Checklist item added." : "System added.",
+            (code) => {
+              if (code === "offboarding_system_name_taken") return checklist ? "Another item has this name." : "Another system has this name.";
+              if (code === "offboarding_system_limit") return checklist ? "Archive an item before adding another." : "Archive a system before adding another.";
+              return checklist ? "Could not add the item. Try again." : "Could not add the system. Try again.";
+            })}
+          submitLabel={checklist ? "Add checklist item" : "Add system"}
           isSubmitting={busy}
-          disabledReason={!name.trim() ? "Name the system." : name.trim().length > 160 ? "Keep the name to 160 characters." : undefined}
+          disabledReason={!name.trim() ? checklist ? "Enter a name." : "Name the system."
+            : name.trim().length > TITLE_MAX ? `Keep the name to ${TITLE_MAX} characters.`
+              : checklist && !ownerMemberId ? "Choose an owner."
+                : checklist && !(dueOffsetDays >= 0 && dueOffsetDays <= 365) ? "Enter 0 to 365 days." : undefined}
           error={error || undefined}
         >
-          <TextInput label="Name" placeholder="For example Payroll portal" value={name} onChange={setName} isDisabled={busy} />
-          <RadioList label="What to confirm" value={kind} isDisabled={busy}
-            onChange={(value) => setKind(value === "shared_account" ? "shared_account" : "system")}>
-            <RadioListItem value="system" label="The leaver's account was removed"
-              description="A system the person had their own account in." />
-            <RadioListItem value="shared_account" label="The credentials were rotated"
-              description="A shared or service account the person could use." />
-          </RadioList>
-        </FormDialog>
+          <TextInput label="Name" placeholder={checklist ? "Laptop return" : "For example Payroll portal"}
+            value={name} onChange={setName} isDisabled={busy} />
+          {checklist ? (
+            <>
+              <PersonPicker access={access} role="operator" capability="program_management" reach="workspace"
+                label="Owner" value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
+              <TextInput label="Days after the end date" inputMode="numeric" value={offset} onChange={setOffset}
+                description="Enter 0 for the end date itself. Deadlines use UTC." isDisabled={busy} />
+              <CheckboxInput label="Require evidence" description="Require a ticket, link or other reference to confirm completion."
+                value={required} onChange={setRequired} isDisabled={busy} />
+              <Text color="secondary">Only new departures are included. The owner coordinates the task. Any program manager except the leaver can confirm it.</Text>
+            </>
+          ) : (
+            <RadioList label="What to confirm" value={kind} isDisabled={busy}
+              onChange={(value) => setKind(value === "shared_account" ? "shared_account" : "system")}>
+              <RadioListItem value="system" label="The leaver's account was removed"
+                description="A system the person had their own account in." />
+              <RadioListItem value="shared_account" label="The credentials were rotated"
+                description="A shared or service account the person could use." />
+            </RadioList>
+          )}
+        </FormDrawer>
       </OverlayPresence>
 
       <OverlayPresence value={opened?.kind === "archive" ? opened.system : null}>
         {(system) => (
           <ConfirmDialog
             title={`Archive ${system.name}?`}
-            description="People who leave from today on are no longer checked against it. Confirmations already recorded stay."
-            actionLabel="Archive system"
+            description={system.kind === "checklist"
+              ? "New departures will no longer include this item. Existing tasks and confirmations stay."
+              : "People who leave after today are no longer checked against it. Confirmations already recorded stay."}
+            actionLabel={system.kind === "checklist" ? "Archive item" : "Archive system"}
             actionVariant="destructive"
             isBusy={busy}
             error={error || undefined}
             onClose={close}
-            onConfirm={() => run((signal) => archiveSystem(access, system.id, signal), "System archived.",
-              () => "Could not archive the system. Try again.")}
+            onConfirm={() => run((signal) => archiveSystem(access, system.id, signal),
+              system.kind === "checklist" ? "Item archived." : "System archived.",
+              () => system.kind === "checklist" ? "Could not archive the item. Try again." : "Could not archive the system. Try again.")}
           />
         )}
       </OverlayPresence>

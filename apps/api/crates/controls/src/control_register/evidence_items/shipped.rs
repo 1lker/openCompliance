@@ -30,7 +30,7 @@ pub struct ShippedItem {
     pub id: String,
     /// The starter library entry the item belongs to.
     pub entry: String,
-    name: String,
+    pub(crate) name: String,
     description: String,
     #[serde(rename = "type")]
     item_type: EvidenceItemType,

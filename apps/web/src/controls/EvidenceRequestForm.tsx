@@ -209,7 +209,7 @@ export default function EvidenceRequestForm({
       {showStaleBanner && onReloadControl && (
         <Notice
           status="error"
-          title={reloadError || "The control revision changed."}
+          title={reloadError || "The control revision changed"}
           description="Reload the control to update to the latest revision before sending this request."
           action={
             <Button

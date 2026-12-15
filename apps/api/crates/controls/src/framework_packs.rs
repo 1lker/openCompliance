@@ -13,9 +13,11 @@ use crate::{
 
 pub mod catalogue;
 pub mod control_tests;
+pub mod crosswalks;
 pub mod format;
 pub mod gaps;
 pub mod packs;
+pub mod publisher;
 pub mod readiness;
 
 /// SQL: the requirement aliased `r` is a section, a heading over child requirements that
@@ -82,7 +84,7 @@ async fn recorded_pack(
     lock: bool,
 ) -> Result<Option<PackRow>, AppError> {
     let lock = if lock { "FOR UPDATE OF p" } else { "" };
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, COALESCE(latest.active, false) AS active
          FROM framework_packs p
          LEFT JOIN LATERAL (
@@ -92,7 +94,7 @@ async fn recorded_pack(
          ) latest ON TRUE
          WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = $3 AND p.edition = $4
          {lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(path.origin)
     .bind(&path.framework)

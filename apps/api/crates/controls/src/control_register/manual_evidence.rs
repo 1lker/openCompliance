@@ -378,12 +378,12 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut evidence = sqlx::query_as::<_, ManualEvidence>(&format!(
+    let mut evidence = sqlx::query_as::<_, ManualEvidence>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM control_manual_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR id < $3)
          ORDER BY control_manual_evidence.id DESC LIMIT $4",
         evidence_fields("control_manual_evidence")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -431,11 +431,11 @@ pub async fn record(
     input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
     super::revisions::require_own_control(&mut tx, &member, id).await?;
-    let saved = sqlx::query_as::<_, ManualEvidence>(&format!(
+    let saved = sqlx::query_as::<_, ManualEvidence>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM control_manual_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4",
         evidence_fields("control_manual_evidence")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -502,14 +502,14 @@ pub(super) async fn insert_metadata(
     input: NewManualEvidence<'_>,
 ) -> Result<ManualEvidence, AppError> {
     require_dated_by_upload(connection, input.evidence_on, None).await?;
-    let evidence = sqlx::query_as(&format!(
+    let evidence = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO control_manual_evidence
              (workspace_id,control_id,control_revision,title,document_reference,document_digest,
               evidence_on,submitted_by_member_id,request_id,covers_from,covers_to,valid_until)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          RETURNING {}",
         evidence_fields("control_manual_evidence")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.control_revision)

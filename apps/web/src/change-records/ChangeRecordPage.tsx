@@ -6,7 +6,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +15,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -90,6 +90,7 @@ import {
   type ChangeRecordTab,
 } from "./route";
 import type { ChangeEvidenceDocument, ChangeHistoryEvent, ChangeRecord } from "./types";
+import { Pager, RecordNotFound } from "../ui/states";
 
 function renderTimeFact(record: ChangeRecord) {
   if (
@@ -482,12 +483,7 @@ export default function ChangeRecordPage({
   if (!validId || notFound) {
     return (
       <Page type="record" title="Change record" breadcrumbs={breadcrumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Change record not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<Link href={registerHref} color="inherit">Back to changes</Link>}
-        />
+        <RecordNotFound title="Change record not found" back={{ href: registerHref, label: "Back to changes" }} />
       </Page>
     );
   }
@@ -904,10 +900,11 @@ export default function ChangeRecordPage({
                   ))}
                 </Rows>
                 {historyPaginated && (
-                  <Pagination
-                    variant="none"
+                  <Pager
                     label="Change history pages"
                     page={historyPage}
+                    pageSize={REGISTER_PAGE_SIZE}
+                    itemCount={historyCount}
                     hasMore={detail.nextHistoryBefore !== null}
                     isDisabled={fetching}
                     onChange={goToHistoryPage}

@@ -100,6 +100,14 @@ function isFormAuthFailureDeferred(): boolean {
  */
 export function refuseUnlessDeferred(onAccessChange: (error: ApiError) => void, refused: ApiError, stop: () => void): void {
   onAccessChange(refused);
+  stopUnlessDeferred(stop);
+}
+
+/**
+ * For a 401 or 403 that already reached the session, as every TanStack Query mutation's does: runs `stop` unless an
+ * open drawer holds the refusal. Only for those two: a drawer that is still saving counts as holding one.
+ */
+export function stopUnlessDeferred(stop: () => void): void {
   if (!isFormAuthFailureDeferred()) stop();
 }
 

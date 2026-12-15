@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -279,10 +280,10 @@ pub async fn list_for_policy(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     published_text(&mut tx, &member, id, revision).await?;
-    let rows = sqlx::query_as::<_, AssignmentRow>(&format!(
+    let rows = sqlx::query_as::<_, AssignmentRow>(sqlx::AssertSqlSafe(format!(
         "{ASSIGNMENT_SELECT} AND assignment.policy_id=$2 AND effective.revision=$3
          AND ($4::bigint IS NULL OR assignment.id<$4) ORDER BY assignment.id DESC LIMIT $5",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
@@ -460,7 +461,7 @@ pub async fn list_mine(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let rows = sqlx::query_as::<_, AssignmentRow>(&format!(
+    let rows = sqlx::query_as::<_, AssignmentRow>(sqlx::AssertSqlSafe(format!(
         "{ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2
          AND ($3::bigint IS NULL OR grant_row.assignment_id<$3)
          AND (round.id IS NULL OR round.closed_at IS NULL)
@@ -471,7 +472,7 @@ pub async fn list_mine(
          )
          AND {IN_FORCE}
          ORDER BY grant_row.assignment_id DESC LIMIT $4",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(before)
@@ -664,7 +665,7 @@ async fn live_assignment(
         .map_err(errors::database_unavailable)?;
     }
     let lock = if write { "UPDATE" } else { "SHARE" };
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT assignment.policy_id,
                 assignment.revision AS stored_revision,
                 CASE
@@ -699,7 +700,7 @@ async fn live_assignment(
            )
            AND {IN_FORCE}
          FOR {lock} OF grant_row",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -780,7 +781,7 @@ pub fn revision_digest(
     let mut digest = Sha256::new();
     digest.update(b"oc-policy-acknowledgement-v1\0");
     digest.update(bytes);
-    Ok(format!("sha256:{:x}", digest.finalize()))
+    Ok(format!("sha256:{}", hex_lower(digest.finalize())))
 }
 
 async fn assignment(
@@ -788,14 +789,15 @@ async fn assignment(
     member: &Member,
     id: i64,
 ) -> Result<PolicyAcknowledgementAssignment, AppError> {
-    let row =
-        sqlx::query_as::<_, AssignmentRow>(&format!("{ASSIGNMENT_SELECT} AND assignment.id=$2"))
-            .bind(&member.workspace_id)
-            .bind(id)
-            .fetch_optional(connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(not_found)?;
+    let row = sqlx::query_as::<_, AssignmentRow>(sqlx::AssertSqlSafe(format!(
+        "{ASSIGNMENT_SELECT} AND assignment.id=$2"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
     row.into_assignment(&member.workspace_id)
 }
 
@@ -804,9 +806,9 @@ async fn assigned_by_request(
     member: &Member,
     nonce: &str,
 ) -> Result<Option<PolicyAcknowledgementAssignment>, AppError> {
-    let row = sqlx::query_as::<_, AssignmentRow>(&format!(
+    let row = sqlx::query_as::<_, AssignmentRow>(sqlx::AssertSqlSafe(format!(
         "{ASSIGNMENT_SELECT} AND assignment.assigned_by_member_id=$2 AND assignment.request_id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(nonce)

@@ -1,8 +1,9 @@
+import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
-import { AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
+import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
 import { auditsAreaTitle, isAuditsView } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections";
@@ -12,15 +13,17 @@ import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from ".
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
+import { useInboxUnread } from "./inbox/useInboxUnread";
 import { presetLabels } from "./members/transport";
 import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
-import { workspaceHref } from "./routes/paths";
+import { viewPaths, workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu } from "./ui/AccountMenu";
+import { followRailHref } from "./ui/CommandMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
@@ -175,12 +178,17 @@ function WorkspaceRailDock({
           role={roleLabel}
           workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
-          workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
+          workspaceTag={isExampleWorkspace
+            ? <ExampleWorkspaceTag readOnly={roles.state.kind === "ready" && roles.state.roster.readOnly} />
+            : undefined}
           layout={compactRail ? "collapsed" : "rail"}
           submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
           switchRole={switchRole}
-          appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} />}
+          appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} showPreviews />}
           onAbout={onOpenAbout}
+          onNotifications={isRoleRestricted(access, "notifications")
+            ? undefined
+            : () => followRailHref(viewPaths.notifications)}
           onSignOut={onSignOut}
           signOutBusy={signOutBusy}
         />
@@ -371,9 +379,18 @@ export default function WorkspaceShell({
       || (rememberedRail.account === undefined && !identity.settled)
     ),
   );
+  const inboxUnread = useInboxUnread(access, Boolean(access) && !isRoleRestricted(access!, "inbox"));
   const navGroups = access
-    ? resolveWorkflowNavGroups(access, view, { privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
+    ? resolveWorkflowNavGroups(access, view, { search, privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
     : [];
+  const inbox = access && !isRoleRestricted(access, "inbox") ? {
+    key: "inbox",
+    label: views.inbox.label,
+    href: views.inbox.href,
+    icon: viewIcons.inbox,
+    isSelected: view === "inbox",
+    count: inboxUnread,
+  } : undefined;
   const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,
@@ -412,6 +429,7 @@ export default function WorkspaceShell({
 
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
   const appearanceCommands = useAppearanceCommands();
+  const searchRecords = useRecordSearch(access);
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
@@ -430,17 +448,22 @@ export default function WorkspaceShell({
   return (
     <WorkspaceShellFrame
       commands={appearanceCommands}
+      searchRecords={access ? searchRecords : undefined}
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
+      inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}
       onNavigate={onNavigate}
       overlays={(
-        <OverlayPresence value={aboutOpen}>
-          <AboutDialog onClose={() => setAboutOpen(false)} />
-        </OverlayPresence>
+        <>
+          <OverlayPresence value={aboutOpen}>
+            <AboutDialog onClose={() => setAboutOpen(false)} />
+          </OverlayPresence>
+          {access && <AppearanceDialogHost />}
+        </>
       )}
     >
       <ShellPageContext.Provider

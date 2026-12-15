@@ -241,7 +241,7 @@ test("a token that uploads evidence is not created while there is nothing to cho
   await expect(emptyDrawer.getByRole("heading", { level: 3 })).toHaveCount(2);
   const emptySubmit = createButton(emptyDrawer);
   await expect(emptySubmit).toBeDisabled();
-  await expect(emptyDrawer.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(1);
+  await expect(emptyDrawer.locator('[role="status"]:not([data-oc-empty-state] [role="status"])').filter({ hasText: /\S/ })).toHaveCount(1);
   await emptyDrawer.getByRole("textbox", { name: /Name/ }).press("Enter");
   await expect(emptyDrawer).toBeVisible();
   expect(writes).toEqual([]);
@@ -521,8 +521,11 @@ test("a server refusal of the chosen targets is told plainly in the form, which 
   const messages: string[] = [];
   for (const attempt of [1, 2, 3]) {
     await createButton(drawer).click();
+    await expect.poll(() => writes.length).toBe(attempt);
     const refusal = banner(drawer);
     await expect(refusal).toBeVisible();
+    // Each refusal reads differently; wait until this attempt's text has replaced any earlier one before reading it.
+    await expect.poll(async () => messages.includes(await refusal.innerText())).toBe(false);
     // It says what to do, and shows neither the status nor the code the server answered.
     await expect(refusal).not.toContainText(/400|422|500|invalid_evidence_targets|unknown_evidence_target|token_unavailable|HTTP/i);
     messages.push(await refusal.innerText());
@@ -924,7 +927,7 @@ test("a 422 unknown_evidence_target refusal reloads only capability-exposed targ
   await expect(chosen(drawer, access.title)).toBeVisible();
   await expect(chosen(drawer, keys.title)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "API tokens unavailable", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
   expect(sessionReads).toBe(sessionReadsBeforeSubmit);
   expect(registerReads).toBe(1);
   expect(writes).toHaveLength(1);

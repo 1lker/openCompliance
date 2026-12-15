@@ -8,7 +8,7 @@ export const OWNER_CHANGE: BatchChange = { already: "that owner", cannot: "chang
 export const STATUS_CHANGE: BatchChange = { already: "that status", cannot: "change status" };
 
 /** A selected record an owner batch left as it was, and why. */
-export type SkippedOwnerItem = { id: string; title: string; reason: "unchanged" | "retired" | "closed" };
+export type SkippedOwnerItem = { id: string; title: string; reason: "unchanged" | "retired" | "closed" | "ended" };
 
 /** What an owner batch did, for the notice under the register. */
 export type SkippedOwnerNotice = { updatedCount: number; skipped: SkippedOwnerItem[] };
@@ -38,6 +38,9 @@ export function skippedNoticeTitle(
   if (skipped.every((item) => item.reason === "closed")) {
     return count === 1 ? `1 closed ${one} was left unchanged` : `All ${count} selected ${many} are closed`;
   }
+  if (skipped.every((item) => item.reason === "ended")) {
+    return count === 1 ? `1 ended ${one} was left unchanged` : `All ${count} selected ${many} have ended`;
+  }
   return `All ${count} selected ${many} were left unchanged`;
 }
 
@@ -49,9 +52,11 @@ export function skippedNoticeDescription(
   const unchanged = skipped.filter((item) => item.reason === "unchanged");
   const retired = skipped.filter((item) => item.reason === "retired");
   const closed = skipped.filter((item) => item.reason === "closed");
+  const ended = skipped.filter((item) => item.reason === "ended");
   const parts: string[] = [];
   if (unchanged.length > 0) parts.push(`Already had ${already}: ${namedList(unchanged)}.`);
   if (retired.length > 0) parts.push(`Retired ${many} cannot ${cannot}: ${namedList(retired)}.`);
   if (closed.length > 0) parts.push(`Closed ${many} cannot ${cannot}: ${namedList(closed)}.`);
+  if (ended.length > 0) parts.push(`Ended ${many} cannot ${cannot}; reopen them first: ${namedList(ended)}.`);
   return parts.join(" ");
 }

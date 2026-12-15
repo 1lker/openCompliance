@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -16,15 +16,17 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
+  CommaList,
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   InlineFacts,
-  MachineText,
   PageFailure,
   ProgressFigure,
   Region,
   RegisterTable,
+  RequirementCode,
   RowHoverActions,
   TightStack,
 } from "../ui/layout";
@@ -52,8 +54,9 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
 }
 
 /**
- * The readiness figure as words, never a percentage without its count: `77% ready · 24 of 31 requirements met · 5 due
- * soon` on the framework page, `77% · 24 of 31` where space is short (the framework list and Home).
+ * The readiness figure as words, never a percentage without its count: `77% · 24 of 31` where a bar does not fit (a
+ * stacked framework row, the audit's peek), and `77% ready · 24 of 31 requirements met · 5 due soon` as the accessible
+ * name of a tile that draws the bar (Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
   if (figure.percent === null || figure.percent === undefined) return "No requirement applies";
@@ -173,9 +176,10 @@ function PeriodSelector({ periods, period, onReadOn }: {
 }
 
 /**
- * The framework page's readiness: the one figure, how the rest of the requirements stand, and the four parts, each
- * linked to what it is missing. The rule it counts by is written under the heading. A framework with closed audit
- * periods reads the figure as of one of their last days, labelled with that date; nothing recorded after it counts.
+ * The framework page's readiness: the one figure (the bar Home's framework tile draws), how the rest of the requirements
+ * stand, and the four parts, each linked to what it is missing. The rule it counts by is written under the heading. A
+ * framework with closed audit periods reads the figure as of one of their last days, labelled with that date; nothing
+ * recorded after it counts.
  */
 export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn }: {
   pack: PackKey;
@@ -202,7 +206,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   const body = (): ReactNode => {
     if (periodUnavailable) {
       return (
-        <EmptyState title="Audit period not available" isCompact headingLevel={3}
+        <AstryxEmptyState title="Audit period not available" isCompact headingLevel={3}
           description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
           actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
       );
@@ -250,18 +254,21 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           {figure.percent === null || figure.percent === undefined ? (
             <Text weight="semibold">No requirement applies</Text>
           ) : (
-            <InlineFacts
-              tone="body"
-              items={[
-                <Text key="pct" as="span" weight="semibold" hasTabularNumbers>{figure.percent}% ready</Text>,
-                <Text key="met" as="span" weight="semibold" hasTabularNumbers>{figure.met} of {figure.applicable} requirements met</Text>,
-                figure.dueSoon > 0 && <Text key="due" as="span" weight="semibold" hasTabularNumbers>{figure.dueSoon} due soon</Text>,
-              ]}
+            <ProgressFigure
+              label="Requirements met"
+              value={figure.met}
+              max={Math.max(figure.applicable, 1)}
+              facts={readinessFigureFacts(figure)}
             />
           )}
-          {(unmet > 0 || figure.notApplicable > 0) && (
+          {(figure.dueSoon > 0 || unmet > 0 || figure.notApplicable > 0) && (
             <InlineFacts
               items={[
+                figure.dueSoon > 0 && (
+                  <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
+                    {figure.dueSoon} due soon
+                  </Text>
+                ),
                 figure.notApplicable > 0 && (
                   <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
                     {figure.notApplicable} not applicable
@@ -340,8 +347,13 @@ export function EvidencePeriods({ period, controls, canOpenControls = true }: {
         data={controls.map((row) => ({ ...row, key: row.controlId }))}
         idKey="key"
         verticalAlign="top"
-        emptyState={<EmptyState title="No recurring evidence" isCompact headingLevel={3}
-          description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
+        emptyState={<EmptyState
+          variant="first-use"
+          placement="region"
+          hint="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here."
+        >
+          No recurring evidence
+        </EmptyState>}
         columns={[
           { key: "control", header: "Control", width: proportional(2), renderCell: control },
           { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
@@ -363,14 +375,13 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
   if (identifiers.length === 0) return <Text type="supporting" color="secondary">No requirement</Text>;
   return (
     <Text type={supporting ? "supporting" : undefined}>
-      {identifiers.map((identifier, index) => (
-        <Fragment key={identifier}>
-          {index > 0 && ", "}
-          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
-            <MachineText as="span" type={supporting ? "supporting" : undefined}>{identifier}</MachineText>
+      <CommaList>
+        {identifiers.map((identifier) => (
+          <Link key={identifier} href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
+            <Text as="span" type={supporting ? "supporting" : undefined}><RequirementCode>{identifier}</RequirementCode></Text>
           </Link>
-        </Fragment>
-      ))}
+        ))}
+      </CommaList>
     </Text>
   );
 }
@@ -555,8 +566,20 @@ export function MissingList({
     controls: readiness.controls, checks: readiness.checks, policies: readiness.policies, documents: readiness.evidenceDocuments,
   }[part].total;
   const empty = counted === 0
-    ? <EmptyState title="Nothing to count yet" headingLevel={3} isCompact description={NOTHING_COUNTED[part]} />
-    : <EmptyState title="Nothing missing" headingLevel={3} isCompact description="Every item this part counts is in place." />;
+    ? <EmptyState
+      variant="first-use"
+      placement="region"
+      hint={NOTHING_COUNTED[part]}
+    >
+      Nothing to count yet
+    </EmptyState>
+    : <EmptyState
+      variant="first-use"
+      placement="region"
+      hint="Every item this part counts is in place."
+    >
+      Nothing missing
+    </EmptyState>;
   const table = (() => {
     switch (part) {
       case "requirements": {
@@ -566,7 +589,7 @@ export function MissingList({
             renderCell: (row) => (
               <Text>
                 <Link href={packHref(pack, row.identifier, undefined, null)} color="inherit">
-                  <MachineText as="span">{row.identifier}</MachineText> {row.title}
+                  <RequirementCode>{row.identifier}</RequirementCode> {row.title}
                 </Link>
               </Text>
             ),
@@ -607,6 +630,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -665,6 +689,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -729,6 +754,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -764,26 +790,27 @@ export function MissingList({
               ? <Text type="supporting" color="secondary">Starter control not adopted</Text>
               : (
                 <Text type={isNarrowCell ? "supporting" : undefined}>
-                  {row.controls.map((control, index) => (
-                    <Fragment key={control.controlId}>
-                      {index > 0 && ", "}
-                      {canOpenControls ? (
-                        <Link
-                          href={controlRecordHref(control.controlId)}
-                          type={isNarrowCell ? "inherit" : undefined}
-                          color="inherit"
-                          aria-current={!isNarrow && peekedControlId === control.controlId ? "true" : undefined}
-                          onClick={openControlPeek ? (event) => {
-                            if (!isPlainLinkClick(event)) return;
-                            event.preventDefault();
-                            openControlPeek(control.controlId, { tab: "mappings" });
-                          } : undefined}
-                        >
-                          {control.title}
-                        </Link>
-                      ) : control.title}
-                    </Fragment>
-                  ))}
+                  <CommaList>
+                    {row.controls.map((control) => (
+                      <Fragment key={control.controlId}>
+                        {canOpenControls ? (
+                          <Link
+                            href={controlRecordHref(control.controlId)}
+                            type={isNarrowCell ? "inherit" : undefined}
+                            color="inherit"
+                            aria-current={!isNarrow && peekedControlId === control.controlId ? "true" : undefined}
+                            onClick={openControlPeek ? (event) => {
+                              if (!isPlainLinkClick(event)) return;
+                              event.preventDefault();
+                              openControlPeek(control.controlId, { tab: "mappings" });
+                            } : undefined}
+                          >
+                            {control.title}
+                          </Link>
+                        ) : control.title}
+                      </Fragment>
+                    ))}
+                  </CommaList>
                 </Text>
               ),
           },
@@ -818,6 +845,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -860,6 +888,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }

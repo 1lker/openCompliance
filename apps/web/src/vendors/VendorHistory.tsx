@@ -1,11 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, DividerRows, Facts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, Facts, PageFailure, TimelineEntry, type TimelineChange } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -157,50 +155,29 @@ function Absent() {
 }
 
 function Revision({ revision, previous, rows }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[] }) {
-  const [expanded, setExpanded] = useState(false);
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
-  const changeItems = [
+  const changes: TimelineChange[] = [
     ...(revision.reopenReason
-      ? [{ label: "Reason for reopening", value: <WrittenText>{revision.reopenReason}</WrittenText> }]
+      ? [{ key: "reopenReason", label: "Reason for reopening", after: <WrittenText>{revision.reopenReason}</WrittenText> }]
       : []),
     ...(previous
       ? changed.map((row) => ({
+        key: row.label,
         label: row.label,
-        value: (
-          <InlineRow vAlign="start">
-            {row.read(previous) === null ? <Absent /> : row.show(previous)}
-            <Text as="span" color="secondary" role="img" aria-label="changed to">→</Text>
-            {row.read(revision) === null ? <Absent /> : row.show(revision)}
-          </InlineRow>
-        ),
+        before: row.read(previous) === null ? <Absent /> : row.show(previous),
+        after: row.read(revision) === null ? <Absent /> : row.show(revision),
       }))
       : []),
   ];
   return (
-    <ContentStack>
-      <TightStack>
-        <Heading level={3} accessibilityLevel={2}>Revision {revision.revision} · {changeLabels[revision.change]}</Heading>
-        <Person person={revision.revisedBy} secondary={<DateText value={revision.revisedAt} withTime />} inline />
-      </TightStack>
-      {changeItems.length > 0 && (
-        <Facts
-          placement="stack"
-          items={changeItems}
-        />
-      )}
-      {unchanged.length > 0 && (
-        <Collapsible
-          isOpen={expanded}
-          onOpenChange={setExpanded}
-          trigger={<Text as="span">{expanded ? "Hide full revision" : "Show full revision"}</Text>}
-        >
-          <ContentStack>
-            <RevisionFacts vendor={revision} rows={unchanged} />
-          </ContentStack>
-        </Collapsible>
-      )}
-    </ContentStack>
+    <TimelineEntry
+      headingLevel={2}
+      title={`Revision ${revision.revision} · ${changeLabels[revision.change]}`}
+      meta={[<Person key="by" person={revision.revisedBy} inline />, <DateText key="at" value={revision.revisedAt} withTime />]}
+      changes={changes}
+      full={unchanged.length > 0 ? <RevisionFacts vendor={revision} rows={unchanged} /> : undefined}
+    />
   );
 }
 

@@ -20,7 +20,7 @@ const CREDENTIAL_SOURCES: readonly GoogleCloudCredentialSource[] = [
 ];
 
 function isConnection(value: Record<string, unknown>): value is GoogleCloudConnection & Record<string, unknown> {
-  return typeof value.configured === "boolean" && Array.isArray(value.tests) && Array.isArray(value.scope)
+  return typeof value.configured === "boolean" && typeof value.disconnected === "boolean" && Array.isArray(value.tests) && Array.isArray(value.scope)
     && Array.isArray(value.projects) && typeof value.health === "string"
     && isNullableString(value.serviceAccount)
     && (value.credentialSource === null || isOneOf(CREDENTIAL_SOURCES, value.credentialSource))

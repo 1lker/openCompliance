@@ -78,7 +78,7 @@ export default function EvidenceScreen() {
   // Engagement-scoped reviewers read checks pinned to their open audit engagements without
   // widening `/api/check-summaries` or bypassing pinned revisions and redaction boundaries.
   // Legacy check-grant reviewers already have checks in `session.checks` and keep the legacy
-  // check workspace and Check unavailable flow.
+  // check workspace and its Check not found detail.
   const requestedCheckId = new URLSearchParams(search).get("check")?.trim() || undefined;
   if (engagementScopedReviewer) {
     return (
@@ -92,19 +92,7 @@ export default function EvidenceScreen() {
     );
   }
 
-  if (session.unavailable) {
-    return (
-      <Page type="register" tabs={checksTabs}>
-        <EmptyState
-          title="Check unavailable"
-          description="This check could not be found in the current workspace."
-          headingLevel={2}
-          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-        />
-      </Page>
-    );
-  }
-  if (hasLegacyChecksView) {
+  if (hasLegacyChecksView || session.unavailable) {
     return (
       <EvidenceWorkspace
         checks={session.checks}
@@ -117,6 +105,7 @@ export default function EvidenceScreen() {
         openingId={session.openingId ?? undefined}
         detailFailed={session.detailFailed}
         failedCheckId={session.failedCheckId ?? undefined}
+        missingCheckId={session.unavailable ? requestedCheckId : undefined}
         onRetryDetail={session.refresh}
         followUpId={evidenceRoute.followUpId}
         access={access}

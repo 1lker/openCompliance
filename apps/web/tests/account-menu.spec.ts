@@ -17,6 +17,7 @@ const regularOperator: WorkspaceAccess = {
   role: "operator",
 };
 const exampleRoster: ExampleRoster = {
+  readOnly: false,
   workspaceId: exampleWorkspaceId,
   members: [
     { memberId: "example-operator", displayName: "Priya Shah", role: "operator" },
@@ -137,13 +138,27 @@ test.describe("account menu (IAN-332)", () => {
     await expect(page.getByRole("menuitem", { name: "About", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeVisible();
 
+    let releaseRequests = 0;
+    await page.route("**/api/health/live", (route) => {
+      releaseRequests += 1;
+      return route.fulfill({ json: { status: "ok", version: "0.1.2" } });
+    });
     await page.getByRole("menuitem", { name: "About", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "About Open Compliance", exact: true });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "Interface built with Astryx" })).toBeVisible();
+    // The server's release, asked for once.
+    await expect(dialog.getByText("Version", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("0.1.2", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    await page.getByRole("menuitem", { name: "About", exact: true }).click();
+    await expect(dialog.getByText("0.1.2", { exact: true })).toBeVisible();
+    expect(releaseRequests).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
 
     await trigger.click();
     await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
@@ -300,6 +315,17 @@ test.describe("account menu (IAN-332)", () => {
     await page.keyboard.press("Escape");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
+  });
+
+  test("Notifications in the account menu opens the member's notification choices", async ({ page }) => {
+    await routeSignedInWorkspace(page, regularOperator, { roster: null });
+    await page.goto("/");
+
+    const area = await openAccountArea(page);
+    const trigger = area.getByRole("button", { name: "Operator" });
+    await trigger.click();
+    await page.getByRole("menuitem", { name: "Notifications", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/notifications$/);
   });
 
   test("keeps Appearance and About without identity or Sign out in the read-only shell", async ({ page }) => {

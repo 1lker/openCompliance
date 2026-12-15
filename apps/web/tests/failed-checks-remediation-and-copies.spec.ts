@@ -706,7 +706,7 @@ test("created redacted copy can be viewed in side panel, downloaded, and its fin
   await createDrawer.getByRole("button", { name: "Create redacted copy", exact: true }).click();
   await expect(createDrawer).toBeHidden();
 
-  await expect(region.getByRole("button", { name: /Copy redacted copy fingerprint/ })).toBeVisible();
+  await expect(region.getByRole("button", { name: /Copy redacted copy fingerprint/ })).toHaveCount(0);
   await expect(region.getByRole("button", { name: /View redacted copy 77/ })).toBeVisible();
   await expect(region.getByRole("button", { name: "Download redacted copy 77" })).toHaveCount(0);
   await region.getByRole("button", { name: "Actions for redacted copy 77", exact: true }).click();
@@ -720,6 +720,7 @@ test("created redacted copy can be viewed in side panel, downloaded, and its fin
   await expect(viewPanel).toBeVisible();
   await expect(viewPanel).not.toHaveAttribute("aria-modal", "true");
   await expect(viewPanel.getByText("[REDACTED]", { exact: true })).toBeVisible();
+  await expect(viewPanel.getByRole("button", { name: /Copy redacted copy fingerprint/ })).toBeVisible();
 
   // Download redacted copy from the panel.
   const [download] = await Promise.all([
@@ -1071,7 +1072,7 @@ test("RemediationTaskDrawer shows accurate nonconformity closure", async ({ page
   await expect(drawer).toContainText("Closes when an independent effectiveness review confirms the corrective action.");
   await expect(drawer).not.toContainText("Closes when a later run of the check passes.");
   await expect(drawer.getByRole("link", { name: "Open nonconformity", exact: true }))
-    .toHaveAttribute("href", "/audits/internal?nonconformity=44");
+    .toHaveAttribute("href", "/corrective-actions?nonconformity=44");
 });
 
 test("CheckPeek opens Assign owner in place for eligible unowned checks and hides it when already assigned or ineligible", async ({ page }) => {

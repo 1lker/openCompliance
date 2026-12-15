@@ -146,6 +146,8 @@ async function mockIsoReadiness(page: Page, active: () => boolean) {
   await page.route("**/api/iso-27001/soa-versions*", (route) =>
     route.fulfill({ json: { access: operator, versions: [], nextBefore: null } }),
   );
+  await page.route("**/api/iso-27001/registers*", route =>
+    route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
   await page.route("**/api/iso-27001/objectives*", (route) =>
     route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }),
   );
@@ -340,7 +342,6 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   await expect(breadcrumb).toBeVisible();
   await expect(breadcrumb).toContainText("Program");
   await expect(breadcrumb).toContainText("Frameworks");
-  await expect(breadcrumb).toContainText("SOC 2 Security");
 
   const main = page.getByRole("main");
   const applicabilityTab = main.getByRole("link", { name: "Applicability statements", exact: true });

@@ -88,6 +88,16 @@ const euLogo = {
   checkedOn: "2026-12-06",
 } as const;
 
+/** The AICPA SOC 2 logo, shared by the SOC 2 Security pack and the packs of the four other Trust Services Categories. */
+const soc2Logo = {
+  decision: "file",
+  owner: "American Institute of Certified Public Accountants (AICPA, part of AICPA & CIMA)",
+  sourceUrl: "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
+  guidelinesUrl: "https://www.aicpa-cima.com/resources/download/soc-for-service-organizations-logo-guidelines-for-service-organization",
+  rule: "The AICPA SOC 2 logo from AICPA & CIMA's public SOC page, one colour file that reads on both light and dark.",
+  checkedOn: "2026-12-06",
+} as const;
+
 /** The official U.S. Department of Commerce seal (NIST's parent department; NIST publishes no square symbol of its own), shared across the NIST frameworks. */
 const nistLogo = {
   owner: "National Institute of Standards and Technology (NIST), U.S. Department of Commerce",
@@ -104,15 +114,11 @@ const nistLogo = {
 const noPackYet = "No pack ships for this framework yet, so the text tile is shown until one does.";
 
 export const frameworkMarks: Record<string, FrameworkMark> = {
-  "aicpa-soc2-security": {
-    decision: "file",
-    text: "SOC 2",
-    owner: "American Institute of Certified Public Accountants (AICPA, part of AICPA & CIMA)",
-    sourceUrl: "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
-    guidelinesUrl: "https://www.aicpa-cima.com/resources/download/soc-for-service-organizations-logo-guidelines-for-service-organization",
-    rule: "The AICPA SOC 2 logo from AICPA & CIMA's public SOC page, one colour file that reads on both light and dark.",
-    checkedOn: "2026-12-06",
-  },
+  "aicpa-soc2-security": { ...soc2Logo, text: "SOC 2" },
+  "aicpa-soc2-availability": { ...soc2Logo, text: "SOC 2" },
+  "aicpa-soc2-confidentiality": { ...soc2Logo, text: "SOC 2" },
+  "aicpa-soc2-processing-integrity": { ...soc2Logo, text: "SOC 2" },
+  "aicpa-soc2-privacy": { ...soc2Logo, text: "SOC 2" },
   "iso-iec-27001": { ...isoLogo, decision: "file", text: "ISO 27001" },
   "iso-iec-27701": { ...isoLogo, decision: "file", text: "ISO 27701" },
   "iso-iec-42001": { ...isoLogo, decision: "file", text: "ISO 42001" },
@@ -163,14 +169,23 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     rule: noPackYet,
     checkedOn: "2026-12-04",
   },
+  "ca-pipeda": {
+    decision: "monogram",
+    text: "PIPEDA",
+    owner: "Government of Canada",
+    sourceUrl: "https://laws-lois.justice.gc.ca/eng/acts/p-8.6/",
+    guidelinesUrl: "https://www.canada.ca/en/canadian-heritage/services/commercial-use-symbols-canada.html",
+    rule: "Canada reserves its wordmark for government use, so the pack uses a plain text tile.",
+    checkedOn: "2026-12-15",
+  },
   "pci-dss": {
     decision: "monogram",
     text: "PCI DSS",
     owner: "PCI Security Standards Council, LLC (PCI SSC)",
     sourceUrl: "https://www.pcisecuritystandards.org/brand-style-guide/",
     guidelinesUrl: "https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "The PCI SSC brand guide offers the Council's logo only to its own programmes and licensees, so the PCI DSS pack keeps our text tile.",
+    checkedOn: "2026-12-15",
   },
   "hipaa-security-rule": {
     decision: "file",
@@ -704,6 +719,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     guidelinesUrl: "https://assets.qualys.com/web/56a928c045047ac/qualys-brand-guidelines/",
     rule: "Qualys's own shield-and-Q symbol via Simple Icons in Qualys's official brand red (#ED2E26), one colour file that reads on both light and dark.",
     checkedOn: "2026-12-11",
+  },
+  fleet: {
+    decision: "file",
+    tile: "directory",
+    researchId: "fleet",
+    researchDecision: "use-official-mark",
+    owner: "Fleet Device Management Inc.",
+    sourceUrl: "https://raw.githubusercontent.com/fleetdm/fleet/main/assets/images/fleet-logo.svg",
+    guidelinesUrl: "https://fleetdm.com/handbook/marketing#brand",
+    rule: "Fleet's own six-dot multicolour symbol from the official fleetdm/fleet repository, the file its vendor entry uses, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-15",
   },
   people_joins: {
     decision: "tile",
@@ -2377,11 +2403,16 @@ export const markAssets: MarkAsset[] = [
   assetOf("connector", "linear", connectorMarks.linear, "linear-dark.svg", "dark", 100, 100),
   assetOf("connector", "snyk", connectorMarks.snyk, "snyk.png", "any", 192, 192, "https://res.cloudinary.com/snyk/image/upload/v1468845142/favicon/android-chrome.png"),
   assetOf("connector", "sophos_central", connectorMarks.sophos_central, "sophos.svg", "any", 31.03, 33.06, "https://upload.wikimedia.org/wikipedia/commons/7/78/Sophos_logo.svg"),
+  assetOf("connector", "fleet", connectorMarks.fleet, "fleet.svg", "any", 24, 24),
   assetOf("connector", "snowflake", connectorMarks.snowflake, "snowflake.svg", "any", 150, 150, "https://docs.snowflake.com/images/favicon/favicon.svg"),
   assetOf("connector", "tenable_vm", connectorMarks.tenable_vm, "tenable-light.svg", "light", 49.9011, 49.9011, "https://dam.tenable.com/778375b6-4f07-4062-b0fd-b44900e96d9e/web-asset-tenable-logo-bw-zip.zip"),
   assetOf("connector", "tenable_vm", connectorMarks.tenable_vm, "tenable-dark.svg", "dark", 49.9011, 49.9011, "https://dam.tenable.com/778375b6-4f07-4062-b0fd-b44900e96d9e/web-asset-tenable-logo-bw-zip.zip"),
   assetOf("connector", "qualys_vmdr", connectorMarks.qualys_vmdr, "qualys.svg", "any", 24, 24),
   assetOf("framework", "aicpa-soc2-security", frameworkMarks["aicpa-soc2-security"]!, "aicpa-soc2.png", "any", 140, 140),
+  assetOf("framework", "aicpa-soc2-availability", frameworkMarks["aicpa-soc2-availability"]!, "aicpa-soc2.png", "any", 140, 140),
+  assetOf("framework", "aicpa-soc2-confidentiality", frameworkMarks["aicpa-soc2-confidentiality"]!, "aicpa-soc2.png", "any", 140, 140),
+  assetOf("framework", "aicpa-soc2-processing-integrity", frameworkMarks["aicpa-soc2-processing-integrity"]!, "aicpa-soc2.png", "any", 140, 140),
+  assetOf("framework", "aicpa-soc2-privacy", frameworkMarks["aicpa-soc2-privacy"]!, "aicpa-soc2.png", "any", 140, 140),
   assetOf("framework", "iso-iec-27001", frameworkMarks["iso-iec-27001"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-27701", frameworkMarks["iso-iec-27701"]!, "iso.png", "any", 152, 152),
   assetOf("framework", "iso-iec-42001", frameworkMarks["iso-iec-42001"]!, "iso.png", "any", 152, 152),

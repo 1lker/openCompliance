@@ -105,7 +105,7 @@ async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(pool)
         .await
         .unwrap()

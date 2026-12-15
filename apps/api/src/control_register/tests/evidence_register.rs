@@ -863,7 +863,7 @@ async fn hold(
         .fetch_one(&mut *held)
         .await
         .unwrap();
-    sqlx::query(statement)
+    sqlx::query(sqlx::AssertSqlSafe(statement))
         .bind(workspace)
         .execute(&mut *held)
         .await

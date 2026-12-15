@@ -88,11 +88,14 @@ pub(in crate::my_work) async fn candidate_ids(
     github_installation: Option<NonZeroU64>,
 ) -> Result<Vec<i64>, sqlx::Error> {
     let organization_rules = github_inventory::organization_rule_ids();
-    sqlx::query_scalar(&format!("SELECT p.id {}", candidates("$3", "$4")))
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .bind(&organization_rules)
-        .bind(github_installation.map(|installation| installation.to_string()))
-        .fetch_all(connection)
-        .await
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT p.id {}",
+        candidates("$3", "$4")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&organization_rules)
+    .bind(github_installation.map(|installation| installation.to_string()))
+    .fetch_all(connection)
+    .await
 }

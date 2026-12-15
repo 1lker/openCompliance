@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { draftParts, draftToComment } from "../src/comments/transport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
@@ -201,14 +202,45 @@ test("a reply goes into its thread, and a resolved thread stays readable, names 
   await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
 });
 
-test("a reply to a thread resolved meanwhile says so where it stays readable, and Reopen brings the reply box back", async ({ page }) => {
+test(
+  "a reply to a thread resolved meanwhile says so where it stays readable, and Reopen brings the reply box back with its text, a mention as a name",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockControl(page);
+    const threads = [thread(comment("7", marcus, "Does this cover hotfixes?"))];
+    await mockComments(page, threads);
+    await page.route("**/api/comments", (route) => {
+      threads[0] = { ...threads[0]!, resolution: { by: marcus, at: "2026-12-14T10:30:00Z" } };
+      return route.fulfill({ status: 409, json: { error: "comment_thread_resolved" } });
+    });
+    await page.goto("/controls/12?tab=comments");
+
+    const region = page.getByRole("region", { name: "Comments" });
+    const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+    await hotfixes.getByRole("button", { name: "Reply" }).click();
+    const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+    await reply.pressSequentially("Ask @Len");
+    await page.getByRole("option", { name: "Lena Park" }).click();
+    await reply.pressSequentially(" to confirm");
+    await reply.press("Enter");
+
+    await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+    await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
+    await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply.")).toBeVisible();
+
+    await hotfixes.getByRole("button", { name: "Reopen" }).click();
+    await expect(reply).toBeVisible();
+    await expect(reply).toHaveText(/^Ask @Lena Park\s+to confirm$/);
+    await expect(reply).not.toContainText("<@");
+  },
+);
+
+const sendFailure = { status: 500, json: { error: "internal" } };
+
+test("a reply that fails to send keeps its text in the reply box and says so in a toast", async ({ page }) => {
   await mockControl(page);
-  const threads = [thread(comment("7", marcus, "Does this cover hotfixes?"))];
-  await mockComments(page, threads);
-  await page.route("**/api/comments", (route) => {
-    threads[0] = { ...threads[0]!, resolution: { by: marcus, at: "2026-12-14T10:30:00Z" } };
-    return route.fulfill({ status: 409, json: { error: "comment_thread_resolved" } });
-  });
+  await mockComments(page, [thread(comment("7", marcus, "Does this cover hotfixes?"))]);
+  await page.route("**/api/comments", (route) => route.fulfill(sendFailure));
   await page.goto("/controls/12?tab=comments");
 
   const region = page.getByRole("region", { name: "Comments" });
@@ -218,12 +250,76 @@ test("a reply to a thread resolved meanwhile says so where it stays readable, an
   await reply.pressSequentially("They follow the same approval.");
   await reply.press("Enter");
 
-  await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
-  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
-  await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply.")).toBeVisible();
+  await expect(page.getByLabel("Notifications").getByText("Could not add your comment", { exact: false })).toBeVisible();
+  await expect(reply).toHaveText("They follow the same approval.");
+  await expect(reply).toBeFocused();
+  await expect(hotfixes.getByRole("list", { name: "Replies to Marcus Lee" })).toHaveCount(0);
+});
 
-  await hotfixes.getByRole("button", { name: "Reopen" }).click();
-  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toBeVisible();
+test(
+  "a failed comment that mentions a member comes back with the mention as a name, and sending it again is the same request",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockControl(page);
+    const { posted } = await mockComments(page, []);
+    const attempts: { requestId: string; body: string; mentionMemberIds: string[] }[] = [];
+    let failing = true;
+    await page.route("**/api/comments", (route) => {
+      attempts.push(route.request().postDataJSON());
+      return failing ? route.fulfill(sendFailure) : route.fallback();
+    });
+    await page.goto("/controls/12?tab=comments");
+
+    const region = page.getByRole("region", { name: "Comments" });
+    const input = region.getByRole("combobox", { name: "Comment on this control" });
+    await input.click();
+    await input.pressSequentially("Can you attach the release log @Mar");
+    await page.getByRole("option", { name: "Marcus Lee" }).click();
+    await input.pressSequentially(" please");
+    await input.press("Enter");
+
+    await expect(page.getByLabel("Notifications").getByText("Could not add your comment", { exact: false })).toBeVisible();
+    await expect(input).toHaveText(/^Can you attach the release log @Marcus Lee\s+please$/);
+    await expect(input).not.toContainText("<@");
+    await expect(input).toBeFocused();
+    await expect(region.getByRole("listitem")).toHaveCount(0);
+
+    failing = false;
+    await input.press("Enter");
+    await expect.poll(() => posted.length).toBe(1);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts[1]?.mentionMemberIds).toEqual(["marcus-lee"]);
+    await expect(input).toHaveText("");
+    await expect(page.getByLabel("Notifications").getByText("Could not add your comment", { exact: false })).toHaveCount(0);
+    await expect(region.getByRole("listitem").filter({ hasText: "release log" }).getByText("@Marcus Lee")).toBeVisible();
+  },
+);
+
+test("a comment that is too long is not sent and stays in the box to be shortened", async ({ page }) => {
+  await mockControl(page);
+  const { posted } = await mockComments(page, []);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const input = region.getByRole("combobox", { name: "Comment on this control" });
+  const tooLong = "a".repeat(4001);
+  await input.fill(tooLong);
+  await input.press("Enter");
+
+  await expect(region.getByText("A comment can be at most 4,000 characters.")).toBeVisible();
+  await expect(input).toHaveText(tooLong);
+  expect(posted).toHaveLength(0);
+});
+
+test("a mention of someone who is no longer among the readers is neither sent nor put back as a member ID", () => {
+  const draft = "Ask <@gone-member> and <@lena-park> to confirm";
+  const sent = draftToComment(draft, [lena]);
+  // The composer is told a mention was dropped, so it keeps the draft and says so instead of sending it.
+  expect(sent).toEqual({ body: "Ask  and @Lena Park to confirm", mentionMemberIds: ["lena-park"], droppedMentions: 1 });
+  expect(draftToComment("<@gone-member>", [lena])).toEqual({ body: "", mentionMemberIds: [], droppedMentions: 1 });
+  const restored = draftParts(draft, [lena]).map((part) => ("mention" in part ? `@${part.mention.displayName}` : part.text)).join("");
+  expect(restored).toBe(sent.body);
 });
 
 test("earlier comments that fail to load offer Retry where the button was, and Retry loads them", async ({ page }) => {

@@ -2038,7 +2038,7 @@ async fn link_approved_exception(
     } else {
         "statement_timestamp()"
     };
-    let exception_id: i64 = sqlx::query_scalar(&format!(
+    let exception_id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO check_exception_proposals
             (workspace_id,check_id,evidence_revision_digest,owner_member_id,reason_code,reason,
              expires_at,proposed_at,proposed_by_member_id,request_id,risk_id)
@@ -2046,7 +2046,7 @@ async fn link_approved_exception(
             ($1,$2,$3,$4,'RESIDUAL_RISK_WITHIN_APPETITE','Linked to risk.',
              statement_timestamp() + interval '10 days',{proposed_expr},'recorder',$5,$6)
          RETURNING id"
-    ))
+    )))
     .bind(workspace)
     .bind(check_id)
     .bind(digest)

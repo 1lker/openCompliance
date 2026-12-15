@@ -470,6 +470,8 @@ const publishedDoc1: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: null,
   withdrawnBy: null,
+  access: "public",
+  downloadCount: 0,
 };
 
 const publishedDoc2: TrustCenterDocument = {
@@ -486,6 +488,8 @@ const publishedDoc2: TrustCenterDocument = {
   status: "withdrawn",
   withdrawnAt: "2026-12-02T14:15:00Z",
   withdrawnBy: priya,
+  access: "public",
+  downloadCount: 0,
 };
 
 async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [publishedDoc1, publishedDoc2]) {
@@ -500,11 +504,22 @@ async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [p
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
+      frameworksEnabled: false,
+      ndaText: null,
+      ndaVersion: null,
+      accessDays: 30,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
+      autoApproveDomains: [],
     },
     documents,
     publishedCount: documents.filter((doc) => doc.status === "published").length,
     withdrawnCount: documents.filter((doc) => doc.status === "withdrawn").length,
     subprocessors: [],
+    frameworks: [],
+    pendingRequestCount: 0,
+    emailAvailable: false,
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
 }
@@ -838,9 +853,9 @@ test.describe("IAN-450 shared record peek contract", () => {
     // 4. Deep-linking to an unavailable control leaves `opener` null; closing falls back to the first
     //    live row link on `/controls` instead of leaving focus on `document.body`.
     await page.goto("/controls?peek=control:999");
-    const unavailablePeek = page.getByRole("dialog", { name: "Control unavailable" });
+    const unavailablePeek = page.getByRole("dialog", { name: "Control", exact: true });
     await expect(unavailablePeek).toBeVisible();
-    await expect(unavailablePeek.getByRole("heading", { level: 2, name: "Control unavailable" })).toBeFocused();
+    await expect(unavailablePeek.getByRole("heading", { level: 2, name: "Control", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(controlLink).toBeFocused();
@@ -852,6 +867,8 @@ test.describe("IAN-450 shared record peek contract", () => {
       status: "published",
       withdrawnAt: null,
       withdrawnBy: null,
+      access: "public",
+      downloadCount: 0,
     };
     let docs: TrustCenterDocument[] = [publishedDoc1, secondPublished];
     await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
@@ -867,11 +884,22 @@ test.describe("IAN-450 shared record peek contract", () => {
             subprocessorsEnabled: false,
             updatedAt: null,
             updatedBy: null,
+            frameworksEnabled: false,
+            ndaText: null,
+            ndaVersion: null,
+            accessDays: 30,
+            contactEmail: null,
+            privacyUrl: null,
+            links: [],
+            autoApproveDomains: [],
           },
           documents: docs,
           publishedCount: docs.filter((doc) => doc.status === "published").length,
           withdrawnCount: docs.filter((doc) => doc.status === "withdrawn").length,
           subprocessors: [],
+          frameworks: [],
+          pendingRequestCount: 0,
+          emailAvailable: false,
         } satisfies TrustCenterOverview,
       }));
     await page.route(`**/api/trust-center/documents/${publishedDoc1.id}/withdraw`, (route) => {
@@ -880,6 +908,8 @@ test.describe("IAN-450 shared record peek contract", () => {
         status: "withdrawn",
         withdrawnAt: "2026-12-06T12:00:00Z",
         withdrawnBy: priya,
+        access: "public",
+        downloadCount: 0,
       };
       docs = docs.map((doc) => (doc.id === publishedDoc1.id ? withdrawn : doc));
       return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -890,6 +920,8 @@ test.describe("IAN-450 shared record peek contract", () => {
         status: "withdrawn",
         withdrawnAt: "2026-12-06T12:05:00Z",
         withdrawnBy: priya,
+        access: "public",
+        downloadCount: 0,
       };
       docs = docs.map((doc) => (doc.id === secondPublished.id ? withdrawn : doc));
       return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -940,6 +972,8 @@ test.describe("IAN-450 shared record peek contract", () => {
       status: "published",
       withdrawnAt: null,
       withdrawnBy: null,
+      access: "public",
+      downloadCount: 0,
     };
     await mockTrustCenter(page, [publishedDoc1, secondPublished]);
 
@@ -1264,6 +1298,8 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(peek, `${rep.label}: peek open`).toBeVisible();
 
       if (rep.dismiss === "escape") {
+        // As a keyboard user would: Escape once the peek has taken focus, not while it is still being drawn.
+        await expect.poll(() => peek.evaluate((el) => el.contains(document.activeElement)), `${rep.label}: peek focused`).toBe(true);
         await page.keyboard.press("Escape");
       } else {
         await peek.getByRole("button", { name: "Close", exact: true }).click();
@@ -1276,6 +1312,24 @@ test.describe("IAN-468 peek history unwind", () => {
       await page.goBack();
       await expect(page, `${rep.label}: 1 Back returns to prior view`).toHaveURL(/\/connectors\/coverage$/);
     }
+  });
+
+  test("Escape from the Settings list behind an open peek never closes Settings under the peek", async ({ page }) => {
+    await mockSession(page);
+    await mockProgramScope(page);
+
+    await page.goto("/settings/program-scope");
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    const rowLink = page.getByRole("table", { name: "Scope entries", exact: true })
+      .getByRole("link", { name: scopeEntry1.name, exact: true });
+    await rowLink.click();
+    await expect(page.getByRole("dialog", { name: scopeEntry1.name })).toBeVisible();
+
+    // The list beside the peek stays usable; Escape pressed there must not reach Settings while a peek is over it.
+    await rowLink.focus();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/program-scope(?:\?|$)/);
   });
 
   test("normalizes reordered, default, multi-value, and cursor-implied params and keeps filters changed while a peek is open", async ({ page }) => {

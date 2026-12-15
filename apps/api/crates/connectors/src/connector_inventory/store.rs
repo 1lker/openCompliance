@@ -276,7 +276,8 @@ pub(crate) async fn run_times(
                     AS last_complete_run_at,
                 (SELECT complete FROM google_cloud_runs WHERE workspace_id = $1
                  ORDER BY id DESC LIMIT 1) AS last_run_complete,
-                NULL::timestamptz AS next_run_at"
+                (SELECT next_due_at FROM google_cloud_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
         Provider::Slack => {
             "SELECT
@@ -758,6 +759,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM qualys_vmdr_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Fleet => {
+            "SELECT
+                (SELECT max(finished_at) FROM fleet_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM fleet_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM fleet_runs
+                 WHERE workspace_id = $1 AND api_host = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM fleet_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
     };
     let query = sqlx::query_as::<_, RunTimes>(query).bind(workspace);
     match provider {
@@ -782,7 +796,8 @@ pub(crate) async fn run_times(
         | Provider::Snyk
         | Provider::Snowflake
         | Provider::TenableVm
-        | Provider::QualysVmdr => query.bind(resources),
+        | Provider::QualysVmdr
+        | Provider::Fleet => query.bind(resources),
         _ => query,
     }
     .fetch_one(connection)

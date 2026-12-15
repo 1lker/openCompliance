@@ -1,6 +1,5 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -41,7 +40,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   const [contactEmail, setContactEmail] = useState("");
   const [oidcSubject, setOidcSubject] = useState("");
   const [lead, setLead] = useState(false);
-  const [errors, setErrors] = useState<Partial<Record<"member" | "displayName" | "contactEmail" | "oidcSubject", string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<"displayName" | "contactEmail" | "oidcSubject", string>>>({});
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const generated = useRef<{ name: string; id: string } | undefined>(undefined);
   const form = useRef<HTMLFormElement>(null);
@@ -71,18 +70,17 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
     : [];
   const eligibleOptions = options.filter((option) => option.disabledReason === undefined);
   const hasEligibleExisting = eligibleOptions.length > 0;
-  const mode: Mode = modeChoice ?? (directory.status === "ready" && !hasEligibleExisting ? "new" : "member");
+  // With nobody left to pick, Existing reviewer is disabled and the drawer stays on New person.
+  const mode: Mode = directory.status === "ready" && !hasEligibleExisting ? "new" : modeChoice ?? "member";
   const selectedEligible = memberId !== undefined && eligibleOptions.some((option) => option.memberId === memberId);
 
   const trimmedName = displayName.trim();
   const disabledReason = directory.status !== "ready"
     ? undefined
     : mode === "member"
-      ? !hasEligibleExisting
-        ? "Choose New person to add a reviewer."
-        : !selectedEligible
-          ? "Choose a reviewer."
-          : undefined
+      ? !selectedEligible
+        ? "Choose a reviewer."
+        : undefined
       : !trimmedName
         ? "Enter a name."
         : undefined;
@@ -95,10 +93,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       const chosen = directory.status === "ready"
         ? directory.reviewers.find((member) => member.memberId === memberId && !onTeam.has(member.memberId))
         : undefined;
-      if (!chosen) {
-        setErrors({ member: "Choose a reviewer." });
-        return;
-      }
+      if (!chosen) return;
       person = { kind: "member", memberId: chosen.memberId };
       name = memberInSentence(chosen);
     } else {
@@ -130,7 +125,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
     <FormDrawer isOpen={isOpen} title="Invite reviewer" subtitle="They see this engagement once it is released, until its access ends." size="wide"
       onClose={onClose} onSubmit={submit} submitLabel="Invite reviewer" isSubmitting={busy}
       isDirty={memberId !== undefined || displayName !== "" || contactEmail !== "" || oidcSubject !== "" || lead}
-      isSubmitDisabled={directory.status !== "ready" || disabledReason !== undefined}
+      isSubmitDisabled={directory.status !== "ready"}
       disabledReason={disabledReason}
       error={error || undefined} formRef={form}>
       {directory.status === "loading" && <RegionSkeleton label="Loading reviewers" rows={3} />}
@@ -145,22 +140,18 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
         <>
           <RadioList label="Who" value={mode} isDisabled={busy}
             onChange={(value) => { setModeChoice(value === "new" ? "new" : "member"); setErrors({}); }}>
-            <RadioListItem value="member" label="Existing reviewer" />
+            <RadioListItem value="member" label="Existing reviewer" isDisabled={!hasEligibleExisting}
+              description={hasEligibleExisting
+                ? undefined
+                : options.length === 0
+                  ? "No reviewers in this workspace yet."
+                  : "Every reviewer in this workspace is already on the audit team."} />
             <RadioListItem value="new" label="New person" />
           </RadioList>
           {mode === "member" ? (
-            hasEligibleExisting ? (
-              <PersonPicker label="Reviewer" people={options} value={selectedEligible ? (memberId ?? "") : ""} isDisabled={busy}
-                placeholder="Search by name"
-                onChange={(value) => { setMemberId(value || undefined); setErrors({}); }}
-                status={fieldStatus(errors.member)} />
-            ) : (
-              <Text as="p" color="secondary">
-                {options.length === 0
-                  ? "No reviewers in this workspace yet."
-                  : "Every reviewer in this workspace is already on the audit team."}
-              </Text>
-            )
+            <PersonPicker label="Reviewer" people={options} value={selectedEligible ? (memberId ?? "") : ""} isDisabled={busy}
+              placeholder="Search by name"
+              onChange={(value) => { setMemberId(value || undefined); setErrors({}); }} />
           ) : (
             <>
               <TextInput label="Name" value={displayName} onChange={(value) => { setDisplayName(value); setErrors((current) => ({ ...current, displayName: undefined })); }}
@@ -177,10 +168,8 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
               )}
             </>
           )}
-          {(mode === "new" || hasEligibleExisting) && (
-            <CheckboxInput label="Lead reviewer" description="Can complete the engagement."
-              value={lead} onChange={setLead} isDisabled={busy} />
-          )}
+          <CheckboxInput label="Lead reviewer" description="Can complete the engagement."
+            value={lead} onChange={setLead} isDisabled={busy} />
         </>
       )}
     </FormDrawer>

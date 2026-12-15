@@ -4,13 +4,13 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { isAuthError } from "../shared/apiError";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -28,6 +28,7 @@ import {
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { workspaceHref } from "../routes/paths";
@@ -37,6 +38,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { ParticipantProgress, useParticipantProgress } from "./ParticipantProgress";
 import { myWorkKeys } from "./queries";
 import {
   allWorkKinds,
@@ -71,6 +73,7 @@ import {
   type QueueRow,
   type WorkRowSelection,
 } from "./WorkTable";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
@@ -356,10 +359,11 @@ function WorkGroupSection({
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
   const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <Pager
       label={`${title} pages`}
       page={view.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={rows.length}
       hasMore={view.group.nextCursor !== null}
       isDisabled={Boolean(isBusy) || view.status === "loading"}
       onChange={(target) => onPageChange(groupKey, target)}
@@ -470,6 +474,9 @@ export default function MyWork({
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
   const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+  const showsProgress = access.role === "participant" && activeScope === "mine";
+  const progress = useParticipantProgress(access, showsProgress);
+  const hasProgressTiles = progress.policy !== null || progress.training !== null;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -570,10 +577,17 @@ export default function MyWork({
   const toast = useActionToast();
   const activePeekKey = actionItem || dialog !== null ? null : peekKey;
   const onAccessError = useCallback((failure: unknown) => {
-    requestIdRef.current = null;
-    setActionItem(undefined);
-    setDialog(null);
-    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    const close = () => {
+      requestIdRef.current = null;
+      setActionItem(undefined);
+      setDialog(null);
+    };
+    // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, close);
+    else {
+      close();
+      onAccessChange(failure instanceof ApiError ? failure : undefined);
+    }
   }, [onAccessChange]);
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
@@ -711,9 +725,10 @@ export default function MyWork({
     },
     onError: (failure) => {
       if (isAuthError(failure)) {
-        requestIdRef.current = null;
-        setDialog(null);
-        onAccessChange(failure);
+        refuseUnlessDeferred(onAccessChange, failure, () => {
+          requestIdRef.current = null;
+          setDialog(null);
+        });
         return;
       }
       if (failure instanceof MyWorkScopeError) {
@@ -814,13 +829,6 @@ export default function MyWork({
 
   const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
 
-  if (status === "unavailable") {
-    return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
-        <PageFailure kind="denied" title="My work is not available in this workspace" />
-      </Page>
-    );
-  }
   if (!data && !hasLoaded && status === "loading") {
     return <WorkspacePending view="my-work" />;
   }
@@ -837,7 +845,6 @@ export default function MyWork({
   }
 
   const total = data ? workRecordTotal(data.groups) : 0;
-  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + groupRecords(data.groups[key]), 0) : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
@@ -935,7 +942,7 @@ export default function MyWork({
           onUrgenciesChange={changeUrgencies}
           onClearFilters={clearFilters}
           total={total}
-          visibleTotal={visibleTotal}
+          dueSoonDays={data?.dueSoonDays}
           asOf={data?.asOf}
           isLoaded={Boolean(data)}
           hasFilters={hasFilters}
@@ -958,7 +965,7 @@ export default function MyWork({
     <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
   ) : (
     <EmptyState variant="first-use">
-      Nothing is assigned to you.
+      {hasProgressTiles ? "Nothing is waiting for you." : "Nothing is assigned to you."}
       {nextStep && <> <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link></>}
     </EmptyState>
   );
@@ -1017,6 +1024,15 @@ export default function MyWork({
     </>
   );
 
+  if (status === "unavailable") {
+    // The overlays stay: an action drawer that holds a refused save keeps what was entered.
+    return (
+      <Page type="overview" description={scopeDescription} headingRef={headingRef} overlays={overlays}>
+        <PageUnavailable />
+      </Page>
+    );
+  }
+
   const renderSection = (
     { key, view }: { key: WorkGroupKey; view: GroupPageView },
     loaded: MyWorkData,
@@ -1046,12 +1062,14 @@ export default function MyWork({
       type="overview"
       description={scopeDescription}
       headingRef={headingRef}
-      toolbar={filterBarNode}
+      toolbar={showsProgress ? undefined : filterBarNode}
       notice={notice}
       overlays={overlays}
       isBusy={isFetching}
     >
-      {!data ? (
+      {showsProgress && progress.isSettled && <ParticipantProgress progress={progress} />}
+      {showsProgress && progress.isSettled && filterBarNode}
+      {!data || !progress.isSettled ? (
         status === "error" ? (
           <PageFailure
             kind="load"

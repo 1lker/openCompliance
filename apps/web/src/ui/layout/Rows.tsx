@@ -5,7 +5,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
@@ -164,9 +164,21 @@ export function FoldedRows({ label, defaultIsOpen = false, children }: { label: 
  * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a
  * page of their own) shown on row hover and focus-within on fine-pointer desktops, and always
  * visible on coarse pointers and narrow viewports (R5).
+ *
+ * `isBusy` is set while an action from these controls is running (a file being made, a write in
+ * flight) and shows its progress on the trigger: the controls stay revealed, whether or not the
+ * pointer or focus is still on the row, until it settles, and the menu's trigger reads as busy to
+ * assistive technology (`aria-busy`; Astryx's `MoreMenu` takes no ARIA props of its own).
  */
-export function RowHoverActions({ children }: { children?: ReactNode }) {
-  return <div className="oc-row-hover-actions">{children}</div>;
+export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isBusy) return undefined;
+    const trigger = ref.current?.querySelector('button[aria-haspopup="menu"]');
+    trigger?.setAttribute("aria-busy", "true");
+    return () => trigger?.removeAttribute("aria-busy");
+  }, [isBusy]);
+  return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{children}</div>;
 }
 
 export type RowSummaryProps = {
@@ -291,6 +303,10 @@ export type ListRowProps = {
  *   title line and the `date` on the metadata line. The overflow `menu` (`MoreMenu`) sits last on the
  *   title line instead of a fixed side column so narrow screens keep full content width.
  * - `meta` stays on one line and truncates with ellipsis, revealing `metaTitle` on hover.
+ * - The title line is one text line for a button, a link and plain text, and a `MoreMenu` adds no height to it, so a
+ *   row is as tall and as padded whether or not it can be activated or has a menu; only the cursor, the hover fill and
+ *   the focus ring differ. A text button in `menu` on a row with a status is the exception below 640 px: it drops to
+ *   its own line under the status and keeps its height, so the row is taller by that line.
  * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
  *   the text on both sides, so the text stays on the content line.
  * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.

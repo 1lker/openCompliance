@@ -1,4 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -228,6 +227,7 @@ export default function StatementForm({
       title="New statement"
       subtitle={step === "details" ? "Step 1 of 2 · Details" : "Step 2 of 2 · Controls"}
       size="wide"
+      stepKey={step}
       onClose={cancel}
       onSubmit={step === "details" ? continueToControls : submit}
       submitLabel={step === "details" ? "Continue" : "Save statement"}
@@ -237,15 +237,7 @@ export default function StatementForm({
       disabledReason={disabledReason}
       onFormChange={serverError.edited}
       formRef={formRef}
-      secondaryActions={step === "controls" ? (
-        <Button
-          type="button"
-          label="Back"
-          variant="ghost"
-          isDisabled={busy}
-          onClick={() => setStep("details")}
-        />
-      ) : undefined}
+      onBack={step === "controls" ? () => setStep("details") : undefined}
     >
       {step === "details" ? (
         <ContentStack containerRef={stepContainer} tabIndex={-1}>

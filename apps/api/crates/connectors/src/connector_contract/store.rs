@@ -1,5 +1,6 @@
 //! Writes contract results into the shared check record.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::fmt;
 
 use open_compliance_core::notification_events::{
@@ -230,7 +231,7 @@ pub fn check_failed_dedupe_key(check_id: &str) -> String {
         direct
     } else {
         let digest = Sha256::digest(check_id.as_bytes());
-        format!("check_failed:sha256:{digest:x}")
+        format!("check_failed:sha256:{}", hex_lower(digest))
     }
 }
 
@@ -255,7 +256,7 @@ pub async fn emit_check_failed_if_eligible(
     }
     let status = outcome.as_str();
 
-    let suppressed: bool = sqlx::query_scalar(&format!(
+    let suppressed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT
              EXISTS (
                  SELECT 1
@@ -284,7 +285,7 @@ pub async fn emit_check_failed_if_eligible(
                    AND {follows}
              )",
         follows = follows_check("$2"),
-    ))
+    )))
     .bind(workspace)
     .bind(check_id)
     .fetch_one(&mut *connection)
@@ -391,7 +392,7 @@ pub async fn emit_check_failed_if_eligible(
                          LIMIT 1
                      )"
             );
-            sqlx::query_as(&query)
+            sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
                 .bind(workspace)
                 .bind(check_id)
                 .bind(provider.as_str())

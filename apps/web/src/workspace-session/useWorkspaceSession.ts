@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
+import { clearRecentRecords } from "../command-search/recentStorage";
 import { sameAccess, sameMember, sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
@@ -50,6 +51,7 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   findings: new Set(["q", "status", "after"]),
   "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),
   "access-reviews": new Set(["status", "page"]),
+  questionnaires: new Set(["status", "page", "q"]),
   people: new Set(["tab", "q", "status", "overdue", "group", "page"]),
   controls: new Set(["evidence", "owner", "review", "q", "applicability", "sort", "page"]),
   "program-scope": new Set(["show"]),
@@ -59,7 +61,7 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   vendors: new Set(["list", "q", "status", "tier", "owner", "before"]),
   changes: new Set(["q", "from", "to", "state", "type", "category", "source", "after", "page"]),
   notifications: new Set(["status", "after"]),
-  tests: new Set(["q", "provider", "status", "framework", "page"]),
+  tests: new Set(["q", "provider", "status", "framework", "show", "page"]),
   "prowler-scans": new Set(["after", "page"]),
   "processing-activities": new Set([
     "q",
@@ -343,6 +345,7 @@ export function useWorkspaceSession() {
 
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
   const handleSignOut = useCallback(() => {
+    clearRecentRecords();
     recordSignOutRef.current(accessRef.current, roleRestrictedRef.current);
     discardScope({ kind: "sign_in" });
   }, [discardScope]);

@@ -23,6 +23,7 @@ function isPeriod(value: unknown): value is EvidencePeriod {
     && (value.request === null || (isRecord(value.request) && isRecord(value.request.assignee)
       && typeof value.request.assigneeActive === "boolean"
       && isControlDate(value.request.dueOn) && typeof value.request.submitted === "boolean"
+      && typeof value.request.covered === "boolean"
       && typeof value.request.overdue === "boolean"));
 }
 

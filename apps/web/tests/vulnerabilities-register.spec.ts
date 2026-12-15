@@ -484,7 +484,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(table).toContainText(openPastDueFinding.title);
   await expect(table).toContainText(fixedLateFinding.title);
 
-  const nextLink = page.getByRole("link", { name: "Go to next page" });
+  const nextLink = page.getByRole("link", { name: "Next page" });
   await expect(nextLink).toHaveAttribute("href", `/vulnerabilities?before=${fixedLateFinding.id}&page=2`);
   await nextLink.click();
   await expect(page).toHaveURL(`/vulnerabilities?before=${fixedLateFinding.id}&page=2`);
@@ -500,7 +500,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(table).toContainText(pageTwoFinding.title);
   await expect(retry).toHaveCount(0);
 
-  const previousLink = page.getByRole("link", { name: "Go to previous page" });
+  const previousLink = page.getByRole("link", { name: "Previous page" });
   await expect(previousLink).toHaveAttribute("href", "/vulnerabilities");
   await previousLink.click();
   await expect(page).toHaveURL("/vulnerabilities");
@@ -529,7 +529,7 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   reads = [];
   await page.goto("/vulnerabilities");
   await nextLink.click();
-  await expect(page.getByRole("heading", { name: "Vulnerabilities unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, fixedLateFinding.id]);
 });
@@ -741,7 +741,7 @@ test("returns to sign-in when the session expires during a vulnerability registe
   await page.goto("/vulnerabilities");
   await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
 
-  await page.getByRole("link", { name: "Go to next page" }).click();
+  await page.getByRole("link", { name: "Next page" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
   await expect(page.getByText(openPastDueFinding.title)).toHaveCount(0);
 });
@@ -809,7 +809,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
   await expect(historyList).toContainText("Shared with SOC 2 Type II 2026.");
 
   const historyPagination = page.getByRole("navigation", { name: "Vulnerability history pages" });
-  const nextPage = historyPagination.getByRole("button", { name: "Go to next page" });
+  const nextPage = historyPagination.getByRole("button", { name: "Next page" });
   await expect(nextPage).toBeEnabled();
   await nextPage.click();
 
@@ -826,7 +826,7 @@ test("pages vulnerability history via Astryx Pagination and keeps loaded entries
   await expect(nextPage).toBeDisabled();
 
   // Previous page returns to page 1 entries without re-fetching.
-  const prevPage = historyPagination.getByRole("button", { name: "Go to previous page" });
+  const prevPage = historyPagination.getByRole("button", { name: "Previous page" });
   await expect(prevPage).toBeEnabled();
   await prevPage.click();
   await expect(historyList).toContainText("Assigned remediation owner.");
@@ -923,7 +923,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
   await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(page.getByRole("heading", { name: "Vulnerability", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Vulnerability not found", level: 2 })).toBeVisible();
@@ -938,7 +938,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.getByRole("dialog", { name: reviewerFinding.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("tab", { name: /^History/ }).click();
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(page.getByText("Initial scanner import recorded.")).toBeVisible();
   expect(historyCalls).toBe(2);
@@ -948,9 +948,9 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
   await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
-  await expect(page.getByRole("heading", { name: "Vulnerability unavailable", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", level: 2 })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   expect(historyCalls).toBe(3);
@@ -960,7 +960,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
   await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);
@@ -971,7 +971,7 @@ test("withdraws vulnerability history immediately on 401, 403, or scope mismatch
   await page.goto(`/vulnerabilities/${openPastDueFinding.id}?tab=history`);
   await expect(page.getByText("Assigned remediation owner.")).toBeVisible();
   await page.getByRole("navigation", { name: "Vulnerability history pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(page.getByRole("heading", { name: "Sign in to view vulnerabilities", exact: true })).toBeVisible();
   await expect(page.getByText("Assigned remediation owner.")).toHaveCount(0);

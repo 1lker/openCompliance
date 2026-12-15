@@ -1,12 +1,18 @@
-//! Asks for each period's evidence when the period begins, unless evidence already counts for
-//! it or none is required for it. Every run is idempotent: a control gets one request per period however often or
-//! concurrently the job runs.
+//! Asks for each period's evidence when the period begins, unless passing evidence already counts
+//! for it or none is required for it. A failed or insufficient check linked to the period does not
+//! stop the request, as it would never close one: the outcome is the same whether such a check was
+//! linked before or after the job ran. Every run is idempotent: a control gets one request per period however often or
+//! concurrently the job runs. A control added from the starter library with a recurring
+//! schedule is first asked for the first period that begins on or after the day it was added:
+//! the period already under way stays on its schedule, open for evidence, but opens no request.
+//! A schedule a person set later, on a starter control or on an imported control (imports are
+//! created without one), is asked for as any other.
 
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
 use super::{
-    period_answer,
+    passing_period_answer,
     periods::{PeriodRequestInput, PeriodRequestOutcome, request_period},
 };
 use crate::{
@@ -27,17 +33,22 @@ pub async fn run(state: AppState) {
 
 /// Creates the missing request for the period containing `day` (today on the database clock
 /// when absent) for every applicable control with a periodic schedule whose period no evidence
-/// counts for yet. Returns how many requests were created.
+/// counts for yet ([`passing_period_answer`]). Returns how many requests were created.
 pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u64, sqlx::Error> {
     run_for(pool, day, None).await
 }
 
 /// SQL: the applicable controls with a periodic schedule, of workspace `$2` and control `$3`
 /// when given, whose schedule period containing `$1` (today when null) has no request and is
-/// `uncovered` under [`period_answer`]: it requires evidence and none counts for it yet.
+/// `uncovered` under [`passing_period_answer`]: it requires evidence and no passing evidence counts
+/// for it yet, the same answer that closes a person's request for the period. A
+/// control created by an adoption (`control_adoption_entries`) with a recurring schedule of its
+/// own (`program_controls.evidence_cadence` holds the type it was created with, NULL for an
+/// import, which is created without a schedule) is left out while that period began before the
+/// day it was created.
 fn due_controls() -> String {
     let day = format!("COALESCE($1::date,{TODAY_UTC})");
-    let answer = period_answer("c.workspace_id", "c.id", "current.period");
+    let answer = passing_period_answer("c.workspace_id", "c.id", "current.period");
     format!(
         "SELECT c.workspace_id,c.id
          FROM program_controls c
@@ -57,6 +68,14 @@ fn due_controls() -> String {
                WHERE (existing.workspace_id,existing.control_id)=(c.workspace_id,c.id)
                  AND daterange(existing.period_start,existing.period_end,'[]') && current.period
            )
+           AND NOT (
+               lower(current.period)<(c.created_at AT TIME ZONE 'UTC')::date
+               AND c.evidence_cadence IS NOT DISTINCT FROM 'periodic_manual'
+               AND EXISTS (
+                   SELECT 1 FROM control_adoption_entries adopted
+                   WHERE (adopted.workspace_id,adopted.control_id)=(c.workspace_id,c.id)
+               )
+           )
            AND {answer}='uncovered'
          ORDER BY c.workspace_id,c.id"
     )
@@ -72,7 +91,7 @@ pub async fn run_for(
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok(0);
     }
-    let due: Vec<(String, i64)> = sqlx::query_as(&due_controls())
+    let due: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(&(due_controls())[..]))
         .bind(day)
         .bind(workspace)
         .bind(None::<i64>)
@@ -116,12 +135,15 @@ async fn request_for(
     if locked.is_none() {
         return Ok(false);
     }
-    let still_due: bool = sqlx::query_scalar(&format!("SELECT EXISTS ({})", due_controls()))
-        .bind(day)
-        .bind(workspace)
-        .bind(control)
-        .fetch_one(&mut *tx)
-        .await?;
+    let still_due: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS ({})",
+        due_controls()
+    )))
+    .bind(day)
+    .bind(workspace)
+    .bind(control)
+    .fetch_one(&mut *tx)
+    .await?;
     if !still_due {
         return Ok(false);
     }

@@ -1192,7 +1192,7 @@ test("shows the unavailable state when a migration report returns 404", async ({
   await api.install();
 
   await page.goto("/migrations?import=999");
-  await expect(page.getByRole("heading", { name: "Import report unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import report not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to Import" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Import navigation" }).getByRole("link", { name: "Import" })).toHaveAttribute("href", "/settings/import");
 });
@@ -1349,7 +1349,7 @@ test("shows a single error banner with Retry when loading older migrations fails
   const historyTable = page.getByRole("table", { name: "Past imports" });
   await expect(historyTable).toContainText("recent-backup.tar.gz");
 
-  await page.getByRole("navigation", { name: "Import pages" }).getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("navigation", { name: "Import pages" }).getByRole("button", { name: "Next page" }).click();
   const main = page.getByRole("main");
   const retryButtons = main.getByRole("button", { name: "Retry", exact: true });
   await expect(main.getByRole("alert")).toHaveCount(1);

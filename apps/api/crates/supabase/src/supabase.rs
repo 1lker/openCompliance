@@ -710,7 +710,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
     }
-    let claim = sqlx::query_scalar::<_, i64>(&format!(
+    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "UPDATE supabase_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
@@ -720,7 +720,7 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
                WHERE workspace_id = $2 AND provider = $3 AND disconnected_at IS NOT NULL
            )
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .bind(Provider::Supabase.as_str())
@@ -740,14 +740,14 @@ pub async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO supabase_check_schedules (workspace_id, lease_until, claim_fence)
          VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
          ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
          WHERE supabase_check_schedules.lease_until IS NULL
             OR supabase_check_schedules.lease_until <= statement_timestamp()
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .fetch_optional(connection)

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,16 +12,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import {
-  ContentStack,
-  Facts,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-  Rows,
-  TightStack,
-} from "../ui/layout";
+import { ContentStack, EmptyState, Facts, Page, PageFailure, PageHeaderMenu, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -210,7 +200,7 @@ export default function RenderConnection({ access }: {
           provider="render"
           labelledBy={headingId}
           access={access}
-          consequence="Render security tests cannot run until the server administrator sets up a read-only Render API key for this workspace."
+          consequence="Render security tests cannot run until an administrator sets up a read-only Render API key for this workspace."
         />
       </Page>
     );
@@ -398,11 +388,12 @@ export default function RenderConnection({ access }: {
       >
         {!isConnected && latestRun === null ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title={disconnected ? "Reconnect Render" : "Connect Render"}
-            description="Connect verifies the server's read-only Render API key and selects the Render workspace to collect evidence from."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Connect verifies the server's read-only Render API key and selects the Render workspace to collect evidence from."
+          >
+            {disconnected ? "Reconnect Render" : "Connect Render"}
+          </EmptyState>
         ) : (
           <RenderTestsTable
             rows={testRows}

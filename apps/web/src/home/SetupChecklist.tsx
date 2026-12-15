@@ -1,13 +1,16 @@
-import { Link } from "@astryxdesign/core/Link";
+import { Button } from "@astryxdesign/core/Button";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
-import { ContentStack, DividerRow, DividerRows, FoldedRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { ActionLink, ContentStack, DividerRow, DividerRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -25,6 +28,7 @@ import {
   type StepKey,
 } from "./setupChecklist";
 
+const PREVIEW_SIZE = 2;
 const HEADING_ID = "home-setup-heading";
 
 const stageTitles: Record<StageKey, string> = {
@@ -57,6 +61,11 @@ const stepWords: Partial<Record<StepKey, { one: string; several: string; none: s
     none: "No control in a statement yet",
   },
   requirements_mapped: { one: "requirement has a control", several: "requirements have a control", none: "No requirement to map yet" },
+  responsibilities_assigned: {
+    one: "responsibility has a holder",
+    several: "responsibilities have a holder",
+    none: "No responsibility yet",
+  },
   owners_assigned: { one: "control has an owner", several: "controls have an owner", none: "No control yet" },
   reviews_scheduled: {
     one: "applicable control has a next review date",
@@ -181,6 +190,8 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
       return { label: "Record program scope", view: "program-scope", href: workspaceHref("program-scope") };
     case "applicability_recorded":
       return { label: "Record applicability", view: "applicability-statements", href: workspaceHref("applicability-statements") };
+    case "responsibilities_assigned":
+      return { label: "Name who is accountable", view: "responsibilities", href: workspaceHref("responsibilities") };
     case "owners_assigned":
       return { label: "Assign owners", view: "controls", href: workspaceHref("controls") };
     case "reviews_scheduled":
@@ -280,10 +291,9 @@ function stageState(stage: SetupStage): SetupStageState {
   return started ? "in_progress" : "not_started";
 }
 
-function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
+function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; stage: SetupStage; checklist: Checklist; access: WorkspaceAccess }) {
   const open = stage.steps.find(isOpen);
   const action = open && actionOf(open, checklist);
-  const facts = stage.steps.flatMap((step) => stepFacts(step, checklist));
   const title = stageTitles[stage.key];
   const headingId = `setup-stage-${stage.key}`;
   const summary = (
@@ -294,9 +304,9 @@ function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: 
           <SetupStageText state={stageState(stage)} />
         </InlineRow>
       )}
-      supporting={(
+      supporting={expanded && (
         <InlineFacts
-          items={facts.map((fact, index) => (
+          items={stage.steps.flatMap((step) => stepFacts(step, checklist)).map((fact, index) => (
             <Text key={index} type="supporting" color="secondary" hasTabularNumbers>{fact}</Text>
           ))}
         />
@@ -305,7 +315,7 @@ function StageRow({ stage, checklist, access }: { stage: SetupStage; checklist: 
   );
   const act = action && (lacksViewCapability(access, action.view)
     ? <Text type="supporting" color="secondary">{action.otherRole ?? "An operator with access to it does this."}</Text>
-    : <Link href={action.href} color="inherit">{action.label}</Link>);
+    : <ActionLink href={action.href} label={action.label} />);
   return <RowWithAction summary={summary} action={act} />;
 }
 
@@ -349,17 +359,20 @@ export default function SetupChecklist({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { data, failed, withdrawn, loadedAt } = useSetupChecklist(access, onAccessChange);
+  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const expanded = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
   // A workspace that completed its checklist when Home last read it does not show a loading checklist first.
   if (withdrawn || data?.complete || (!data && !failed && rememberedComplete(access))) return null;
   const stages = data?.stages.filter(hasAvailableStep) ?? [];
   const isStageDone = (stage: SetupStage) => stage.steps.every((step) => step.state !== "to_do");
   const openStages = stages.filter((stage) => !isStageDone(stage));
   const doneStages = stages.filter(isStageDone);
-  const stageRows = (list: SetupStage[], checklist: Checklist) => (
+  const visibleStages = expanded ? stages : openStages.slice(0, PREVIEW_SIZE);
+  const stageRows = (checklist: Checklist) => (
     <DividerRows as="ol" aria-labelledby={HEADING_ID}>
-      {list.map((stage) => (
+      {visibleStages.map((stage) => (
         <DividerRow key={stage.key} aria-labelledby={`setup-stage-${stage.key}`}>
-          <StageRow stage={stage} checklist={checklist} access={access} />
+          <StageRow stage={stage} checklist={checklist} access={access} expanded={expanded} />
         </DividerRow>
       ))}
     </DividerRows>
@@ -368,13 +381,21 @@ export default function SetupChecklist({ access, onAccessChange }: {
     <Region
       title="Setup checklist"
       headingId={HEADING_ID}
+      actions={stages.length > 0 && (
+        <Button
+          variant="secondary"
+          label={expanded ? "Show fewer details" : `Show all ${stages.length} ${stages.length === 1 ? "stage" : "stages"}`}
+          aria-expanded={expanded}
+          onClick={() => onNavigateSearch(search, { hash: expanded ? HEADING_ID : "setup-stages" })}
+        />
+      )}
       meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
     >
       {!data ? (
         failed ? (
           <Text color="secondary">Not available</Text>
         ) : (
-          <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={9} />
+          <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={expanded ? 9 : PREVIEW_SIZE} />
         )
       ) : (
         <ContentStack>
@@ -385,12 +406,8 @@ export default function SetupChecklist({ access, onAccessChange }: {
             hasValueLabel
             formatValueLabel={() => `${doneStages.length} of ${stages.length} stages done`}
           />
-          {openStages.length > 0 && stageRows(openStages, data)}
-          {doneStages.length > 0 && (
-            <FoldedRows label={`${doneStages.length} ${doneStages.length === 1 ? "stage" : "stages"} done`}>
-              {stageRows(doneStages, data)}
-            </FoldedRows>
-          )}
+          <ProfilePromptRow access={access} />
+          {visibleStages.length > 0 && stageRows(data)}
         </ContentStack>
       )}
     </Region>

@@ -163,7 +163,7 @@ pub(crate) async fn open(
             Option<String>,
             bool,
         ),
-    >(&format!(
+    >(sqlx::AssertSqlSafe(format!(
         "SELECT task.id, task.severity, task.due_on, task.due_reason, task.owner_member_id,
                 task.fixed_at IS NOT NULL
          FROM remediation_tasks task
@@ -183,7 +183,7 @@ pub(crate) async fn open(
             "$4",
             "$5",
         ),
-    ))
+    )))
     .bind(workspace)
     .bind(input.source_kind)
     .bind(&found.subject)
@@ -193,6 +193,8 @@ pub(crate) async fn open(
     .fetch_optional(&mut **tx)
     .await?;
     let id = match existing {
+        // The job that follows failing tests leaves an open task as it is: its owner was chosen.
+        Some((id, ..)) if input.automatic => return task(tx, workspace, id).await,
         None => {
             let severity = input.severity.ok_or(Error::SeverityRequired)?;
             // Re-evaluate connector-check eligibility and earliest failure after SUBJECT_LOCK and
@@ -221,13 +223,14 @@ pub(crate) async fn open(
             // and names the first failure its default due date counts from.
             let opened_from =
                 (input.source_kind == SourceKind::ConnectorCheck).then_some(&input.source_id);
-            let id = sqlx::query_scalar::<_, i64>(&format!(
+            let id = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO remediation_tasks
                      (workspace_id, source_kind, source_id, failure_check_id, owner_member_id, opened_by,
-                      assigned_by, severity, default_due_on, due_on, due_reason, first_failure_check_id)
-                 SELECT $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, $11 WHERE NOT {} RETURNING id",
+                      assigned_by, severity, default_due_on, due_on, due_reason, first_failure_check_id,
+                      opened_automatically)
+                 SELECT $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10, $11, $12 WHERE NOT {} RETURNING id",
                 date_overdue("$9::date")
-            ))
+            )))
             .bind(workspace)
             .bind(input.source_kind)
             .bind(&found.subject)
@@ -239,6 +242,7 @@ pub(crate) async fn open(
             .bind(due_on)
             .bind(input.due_reason.as_deref())
             .bind(found.first_failure.as_deref())
+            .bind(input.automatic)
             .fetch_optional(&mut **tx)
             .await
             .map_err(|error| match &error {

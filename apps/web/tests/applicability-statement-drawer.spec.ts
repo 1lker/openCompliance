@@ -187,8 +187,8 @@ async function routeWorkspace(
     route.fulfill({ json: { access: operator, revisions: [earlierRevision], nextBefore: null } }),
   );
 
-  await page.goto("/applicability-statements");
-  await expect(page.getByRole("heading", { name: "Applicability statements", exact: true, level: 1 })).toBeVisible();
+  await page.goto("/frameworks?tab=applicability");
+  await expect(page.getByRole("heading", { name: "Frameworks", exact: true, level: 1 })).toBeVisible();
   return { writes, catalogCursors };
 }
 
@@ -403,4 +403,21 @@ test("keeps input across save failures, validates field limits, and retries fail
   await expect(drawer).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
+});
+
+test("a double-click on Continue after Back opens the controls step and does not save the statement", { tag: "@webkit" }, async ({ page }) => {
+  const { writes } = await routeWorkspace(page);
+  const drawer = await openDrawer(page);
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill(createdHeader.title);
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await drawer.getByRole("table").getByRole("checkbox", { name: revisedControl.title, exact: true }).check();
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(drawer).toContainText("Step 1 of 2");
+
+  await drawer.getByRole("button", { name: "Continue", exact: true }).dblclick();
+
+  await expect(drawer).toContainText("Step 2 of 2");
+  await expect(drawer.getByRole("button", { name: "Save statement", exact: true })).toBeEnabled();
+  await expect(drawer.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
+  expect(writes).toHaveLength(0);
 });

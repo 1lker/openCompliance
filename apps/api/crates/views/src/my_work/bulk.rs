@@ -30,7 +30,10 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     github_inventory,
     limits::TEXT_MAX,
-    remediation_tasks::{REMEDIATION_OWNERS, store::update_nonconformity_task},
+    remediation_tasks::{
+        REMEDIATION_OWNERS,
+        store::{TASK_OPEN, update_nonconformity_task},
+    },
     route_guard::{Admits, Internal},
     valid_id,
     validation::{optional_text, positive_id, text},
@@ -446,7 +449,7 @@ pub(crate) async fn lock_targets(
             .fetch_all(&mut *connection)
             .await
             .map_err(errors::database_unavailable)?;
-            sqlx::query_scalar::<_, bool>(&lock_task_sql)
+            sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(&lock_task_sql[..]))
                 .bind(&member.workspace_id)
                 .bind(task_id)
                 .bind(&organization_rules)
@@ -585,7 +588,7 @@ pub(crate) async fn assign_evidence_request_owner(
     digest: &[u8],
 ) -> Result<Option<BulkSkipReason>, AppError> {
     let (control_revision, current_assignee, awaiting, retired) =
-        sqlx::query_as::<_, (i32, String, bool, bool)>(&format!(
+        sqlx::query_as::<_, (i32, String, bool, bool)>(sqlx::AssertSqlSafe(format!(
             "SELECT request.control_revision, request.assignee_member_id,
                     ({REQUEST_AWAITING_SUBMISSION}) AS awaiting,
                     (control.retired_at IS NOT NULL) AS retired
@@ -593,7 +596,7 @@ pub(crate) async fn assign_evidence_request_owner(
              JOIN program_controls control
                ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
              WHERE (request.workspace_id, request.control_id, request.id) = ($1, $2, $3)"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(control_id)
         .bind(request_id)
@@ -662,25 +665,22 @@ pub(crate) async fn assign_remediation_owner(
         "$3",
         "$4",
     );
-    let (current_owner, is_open) = sqlx::query_as::<_, (Option<String>, bool)>(&format!(
-        "SELECT task.owner_member_id,
-                (task.verified_at IS NULL
-                 AND task.fixed_at IS NULL
-                 AND (task.source_kind <> 'connector_check'
-                      OR connector_check_fixed_by($1, task.failure_check_id) IS NULL)) AS is_open
+    let (current_owner, is_open) =
+        sqlx::query_as::<_, (Option<String>, bool)>(sqlx::AssertSqlSafe(format!(
+            "SELECT task.owner_member_id, (task.fixed_at IS NULL AND {TASK_OPEN}) AS is_open
          FROM remediation_tasks task
          WHERE task.workspace_id = $1 AND task.id = $2
            AND task.source_kind <> 'nonconformity'
            AND {current_org}"
-    ))
-    .bind(&member.workspace_id)
-    .bind(task_id)
-    .bind(&organization_rules)
-    .bind(github_installation.map(|id| id.to_string()))
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+        )))
+        .bind(&member.workspace_id)
+        .bind(task_id)
+        .bind(&organization_rules)
+        .bind(github_installation.map(|id| id.to_string()))
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     if !is_open {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
@@ -954,7 +954,7 @@ async fn move_evidence_request_due_date(
     reason: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
     let (control_revision, current_due_on, awaiting, retired) =
-        sqlx::query_as::<_, (i32, NaiveDate, bool, bool)>(&format!(
+        sqlx::query_as::<_, (i32, NaiveDate, bool, bool)>(sqlx::AssertSqlSafe(format!(
             "SELECT request.control_revision, request.due_on,
                     ({REQUEST_AWAITING_SUBMISSION}) AS awaiting,
                     (control.retired_at IS NOT NULL) AS retired
@@ -962,7 +962,7 @@ async fn move_evidence_request_due_date(
              JOIN program_controls control
                ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
              WHERE (request.workspace_id, request.control_id, request.id) = ($1, $2, $3)"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(control_id)
         .bind(request_id)
@@ -1104,20 +1104,21 @@ async fn move_control_review_due_date(
     due_on: NaiveDate,
     per_item_request_id: &str,
 ) -> Result<Option<BulkSkipReason>, AppError> {
-    let Some((current_due_on, movable)) = sqlx::query_as::<_, (Option<NaiveDate>, bool)>(&format!(
-        "SELECT {due_expr} AS due_on,
+    let Some((current_due_on, movable)) =
+        sqlx::query_as::<_, (Option<NaiveDate>, bool)>(sqlx::AssertSqlSafe(format!(
+            "SELECT {due_expr} AS due_on,
                 {movable_expr} AS movable
          FROM ({definitions}) current
          WHERE current.id = $2",
-        due_expr = review_due_on("$1", "current.id", "current.definition"),
-        movable_expr = review_due_date_movable("$1", "current.id", "current.definition"),
-        definitions = current_control_definitions(),
-    ))
-    .bind(&member.workspace_id)
-    .bind(control_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
+            due_expr = review_due_on("$1", "current.id", "current.definition"),
+            movable_expr = review_due_date_movable("$1", "current.id", "current.definition"),
+            definitions = current_control_definitions(),
+        )))
+        .bind(&member.workspace_id)
+        .bind(control_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
     else {
         return Ok(Some(BulkSkipReason::NotOpen));
     };
@@ -1338,11 +1339,13 @@ pub async fn bulk_move_due_date(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((StatusCode::OK, batch_outcome(member, result)));
     }
-    let upcoming: bool = sqlx::query_scalar(&format!("SELECT $1::date >= {TODAY_UTC}"))
-        .bind(input.due_on)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let upcoming: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT $1::date >= {TODAY_UTC}"
+    )))
+    .bind(input.due_on)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     if !upcoming {
         return Err(invalid_code(ErrorCode::InvalidDueDate));
     }

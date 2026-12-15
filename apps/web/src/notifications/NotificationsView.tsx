@@ -1,12 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
 import {
@@ -24,22 +23,40 @@ import {
   TightStack,
 } from "../ui/layout";
 import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp, serverCapabilityGuideHref } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   deliveryChannels, deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery,
-  type DeliveryChannel, type DeliveryEvent, type DeliveryFailure, type DeliveryStatus, type NotificationSettings,
+  type DeliveryChannel, type DeliveryEvent, type DeliveryFailure, type DeliveryStatus, type LogChannel,
+  type NotificationSettings,
 } from "./transport";
+import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
+import { choiceLabel, MyNotificationChoices, WorkspaceNotificationDefaults } from "./NotificationChoices";
 import type { Loaded, NotificationsController } from "./useNotifications";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
-export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work.";
+export const NOTIFICATIONS_DESCRIPTION = "Which events reach you, and how: as they happen, in your digest, or not at all.";
 
 const eventLabels: Record<DeliveryEvent, string> = {
-  work_digest: "Daily digest",
+  work_digest: "Digest",
   collection_incomplete: "Scheduled collection incomplete",
   policy_acknowledgement_reminder: "Policy acknowledgement reminder",
+  check_failed: "Failed checks",
+  connector_attention: "Connector needs attention",
+  auditor_follow_up: "Auditor follow-up",
+  auditor_reply: "Reply to a follow-up",
+  auditor_resolved: "Follow-up resolved",
+  engagement_access: "Audit access",
+  assignment: "Assigned work",
+  approval_requested: "Approval asked",
+  policy_approval_requested: "Policy approval asked",
+  approval_decided: "Decision recorded",
+  mention: "Mention",
   test: "Test message",
 };
 
@@ -49,7 +66,12 @@ function deliveryEventLabel(event: string): string {
   return Object.hasOwn(eventLabels, event) ? eventLabels[event as DeliveryEvent] : UNKNOWN_EVENT_LABEL;
 }
 
-const channelLabels: Record<DeliveryChannel, string> = { email: "Email", webhook: "Webhook" };
+const channelLabels: Record<LogChannel, string> = {
+  email: "Email",
+  webhook: "Webhook",
+  slack: "Slack",
+  teams: "Microsoft Teams",
+};
 
 const channelNotSetUpConsequence: Record<DeliveryChannel, string> = {
   email: "Email digests, alerts and test messages cannot be sent until email is set up.",
@@ -64,7 +86,23 @@ const failureLabels: Record<DeliveryFailure, string> = {
   member_inactive: "Member deactivated",
   not_configured: "Channel not set up",
   before_setup: "Raised before this channel was set up",
+  blocked_destination: "Address not allowed",
+  opted_out: "Turned off by the member",
 };
+
+const sourceLabels: Record<ChoiceSource, string> = {
+  member: "member's choice",
+  workspace: "workspace default",
+  role: "default",
+};
+
+/** Which choice caused a message to a member: `As it happens, member's choice`. */
+function choiceText(delivery: Delivery): string | null {
+  const choice = delivery.choice as NotificationChoice | null | undefined;
+  const source = delivery.choiceSource as ChoiceSource | null | undefined;
+  if (!choice || !source) return null;
+  return `${choiceLabel(choice)}, ${sourceLabels[source]}`;
+}
 
 const statusFilterLabels: Record<DeliveryStatus, string> = {
   sent: "Sent",
@@ -109,16 +147,19 @@ function DeliveryStatusText({ delivery, inline = false }: { delivery: Delivery; 
           failure,
           attempts,
           nextAttempt,
+          choiceText(delivery),
         ]}
       />
     );
   }
   const failureFacts = failure ? <InlineFacts items={[failure, attempts]} /> : null;
+  const choice = choiceText(delivery);
   return (
     <TightStack>
       <DeliveryStatusMark delivery={delivery} />
       {failureFacts}
       {nextAttempt}
+      {choice && <Text type="supporting" color="secondary">{choice}</Text>}
     </TightStack>
   );
 }
@@ -281,9 +322,9 @@ function DeliveryLog({
                 ) : (
                   delivery.channel === "webhook"
                     ? "Webhook endpoint"
-                    : channelLabels[delivery.channel as DeliveryChannel]
+                    : channelLabels[delivery.channel as LogChannel]
                 ),
-                delivery.recipientMemberId ? channelLabels[delivery.channel as DeliveryChannel] : null,
+                delivery.recipientMemberId ? channelLabels[delivery.channel as LogChannel] : null,
                 <DateText key="created" value={delivery.createdAt} withTime />,
               ]}
             />
@@ -310,7 +351,7 @@ function DeliveryLog({
       key: "channel",
       header: "Channel",
       width: proportional(1, { minWidth: 0 }),
-      renderCell: (delivery) => <Text>{channelLabels[delivery.channel as DeliveryChannel]}</Text>,
+      renderCell: (delivery) => <Text>{channelLabels[delivery.channel as LogChannel]}</Text>,
     },
     {
       key: "status",
@@ -357,7 +398,7 @@ function DeliveryLog({
           title="No messages on this page"
           description="The log changed since this page was read; it starts again on the first page."
           headingLevel={3}
-          actions={<Link href={firstPageHref} hasUnderline>Go to the first page</Link>}
+          actions={<ActionLink href={firstPageHref} label="Go to the first page" />}
         />
       ) : count === 0 && status !== null ? (
         <EmptyState
@@ -388,13 +429,13 @@ function DeliveryLog({
         />
       )}
       {(after !== null || nextAfter !== null) && (
-        <Pagination
-          variant="none"
+        <Pager
           label="Delivery log pages"
           page={pageNumber}
+          pageSize={REGISTER_PAGE_SIZE}
+          itemCount={count}
           hasMore={nextAfter !== null}
           isDisabled={loading}
-          onChange={() => undefined}
           getPageHref={getPageHref}
         />
       )}
@@ -431,11 +472,11 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
         title="Channels"
         headingId="notifications-channels"
       >
-        <NotSetUp
-          capability="Email and webhook notifications"
+        <ServerCapabilityNotSetUp
+          capability="notifications"
           consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
           access={access}
-          inSetupCheck={false}
+          showSteps
         />
       </SettingsGroup>
     );
@@ -457,10 +498,20 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           capability={channelLabels[channel]}
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
-          inSetupCheck={false}
+          setupGuideHref={serverCapabilityGuideHref.notifications}
+          guideAdvice="Your server administrator turns it on in the server's settings, as the guide lists."
         />
       ))}
     </SettingsGroup>
+  );
+}
+
+/** Settings, Notifications, for a member who does not administer the workspace: their own choices only. */
+export function MemberNotificationsView({ access }: { access: WorkspaceAccess }) {
+  return (
+    <Page type="settings">
+      <MyNotificationChoices access={access} />
+    </Page>
   );
 }
 
@@ -470,14 +521,17 @@ export default function NotificationsView({ controller }: { controller: Notifica
     status, after, nextAfter, pageNumber, firstPageHref, getPageHref, setStatus,
   } = controller;
 
+  const personal = access ? (
+    <>
+      <MyNotificationChoices access={access} />
+      <WorkspaceNotificationDefaults access={access} />
+    </>
+  ) : null;
   if (state.kind === "unavailable") {
     return (
       <Page type="settings">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Notifications unavailable"
-        />
+        {personal}
+        <PageUnavailable />
       </Page>
     );
   }
@@ -486,6 +540,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
     return state.kind === "error"
       ? (
         <Page type="settings">
+          {personal}
           <PageFailure
             kind="load"
             headingLevel={2}
@@ -513,8 +568,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
         status="info"
         role="status"
         title={testResult.settings
-          ? `Test message queued for ${testRecipientText(testResult.settings)}.`
-          : "Test message queued."}
+          ? `Test message queued for ${testRecipientText(testResult.settings)}`
+          : "Test message queued"}
         isDismissable
         onDismiss={clearTestResult}
       />
@@ -533,6 +588,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
   const notice = refreshNotice ?? testNotice;
   return (
     <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>
+      {personal}
       <ChannelsSection shown={shown} access={access} />
       {shown.settings && <Reminders settings={shown.settings} />}
       {showDeliveryLog && (

@@ -528,7 +528,7 @@ async fn load_pinned_rows(
             = ($1, pin.policy_id, pin.revision)
          ORDER BY pin.policy_id, pin.revision"
     );
-    let rows = sqlx::query_as::<_, PinnedPolicyRow>(&query)
+    let rows = sqlx::query_as::<_, PinnedPolicyRow>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&engagement.workspace_id)
         .bind(&policies)
         .bind(&revisions)

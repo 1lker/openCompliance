@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,7 +19,9 @@ import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -38,11 +39,13 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   TechnicalDetails,
-  useTabPanelIds,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -72,11 +75,13 @@ import {
 } from "./route";
 import type { TestSetting } from "./settings";
 import { testMappingsCount } from "./TestPeek";
+import { TestOwnerFact } from "./TestOwnerFact";
 import { changesSettings, TestSettingsSection } from "./TestSettings";
 import {
   readRule,
   type TestCatalogEntry,
   type TestDetachedControl,
+  type TestOwner,
   type TestRuleDetail,
   type TestRuleVersion,
   type TestRun,
@@ -221,12 +226,13 @@ function Runs({
   loadingPage: boolean;
   onPage: (target: number) => void;
 }) {
+  // A pull-request run's check title ("Change approval #712") only repeats the test and the pull request, so the
+  // meta line leaves it out.
   const runCell = (run: TestRun, result?: ReactNode) => (
     <ItemLines
       lead={<RunLink run={run} href={runHref(run.checkId)} />}
       supporting={(
         <InlineFacts>
-          {run.pullRequest != null && <InlineFact>{run.title}</InlineFact>}
           <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
           {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
           <InlineFact>{runVersion(run)}</InlineFact>
@@ -250,16 +256,18 @@ function Runs({
     <RegisterTable
       kind="log"
       aria-label="Runs"
+      verticalAlign="top"
       data={runs}
       idKey="checkId"
       emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
-        <Pagination
-          variant="none"
+        <Pager
           label="Run pages"
           page={page}
+          pageSize={REGISTER_PAGE_SIZE}
+          itemCount={runs.length}
           hasMore={hasMore}
           isDisabled={loadingPage}
           onChange={onPage}
@@ -371,14 +379,15 @@ function Mappings({
     key: "title",
     header: "Control",
     renderCell: (control) => {
+      // A reviewer reads both answers: which test version the control names, and whether it pins a revision.
       const named = [
-        control.ruleVersion ? versionLabel(control.ruleVersion) : null,
-        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : null,
-      ].filter((fact): fact is string => fact !== null);
+        control.ruleVersion ? versionLabel(control.ruleVersion) : "Test version not named",
+        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : "Not pinned",
+      ];
       return (
         <ItemLines
           lead={<Link href={control.href}>{control.title}</Link>}
-          supporting={named.length > 0 ? <InlineFacts items={named} /> : undefined}
+          supporting={<InlineFacts items={named} />}
         />
       );
     },
@@ -392,7 +401,7 @@ function Mappings({
         lead={<Text>{requirement.title}</Text>}
         supporting={(
           <InlineFacts>
-            <InlineFact><MachineText as="span" type="supporting">{requirement.identifier}</MachineText></InlineFact>
+            <InlineFact><RequirementCode>{requirement.identifier}</RequirementCode></InlineFact>
             <InlineFact>
               <Mark kind="framework" id={requirement.framework}>
                 <Text as="span" type="supporting" color="secondary">{requirement.frameworkName}</Text>
@@ -422,6 +431,7 @@ function Mappings({
         <RegisterTable
           kind="records"
           aria-labelledby="test-requirements-heading"
+          verticalAlign="top"
           data={requirements}
           idKey="key"
           narrowColumns={requirementNarrowColumns}
@@ -431,7 +441,7 @@ function Mappings({
               header: "Requirement",
               renderCell: (requirement) => (
                 <TightStack>
-                  <MachineText>{requirement.identifier}</MachineText>
+                  <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
                   <Mark kind="framework" id={requirement.framework}>
                     <Text color="secondary">{requirement.frameworkName}</Text>
                   </Mark>
@@ -561,6 +571,8 @@ export default function TestRecord({
   const runsRequestId = useRef(0);
   /** The settings a change returned, until the test is read again. */
   const [changed, setChanged] = useState<{ loadedAt: Date; settings: TestSetting[] } | null>(null);
+  /** The owner a change returned, until the test is read again. */
+  const [ownerChanged, setOwnerChanged] = useState<{ loadedAt: Date; owner: TestOwner | null } | null>(null);
   const loaded = detail.data?.value;
   const detailLoadedAt = detail.data?.loadedAt;
   const runHref = useRunHref(
@@ -578,7 +590,7 @@ export default function TestRecord({
   // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
   const readsComments = access.role !== "reviewer";
   const openThreads = useOpenThreadCounts(access, "test", readsComments).data?.get(ruleId) ?? 0;
-  useRecordTitle(loaded?.entry.title);
+  useRecordTitle(detail.notFound ? "Test not found" : loaded?.entry.title);
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
@@ -601,12 +613,9 @@ export default function TestRecord({
   if (detail.status === "unavailable") {
     return (
       <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
-        <EmptyState
-          title="Test unavailable"
-          description="This test is not in the catalog for your workspace."
-          headingLevel={2}
-          actions={<Link href={backHref} hasUnderline>Back to tests</Link>}
-        />
+        {detail.notFound
+          ? <RecordNotFound title="Test not found" back={{ href: backHref, label: "Back to tests" }} />
+          : <PageUnavailable back={{ href: backHref, label: "Back to tests" }} />}
       </Page>
     );
   }
@@ -631,6 +640,7 @@ export default function TestRecord({
   const summary = current ? firstSentence(current.checks) : "";
   const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
+  const owner = ownerChanged && ownerChanged.loadedAt === loadedAt ? ownerChanged.owner : entry.owner ?? null;
   const activeTab: TestTab = (tab === "settings" && settings.length === 0) || (tab === "comments" && !readsComments) ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
@@ -763,6 +773,18 @@ export default function TestRecord({
       <MetadataListItem label="Last complete run">
         {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
       </MetadataListItem>
+      {!reviewer && (
+        <MetadataListItem label="Owner">
+          <TestOwnerFact
+            access={access}
+            ruleId={entry.ruleId}
+            owner={owner}
+            onChanged={(next) => setOwnerChanged({ loadedAt, owner: next })}
+            onReload={() => void detail.load()}
+            onAccessChange={onAccessChange}
+          />
+        </MetadataListItem>
+      )}
       <MetadataListItem label="Source">{providerDisplay[entry.provider].label}</MetadataListItem>
       <MetadataListItem label="Runs">{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
       <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>

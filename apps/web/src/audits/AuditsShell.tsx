@@ -36,6 +36,7 @@ function useAuditsTabs(view: AuditsView): { tabs: readonly AreaNavItem[]; curren
 
 function AuditsListTabs({ view, end }: { view: AuditsView; end?: ReactNode }) {
   const { tabs, currentId } = useAuditsTabs(view);
+  if (currentId === "corrective-actions") return end;
   return <ViewTabs label="Audits sections" tabs={tabs} currentId={currentId} end={end} />;
 }
 
@@ -52,12 +53,11 @@ export function auditsListTabs(access: WorkspaceAccess, view: AuditsView, end: R
 }
 
 /**
- * Area host for Audits views (`Audit engagements`, `Internal audits`, `Management reviews`,
- * `Corrective actions`, `Access reviews`, and `External findings`):
+ * Area host for the five Audits sections. Corrective actions shares the governance screen.
  * - List views for a member who reaches more than one section: the page title is `"Audits"` and the
  *   sections are tabs under it, each at the address its view always had; no breadcrumb. A list page
  *   replaces these tabs with `auditsListTabs`, which adds its filters at the end of the same row.
- * - Single-section roles (Control owner, Tester): no tabs; the section keeps its own title and a
+ * - A member who reaches one section only: no tabs; the section keeps its own title and a
  *   non-link `Audits / <Section>` breadcrumb.
  * - Record details (`?engagement=`, `?audit=`, `?review=`, `?nonconformity=`, `?finding=`): no area
  *   tabs and a linkless `Audits` breadcrumb prefix, so the record's own tabs are its only row.
@@ -83,6 +83,10 @@ export default function AuditsShell({
         : [{ label: "Audits" }, { label: activeLabel }]),
     [activeLabel, isDetail, isTabbedList],
   );
+
+  if (currentId === "corrective-actions") {
+    return <PageHostProvider areaBreadcrumbs={isDetail ? [{ label: "Program" }] : EMPTY_BREADCRUMBS}>{children}</PageHostProvider>;
+  }
 
   return (
     <PageHostProvider

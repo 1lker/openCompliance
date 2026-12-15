@@ -931,6 +931,21 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
             .await,
         (StatusCode::OK, fixed.clone())
     );
+    let regression = json!({
+        "workspaceId": w, "memberId": "operator", "requestId": "regression-after-verification",
+        "title": "Recurring storage finding", "scope": "Synthetic storage",
+        "testerMemberId": "tester", "remediationOwnerMemberId": "operator", "regressionOf": finding
+    });
+    assert_eq!(
+        f.call(
+            "/api/external-findings",
+            &operator,
+            Some(regression.clone())
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
     // Until verified, a missing version still answers not found; once verified, another version is refused.
     let (status, _) = f
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
@@ -959,6 +974,21 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
+
+    let (status, recurrence) = f
+        .call("/api/external-findings", &operator, Some(regression))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recurrence}");
+    assert_ne!(recurrence["id"], finding);
+    let (_, previous) = f
+        .call(
+            &format!("/api/external-findings/{finding}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(previous["recurrences"][0]["id"], recurrence["id"]);
+    assert_eq!(previous["recurrences"][0]["earlier"], false);
 
     // An auditor's "exception noted" disposition gets a task; an accepted check does not.
     let noted = f
@@ -1781,7 +1811,7 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     let url = std::env::var(DATABASE).unwrap();
     let schema = format!("mig0217_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -1791,7 +1821,9 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -1812,6 +1844,8 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
         ignore_missing: all.ignore_missing,
         locking: all.locking,
         no_tx: all.no_tx,
+        table_name: all.table_name.clone(),
+        create_schemas: all.create_schemas.clone(),
     };
     crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
 
@@ -2239,7 +2273,7 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
 
     drop(f);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2788,7 +2822,7 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     let url = std::env::var(DATABASE).unwrap();
     let schema = format!("mig0217d_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2798,7 +2832,9 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -2819,6 +2855,8 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         ignore_missing: all.ignore_missing,
         locking: all.locking,
         no_tx: all.no_tx,
+        table_name: all.table_name.clone(),
+        create_schemas: all.create_schemas.clone(),
     };
     crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
 
@@ -3300,7 +3338,7 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
 
     drop(f);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();

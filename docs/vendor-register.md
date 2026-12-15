@@ -1,6 +1,24 @@
 # Vendor register
 
-Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab.
+Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contacts, inherent and residual risk, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab.
+
+## Contacts and risk in the API
+
+Create and edit requests accept an ordered `contacts` array of up to 50 entries. Each needs a name and at least one of email or phone. Name and optional role each allow 160 characters on one line. Email allows 254 characters. Phone allows 40 characters with at least three digits, an optional leading plus, spaces, parentheses, dots and hyphens. Blank role, email and phone values become null. At most one entry may have `primary: true`. It defaults to false.
+
+Omit `contacts` or send null to keep the list on edit. An array replaces it, and `[]` clears the current list. Only internal operators in an interactive session receive contact details. External reviewers and MCP reads receive an empty array.
+
+A revision stores only ordered references. Each distinct normalized contact for that vendor is a separate `people_records` record. Reusing an identical entry preserves its ID. Omit the response-only `recordId` when sending contacts back.
+
+### Contact retention
+
+A current contact on an open vendor has no retention deadline. The people records clock starts when the contact leaves the list or the vendor is offboarded. Later edits do not restart it. Re-adding the same contact or reopening a vendor with that contact cancels the deadline. Changing the rule recalculates deadlines from the original removal or offboarding time.
+
+Removing an entry from the current list leaves earlier references in history. Changing the people records rule or executing erasure requires privacy and workspace administration permissions. To erase a person's details, include each applicable `recordId` from current and historical contacts in the erasure request, including entries with changed details or at other vendors. The ID has the form `vendor_contact:<id>`. A legal hold can protect that record. Erasure or expiry under the workspace retention rule removes the referenced contact from every revision, even after offboarding, without reopening the vendor. Other contacts and the revision history remain.
+
+### Risk levels
+
+The optional `risk` object records the operator's assessment before and after controls. For example, `{"risk":{"inherent":"high","residual":"medium"}}` uses the risk register's ordered levels `low`, `medium`, `high`. A residual level requires an inherent level and cannot exceed it. Neither level changes the computed vendor tier, public signals or review dates. Omitted levels preserve the saved values on edit. Send null for an individual level to clear it, or clear both together. New vendors start with no contacts and both levels null unless supplied. When present, the response risk object contains both keys.
 
 ## Lifecycle
 
@@ -60,6 +78,16 @@ Overdue and due-soon vendor reviews and expiring and expired certificates of app
 
 The **Subprocessors** tab lists exactly the vendors in use whose processing role is subprocessor.
 
+## Public signals
+
+The **Public signals** tab, shown to those who manage vendors, lists up to five domains of a vendor and what anyone can read about each from outside, without asking the vendor. Adding a domain reads it at once; **Read again** reads every domain whose last read is older than a minute. Each domain shows:
+
+- **Email protection**: the SPF and DMARC tests of Email domains (SPF record published, SPF fails unapproved senders, DMARC record published, DMARC policy set to reject), read and worded the same way. DKIM is left out, because its keys sit under selectors only the domain's owner knows.
+- **TLS**: whether the website on port 443 serves TLS 1.2 or 1.3 with a certificate a public authority issued for the domain, and when that certificate expires.
+- **security.txt**: whether `/.well-known/security.txt` is published with a contact and an expiry date that has not passed, and the contacts it lists.
+
+The vendor's trust or security page, from Details, is the fourth signal. The register row says how many of the four signals every listed domain meets ("2 of 4 signals"). These are facts with the time they were read, never a score or rating. A read contacts nothing beyond public DNS and HTTPS to the domain itself: addresses that are not public are refused before any connection, redirects are followed only to other public HTTPS addresses, and no network is scanned. Only the latest read of each domain is kept. Reviewers, testers and participants never see the tab.
+
 ## Access
 
-Operators of the workspace read and change vendors. A reviewer reads only the vendors selected in one of their audit engagements that is not revoked; any other vendor answers `404`, exactly like a missing one, and reviewers never change vendors. Each time a reviewer opens a vendor or a page of its history, the read is recorded in Activity once for every open engagement of theirs that selects the vendor (`audit_vendor_read`, `audit_vendor_revisions_read`), naming the engagement and the vendor; reading the register list is not recorded. Risk titles on findings are shown to operators only. A reviewer sees a document a review examined only while that document version is shared, and not withdrawn, in an open engagement they review; the others are left out and only counted (`documentsNotShared`). Testers and participants receive `403`. A vendor of another workspace answers exactly like a missing one (`404`). An audit engagement's selection can only name vendors of its own workspace.
+Operators of the workspace read and change vendors. A reviewer reads only the vendors selected in one of their audit engagements that is not revoked; any other vendor answers `404`, exactly like a missing one, and reviewers never change vendors. Each time a reviewer opens a vendor, a page of its history or a page of its comments, the read is recorded in Activity once for every open engagement of theirs that selects the vendor (`audit_vendor_read`, `audit_vendor_revisions_read`, `audit_vendor_comments_read`), naming the engagement and the vendor; reading the register list is not recorded. A reviewer reads the comments of a vendor their engagement selects, and only reads them: they take no part in a thread. Risk titles on findings are shown to operators only. A reviewer sees a document a review examined only while that document version is shared, and not withdrawn, in an open engagement they review; the others are left out and only counted (`documentsNotShared`). Testers and participants receive `403`. A vendor of another workspace answers exactly like a missing one (`404`). An audit engagement's selection can only name vendors of its own workspace.

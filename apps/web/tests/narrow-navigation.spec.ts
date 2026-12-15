@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import { resolvePinnedSettingsItem, resolveWorkflowNavGroups } from "../src/workspace-nav";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { mockReadiness } from "./support/readiness";
+import { doubleTextSize, splitWords } from "./support/textZoom";
 
 const tester: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
@@ -37,7 +38,7 @@ async function clearanceAboveBar(page: Page): Promise<number> {
 }
 
 test(
-  "below 640 px the bottom bar keeps Home and My work one tap away and More opens every rail destination in a sheet",
+  "below 640 px the bottom bar keeps Inbox, Home and My work one tap away and More opens every rail destination in a sheet",
   { tag: "@matrix" },
   async ({ page, browserName }) => {
     await mockOperatorWorkspace(page);
@@ -58,7 +59,7 @@ test(
 
     await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toHaveCount(0);
     const bar = tabBar(page);
-    await expect(bar.getByRole("link")).toHaveText(["Home", "My work"]);
+    await expect(bar.getByRole("link")).toHaveText(["Inbox", "Home", "My work"]);
     await expect(bar.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
     const more = bar.getByRole("button", { name: "More", exact: true });
     await expect(more).toHaveAttribute("aria-expanded", "false");
@@ -134,10 +135,35 @@ test("below 640 px the bar holds only the places the member's rail holds", { tag
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
   const bar = tabBar(page);
-  await expect(bar.getByRole("link")).toHaveText(["My work"]);
+  await expect(bar.getByRole("link")).toHaveText(["Inbox", "My work"]);
   await bar.getByRole("button", { name: "More", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("link")).toHaveText(railItems(tester, "my-work").map((item) => item.label));
-  await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(1);
+  // The list above comes from the same rule the sheet uses, so name one operator-only place outright.
+  await expect(sheet.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
+});
+
+test("with text at 200%, the bottom bar keeps each word whole and inside its item", { tag: "@narrow" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 640, "The bottom bar is a phone layout");
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  await doubleTextSize(page);
+
+  const bar = tabBar(page);
+  await expect(bar.getByRole("link")).toHaveText(["Inbox", "Home", "My work"]);
+  // Nothing an item draws reaches past its own box, so no word sits on top of an icon or a neighbour.
+  await expect.poll(() => bar.locator("a, button").evaluateAll((items) => items
+    .filter((item) => {
+      const box = item.getBoundingClientRect();
+      return [...item.querySelectorAll("*")].some((part) => {
+        const rect = part.getBoundingClientRect();
+        return rect.width > 0 && (rect.left < box.left - 1 || rect.right > box.right + 1 || rect.top < box.top - 1 || rect.bottom > box.bottom + 1);
+      });
+    })
+    .map((item) => item.textContent ?? ""))).toEqual([]);
+  await expect.poll(() => splitWords(bar)).toEqual([]);
 });

@@ -1,10 +1,13 @@
 use chrono::{DateTime, NaiveDate, Utc};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
-use crate::{my_work::DueWork, notification_events::NotificationCategory};
+use crate::{
+    my_work::DueWork,
+    notification_events::{NotificationCategory, NotificationEventKind},
+};
 
 /// Version of the webhook payload and of its signature scheme.
 pub const WEBHOOK_VERSION: u8 = 1;
@@ -28,13 +31,47 @@ pub struct DigestLine {
     overdue: bool,
 }
 
+/// One update a member chose to get in their digest: what happened, and where to see it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateLine {
+    pub(crate) text: String,
+    pub(crate) link_path: String,
+}
+
+fn is_zero(value: &i64) -> bool {
+    *value == 0
+}
+
 /// What a delivery says. Stored with the delivery so a retry sends the same message.
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Message {
+    #[serde(rename_all = "camelCase")]
     WorkDigest {
         lines: Vec<DigestLine>,
         more: i64,
+        /// Events the member chose to get in their digest instead of as they happen.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        updates: Vec<UpdateLine>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        more_updates: i64,
+    },
+    /// An event from the notification outbox, sent as it happens: one message per event, or one
+    /// for a batch of events raised together (a collection run's failed checks).
+    #[serde(rename_all = "camelCase")]
+    Update {
+        kind: NotificationEventKind,
+        category: NotificationCategory,
+        headline: String,
+        /// The records a batch names, when it names more than one.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        items: Vec<String>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        more: i64,
+        target_kind: String,
+        target_id: String,
+        link_path: String,
     },
     #[serde(rename_all = "camelCase")]
     CollectionIncomplete {
@@ -64,8 +101,10 @@ pub enum Message {
 }
 
 impl Message {
-    pub fn digest(work: DueWork) -> Option<Self> {
-        (!work.items.is_empty()).then(|| Self::WorkDigest {
+    /// The digest of a member's due work and the updates they chose to get in it, or nothing
+    /// when there is neither.
+    pub fn digest(work: DueWork, updates: Vec<UpdateLine>, more_updates: i64) -> Option<Self> {
+        (!work.items.is_empty() || !updates.is_empty()).then(|| Self::WorkDigest {
             lines: work
                 .items
                 .into_iter()
@@ -76,7 +115,38 @@ impl Message {
                 })
                 .collect(),
             more: work.more,
+            updates,
+            more_updates,
         })
+    }
+
+    /// The line a digest lists for this message when the member chose to get it there.
+    pub(crate) fn digest_line(&self) -> String {
+        match self {
+            Self::Update { headline, .. } => headline.clone(),
+            _ => self.summary(),
+        }
+    }
+
+    /// The record the message is about, for the inbox: its kind and id, or the message's own key
+    /// when it is about no one record.
+    pub(crate) fn target(&self, key: &str) -> (String, String) {
+        match self {
+            Self::Update {
+                target_kind,
+                target_id,
+                ..
+            } => (target_kind.clone(), target_id.clone()),
+            Self::Mention {
+                record_kind,
+                comment_id,
+                ..
+            } => (record_kind.clone(), comment_id.to_string()),
+            Self::PolicyAcknowledgementReminder { policy_id, .. } => {
+                ("policy".to_owned(), policy_id.to_string())
+            }
+            _ => ("notification".to_owned(), key.to_owned()),
+        }
     }
 
     pub const fn event(&self) -> &'static str {
@@ -85,6 +155,7 @@ impl Message {
             Self::CollectionIncomplete { .. } => "collection_incomplete",
             Self::PolicyAcknowledgementReminder { .. } => "policy_acknowledgement_reminder",
             Self::Mention { .. } => "mention",
+            Self::Update { kind, .. } => kind.as_str(),
             Self::Test => "test",
         }
     }
@@ -95,6 +166,7 @@ impl Message {
             Self::CollectionIncomplete { .. } => Some(NotificationCategory::ConnectorHealth),
             Self::PolicyAcknowledgementReminder { .. } => Some(NotificationCategory::DueReminders),
             Self::Mention { .. } => Some(NotificationCategory::Assignments),
+            Self::Update { category, .. } => Some(*category),
             Self::Test => None,
         }
     }
@@ -108,27 +180,45 @@ impl Message {
 
     /// The canonical signed-in view the message points to. Opening it still requires sign-in.
     fn link(&self, origin: &str) -> String {
+        format!("{origin}{}", self.link_path())
+    }
+
+    /// The path of [`Self::link`], without the origin.
+    pub(crate) fn link_path(&self) -> String {
         match self {
-            Self::WorkDigest { .. } => format!("{origin}/my-work"),
-            Self::CollectionIncomplete { .. } => format!("{origin}/github"),
+            Self::WorkDigest { .. } => "/my-work".to_owned(),
+            Self::CollectionIncomplete { .. } => "/github".to_owned(),
             Self::PolicyAcknowledgementReminder {
                 assignment_id: Some(id),
                 ..
-            } => format!("{origin}/assigned-policies?assignment={id}"),
+            } => format!("/assigned-policies?assignment={id}"),
             Self::PolicyAcknowledgementReminder {
                 assignment_id: None,
                 ..
-            } => format!("{origin}/assigned-policies"),
-            Self::Mention { link_path, .. } => format!("{origin}{link_path}"),
-            Self::Test => format!("{origin}/settings/notifications"),
+            } => "/assigned-policies".to_owned(),
+            Self::Mention { link_path, .. } | Self::Update { link_path, .. } => link_path.clone(),
+            Self::Test => "/settings/notifications".to_owned(),
         }
     }
 
     fn title(&self) -> String {
         match self {
-            Self::WorkDigest { lines, more } => {
+            Self::WorkDigest {
+                lines,
+                more,
+                updates,
+                more_updates,
+            } => {
                 let count = lines.len() as i64 + more;
-                format!("{PRODUCT}: {count} items due or overdue")
+                let update_count = updates.len() as i64 + more_updates;
+                match (count, update_count) {
+                    (_, 0) => format!("{PRODUCT}: {count} items due or overdue"),
+                    (0, _) => format!("{PRODUCT}: {}", plural(update_count, "update")),
+                    _ => format!(
+                        "{PRODUCT}: {count} items due or overdue, {}",
+                        plural(update_count, "update")
+                    ),
+                }
             }
             Self::CollectionIncomplete { runs, .. } => {
                 format!("{PRODUCT}: scheduled collection incomplete {runs} times in a row")
@@ -149,15 +239,29 @@ impl Message {
                 record_title,
                 ..
             } => format!("{PRODUCT}: {author_name} mentioned you on {record_title}"),
+            Self::Update { headline, .. } => format!("{PRODUCT}: {headline}"),
             Self::Test => format!("{PRODUCT}: test message"),
         }
     }
 
     fn summary(&self) -> String {
         match self {
-            Self::WorkDigest { lines, more } => {
+            Self::WorkDigest {
+                lines,
+                more,
+                updates,
+                more_updates,
+            } => {
                 let count = lines.len() as i64 + more;
-                format!("{count} items due soon or overdue in your workspace.")
+                let update_count = updates.len() as i64 + more_updates;
+                if update_count == 0 {
+                    format!("{count} items due soon or overdue in your workspace.")
+                } else {
+                    format!(
+                        "{count} items due soon or overdue and {} in your workspace.",
+                        plural(update_count, "update")
+                    )
+                }
             }
             Self::CollectionIncomplete { runs, raised_at } => format!(
                 "The scheduled GitHub collection was incomplete {runs} times in a row, most recently on {}.",
@@ -177,6 +281,22 @@ impl Message {
                 )
             }
             Self::Mention { .. } => self.mention_line(),
+            Self::Update {
+                headline,
+                items,
+                more,
+                ..
+            } => {
+                if items.is_empty() {
+                    format!("{headline}.")
+                } else {
+                    let mut listed = items.join(", ");
+                    if *more > 0 {
+                        listed.push_str(&format!(" and {more} more"));
+                    }
+                    format!("{headline}: {listed}.")
+                }
+            }
             Self::Test => "Notifications from this workspace reach this destination.".to_owned(),
         }
     }
@@ -209,18 +329,40 @@ impl Message {
     pub fn email(&self, origin: &str) -> (String, String) {
         let mut body = String::new();
         match self {
-            Self::WorkDigest { lines, more } => {
-                body.push_str("Work assigned to you that is due soon or overdue:\n\n");
-                for line in lines {
-                    let state = if line.overdue { "Overdue" } else { "Due soon" };
-                    body.push_str(&format!(
-                        "- {} ({state}, due {})\n",
-                        line.title,
-                        format_date(line.due_on)
-                    ));
+            Self::WorkDigest {
+                lines,
+                more,
+                updates,
+                more_updates,
+            } => {
+                if !lines.is_empty() {
+                    body.push_str("Work assigned to you that is due soon or overdue:\n\n");
+                    for line in lines {
+                        let state = if line.overdue { "Overdue" } else { "Due soon" };
+                        body.push_str(&format!(
+                            "- {} ({state}, due {})\n",
+                            line.title,
+                            format_date(line.due_on)
+                        ));
+                    }
+                    if *more > 0 {
+                        body.push_str(&format!("- and {more} more\n"));
+                    }
                 }
-                if *more > 0 {
-                    body.push_str(&format!("- and {more} more\n"));
+                if !updates.is_empty() {
+                    if !lines.is_empty() {
+                        body.push('\n');
+                    }
+                    body.push_str("Updates since your last digest:\n\n");
+                    for update in updates {
+                        body.push_str(&format!(
+                            "- {}\n  {origin}{}\n",
+                            update.text, update.link_path
+                        ));
+                    }
+                    if *more_updates > 0 {
+                        body.push_str(&format!("- and {more_updates} more\n"));
+                    }
                 }
             }
             Self::CollectionIncomplete { runs, raised_at } => body.push_str(&format!(
@@ -243,6 +385,23 @@ impl Message {
             Self::Mention { .. } => {
                 body.push_str(&self.mention_line());
                 body.push('\n');
+            }
+            Self::Update {
+                headline,
+                items,
+                more,
+                ..
+            } => {
+                body.push_str(&format!("{headline}.\n"));
+                if !items.is_empty() {
+                    body.push('\n');
+                    for item in items {
+                        body.push_str(&format!("- {item}\n"));
+                    }
+                    if *more > 0 {
+                        body.push_str(&format!("- and {more} more\n"));
+                    }
+                }
             }
             Self::Test => body.push_str("Notifications from this workspace reach you.\n"),
         }
@@ -274,9 +433,39 @@ impl Message {
             "link": self.link(origin),
         });
         match self {
-            Self::WorkDigest { lines, more } => {
+            Self::WorkDigest {
+                lines,
+                more,
+                updates,
+                more_updates,
+            } => {
                 payload["items"] = json!(lines);
                 payload["more"] = json!(more);
+                if !updates.is_empty() {
+                    payload["updates"] = json!(
+                        updates
+                            .iter()
+                            .map(|update| json!({
+                                "text": update.text,
+                                "link": format!("{origin}{}", update.link_path),
+                            }))
+                            .collect::<Vec<_>>()
+                    );
+                    payload["moreUpdates"] = json!(more_updates);
+                }
+            }
+            Self::Update {
+                items,
+                more,
+                target_kind,
+                target_id,
+                ..
+            } => {
+                payload["target"] = json!({ "kind": target_kind, "id": target_id });
+                if !items.is_empty() {
+                    payload["items"] = json!(items);
+                    payload["more"] = json!(more);
+                }
             }
             Self::CollectionIncomplete { runs, raised_at } => {
                 payload["runs"] = json!(runs);
@@ -459,6 +648,15 @@ fn escape_slack_mrkdwn(value: &str) -> String {
     escaped
 }
 
+/// `1 update`, `3 updates`.
+fn plural(count: i64, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
+}
+
 /// `3 Dec 2026`, the format the web uses for dates.
 fn format_date(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
@@ -558,7 +756,9 @@ mod tests {
         assert_eq!(
             Message::WorkDigest {
                 lines: vec![],
-                more: 0
+                more: 0,
+                updates: vec![],
+                more_updates: 0,
             }
             .link(origin),
             "https://app.example/my-work"

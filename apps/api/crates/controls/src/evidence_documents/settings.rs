@@ -21,6 +21,16 @@ pub(crate) const DEFAULT_CONTENT_TYPES: [&str; 5] = [
     "text/csv",
 ];
 
+/// Training material: PDF, PowerPoint slides, Word documents, MP4 videos, PNG and JPEG.
+pub(crate) const TRAINING_CONTENT_TYPES: [&str; 6] = [
+    "application/pdf",
+    file_type::PPTX,
+    file_type::DOCX,
+    file_type::MP4,
+    "image/png",
+    "image/jpeg",
+];
+
 /// Upload limits read once at startup. The size limit never exceeds the evidence store bound.
 #[derive(Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +55,15 @@ impl DocumentLimits {
 
     pub fn content_types(&self) -> &[String] {
         &self.content_types
+    }
+
+    /// The limits for training material: the same size limit, and PDF, slides, Word documents,
+    /// MP4 videos and images, whatever the evidence allow-list says.
+    pub fn for_training(&self) -> Self {
+        Self {
+            max_bytes: self.max_bytes,
+            content_types: TRAINING_CONTENT_TYPES.map(str::to_owned).to_vec(),
+        }
     }
 
     #[cfg(any(test, feature = "test-support"))]

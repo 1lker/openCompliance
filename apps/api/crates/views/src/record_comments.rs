@@ -371,14 +371,14 @@ async fn readable_record(
     kind: RecordKind,
     id: &str,
 ) -> Result<CommentedRecord, AppError> {
-    let row = sqlx::query_as::<_, RecordRow>(&format!(
+    let row = sqlx::query_as::<_, RecordRow>(sqlx::AssertSqlSafe(format!(
         "SELECT record.title,record.control_id
          FROM ({record}) record
          JOIN workspace_members m ON (m.workspace_id,m.member_id)=($1,$3)
          WHERE {readable}",
         record = record_sql(kind, "$2"),
         readable = readable_by(kind, "m"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -522,7 +522,7 @@ async fn comment_by_id(
     member: &Member,
     id: i64,
 ) -> Result<Comment, AppError> {
-    sqlx::query_as::<_, CommentRow>(&comments_sql("comment.id=$3"))
+    sqlx::query_as::<_, CommentRow>(sqlx::AssertSqlSafe(&(comments_sql("comment.id=$3"))[..]))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(id)
@@ -544,10 +544,10 @@ async fn threads_of(
         .collect();
     let mut replies: BTreeMap<String, Vec<Comment>> = BTreeMap::new();
     if !ids.is_empty() {
-        let rows = sqlx::query_as::<_, CommentRow>(&format!(
+        let rows = sqlx::query_as::<_, CommentRow>(sqlx::AssertSqlSafe(format!(
             "{} ORDER BY comment.id",
             comments_sql("comment.reply_to_id=ANY($3)")
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(&ids)
@@ -580,13 +580,14 @@ async fn thread_by_id(
     member: &Member,
     id: i64,
 ) -> Result<CommentThread, AppError> {
-    let root = sqlx::query_as::<_, CommentRow>(&comments_sql("comment.id=$3"))
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .bind(id)
-        .fetch_one(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let root =
+        sqlx::query_as::<_, CommentRow>(sqlx::AssertSqlSafe(&(comments_sql("comment.id=$3"))[..]))
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(id)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
     threads_of(connection, member, vec![root])
         .await?
         .pop()
@@ -601,7 +602,7 @@ async fn mentionable(
     kind: RecordKind,
     id: &str,
 ) -> Result<Vec<PersonRef>, AppError> {
-    let people = sqlx::query_scalar::<_, DbJson<PersonRef>>(&format!(
+    let people = sqlx::query_scalar::<_, DbJson<PersonRef>>(sqlx::AssertSqlSafe(format!(
         "SELECT {person}
          FROM ({record}) record
          JOIN workspace_members m ON m.workspace_id=$1
@@ -613,7 +614,7 @@ async fn mentionable(
         record = record_sql(kind, "$2"),
         takes_part = takes_part(kind, "m"),
         name = profile_display_name_sql!("p"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -697,13 +698,13 @@ pub async fn list(
         let vendor = id.parse().map_err(|_| invalid())?;
         vendors::record_reviewer_comments_read(&mut tx, &member, vendor).await?;
     }
-    let mut roots = sqlx::query_as::<_, CommentRow>(&format!(
+    let mut roots = sqlx::query_as::<_, CommentRow>(sqlx::AssertSqlSafe(format!(
         "{} ORDER BY comment.id DESC LIMIT $6",
         comments_sql(
             "comment.record_kind=$3 AND comment.record_id=$4 AND comment.reply_to_id IS NULL
              AND ($5::bigint IS NULL OR comment.id<$5)"
         )
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(kind.as_str())
@@ -798,7 +799,7 @@ pub async fn open_threads(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let kind = RecordKind::parse(&query.record_kind).ok_or_else(invalid)?;
-    let records = sqlx::query_as::<_, (String, i64)>(&format!(
+    let records = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(format!(
         "SELECT comment.record_id,count(*)
          FROM record_comments comment
          JOIN workspace_members m ON (m.workspace_id,m.member_id)=($1,$2)
@@ -809,7 +810,7 @@ pub async fn open_threads(
          ORDER BY comment.record_id",
         record = record_sql(kind, "comment.record_id"),
         readable = readable_by(kind, "m"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(kind.as_str())
@@ -1037,13 +1038,13 @@ pub async fn create(
     }
 
     if !mentions.is_empty() {
-        let readers = sqlx::query_scalar::<_, i64>(&format!(
+        let readers = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM ({record}) record
              JOIN workspace_members m ON m.workspace_id=$1
              WHERE m.member_id=ANY($3) AND {NOT_DEACTIVATED} AND {takes_part}",
             record = record_sql(kind, "$2"),
             takes_part = takes_part(kind, "m"),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(&mentions)

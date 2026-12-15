@@ -39,8 +39,8 @@ pub struct PageRequest {
 
 /// Every page the renderer may answer, by surface, with why it needs no session. `route_guard`
 /// hands the renderer no other path, so a new page is one more reviewed line here, as a new
-/// public API route is one more line in the route tests' public route list. `{workspace}` is one
-/// path segment.
+/// public API route is one more line in the route tests' public route list. `{workspace}` and
+/// `{token}` are one path segment each.
 pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
     (
         Surface::App,
@@ -58,6 +58,11 @@ pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
         "The public Trust Center page, which the public API already serves without a session.",
     ),
     (
+        Surface::App,
+        "/trust/{workspace}/access/{token}",
+        "An approved access link: the web app reads the grant through the public API, which checks the token; the page itself carries nothing and is kept out of search.",
+    ),
+    (
         Surface::TrustCenter,
         "/",
         "The site's one page: its workspace's public Trust Center.",
@@ -66,6 +71,11 @@ pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
         Surface::TrustCenter,
         "/index.html",
         "The same page under the web app's file name.",
+    ),
+    (
+        Surface::TrustCenter,
+        "/access/{token}",
+        "An approved access link on the site, for visitors who cannot reach the workspace app.",
     ),
     (
         Surface::TrustCenter,
@@ -82,13 +92,22 @@ pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
 /// Whether `path` is one of [`PUBLIC_PAGES`] on `surface`.
 pub(crate) fn is_public_page(surface: Surface, path: &str) -> bool {
     PUBLIC_PAGES.iter().any(|(page_surface, pattern, _)| {
-        *page_surface == surface
-            && match pattern.strip_suffix("{workspace}") {
-                Some(prefix) => path
-                    .strip_prefix(prefix)
-                    .is_some_and(|segment| !segment.is_empty() && !segment.contains('/')),
-                None => path == *pattern,
+        *page_surface == surface && {
+            let mut wanted = pattern.split('/');
+            let mut given = path.split('/');
+            loop {
+                match (wanted.next(), given.next()) {
+                    (None, None) => break true,
+                    (Some(want), Some(got)) if want.starts_with('{') && want.ends_with('}') => {
+                        if got.is_empty() {
+                            break false;
+                        }
+                    }
+                    (Some(want), Some(got)) if want == got => {}
+                    _ => break false,
+                }
             }
+        }
     })
 }
 
@@ -328,10 +347,21 @@ mod tests {
 
     #[test]
     fn the_renderer_gets_only_the_reviewed_pages() {
-        for path in ["/robots.txt", "/sitemap.xml", "/trust/acme"] {
+        for path in [
+            "/robots.txt",
+            "/sitemap.xml",
+            "/trust/acme",
+            "/trust/acme/access/t0k",
+        ] {
             assert!(is_public_page(Surface::App, path), "{path}");
         }
-        for path in ["/", "/index.html", "/robots.txt", "/sitemap.xml"] {
+        for path in [
+            "/",
+            "/index.html",
+            "/robots.txt",
+            "/sitemap.xml",
+            "/access/t0k",
+        ] {
             assert!(is_public_page(Surface::TrustCenter, path), "{path}");
         }
         for path in [
@@ -341,6 +371,10 @@ mod tests {
             "/trust/",
             "/trust/acme/",
             "/trust/acme/x",
+            "/trust/acme/access",
+            "/trust/acme/access/",
+            "/trust/acme/access/t0k/x",
+            "/trust//access/t0k",
         ] {
             assert!(!is_public_page(Surface::App, path), "{path}");
         }
@@ -350,6 +384,10 @@ mod tests {
             "/index.htm",
             "//",
             "/robots.txt/",
+            "/access",
+            "/access/",
+            "/access/t0k/x",
+            "/trust/acme/access/t0k",
         ] {
             assert!(!is_public_page(Surface::TrustCenter, path), "{path}");
         }

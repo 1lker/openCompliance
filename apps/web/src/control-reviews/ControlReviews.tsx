@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -17,7 +16,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, IndentedRow, InlineFacts, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, EmptyState, InlineFacts, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -381,8 +380,14 @@ export default function ControlReviews({
             />
           )}
           {recorded.length === 0 ? (
-            <EmptyState isCompact headingLevel={subsectionLevel} title="No reviews recorded yet"
-              description="Record one when the owner has checked the control." />
+            <EmptyState
+              headingLevel={subsectionLevel}
+              variant="first-use"
+              placement="region"
+              hint="Record one when the owner has checked the control."
+            >
+              No reviews recorded yet
+            </EmptyState>
           ) : (
             <Rows aria-label="Recorded reviews">
               {recorded.map((review) => (
@@ -398,15 +403,13 @@ export default function ControlReviews({
                       />
                       <WrittenText as="p">{review.note}</WrittenText>
                       {review.remediationTaskId && (
-                        <IndentedRow>
-                          <ReviewRemediation
-                            access={access}
-                            control={control}
-                            review={review}
-                            onAccessError={onAccessError}
-                            onChanged={onRefreshEvidence}
-                          />
-                        </IndentedRow>
+                        <ReviewRemediation
+                          access={access}
+                          control={control}
+                          review={review}
+                          onAccessError={onAccessError}
+                          onChanged={onRefreshEvidence}
+                        />
                       )}
                     </TightStack>
                   )} />

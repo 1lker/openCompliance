@@ -452,9 +452,11 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     let mut document = relabelled["record"].clone();
     document.sort_all_objects();
     relabelled["checkId"] = json!(format!(
-        "{}-{:x}",
+        "{}-{}",
         google::RULE.check_prefix,
-        <sha2::Sha256 as sha2::Digest>::digest(serde_json::to_vec(&document).unwrap())
+        open_compliance_core::canonical_json::hex_lower(<sha2::Sha256 as sha2::Digest>::digest(
+            serde_json::to_vec(&document).unwrap()
+        ))
     ));
     let relabelled = serde_json::to_vec(&relabelled).unwrap();
     assert!(
@@ -588,9 +590,9 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
         let pool = pool.clone();
         let workspace = workspace.clone();
         async move {
-            sqlx::query_scalar::<_, i64>(&format!(
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                 "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-            ))
+            )))
             .bind(&workspace)
             .fetch_one(&pool)
             .await

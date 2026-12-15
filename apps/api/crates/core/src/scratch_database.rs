@@ -306,7 +306,7 @@ async fn create_blank_database(
         name,
         |options| async move { PgConnection::connect_with(&options).await },
         |mut connection, statement| async move {
-            let result = sqlx::query(&statement)
+            let result = sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
                 .execute(&mut connection)
                 .await
                 .map(|_| ());
@@ -421,7 +421,7 @@ async fn create_database_from_template(
         template,
         |options| async move { PgConnection::connect_with(&options).await },
         |mut connection, statement| async move {
-            let result = sqlx::query(&statement)
+            let result = sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
                 .execute(&mut connection)
                 .await
                 .map(|_| ());
@@ -751,7 +751,7 @@ impl ScratchDatabase {
 
 async fn drop_named_database(admin: &PgConnectOptions, name: &str) -> Result<(), sqlx::Error> {
     let mut connection = PgConnection::connect_with(admin).await?;
-    let result = sqlx::query(&format!("DROP DATABASE {name}"))
+    let result = sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE {name}")))
         .execute(&mut connection)
         .await
         .map(|_| ());
@@ -764,10 +764,12 @@ async fn drop_named_database_if_exists(
     name: &str,
 ) -> Result<(), sqlx::Error> {
     let mut connection = PgConnection::connect_with(admin).await?;
-    let result = sqlx::query(&format!("DROP DATABASE IF EXISTS {name}"))
-        .execute(&mut connection)
-        .await
-        .map(|_| ());
+    let result = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP DATABASE IF EXISTS {name}"
+    )))
+    .execute(&mut connection)
+    .await
+    .map(|_| ());
     let _ = connection.close().await;
     result
 }
@@ -1576,7 +1578,7 @@ mod tests {
                     &task_name,
                     |options| async move { PgConnection::connect_with(&options).await },
                     move |mut connection, statement| async move {
-                        sqlx::query(&statement)
+                        sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
                             .execute(&mut connection)
                             .await
                             .unwrap();
@@ -1630,7 +1632,7 @@ mod tests {
                 &template,
                 |options| async move { PgConnection::connect_with(&options).await },
                 |mut connection, statement| async move {
-                    sqlx::query(&statement)
+                    sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
                         .execute(&mut connection)
                         .await
                         .unwrap();
@@ -2032,14 +2034,16 @@ mod tests {
                     1,
                     Cow::Borrowed("create_partial_marker"),
                     MigrationType::Simple,
-                    Cow::Borrowed("CREATE TABLE oc_tpl_partial_marker (id INT PRIMARY KEY);"),
+                    sqlx::SqlStr::from_static(
+                        "CREATE TABLE oc_tpl_partial_marker (id INT PRIMARY KEY);",
+                    ),
                     false,
                 ),
                 Migration::new(
                     2,
                     Cow::Borrowed("fail_with_current_database"),
                     MigrationType::Simple,
-                    Cow::Borrowed(
+                    sqlx::SqlStr::from_static(
                         "DO $$ BEGIN RAISE EXCEPTION 'simulated template migration failure in db=%', current_database(); END $$;",
                     ),
                     false,

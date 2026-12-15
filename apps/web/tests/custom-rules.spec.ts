@@ -344,7 +344,7 @@ test("a rule the workspace does not have, or the reviewer may not read, opens as
   await expect(backToTests).toBeVisible();
   await expect(backToTests).toHaveAttribute("href", "/tests");
   await expect(page.getByRole("button", { name: "Recheck access" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Custom rule unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Custom rule not found" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
 });
 
@@ -358,7 +358,7 @@ test("a custom rule's page has one page title with its breadcrumb back to Tests"
   const crumbs = page.getByRole("navigation", { name: "Test navigation" });
   const testsLink = crumbs.getByRole("link", { name: "Tests", exact: true });
   await expect(testsLink).toHaveAttribute("href", "/tests");
-  await expect(crumbs.getByText(restore.title, { exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(crumbs).not.toContainText(restore.title);
 
   await testsLink.click();
   await expect(page).toHaveURL(/\/tests$/);
@@ -377,14 +377,14 @@ test("the catalog reads custom rules a page at a time, and the search reads them
   // With no shipped test, the search still shows for the custom rules.
   await expect(page.getByRole("textbox", { name: "Search tests" })).toBeVisible();
 
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(titles).toHaveText([firewall.title]);
   expect(catalogReads.at(-1)!.get("after")).toBe(rotation.id);
-  await expect(region.getByRole("button", { name: "Go to next page" })).toBeDisabled();
-  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(region.getByRole("button", { name: "Next page" })).toBeDisabled();
+  await region.getByRole("button", { name: "Previous page" }).click();
   await expect(titles).toHaveText([restore.title, rotation.title]);
 
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(titles).toHaveText([firewall.title]);
   await page.getByRole("textbox", { name: "Search tests" }).fill("KEY");
   await expect(titles).toHaveText([rotation.title]);
@@ -412,10 +412,10 @@ test("a failed read of the next page or of a search keeps the page shown, and cl
   const search = page.getByRole("textbox", { name: "Search tests" });
   await expect(titles).toHaveText([restore.title, rotation.title]);
 
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(region.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(titles).toHaveText([restore.title, rotation.title]);
-  await expect(region.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(region.getByRole("button", { name: "Previous page" })).toBeEnabled();
   await expect(search).toBeVisible();
   failing = false;
   await region.getByRole("button", { name: "Retry" }).click();
@@ -443,9 +443,9 @@ test("a later page that comes back empty keeps Pagination, so the first page sta
   const region = page.getByRole("region", { name: "Custom rules" });
   const titles = region.getByRole("row").getByRole("link");
   await expect(titles).toHaveText([restore.title, rotation.title]);
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(titles).toHaveCount(0);
-  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await region.getByRole("button", { name: "Previous page" }).click();
   await expect(titles).toHaveText([restore.title, rotation.title]);
 });
 
@@ -464,7 +464,7 @@ test("Search tests stays while the next page of custom rules loads, with no ship
   const search = page.getByRole("textbox", { name: "Search tests" });
   await expect(titles).toHaveText([restore.title, rotation.title]);
   const asked = page.waitForRequest(/\/api\/test-catalog\/custom-rules\?after=/);
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await asked;
   await expect(search).toBeVisible();
   release();
@@ -704,13 +704,13 @@ test("custom rules read for another session withdraw what was shown and wait for
   const region = page.getByRole("region", { name: "Custom rules" });
   const titles = region.getByRole("row").getByRole("link");
   await expect(titles).toHaveText([restore.title, rotation.title]);
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(titles).toHaveText([firewall.title]);
   const beforeSession = sessionReads;
   const beforeCatalog = catalogAttempts;
   foreign = true;
   // Page 1 is read again on the way back, and answers for another member.
-  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await region.getByRole("button", { name: "Previous page" }).click();
   const alert = region.getByRole("alert").filter({ hasText: /\S/ });
   const recheck = region.getByRole("button", { name: "Recheck access", exact: true });
   await expect(alert).toBeVisible();
@@ -815,12 +815,12 @@ test("a failed read of a rule's next results keeps the record and its first resu
   const region = page.getByRole("region", { name: "Results" });
   const rows = region.getByRole("row").filter({ hasText: /-db/ });
   await expect(rows).toHaveCount(2);
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: restore.title })).toBeVisible();
   await expect(rows.first()).toContainText("alpha-db");
   await expect(page.getByRole("region", { name: "Definition" })).toBeVisible();
-  await expect(region.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(region.getByRole("button", { name: "Previous page" })).toBeEnabled();
   failing = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(rows).toHaveCount(1);
@@ -840,14 +840,14 @@ test("a rule's record that stops answering for the viewer withdraws what it show
   const region = page.getByRole("region", { name: "Results" });
   const rows = region.getByRole("row").filter({ hasText: /-db/ });
   await expect(rows).toHaveCount(2);
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(rows.first()).toContainText("gamma-db");
   gone = true;
   // Page 1 is read again on the way back, and the rule is no longer there.
-  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await region.getByRole("button", { name: "Previous page" }).click();
   await expect(page.getByRole("link", { name: "Back to tests", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Recheck access" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2, name: "Custom rule unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Custom rule not found" })).toBeVisible();
   await expect(page.getByText(/-db/)).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: restore.title })).toHaveCount(0);
 });
@@ -895,16 +895,16 @@ test("a rule's record pages its results and a failed read recovers with Retry", 
   const rows = region.getByRole("row").filter({ hasText: /-db/ });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("alpha-db");
-  await region.getByRole("button", { name: "Go to next page" }).click();
+  await region.getByRole("button", { name: "Next page" }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("gamma-db");
   expect(recordReads.at(-1)!.get("after")).toBe("custom-2");
-  await region.getByRole("button", { name: "Go to previous page" }).click();
+  await region.getByRole("button", { name: "Previous page" }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("alpha-db");
 });
 
-for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/], [404, /^Custom rule unavailable$/]] as const) {
+for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/], [404, /^Custom rule not found$/]] as const) {
   test(`a rule's record that answers ${status} shows no results`, async ({ page }) => {
     await signIn(page, operator);
     await mockCatalog(page, operator, [reported], {

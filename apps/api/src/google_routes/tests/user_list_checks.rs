@@ -2217,7 +2217,7 @@ async fn clearing_removes_a_stored_value_the_setting_no_longer_accepts_and_recor
         );
         let (pool, workspace) = (setup.pool.clone(), setup.workspace.clone());
         async move {
-            sqlx::query(&statement)
+            sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
                 .bind(&workspace)
                 .execute(&pool)
                 .await

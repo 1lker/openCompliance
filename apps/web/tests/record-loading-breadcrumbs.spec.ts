@@ -132,6 +132,7 @@ async function mockBase(page: Page) {
     json: { access: operator, identity: { mode: "production", collectionPaused: false } },
   }));
   await page.route("**/api/example/roster", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/me/inbox/unread", (route) => route.fulfill({ json: { access: operator, unread: 0 } }));
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, packs: [] } }),
   );

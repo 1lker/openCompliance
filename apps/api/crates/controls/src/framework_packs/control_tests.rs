@@ -33,6 +33,18 @@ pub struct RequirementPath {
     identifier: String,
 }
 
+impl RequirementPath {
+    /// The origin, framework, edition and requirement identifier.
+    pub(crate) fn parts(&self) -> (Origin, &str, &str, &str) {
+        (
+            self.origin,
+            &self.framework,
+            &self.edition,
+            &self.identifier,
+        )
+    }
+}
+
 /// A mapped control that a test checks.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -190,7 +202,7 @@ pub async fn read(
     if !known {
         return Err(not_found());
     }
-    let controls: Vec<MappedControl> = sqlx::query_as(&format!(
+    let controls: Vec<MappedControl> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
                 snapshot.definition->>'title' AS title,
                 snapshot.definition->>'automatedRule' AS rule_version,
@@ -210,7 +222,7 @@ pub async fn read(
            AND m.unmapped_at IS NULL
            AND c.retired_at IS NULL
          ORDER BY m.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&path.identifier)

@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
@@ -1153,7 +1154,7 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         &[Preset::ComplianceManager],
     )
     .await;
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -1765,7 +1766,7 @@ async fn due_soon_window_comes_solely_from_server_config_without_default_or_cap(
     )
     .await;
 
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -1839,7 +1840,7 @@ async fn retention_has_no_default_returns_noop_when_unset_and_accepts_days_above
     )
     .await;
 
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -2606,7 +2607,7 @@ async fn upload_dsr_fix_document(
     title: &str,
     bytes: &[u8],
 ) -> (StatusCode, Value) {
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let encoded_title = title.replace(' ', "%20");
     let path = format!(
         "/api/remediations/{task_id}/documents?workspaceId={workspace}&memberId={member}\
@@ -3047,7 +3048,8 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
     );
     assert!(cara_due.items[0].overdue);
-    let digest = Message::digest(cara_due).expect("expected digest for overdue DSR task");
+    let digest =
+        Message::digest(cara_due, Vec::new(), 0).expect("expected digest for overdue DSR task");
     let (email_subject, email_body) = digest.email(ORIGIN);
     assert!(
         email_body.contains("DSR-2026-TASKS-1 · Customer CRM"),
@@ -4505,7 +4507,7 @@ async fn same_day_pause_and_mixed_period_export_counts_stay_consistent() {
         &[Preset::ComplianceManager],
     )
     .await;
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();

@@ -16,7 +16,7 @@ The API enforces the matrix below on every route, and the web app hides the acti
 | `contribution` | Reading and changing controls, adding evidence to them, requesting evidence and reviewing submissions on them, documents, and the evidence requests and remediation tasks assigned to the member. |
 | `approval` | Publishing a policy revision, recording its review, approving a vendor, deciding a check exception, and deciding a risk acceptance. Also opens read-only access to Policies, Vendors, checks with exception proposals, and risks with acceptance proposals so an approval-only member reaches and decides each item in their approval queue without editing. An external reviewer never decides an exception or a risk acceptance: they read it in the engagement and record their own disposition. |
 | `test_settings` | Changing the settings a test judges with, such as a remediation time or the accounts a test leaves out, on the test's page. Holders also read the test catalogue and each test's page. Every internal member who reads a test sees its settings; an external reviewer sees only the values recorded on each result shared with them. |
-| `privacy` | Reading restricted identifying requester details on data subject requests, logging and managing data subject requests, configuring retention rules, and running retention anonymisation. Other admitted internal operators see counts, status and pseudonymous requester references only; external reviewers see only selected, pseudonymised rows in their open audit engagements. |
+| `privacy` | Reading restricted identifying requester details on data subject requests, logging and managing data subject requests, configuring retention rules, and running retention anonymisation. Configuring a class's retention rule, running retention over it and executing a data subject erasure that touches it also need read access to every record of that class: connector receipts need an operator, uploaded documents need `contribution` reaching `own_controls` or the workspace, and people records and the Activity log need `workspace_administration`. A compliance manager without the administrator preset therefore configures, runs and erases connector receipts and uploaded documents only, and gets **403** `role_not_allowed` for people records and the Activity log (a run that names no class covers all four, so it needs all four). Other admitted internal operators see counts, status and pseudonymous requester references only; external reviewers see only selected, pseudonymised rows in their open audit engagements. |
 | `legal_hold` | Placing and releasing legal holds on evidence classes or individual records so scheduled retention and erasure runs skip held evidence until the hold is released with a reason. |
 
 ## Reach
@@ -65,6 +65,14 @@ Values are joined with ` | ` when a route admits more than one. A route is regis
 - A record outside a narrow reach answers the same way: another member's task or evidence request, and, for an `assigned_work` member, a check no open task of theirs names.
 - A request without a current session gets **401**.
 - A control owner who changes, requests evidence for, or reviews a submission on a control another member owns gets **403** `role_not_allowed`.
+
+## What an external reviewer's reads record
+
+Opening one record shared with an audit engagement (a check, a policy, a vendor, a data subject request and so on) records an `audit_*_read` access event that names the engagement and the record. Reading a register list does not record an event, for any record type, even when a row shows a short summary such as a data subject request's matching sentence. This is deliberate:
+
+- What a reviewer can see in a list is fixed by the engagement's selections, and each selection is already recorded (`audit_engagement_created`, `audit_engagement_evidence_added`), so the Activity log already says which rows that reviewer could read and from when.
+- A list read names no single record. One event per page or per search would fill the log with entries that only repeat the selection, and one per row would multiply that by the page size.
+- The full record (a request's details, events, response and documents) is only on the record page, and that read is recorded.
 
 ## Upgrades
 

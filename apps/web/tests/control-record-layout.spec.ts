@@ -6,6 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { expectSelectedTabPanel } from "./support/tabs";
 import { notifications } from "./support/toast";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -219,11 +220,12 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   await expect(facts).toContainText("Revision 2");
 
   // Five tabs in Pattern 1 order, no legacy View/Hide toggle buttons.
-  const tab = (name: string) => detail.getByRole("button", { name, exact: true });
+  const tab = (name: string) => detail.getByRole("tab", { name, exact: true });
   for (const label of ["Evidence", "Details", "Mappings", "History", "Activity"]) {
     await expect(tab(label)).toBeVisible();
   }
   await expect(page.getByRole("button", { name: /^(View|Hide) / })).toHaveCount(0);
+  await expectSelectedTabPanel(page, "Control sections", "Evidence");
 
   // Evidence tab leads with Evidence items and hides empty legacy secondary sections.
   await expect(page.getByRole("region", { name: "Evidence items", exact: true })).toBeVisible();
@@ -236,6 +238,7 @@ test("renders breadcrumbs preserving register filters, one facts strip of at mos
   // Details tab: URL updates, shows Definition, Automated test and Reviews.
   await tab("Details").click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=details&from=/);
+  await expectSelectedTabPanel(page, "Control sections", "Details");
   await expect(page.getByRole("region", { name: "Definition", exact: true })).toContainText(automatedControl.scope);
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(autoRule.getByRole("link", { name: "Change approval" })).toBeVisible();
@@ -286,7 +289,7 @@ test("the tab row runs from the page title's left edge to the content's right ed
 
   const firstTab = page
     .getByRole("region", { name: automatedControl.title, exact: true })
-    .getByRole("button", { name: "Evidence", exact: true });
+    .getByRole("tab", { name: "Evidence", exact: true });
   await expect(firstTab).toBeVisible();
   const titleLeft = await page.getByRole("heading", { level: 1 }).evaluate((heading) => heading.getBoundingClientRect().left);
   const labelLeft = await firstTab.evaluate((tab) => {

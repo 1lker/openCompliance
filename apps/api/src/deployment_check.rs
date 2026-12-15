@@ -52,6 +52,7 @@ pub(crate) struct Report {
     intune: OptionalConfiguration,
     jamf_pro: OptionalConfiguration,
     kandji: OptionalConfiguration,
+    fleet: OptionalConfiguration,
     encryption_secret: OptionalConfiguration,
     azure_devops: OptionalConfiguration,
     bitbucket: OptionalConfiguration,
@@ -71,6 +72,8 @@ pub(crate) struct Report {
     snowflake: OptionalConfiguration,
     tenable_vm: OptionalConfiguration,
     qualys_vmdr: OptionalConfiguration,
+    /// The release this binary belongs to; it does not change whether the deployment is ready.
+    version: &'static str,
 }
 
 impl Report {
@@ -103,6 +106,7 @@ impl Report {
             && self.intune.valid()
             && self.jamf_pro.valid()
             && self.kandji.valid()
+            && self.fleet.valid()
             && self.encryption_secret.valid()
             && self.azure_devops.valid()
             && self.bitbucket.valid()
@@ -256,6 +260,7 @@ pub(crate) async fn inspect() -> Report {
         intune,
         jamf_pro,
         kandji,
+        fleet,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         datadog,
@@ -389,6 +394,7 @@ pub(crate) async fn inspect() -> Report {
         intune,
         jamf_pro,
         kandji,
+        fleet,
         encryption_secret,
         azure_devops,
         bitbucket,
@@ -408,5 +414,6 @@ pub(crate) async fn inspect() -> Report {
         snowflake,
         tenable_vm,
         qualys_vmdr,
+        version: open_compliance_core::release::release(),
     }
 }

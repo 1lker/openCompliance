@@ -1,6 +1,7 @@
 name: Website
 # Builds the public website in website/ and checks titles, descriptions, links and images.
-# Vercel deploys it; this keeps a broken page out of main.
+# Vercel's Git auto-deploy is off (every main commit counted toward the Hobby plan's 100 deployments a day).
+# On main, once the pages pass, the deploy job calls a Vercel Deploy Hook stored in the VERCEL_DEPLOY_HOOK secret.
 on:
   pull_request:
     paths:
@@ -38,3 +39,20 @@ jobs:
         run: node website/build.mjs
       - name: Check the pages
         run: node website/check.mjs
+
+  deploy:
+    needs: website
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Ask Vercel to deploy secoa.ai
+        env:
+          DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::notice::VERCEL_DEPLOY_HOOK is not set, so the site was not deployed."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 -X POST "$DEPLOY_HOOK" > /dev/null
+          echo "Vercel deploy requested."

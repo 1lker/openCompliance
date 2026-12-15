@@ -3,7 +3,7 @@
 use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
 
 use axum::Router;
-use open_compliance_connectors::startup::enabled_or_off;
+use open_compliance_connectors::{saved_settings, startup::enabled_or_off};
 use sqlx::PgPool;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
@@ -15,7 +15,7 @@ use crate::{
     evidence_store::EvidenceStore,
     first_setup, github_inventory, github_routes, handoff_package, installation_identity, my_work,
     notifications, oidc_routes, ops_metrics, platform_migration,
-    route_guard_app::{app, trust_center_site},
+    route_guard_app::{app, trust_center_site, with_mailer},
     runtime_config::{
         DEFAULT_BIND, RuntimeAccess, environment_evidence_store, runtime_access_configuration,
     },
@@ -51,6 +51,7 @@ impl StartupConfig {
         vendors::questions::require_valid()?;
         open_compliance_connectors::lifecycle_catalog::require_valid()?;
         control_register::policy_templates::require_valid()?;
+        open_compliance_controls::framework_packs::crosswalks::require_valid()?;
         let runtime_access = runtime_access_configuration()?;
         let evidence_store = environment_evidence_store(true)?;
         let document_limits = evidence_documents::settings::configure()?;
@@ -78,7 +79,16 @@ impl StartupConfig {
     }
 }
 
-pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Box<dyn Error>> {
+/// How a run of [`serve`] ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Ended {
+    /// A signal asked the server to stop.
+    Stopped,
+    /// An administrator changed the connector settings; the server loads its connectors again.
+    Reload,
+}
+
+pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended, Box<dyn Error>> {
     if let Some(store) = &startup.evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
             "SELECT artifact_digest FROM github_change_captures
@@ -86,6 +96,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
              UNION SELECT content_digest FROM evidence_document_versions
               WHERE tombstoned_at IS NULL
              UNION SELECT content_digest FROM external_finding_report_files
+             UNION SELECT content_digest FROM training_material_files
              UNION SELECT source_sha256 FROM prowler_scan_imports
               WHERE tombstoned_at IS NULL
              UNION SELECT redacted_content_digest FROM evidence_redactions
@@ -101,6 +112,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
                          WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM external_finding_report_files)
+             OR EXISTS (SELECT 1 FROM training_material_files)
              OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_redactions
                          WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
@@ -118,6 +130,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         policy: mut access,
         seed_demo,
         seed_example,
+        public_example,
         trust_center_bind,
     } = startup.runtime_access;
     let evidence_store = startup.evidence_store;
@@ -132,7 +145,8 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
                 access.oidc = Some(policy);
                 Arc::new(provider)
             });
-        let github = github_routes::configure(&access, access.oidc.is_some());
+        // Connectors start without shared sign-in (see `cli::schedulers`).
+        let github = github_routes::configure(&access, true);
         let github_refused = github.is_err();
         (
             oidc,
@@ -143,7 +157,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     if let Some(connection) = github.as_deref() {
         github_inventory::load_at_startup(&pool, connection).await?;
     }
-    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some());
+    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, true);
     open_compliance_hr::register_configured_hr_providers(&hr_connectors);
     if seed_demo {
         checks::seed_demo(&pool).await?;
@@ -188,8 +202,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
             "Installation collection is paused until an administrator confirms this instance"
         );
     }
+    let mut state = state;
     if seed_example {
         approval_example::content::seed(&state).await?;
+        // The example's content goes in through the routes; only then does the public example
+        // start refusing changes.
+        state.access.read_only = public_example;
     } else if !state.access.public_demo
         && let Some(link) = first_setup::new_link(&state.pool, state.access.origin()).await?
     {
@@ -197,11 +215,15 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         eprintln!("{}", first_setup::announcement(&link));
     }
 
-    let router = app(state.clone(), Path::new(&web_dist));
+    let mailer = notifications::mailer::mailer(&notifications::config::configure_runtime(
+        state.access.origin(),
+    )?);
+    let router = with_mailer(app(state.clone(), Path::new(&web_dist)), mailer.as_ref());
     let (stop, _) = watch::channel(false);
     let trust_center_server = match (
         trust_center_listener,
-        trust_center_site(state.clone(), Path::new(&web_dist)),
+        trust_center_site(state.clone(), Path::new(&web_dist))
+            .map(|site| with_mailer(site, mailer.as_ref())),
     ) {
         (Some(listener), Some(site)) => Some(serve_site(listener, site, &stop)),
         _ => None,
@@ -222,6 +244,15 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     };
     let (router, tasks) =
         schedulers::start_and_layer(&state, router, extensions, hr_connectors).await?;
+    // The public example keeps its heavy reads once answered; read them now, while nobody waits.
+    let warming = state.access.read_only.then(|| {
+        let (state, router) = (state.clone(), router.clone());
+        tokio::spawn(async move {
+            if let Err(error) = approval_example::content::warm(&state, &router).await {
+                tracing::warn!(%error, "Could not read the public example's heavy reads ahead");
+            }
+        })
+    });
     let metrics_server = metrics_listener.map(|listener| listener.spawn(state));
     let signal = tokio::spawn({
         let stop = stop.clone();
@@ -230,17 +261,45 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
             stop.send_replace(true);
         }
     });
+    let reload = tokio::spawn({
+        let stop = stop.clone();
+        let mut reloads = saved_settings::reloads();
+        async move {
+            reloads.borrow_and_update();
+            reloads.changed().await.ok()?;
+            // The request that asked for the reload gets its answer first.
+            tokio::time::sleep(RELOAD_DELAY).await;
+            tracing::info!("Connector settings changed; loading the connectors again");
+            (!stop.send_replace(true)).then_some(())
+        }
+    });
     let result = serve_until_stopped(listener, router, stop.subscribe()).await;
     if let Some(server) = metrics_server {
         server.shutdown().await;
     }
     let site = finish_site(trust_center_server, &stop).await;
     signal.abort();
+    if let Some(warming) = warming {
+        warming.abort();
+    }
+    let ended = if reload.is_finished() {
+        reload
+            .await
+            .ok()
+            .flatten()
+            .map_or(Ended::Stopped, |()| Ended::Reload)
+    } else {
+        reload.abort();
+        Ended::Stopped
+    };
     tasks.abort_all().await;
     result?;
     site?;
-    Ok(())
+    Ok(ended)
 }
+
+/// How long a reload waits so the request that asked for it is answered first.
+const RELOAD_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Serves `router` on `listener` until `stop` is set, then finishes the requests it has accepted.
 async fn serve_until_stopped(

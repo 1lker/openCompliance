@@ -24,6 +24,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { routeGitHubPage } from "./support/githubPage";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockNotificationChoices } from "./support/notificationChoices";
 import { notifications } from "./support/toast";
 
 type OpenApi = { paths: Record<string, Record<string, Record<string, unknown>>> };
@@ -456,18 +457,18 @@ test("a control owner changes only their own controls and sees no workspace admi
   await page.getByRole("link", { name: otherControl.title }).click();
   if (isNarrow) {
     await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
-    await expect(page.getByRole("button", { name: "History", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "History", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
   } else {
     const otherPeek = page.getByRole("dialog", { name: otherControl.title, exact: true });
     await expect(otherPeek.getByRole("button", { name: `Actions for ${otherControl.title}`, exact: true })).toHaveCount(0);
     // They read its reviews on the record page, and record none and set no interval.
     await otherPeek.getByRole("link", { name: "Open full record", exact: true }).click();
-    await expect(page.getByRole("button", { name: "History", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(page.getByRole("tab", { name: "History", exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
   }
   await expect(page.getByRole("heading", { level: 1, name: otherControl.title })).toBeVisible();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Reviews", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
@@ -477,17 +478,17 @@ test("a control owner changes only their own controls and sees no workspace admi
   await page.getByRole("link", { name: ownControl.title }).click();
   if (isNarrow) {
     await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
   } else {
     const ownPeek = page.getByRole("dialog", { name: ownControl.title, exact: true });
     await ownPeek.getByRole("button", { name: `Actions for ${ownControl.title}`, exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Edit control", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await ownPeek.getByRole("link", { name: "Open full record", exact: true }).click();
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
   }
   await expect(page.getByRole("heading", { level: 1, name: ownControl.title })).toBeVisible();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit control", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "More control actions", exact: true }).click();
@@ -500,7 +501,9 @@ test("a control owner changes only their own controls and sees no workspace admi
   await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
   await expect(navigation.getByRole("link", { name: "Audits", exact: true })).toBeVisible();
-  for (const hidden of ["Settings", "Frameworks", "GitHub connection"]) {
+  // Every member outside the demo workspace reaches Settings for their own AI assistants.
+  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+  for (const hidden of ["Frameworks", "GitHub connection"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 });
@@ -1031,7 +1034,7 @@ test("a control owner reads the test catalogue for their automated control", asy
   await page.getByRole("link", { name: automated.title }).click();
   const peek = page.getByRole("dialog", { name: automated.title, exact: true });
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("link", { name: changeApproval.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Edit control" })).toBeVisible();
@@ -1061,14 +1064,21 @@ test("a change of presets alone reaches the open tab at its next session read", 
 });
 
 for (const access of [controlOwner, complianceManager]) {
-  test(`a member without workspace administration (${access.presets?.join(", ")}) keeps their session on Setup check and Notifications`,
+  test(`a member without workspace administration (${access.presets?.join(", ")}) keeps their session on Setup check and sees only their own notification choices`,
     async ({ page }) => {
       await signedInAs(page, access);
-      const called = await refuseAndRecord(page, [/\/api\/workspace\/setup-check(?:\?|$)/, /\/api\/notifications(?:\?|$)/]);
-      for (const path of ["/setup-check", "/notifications"]) {
-        await page.goto(path);
-        await expect(page.getByRole("heading", { name: "View unavailable", exact: true }), path).toBeVisible();
-      }
+      await mockNotificationChoices(page, () => access);
+      const called = await refuseAndRecord(page, [
+        /\/api\/workspace\/setup-check(?:\?|$)/,
+        /\/api\/notifications(?:\?|$)/,
+        /\/api\/notifications\/defaults(?:\?|$)/,
+      ]);
+      await page.goto("/setup-check");
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      await page.goto("/notifications");
+      await expect(page.getByRole("heading", { name: "Your notifications", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Defaults for members", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Delivery log", exact: true })).toHaveCount(0);
       const navigation = await workspaceNavigation(page);
       await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
       expect(called).toEqual([]);
@@ -1376,7 +1386,8 @@ test("an Approver opens each approval queue item from My work and approves polic
   for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Audits"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
-  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks"]) {
+  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+  for (const hidden of ["Home", "Controls", "Connectors", "Frameworks"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 

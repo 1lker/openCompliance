@@ -9,7 +9,6 @@ import { Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
-import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import type { AuditEngagement, EngagementReviewer } from "./types";
 
 function reviewerSupport(reviewer: EngagementReviewer) {
@@ -27,23 +26,6 @@ function reviewerSupport(reviewer: EngagementReviewer) {
   ];
 }
 
-function teamAccessDescription(engagement: AuditEngagement) {
-  if (engagement.revokedAt) return <>Access closed · revoked <DateText value={engagement.revokedAt} /></>;
-  if (engagement.completedAt) return <>Access closed · completed <DateText value={engagement.completedAt} /></>;
-  if (engagement.state === "completed") return "Access closed";
-  if (engagement.state === "access_ended") {
-    return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? <>Access closed · ended <DateText value={engagement.accessEndsOn} /></>
-      : "Access closed";
-  }
-  if (engagement.accessStartsOn && engagement.accessEndsOn) {
-    return isOpenEnded(engagement.accessEndsOn)
-      ? <>Access from <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>
-      : <>Access <DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
-  }
-  return "No access window";
-}
-
 /** The audit team: one row per reviewer with inline relationship labels, and operator actions on the heading row and row menu. */
 export function EngagementTeamSection({
   engagement,
@@ -54,6 +36,7 @@ export function EngagementTeamSection({
   inviteButtonRef,
   onInvite,
   onRemove,
+  hasContentAbove = false,
 }: {
   engagement: AuditEngagement;
   reviewers: readonly EngagementReviewer[];
@@ -63,14 +46,14 @@ export function EngagementTeamSection({
   inviteButtonRef?: Ref<HTMLButtonElement>;
   onInvite?: () => void;
   onRemove: (reviewer: EngagementReviewer) => Promise<boolean>;
+  /** Something sits right above the region (the review summary): keep the title drawn unless an action row separates it. */
+  hasContentAbove?: boolean;
 }) {
   const [removing, setRemoving] = useState<EngagementReviewer>();
   const ordered = [...reviewers].sort((left, right) =>
     Number(left.removedAt !== null) - Number(right.removedAt !== null)
     || Number(right.lead) - Number(left.lead)
     || memberLabel(left).localeCompare(memberLabel(right)));
-
-  const accessDescription = teamAccessDescription(engagement);
 
   const inviteAction = canManage && onInvite ? (
     <Button
@@ -86,7 +69,7 @@ export function EngagementTeamSection({
       title="Audit team"
       headingId="audit-team-heading"
       level={2}
-      description={accessDescription}
+      isTitleHidden={!hasContentAbove || Boolean(inviteAction)}
       actions={inviteAction}
     >
       {ordered.length === 0 ? (

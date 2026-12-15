@@ -90,7 +90,7 @@ test("a connector opens its tests, controls and requirements in a side panel the
     .toHaveAttribute("href", "/controls/15");
   const manual = panel.getByRole("region", { name: "Stays manual without this connector" });
   await expect(manual.getByText("CC5.2", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(panel.getByRole("link", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await expect(panel.getByRole("link", { name: "Setup guide" }))
     .toHaveAttribute("href", "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#github-app-setup");
   await expect(panel.getByRole("link", { name: "Open connection" })).toHaveAttribute("href", "/github");

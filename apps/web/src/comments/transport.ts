@@ -219,18 +219,46 @@ export function mentionToken(memberId: string): string {
 
 /**
  * Turns the composer's draft into what is sent: each mention token becomes `@Name` in the text, and
- * the mentioned members are listed once each, in the order named.
+ * the mentioned members are listed once each, in the order named. A token of someone who is not in `people`
+ * (who left the list after being picked) is dropped, because a member ID is never text, and counted in
+ * `droppedMentions`, so the composer can keep the draft and say so instead of sending it without the name.
  */
-export function draftToComment(draft: string, people: readonly CommentPerson[]): { body: string; mentionMemberIds: string[] } {
+export function draftToComment(draft: string, people: readonly CommentPerson[]): {
+  body: string;
+  mentionMemberIds: string[];
+  droppedMentions: number;
+} {
   const byId = new Map(people.map((person) => [person.id, person]));
   const mentioned: string[] = [];
-  const body = draft.replace(MENTION_TOKEN, (token, id: string) => {
+  let droppedMentions = 0;
+  const body = draft.replace(MENTION_TOKEN, (_, id: string) => {
     const person = byId.get(id);
-    if (!person) return token;
+    if (!person) {
+      droppedMentions += 1;
+      return "";
+    }
     if (!mentioned.includes(id)) mentioned.push(id);
     return `@${person.displayName || "member"}`;
   }).trim();
-  return { body, mentionMemberIds: mentioned };
+  return { body, mentionMemberIds: mentioned, droppedMentions };
+}
+
+/**
+ * A draft in parts, to put it back into a composer: its text, and each mention token of a member in `people` as that
+ * member. A token of anyone else is dropped, as `draftToComment` drops it.
+ */
+export function draftParts(draft: string, people: readonly CommentPerson[]): ({ text: string } | { mention: CommentPerson })[] {
+  const byId = new Map(people.map((person) => [person.id, person]));
+  const parts: ({ text: string } | { mention: CommentPerson })[] = [];
+  let end = 0;
+  for (const match of draft.matchAll(MENTION_TOKEN)) {
+    const person = byId.get(match[1] ?? "");
+    if (match.index > end) parts.push({ text: draft.slice(end, match.index) });
+    if (person) parts.push({ mention: person });
+    end = match.index + match[0].length;
+  }
+  if (end < draft.length) parts.push({ text: draft.slice(end) });
+  return parts;
 }
 
 /** A comment's text in parts, with each `@Name` of a member it mentions marked, for display. */

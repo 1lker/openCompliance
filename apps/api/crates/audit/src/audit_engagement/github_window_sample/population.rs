@@ -77,12 +77,12 @@ pub(super) async fn validate(
     } else {
         ""
     };
-    let check_rows: Vec<(String, bool)> = sqlx::query_as(&format!(
+    let check_rows: Vec<(String, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id, (c.tombstoned_at IS NOT NULL) AS tombstoned
          FROM checks c
          WHERE c.workspace_id = $1 AND c.id = ANY($2)
          ORDER BY c.id COLLATE \"C\" ASC{check_lock}"
-    ))
+    )))
     .bind(workspace)
     .bind(check_ids)
     .fetch_all(&mut *connection)
@@ -100,14 +100,14 @@ pub(super) async fn validate(
     } else {
         ""
     };
-    let rows = sqlx::query_as::<_, CaptureRow>(&format!(
+    let rows = sqlx::query_as::<_, CaptureRow>(sqlx::AssertSqlSafe(format!(
         "SELECT g.check_id,
                 (g.tombstoned_at IS NOT NULL) AS tombstoned,
                 g.record, g.artifact_digest
          FROM github_change_captures g
          WHERE g.workspace_id = $1 AND g.check_id = ANY($2)
          ORDER BY g.check_id COLLATE \"C\" ASC{capture_lock}"
-    ))
+    )))
     .bind(workspace)
     .bind(check_ids)
     .fetch_all(&mut *connection)

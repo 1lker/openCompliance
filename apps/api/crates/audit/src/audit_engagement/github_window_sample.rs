@@ -168,11 +168,11 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut windows=sqlx::query_as::<_,GitHubCollectionWindow>(&format!(
+    let mut windows=sqlx::query_as::<_,GitHubCollectionWindow>(sqlx::AssertSqlSafe(format!(
         "SELECT {WINDOW_FIELDS} FROM github_collection_runs
          WHERE workspace_id=$1 AND failure IS NULL AND captured <= $2 AND ($3::bigint IS NULL OR id < $3)
          ORDER BY id DESC LIMIT $4",
-    )).bind(&member.workspace_id).bind(MAX_POPULATION as i64).bind(before).bind((PAGE_SIZE+1) as i64)
+    ))).bind(&member.workspace_id).bind(MAX_POPULATION as i64).bind(before).bind((PAGE_SIZE+1) as i64)
       .fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
     let next_before = if windows.len() > PAGE_SIZE {
         windows.truncate(PAGE_SIZE);
@@ -436,11 +436,11 @@ async fn window(
     member: &Member,
     id: i64,
 ) -> Result<RecordedWindow, AppError> {
-    let window: RecordedWindow = sqlx::query_as(&format!(
+    let window: RecordedWindow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {WINDOW_FIELDS},failure IS NULL AS complete,
                 CASE WHEN captured <= $3 THEN check_ids ELSE ARRAY[]::text[] END AS check_ids
          FROM github_collection_runs WHERE workspace_id=$1 AND id=$2",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(MAX_POPULATION as i64)

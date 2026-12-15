@@ -275,11 +275,11 @@ test("API tokens page forward and back, recover from a failed page on Retry, and
   // Nothing else on the page says how the register is sorted, so the count line does.
   await expect(page.getByText("1 API token, newest first", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeEnabled();
 
   // Failed page 2 keeps page-1 rows under alert banner and recovers on Retry.
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   const main = page.getByRole("main");
   const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
   const retry = main.getByRole("button", { name: "Retry", exact: true });
@@ -287,8 +287,8 @@ test("API tokens page forward and back, recover from a failed page on Retry, and
   await expect(retry).toBeVisible();
   await expect(table.getByText("Nightly export")).toBeVisible();
   await expect(table.getByText("Weekly export")).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   await retry.click();
   await expect(table.getByText("Weekly export")).toBeVisible();
@@ -298,18 +298,18 @@ test("API tokens page forward and back, recover from a failed page on Retry, and
   expect(reads).toEqual(["", "?after=7", "?after=7"]);
 
   // Going back returns to page 1.
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table.getByText("Nightly export")).toBeVisible();
   await expect(table.getByText("Weekly export")).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeDisabled();
 
   // An empty later page keeps Pagination so the previous page stays reachable.
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table.getByText("Weekly export")).toBeVisible();
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table.getByText("Weekly export")).toBeVisible();
 });
 
@@ -349,7 +349,7 @@ test("a refresh that answers late never replaces a page loaded after it", async 
 
   await retry.click();
   await expect.poll(() => events).toEqual(["refresh asked"]);
-  const nextPage = page.getByRole("navigation", { name: "API token pages" }).getByRole("button", { name: "Go to next page" });
+  const nextPage = page.getByRole("navigation", { name: "API token pages" }).getByRole("button", { name: "Next page" });
   await expect(nextPage).toBeDisabled();
   const loading = nextPage.click();
   expect(events).toEqual(["refresh asked"]);
@@ -438,7 +438,7 @@ test("a list load refused with 401, 403, or 404 shows the matching state without
 
   for (const [nextStatus, heading] of [
     [403, "View unavailable"],
-    [404, "API tokens unavailable"],
+    [404, "View unavailable"],
   ] as const) {
     status = nextStatus;
     await page.goto("/tokens");
@@ -497,7 +497,7 @@ test("an API token reply with mismatched workspace access or an unreadable non-J
     activeReply = reply;
 
     await page.goto("/tokens");
-    const unavailable = page.getByRole("heading", { name: "API tokens unavailable", exact: true });
+    const unavailable = page.getByRole("heading", { name: "View unavailable", exact: true });
     const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();

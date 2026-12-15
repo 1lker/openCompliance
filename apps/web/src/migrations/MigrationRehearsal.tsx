@@ -3,7 +3,6 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Link } from "@astryxdesign/core/Link";
@@ -20,7 +19,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { harvestFormErrors } from "../ui/forms/FormErrorSummary";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, Page, PageFailure, ProseMeasure, Region } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, Facts, Page, PageFailure, ProseMeasure, Region } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import {
   fileInputDescription,
@@ -522,7 +521,7 @@ export default function MigrationRehearsal({
     <Banner
       status="info"
       role="status"
-      title="This export was already imported."
+      title="This export was already imported"
       description={(
         <>
           Confirming again reuses existing records and does not duplicate evidence.
@@ -590,11 +589,12 @@ export default function MigrationRehearsal({
           <PreservedRecordsTable items={preview.preservedRecords} />
         ) : (
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No preserved records"
-            description="No controls, evidence files, or policies in this export passed validation for import."
-          />
+            variant="first-use"
+            placement="region"
+            hint="No controls, evidence files, or policies in this export passed validation for import."
+          >
+            No preserved records
+          </EmptyState>
         )}
       </Region>
 
@@ -607,11 +607,12 @@ export default function MigrationRehearsal({
           <FindingsTable items={preview.missingLinks} ariaLabel="Missing links" />
         ) : (
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No missing links"
-            description="Every framework mapping, attachment reference, and link in this export resolved."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Every framework mapping, attachment reference, and link in this export resolved."
+          >
+            No missing links
+          </EmptyState>
         )}
       </Region>
 
@@ -624,11 +625,12 @@ export default function MigrationRehearsal({
           <FindingsTable items={preview.unsupportedItems} ariaLabel="Unsupported fields and files" />
         ) : (
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No unsupported fields or files"
-            description="Every file and field in this export fits Open Compliance's supported formats."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Every file and field in this export fits Open Compliance's supported formats."
+          >
+            No unsupported fields or files
+          </EmptyState>
         )}
       </Region>
 
@@ -645,15 +647,16 @@ export default function MigrationRehearsal({
           <FindingsTable items={preview.outsidePeriodEvidence} ariaLabel="Evidence outside the observation period" />
         ) : (
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No evidence outside the observation period"
-            description={
+            variant="first-use"
+            placement="region"
+            hint={
               preview.observationPeriod
                 ? "Every dated evidence file in this export falls within the selected observation period."
                 : "Choose a date range or cutoff date on the upload step to filter evidence by observation period."
             }
-          />
+          >
+            No evidence outside the observation period
+          </EmptyState>
         )}
       </Region>
 
@@ -666,11 +669,12 @@ export default function MigrationRehearsal({
           <FindingsTable items={preview.provenanceOnlyItems} ariaLabel="Provenance only items" />
         ) : (
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No provenance-only items"
-            description="No source test verdicts or completed task results were present in this export."
-          />
+            variant="first-use"
+            placement="region"
+            hint="No source test verdicts or completed task results were present in this export."
+          >
+            No provenance-only items
+          </EmptyState>
         )}
       </Region>
 

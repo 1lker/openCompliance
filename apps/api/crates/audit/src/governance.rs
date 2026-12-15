@@ -203,7 +203,7 @@ pub(crate) fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<
 }
 
 pub(crate) async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
-    sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)
@@ -255,7 +255,7 @@ pub(crate) async fn pinned_revision_for_reviewer(
     target: PinTarget,
     record_id: i64,
 ) -> Result<Option<i32>, AppError> {
-    sqlx::query_scalar::<_, Option<i32>>(&format!(
+    sqlx::query_scalar::<_, Option<i32>>(sqlx::AssertSqlSafe(format!(
         "SELECT max(selected.{rev_col})
          FROM {table} selected
          WHERE selected.workspace_id = $1 AND selected.{id_col} = $2
@@ -264,7 +264,7 @@ pub(crate) async fn pinned_revision_for_reviewer(
         table = target.table,
         id_col = target.id_column,
         reviewed = reviewed_by("selected", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(record_id)
     .bind(&member.member_id)
@@ -282,7 +282,7 @@ pub(crate) async fn pinned_revision_for_engagement(
     record_id: i64,
 ) -> Result<Option<i32>, AppError> {
     if reader == Reader::Reviewer {
-        sqlx::query_scalar::<_, i32>(&format!(
+        sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
             "SELECT selected.{rev_col}
              FROM {table} selected
              WHERE selected.workspace_id = $1
@@ -293,7 +293,7 @@ pub(crate) async fn pinned_revision_for_engagement(
             table = target.table,
             id_col = target.id_column,
             reviewed = reviewed_by("selected", "$4"),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(record_id)
@@ -302,7 +302,7 @@ pub(crate) async fn pinned_revision_for_engagement(
         .await
         .map_err(errors::database_unavailable)
     } else {
-        sqlx::query_scalar::<_, i32>(&format!(
+        sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
             "SELECT selected.{rev_col}
              FROM {table} selected
              WHERE selected.workspace_id = $1
@@ -311,7 +311,7 @@ pub(crate) async fn pinned_revision_for_engagement(
             rev_col = target.rev_column,
             table = target.table,
             id_col = target.id_column,
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(engagement_id)
         .bind(record_id)
@@ -331,7 +331,7 @@ pub(crate) async fn record_reviewer_read(
     record_id: i64,
     engagement_id: Option<&str>,
 ) -> Result<(), AppError> {
-    let recorded = sqlx::query(&format!(
+    let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
          SELECT selected.workspace_id, $3::text, $4::text, selected.engagement_id, selected.{id_col}::text
          FROM {table} selected
@@ -342,7 +342,7 @@ pub(crate) async fn record_reviewer_read(
         id_col = target.id_column,
         table = target.table,
         reviewed = reviewed_by("selected", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(record_id)
     .bind(&member.member_id)

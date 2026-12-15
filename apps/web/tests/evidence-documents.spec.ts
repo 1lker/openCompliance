@@ -373,8 +373,10 @@ test("says document storage is not set up instead of offering an upload that wou
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Open Workspace settings" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/evidence-documents\.md$/);
+  // The operator gets the steps that turn it on, with the Compose file to add.
+  const steps = page.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on document storage" });
+  await expect(steps).toContainText("compose.evidence-store.yaml");
   expect(posts).toEqual([]);
 
   // Reaching Documents from Evidence likewise opens no upload form when storage is not set up.
@@ -469,7 +471,7 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
   await page.goto("/evidence?section=documents");
 
   const denied = page.getByRole("alert").filter({
-    has: page.getByRole("heading", { level: 2, name: "Documents unavailable" }),
+    has: page.getByRole("heading", { level: 2, name: "View unavailable" }),
   });
   await expect(denied).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
@@ -629,7 +631,7 @@ test("a later page read for a search that is no longer current is dropped, and i
     await olderPages.shift()!.fulfill(stale).catch(() => undefined);
     await expect(table.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
     await expect(table.getByRole("link", { name: "Change approval log", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Documents unavailable" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
     await expect(page).not.toHaveURL(/[?&]page=/);
   }
 });
@@ -914,8 +916,7 @@ test("a list that finds storage not set up while the upload form asks to discard
   // The page says storage is not set up, closes the form, and the question goes with it.
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "Open Workspace settings" }).click();
-  await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/evidence-documents\.md$/);
 });
 
 test("opening a document title marks the row selected, opens the peek with facts and fingerprints in Details, and closes cleanly", async ({ page }) => {

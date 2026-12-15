@@ -64,6 +64,20 @@ html[data-oc-theme-transition]::view-transition-new(root) {
   animation: oc-theme-reveal var(--duration-medium-max) var(--ease-standard) both;
 }
 
+/*
+ * Loading placeholders breathe. The whole placeholder dims together (one wave, not a
+ * stagger), slowly, and only after a short wait so a quick load never flickers. Reduced motion stops it below.
+ */
+@keyframes oc-skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.oc-skeleton-pulse {
+  animation: oc-skeleton-pulse calc(var(--duration-slow) * 2.5) ease-in-out var(--duration-medium) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

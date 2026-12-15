@@ -8,6 +8,7 @@ export const API_LIMITS = {
   idMax: 64,
   titleMax: 160,
   textMax: 2000,
+  reviewMessageMax: 1000,
   externalCodeMax: 64,
   emailMax: 254,
   bodyLimit1k: 1024,
@@ -61,6 +62,9 @@ export const OIDC_SUBJECT_MAX_BYTES = 255;
 export const FRAMEWORK_EDITION_MAX = 32;
 /** Longest program scope entry name, in characters (`CreateScopeEntry.name` `maxLength: 120`, `apps/api/crates/controls/src/control_register/program_scope.rs:28` `NAME_LIMIT`). */
 export const SCOPE_NAME_MAX = 120;
+
+/** Longest responsibility name, in characters (`apps/api/crates/controls/src/control_register/responsibilities.rs` `NAME_MAX`). */
+export const RESPONSIBILITY_NAME_MAX = 120;
 /** Longest program scope description, in characters (`CreateScopeEntry.description` `maxLength: 1000`, `apps/api/crates/controls/src/control_register/program_scope.rs:29` `DESCRIPTION_LIMIT`). */
 export const SCOPE_DESCRIPTION_MAX = 1000;
 /** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `apps/api/crates/controls/src/control_register/policies.rs:32` `CONTENT_MAX`). */
@@ -88,11 +92,17 @@ export const CUSTOM_RULE_ID_MAX = 128;
 export const DOMAIN_MAX = 253;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
 export const REGISTER_PAGE_SIZE = 30;
+/** Audit engagements the server returns on one page (`apps/api/crates/audit/src/audit_engagement.rs` `PAGE_SIZE = 50`). */
+export const AUDIT_ENGAGEMENT_PAGE_SIZE = 50;
 /** Most records one bulk action takes: an owner batch or a bulk evidence request accepts 1 to the register page size of ids (`apps/api/crates/controls/src/control_register/revisions.rs` `batch_ids`, which `bulk_create` in `control_register/evidence_requests.rs` calls). */
 export const BULK_SELECTION_MAX = REGISTER_PAGE_SIZE;
 /** Most distinct owners one policy list read names; the server refuses more with a 400 (`apps/api/crates/controls/src/control_register/policies.rs` `parse_csv_filter`, `values.len() > 30`). */
 export const POLICY_OWNER_FILTER_MAX = 30;
 /** Longest retention or DSR erasure target record identifier (`apps/api/crates/audit/src/evidence_retention/types.rs` `MAX_RECORD_ID_LEN = 256`). */
 export const RETENTION_RECORD_ID_MAX = 256;
+/** Longest training material address (`apps/api/crates/controls/src/training.rs` `URL_MAX = 2048`). */
+export const TRAINING_URL_MAX = 2048;
+/** Longest training completion reference, such as a certificate number, in characters (`apps/api/crates/controls/src/training.rs` `REFERENCE_MAX = 160`). */
+export const TRAINING_REFERENCE_MAX = 160;
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
 export const SEARCH_DEBOUNCE_MS = 150;

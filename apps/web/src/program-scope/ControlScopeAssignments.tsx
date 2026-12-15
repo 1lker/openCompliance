@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -8,11 +7,12 @@ import type { WorkspaceAccess } from "../api";
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 import type { Control } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Facts, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
+import { EmptyState, Facts, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -157,7 +157,7 @@ export default function ControlScopeAssignments({
       ) : undefined}
     >
       {needsReload && (
-        <Banner status="warning" role="alert" title="The control revision changed."
+        <Banner status="warning" role="alert" title="The control revision changed"
           description={error || "Reload the current revision, then choose the scope entry again."}
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={records.status === "loading"} onClick={() => void act(onReloadControl, true)} />} />
@@ -225,19 +225,22 @@ export default function ControlScopeAssignments({
         </Rows>
       ) : records.page && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No scope assignments"
-          description={canManage
+          variant="first-use"
+          placement="region"
+          hint={canManage
             ? "Assign systems, teams, or environments covered by this control."
             : "No program scope entries are assigned to this control."}
-        />
+        >
+          No scope assignments
+        </EmptyState>
       )}
       {!records.page && records.status === "loading" && <RegionSkeleton label="Loading scope assignments" rows={2} />}
       {!records.page && records.status === "error" && (
         <PageFailure kind="load" title="Could not load scope assignments." onRetry={records.retry} />
       )}
       <RecordPages label="Scope assignment pages" page={records.pageNumber} hasMore={records.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={records.page?.items.length ?? 0}
         isDisabled={busy || formOpen || !records.settled} onChange={records.goTo}
         failure={records.page && records.status === "error"
           ? { title: "Could not load more scope assignments.", onRetry: records.retry }

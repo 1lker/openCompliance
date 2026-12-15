@@ -223,3 +223,34 @@
     margin-inline-start: 0;
   }
 }
+
+/*
+ * A list's views under an area's tabs (ViewTabs level="secondary"): quiet pills instead of a second row of underlined
+ * tabs. The current view is a filled pill; the others are plain text that fills on hover.
+ */
+.oc-view-tabs[data-level="secondary"] .oc-area-nav-list {
+  margin-inline-start: 0;
+  column-gap: var(--spacing-1);
+}
+
+.oc-view-tabs[data-level="secondary"] .oc-area-nav-link {
+  min-block-size: var(--size-element-sm);
+  padding-inline: var(--spacing-3);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+}
+
+.oc-view-tabs[data-level="secondary"] .oc-area-nav-link[aria-current="page"] {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+}
+
+.oc-view-tabs[data-level="secondary"] .oc-area-nav-link[aria-current="page"]::after {
+  content: none;
+}
+
+@media (forced-colors: active) {
+  .oc-view-tabs[data-level="secondary"] .oc-area-nav-link[aria-current="page"] {
+    outline: var(--border-width) solid CanvasText;
+  }
+}

@@ -81,7 +81,12 @@ export const LIFECYCLES = {
   },
   framework: { active: on("Active"), not_active: plain("Not active") },
   vendor: { proposed: progress("Proposed"), approved: done("Approved"), in_use: on("In use"), ended: plain("Ended") },
-  member: { active: on("Active"), ended: plain("Ended") },
+  member: {
+    invited: progress("Invited"),
+    invitation_expired: attention("Invitation expired"),
+    active: on("Active"),
+    ended: plain("Ended"),
+  },
   api_token: { active: on("Active"), expired: plain("Expired"), revoked: plain("Revoked") },
   test: { enabled: on("Enabled"), disabled: plain("Disabled") },
   test_rule: { unknown_version: attention("Unknown rule version") },
@@ -146,6 +151,13 @@ export const LIFECYCLES = {
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
+  trust_center_access: {
+    pending: attention("Waiting for decision"),
+    approved: on("Access open"),
+    expired: plain("Expired"),
+    declined: plain("Declined"),
+    revoked: plain("Revoked"),
+  },
   access_review: { in_review: progress("In review"), overdue: attention("Overdue"), completed: done("Signed off") },
   access_review_account: {
     to_decide: attention("To decide"),
@@ -153,8 +165,15 @@ export const LIFECYCLES = {
     removal_open: attention("Removal open"),
     removed: done("Removed"),
   },
+  questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
+  questionnaire_question: {
+    open: plain("Unanswered"),
+    suggested: progress("Suggested"),
+    drafted: progress("Draft"),
+    approved: done("Approved"),
+  },
   repository: {
-    selected: done("Selected"),
+    selected: on("Selected"),
     out_of_scope: plain("Out of scope"),
     undecided: attention("Not decided"),
   },
@@ -168,8 +187,10 @@ export const LIFECYCLES = {
     archived: attention("Archived"),
   },
   pin: { pinned: on("Pinned") },
+  prowler_verdict: { excepted: plain("Excepted") },
+  prowler_suggestion: { pending: progress("Pending review"), confirmed: done("Confirmed"), dismissed: plain("Dismissed") },
   engagement_at_export: { open: on("Open at export"), completed: done("Completed at export"), revoked: plain("Revoked at export") },
-  download: { matched: done("Matched") },
+  download: { matched: done("Matched"), unverified: attention("Downloaded, not verified in browser") },
   two_step_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled") },
   two_step_enforcement: { enforced: done("Enforced"), not_enforced: attention("Not enforced") },
   connector_run: { running: progress("Run in progress") },
@@ -187,6 +208,29 @@ export const LIFECYCLES = {
     unread: attention("Not read"),
   },
   connector_scope: { granted: done("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  resource_check: {
+    reachable: done("Reachable"),
+    missing_permission: attention("Not reachable: permission missing"),
+    credential_invalid: attention("Not reachable: credential refused"),
+    rate_limited: attention("Not checked: rate limited"),
+    unreachable: attention("Not reachable"),
+  },
+  entra_roster: {
+    not_evaluated: attention("Not evaluated"),
+    outside_roster: attention("Outside roster"),
+    holds_no_role: attention("Holds no role"),
+    checked: done("Checked"),
+    exclusion_expired: attention("Exclusion expired"),
+    excluded: plain("Excluded"),
+  },
+  google_roster_difference: {
+    roles_changed: attention("Role changed since it was excluded"),
+    excluded_earlier: attention("Excluded earlier"),
+  },
+  people_joins_roster: {
+    partial_export: attention("Partial export"),
+    records_conflict: attention("Records conflict"),
+  },
   rippling_device: {
     encrypted: done("Encrypted"),
     not_encrypted: attention("Not encrypted"),
@@ -342,6 +386,24 @@ export const LIFECYCLES = {
     vault_state_unknown: attention("Vault state unknown"),
     roster_status_unknown: attention("Roster status unknown"),
   },
+  onepassword_mfa_standing: {
+    no_disable_event: done("No disable event"),
+    reenrolled: done("Re-enrolled"),
+    mfa_disabled: failure("MFA disabled"),
+    timestamp_ambiguous: attention("Timestamps missing"),
+    vault_state_unknown: attention("Vault state unknown"),
+    inactive_suspended: plain("Suspended"),
+    sso_enforced: plain("SSO enforced"),
+    sso_setting_not_set: attention("SSO setting not set"),
+  },
+  onepassword_unmatched_standing: {
+    approved: done("Approved"),
+    unapproved_active: failure("Unapproved active"),
+    approval_not_set: attention("Approval not set"),
+    suspended: plain("Suspended"),
+    vault_state_unknown: attention("Vault state unknown"),
+    recorded_only: plain("Recorded only"),
+  },
   pagerduty_service: {
     covered: done("Covered"),
     missing_escalation_policy: attention("No escalation policy"),
@@ -402,6 +464,12 @@ export const LIFECYCLES = {
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
   directory_person: { active: on("Active"), left: plain("Left"), excluded: plain("Excluded") },
+  offboarding_checklist: {
+    on_time: done("On time"),
+    late: failure("Late"),
+    open: progress("Open"),
+    overdue: attention("Overdue"),
+  },
   offboarding: {
     on_time: done("Removed on time"),
     late: failure("Removed late"),
@@ -439,6 +507,12 @@ export const LIFECYCLES = {
   restore_drill: {
     passed: done("Passed"),
     failed: failure("Failed"),
+  },
+  /** A vendor's public signal: a fact read from outside, never a rating; what could not be read is not known. */
+  public_signal: {
+    met: done("Met"),
+    not_met: attention("Not met"),
+    unknown: plain("Not known"),
   },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 

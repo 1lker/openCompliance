@@ -2,38 +2,33 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { loadAuthentication, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
+import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
-import { InlineRow, PageFailure, Region, SettingRow, SettingRows } from "../ui/layout";
+import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { reachesSection } from "../workspace-session/capabilities";
+import { MessageTemplateRegister } from "./MessageTemplateRegister";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
 /**
- * Workspace identity and sign-in policy summary hosted above Setup check on `/settings/workspace` (IAN-601,
- * IAN-731). An administrator names the workspace here; the sign-in method is set by the server. The loading
- * skeleton matches single-line body height so the page never shifts layout as `/api/authentication` resolves.
+ * An administrator names the workspace here. The server sets the sign-in method.
+ * The loading skeleton matches the row height while authentication resolves.
  */
 export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const { isExampleWorkspace } = useExampleIdentity(access);
   const { workspaceName } = useSessionNames(access);
   const [renaming, setRenaming] = useState(false);
-  const authQuery = useQuery<boolean>({
-    queryKey: ["authentication", ...sessionScopeKey(access)],
-    queryFn: ({ signal }) => loadAuthentication(signal),
-    meta: { shellBackground: true },
-    retry: false,
-    staleTime: 60_000,
-  });
+  const authQuery = useQuery(authenticationQueryOptions(access));
   const { refetch } = authQuery;
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
-  const coordinated = useWorkspaceRead("auth", {
+  // A failed read is the Workspace page's one banner; the row says only that the method is not available.
+  useWorkspaceRead("auth", {
     failed: authQuery.isError,
     hasResult: authQuery.data !== undefined,
     isRetrying: authQuery.isFetching,
@@ -80,22 +75,16 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
 
   return (
     <>
-      <Region title="Workspace identity">
+      {/* The page title already says Workspace, so these rows sit under it without a second heading. */}
+      <ContentStack as="section" aria-label="Workspace identity">
         <SettingRows aria-label="Workspace identity">
           {nameRow}
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
         </SettingRows>
-        {authQuery.isError && !coordinated && (
-          <PageFailure
-            kind="load"
-            headingLevel={3}
-            title="Could not load sign-in method"
-            description="Try again to check how this workspace signs members in."
-            isRetrying={authQuery.isFetching}
-            onRetry={retry}
-          />
-        )}
-      </Region>
+      </ContentStack>
+      {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (
+        <MessageTemplateRegister access={access} />
+      )}
       {nameDialog}
     </>
   );

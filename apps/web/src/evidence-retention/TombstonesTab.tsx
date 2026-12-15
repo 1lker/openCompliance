@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -9,6 +8,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -20,6 +20,7 @@ import {
   TruncatedMachineValue,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { retentionKeys, retentionScope, useRetentionScopeGuard } from "./queries";
 import { formatTombstonePeekParam, TombstonePeek } from "./TombstonePeek";
@@ -262,7 +263,7 @@ export function TombstonesTab({
 
   const showPagination = pageNumber > 1 || hasMore;
   const countText = !unavailable && tombstonesQuery.data
-    ? `${showPagination ? "Showing " : ""}${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "deletion" : "deletions"}`
+    ? `${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "deletion" : "deletions"}`
     : undefined;
 
   useEffect(() => {
@@ -285,10 +286,11 @@ export function TombstonesTab({
   }
 
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <Pager
       label="Deletion log pages"
       page={pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={tombstones.length}
       hasMore={hasMore}
       isDisabled={tombstonesQuery.isFetching || tombstonesQuery.isPlaceholderData}
       onChange={handlePageChange}

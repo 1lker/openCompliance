@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
@@ -8,7 +7,7 @@ import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
 import { RemediationHistoryList } from "../remediation/RemediationHistoryList";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, Facts, PageFailure, Region, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -53,13 +52,14 @@ export function FindingRemediationSection({ remediation, access }: FindingRemedi
 
         {state.kind === "ready" && task === null && (
           <EmptyState
-            isCompact
-            title="No remediation task yet"
-            description={canAssign && !isResolved
+            variant="first-use"
+            placement="region"
+            hint={canAssign && !isResolved
               ? "Assign a remediation task to track the fix document and verification."
               : "No remediation task has been opened for this finding."}
-            headingLevel={3}
-          />
+          >
+            No remediation task yet
+          </EmptyState>
         )}
 
         {task && (

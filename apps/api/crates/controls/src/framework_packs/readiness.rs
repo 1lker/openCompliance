@@ -588,9 +588,9 @@ pub(crate) async fn compute_many(
         Some(day) => Some(recorded_before(day).ok_or_else(invalid)?),
         None => None,
     };
-    let (as_of, today): (DateTime<Utc>, NaiveDate) = sqlx::query_as(&format!(
+    let (as_of, today): (DateTime<Utc>, NaiveDate) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT statement_timestamp(), COALESCE($1::date, {TODAY_UTC})"
-    ))
+    )))
     .bind(on)
     .fetch_one(&mut *connection)
     .await
@@ -601,17 +601,18 @@ pub(crate) async fn compute_many(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let requirement_rows = sqlx::query_as::<_, (i64, i64, String, String, bool)>(&format!(
-        "SELECT r.pack_id, r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
+    let requirement_rows =
+        sqlx::query_as::<_, (i64, i64, String, String, bool)>(sqlx::AssertSqlSafe(format!(
+            "SELECT r.pack_id, r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = ANY($2)
          ORDER BY r.pack_id, r.position"
-    ))
-    .bind(workspace)
-    .bind(&pack_ids)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(database_unavailable)?;
+        )))
+        .bind(workspace)
+        .bind(&pack_ids)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
     let mut requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>> = HashMap::new();
     for (pack_id, id, identifier, title, is_section) in requirement_rows {
         requirements_by_pack
@@ -685,11 +686,12 @@ pub(crate) async fn compute_with_preloaded(
     preloaded: PreloadedPack,
     include_excluded_policies: bool,
 ) -> Result<Judged, AppError> {
-    let (as_of, today): (DateTime<Utc>, NaiveDate) =
-        sqlx::query_as(&format!("SELECT statement_timestamp(), {TODAY_UTC}"))
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(database_unavailable)?;
+    let (as_of, today): (DateTime<Utc>, NaiveDate) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT statement_timestamp(), {TODAY_UTC}"
+    )))
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
     let target = [PackTarget { id: pack, path }];
     let requirements_by_pack = HashMap::from([(pack, preloaded.requirements)]);
     let mappings_by_pack = HashMap::from([(pack, preloaded.mappings)]);
@@ -760,7 +762,7 @@ async fn finish_batch(
             day: &day,
             recorded_before: Some("$4::timestamptz"),
         };
-        sqlx::query_as::<_, ControlRow>(&format!(
+        sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
             "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     {owner} AS owner,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
@@ -813,7 +815,7 @@ async fn finish_batch(
                 "COALESCE($4::timestamptz, statement_timestamp())",
                 Some("$4::timestamptz"),
             ),
-        ))
+        )))
         .bind(workspace)
         .bind(&mapped_all)
         .bind(on)
@@ -845,7 +847,7 @@ async fn finish_batch(
     let carriers = if entries_all.is_empty() {
         Vec::new()
     } else {
-        sqlx::query_as::<_, CarrierRow>(&format!(
+        sqlx::query_as::<_, CarrierRow>(sqlx::AssertSqlSafe(format!(
             "SELECT entry.library_entry_id, c.id, COALESCE(latest.definition->>'title', c.title) AS title,
                     COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded
              FROM control_adoption_entries entry
@@ -858,7 +860,7 @@ async fn finish_batch(
                AND (c.retired_at IS NULL OR ($3::timestamptz IS NOT NULL AND c.retired_at >= $3))
              ORDER BY c.id",
             revision = control_revision_then("$3::timestamptz"),
-        ))
+        )))
         .bind(workspace)
         .bind(&entries_all)
         .bind(before)
@@ -893,7 +895,7 @@ async fn finish_batch(
             "current_rev.revision",
             Some("$3::timestamptz"),
         );
-        let items = sqlx::query_as::<_, ItemRow>(&format!(
+        let items = sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(format!(
             "SELECT i.control_id, i.id::text AS id, latest.definition,
                     {latest_on} AS latest_on
              FROM control_evidence_items i
@@ -908,7 +910,7 @@ async fn finish_batch(
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
              ORDER BY i.control_id, i.id",
-        ))
+        )))
         .bind(workspace)
         .bind(&applicable_all)
         .bind(before)
@@ -1676,7 +1678,7 @@ async fn closed_periods(
     member: &Member,
     pack: i64,
 ) -> Result<Vec<AuditPeriod>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT e.id AS engagement_id, e.title,
                 CASE WHEN e.as_of_on IS NULL THEN e.period_from END AS starts_on,
                 e.period_until - 1 AS last_day
@@ -1684,7 +1686,7 @@ async fn closed_periods(
          WHERE e.workspace_id = $1 AND e.framework_pack_id = $2 AND e.revoked_at IS NULL
            AND e.period_until <= {TODAY_UTC}
          ORDER BY e.period_until DESC, e.period_from DESC, e.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack)
     .fetch_all(connection)
@@ -1752,8 +1754,9 @@ async fn evidence_periods(
     };
     let answer = period_answer_on("c.workspace_id", "c.id", "listed", on);
     let periods = on.schedule_periods("c.workspace_id", "c.id", "$3::date");
-    let rows = sqlx::query_as::<_, (i64, DbJson<Vec<SchedulePeriod>>)>(&format!(
-        "SELECT c.id, jsonb_agg(jsonb_build_object(
+    let rows =
+        sqlx::query_as::<_, (i64, DbJson<Vec<SchedulePeriod>>)>(sqlx::AssertSqlSafe(format!(
+            "SELECT c.id, jsonb_agg(jsonb_build_object(
                     'start', lower(listed), 'end', upper(listed) - 1,
                     'state', CASE WHEN answer.value <> 'uncovered' THEN answer.value
                                   WHEN upper(listed) <= $3::date + 1 THEN 'gap' ELSE 'open' END
@@ -1763,15 +1766,15 @@ async fn evidence_periods(
          CROSS JOIN LATERAL (SELECT {answer} AS value) answer
          WHERE c.workspace_id = $1 AND c.id = ANY($2) AND upper(listed) > $4::date
          GROUP BY c.id"
-    ))
-    .bind(&member.workspace_id)
-    .bind(&ids)
-    .bind(last_day)
-    .bind(starts_on)
-    .bind(before)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(database_unavailable)?;
+        )))
+        .bind(&member.workspace_id)
+        .bind(&ids)
+        .bind(last_day)
+        .bind(starts_on)
+        .bind(before)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
     let mut by_control: HashMap<i64, Vec<SchedulePeriod>> = rows
         .into_iter()
         .map(|(id, DbJson(periods))| (id, periods))

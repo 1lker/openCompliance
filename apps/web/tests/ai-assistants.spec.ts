@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { mockNotificationChoices } from "./support/notificationChoices";
 
 type Row = components["schemas"]["ApiTokenRow"];
 const operator = { workspaceId: "assistant-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
@@ -94,14 +95,18 @@ test("setup steps show the server address for each assistant, and ChatGPT signs 
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {
-  test(`a ${role} opens Settings to AI assistants alone and creates their own token`, async ({ page }) => {
+  test(`a ${role} finds AI assistants beside their own notification choices in Settings and creates their own token`, async ({ page }) => {
     const external = { workspaceId: "assistant-fixture", memberId: `${role}-1`, role } satisfies WorkspaceAccess;
     const writes = await mockAssistant(page, external, true);
+    await mockNotificationChoices(page, () => external);
     await page.route("**/api/my-work*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    // Every member chooses how events reach them, so Settings opens on Notifications, with AI assistants beside it.
     await page.goto("/settings");
-    await expect(page).toHaveURL("/settings/ai-assistants");
+    await expect(page).toHaveURL("/settings/notifications");
     const sections = page.getByRole("navigation", { name: "Settings sections" });
-    await expect(sections.getByRole("link")).toHaveText(["AI assistants"]);
+    await expect(sections.getByRole("link")).toHaveText(["Notifications", "AI assistants"]);
+    await sections.getByRole("link", { name: "AI assistants" }).click();
+    await expect(page).toHaveURL("/settings/ai-assistants");
     await expect(page.getByRole("button", { name: "Turn off", exact: true })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Create token", exact: true }).first().click();
@@ -180,4 +185,16 @@ test("a sign-in link from an unregistered client keeps the browser here", async 
   await dialog.getByRole("button", { name: "Close" }).first().click();
   await expect(page).toHaveURL(/\/settings\/ai-assistants$/);
   expect(decisions).toEqual([]);
+});
+
+test("on a phone the assistant picker is a dropdown, so no assistant's name is cut @narrow", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockAssistant(page, operator, true);
+  await page.goto("/settings/ai-assistants");
+  const steps = page.getByRole("region", { name: "Connect an assistant" });
+  await expect(steps.getByText(/claude mcp add --transport http open-compliance/)).toBeVisible();
+  await expect(steps.getByRole("radio")).toHaveCount(0);
+  await steps.getByRole("combobox", { name: "Assistant" }).click();
+  await page.getByRole("option", { name: "ChatGPT" }).click();
+  await expect(steps.getByText(/OAuth/)).toBeVisible();
 });

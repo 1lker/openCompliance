@@ -710,7 +710,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
         Option<Bounds>,
         &'static [&'static str],
     );
-    let expected_e8_inputs: [ExpectedInput; 40] = [
+    let expected_e8_inputs: [ExpectedInput; 46] = [
         // AWS (19)
         ExpectedInput(
             "aws-inspector-scanning-coverage",
@@ -871,7 +871,7 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
             Some(Bounds { min: 1, max: None }),
             &[],
         ),
-        // Google Cloud (9)
+        // Google Cloud (15)
         ExpectedInput(
             "google-cloud.vm-os-version-and-eol",
             "support_date_overrides",
@@ -945,6 +945,51 @@ fn test_setting_parameter_inputs_match_validators_and_catalog() {
             "support_date_overrides",
             Control::SupportDateOverrides,
             None,
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.scc-threat-findings-triaged",
+            "min_severity",
+            Control::Choice,
+            None,
+            &["critical", "high", "medium", "low"],
+        ),
+        ExpectedInput(
+            "google-cloud.scc-threat-findings-triaged",
+            "critical_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.scc-threat-findings-triaged",
+            "high_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.scc-threat-findings-triaged",
+            "medium_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.scc-threat-findings-triaged",
+            "low_triage_sla_hours",
+            Control::Hours,
+            Some(Bounds { min: 1, max: None }),
+            &[],
+        ),
+        ExpectedInput(
+            "google-cloud.logging-bucket-and-sink-immutability",
+            "min_log_retention_days",
+            Control::Days,
+            Some(Bounds {
+                min: 1,
+                max: Some(3650),
+            }),
             &[],
         ),
         // Azure (9)
@@ -1457,10 +1502,9 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     earlier_doc.sort_all_objects();
     let earlier_digest = {
         use sha2::{Digest, Sha256};
-        format!(
-            "{:x}",
-            Sha256::digest(serde_json::to_vec(&earlier_doc).unwrap())
-        )
+        open_compliance_core::canonical_json::hex_lower(Sha256::digest(
+            serde_json::to_vec(&earlier_doc).unwrap(),
+        ))
     };
     let earlier_check_id = format!("{}-{earlier_digest}", LEAVERS_SUSPENDED.check_prefix);
     sqlx::query(

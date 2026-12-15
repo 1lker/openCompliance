@@ -3,7 +3,8 @@ import { expect, type Locator } from "@playwright/test";
 /**
  * What every capability the server is not set up for shows, whatever the capability: the plain
  * `Not connected` status with no tone, no retry and no technical wording, and who can change it.
- * An operator gets a connector's setup guide, or Setup check when Setup check probes the capability; in the example
+ * An operator gets the capability's guide (a connector's section of the setup guide, or the self-hosting guide of a
+ * server capability), or Setup check when Setup check probes it and there is no guide; in the example
  * workspace nobody is told to ask an operator; everyone else is told whom to ask.
  */
 export async function expectNotSetUp(
@@ -31,11 +32,11 @@ export async function expectNotSetUp(
     await expect(setupCheck).toHaveCount(0);
     await expect(group).not.toContainText(/ask an operator/i);
   } else if (isOperator && await setupGuide.count() > 0) {
-    // A connector sends an operator to its own section of the setup guide, never to Setup check.
-    await expect(setupGuide).toHaveAttribute("href", /\/docs\/connector-setup\.md#[a-z0-9-]+$/);
+    // A guide sends an operator to the page that says how to turn the capability on, never to Setup check.
+    await expect(setupGuide).toHaveAttribute("href", /\/docs\/[a-z0-9-]+\.md(#[a-z0-9-]+)?$/);
     await expect(setupCheck).toHaveCount(0);
   } else if (isOperator && !onSetupCheck && probedInSetupCheck) {
-    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace");
+    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace?section=server-health");
   } else {
     await expect(setupCheck).toHaveCount(0);
     if (!isOperator) {

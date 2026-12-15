@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -21,13 +20,14 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
-import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import {
+  EmptyState,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -212,7 +212,7 @@ function TreatmentItemDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="This treatment item changed."
+          title="This treatment item changed"
           description={error || "Load the latest treatment items before saving your changes."}
           endContent={(
             <Button
@@ -696,20 +696,22 @@ export default function TreatmentItemsSection({
       ) : activeItems.length === 0 ? (
         activeCount === 0 ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No treatment plan items yet"
-            description={canManage
+            variant="first-use"
+            placement="region"
+            hint={canManage
               ? "Add a treatment item to assign an owner, due date and target control for this risk."
               : "No treatment plan items have been recorded for this risk."}
-          />
+          >
+            No treatment plan items yet
+          </EmptyState>
         ) : (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No active treatment plan items on this page"
-            description="Use Previous or Next to find this risk's active treatment plan items."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Use Previous or Next to find this risk's active treatment plan items."
+          >
+            No active treatment plan items on this page
+          </EmptyState>
         )
       ) : (
         <RegisterTable<RiskTreatmentItem>
@@ -745,6 +747,7 @@ export default function TreatmentItemsSection({
         </Region>
       )}
       <RecordPages label="Treatment item pages" page={list.pageNumber} hasMore={list.hasNext}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={items?.length ?? 0}
         isDisabled={busy || drawerState.open || list.busy} onChange={list.goTo}
         failure={list.pageFailed
           ? { title: "Could not load more treatment plan items.", onRetry: list.retryPage, isRetrying: list.busy }

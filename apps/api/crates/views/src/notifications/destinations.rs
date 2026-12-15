@@ -93,6 +93,23 @@ impl NotificationSeal {
         Self::from_secret(EncryptionSecret::from_bytes(secret))
     }
 
+    /// The HMAC-SHA256 tag that makes an email unsubscribe link trustworthy without sign-in.
+    pub(crate) fn sign_unsubscribe(&self, payload: &[u8]) -> Vec<u8> {
+        self.secret.sign(
+            server_secret::HmacPurpose::NotificationUnsubscribeKey,
+            payload,
+        )
+    }
+
+    /// Whether `tag` is [`Self::sign_unsubscribe`]'s tag for `payload`.
+    pub(crate) fn verify_unsubscribe(&self, payload: &[u8], tag: &[u8]) -> bool {
+        self.secret.verify(
+            server_secret::HmacPurpose::NotificationUnsubscribeKey,
+            payload,
+            tag,
+        )
+    }
+
     pub fn seal_url(&self, workspace: &str, id: i64, url: &str) -> Result<Vec<u8>, AppError> {
         let aad = url_aad(workspace, id);
         self.secret
@@ -392,11 +409,11 @@ pub(crate) async fn list(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<NotificationDestination>, sqlx::Error> {
-    let rows: Vec<DestinationSummaryRow> = sqlx::query_as(&format!(
+    let rows: Vec<DestinationSummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{DESTINATION_SUMMARY_SELECT}
          WHERE d.workspace_id = $1
          ORDER BY d.id DESC"
-    ))
+    )))
     .bind(workspace)
     .fetch_all(connection)
     .await?;
@@ -411,10 +428,10 @@ pub(crate) async fn get_summary(
     workspace: &str,
     id: i64,
 ) -> Result<Option<NotificationDestination>, sqlx::Error> {
-    let row: Option<DestinationSummaryRow> = sqlx::query_as(&format!(
+    let row: Option<DestinationSummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{DESTINATION_SUMMARY_SELECT}
          WHERE d.workspace_id = $1 AND d.id = $2"
-    ))
+    )))
     .bind(workspace)
     .bind(id)
     .fetch_optional(connection)

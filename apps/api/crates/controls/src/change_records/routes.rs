@@ -124,7 +124,7 @@ pub async fn list(
            ON (scope.workspace_id, scope.id) = (c.workspace_id, c.system_scope_entry_id)
          {filter_sql}"
     );
-    let total = sqlx::query_scalar::<_, i64>(&count_sql)
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(&count_sql[..]))
         .bind(&member.workspace_id)
         .bind(from)
         .bind(to)
@@ -148,7 +148,7 @@ pub async fn list(
          LIMIT $12 OFFSET $13",
         order = sort.order_sql(),
     );
-    let mut changes = sqlx::query_as::<_, ChangeRecord>(&list_sql)
+    let mut changes = sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(&list_sql[..]))
         .bind(&member.workspace_id)
         .bind(from)
         .bind(to)

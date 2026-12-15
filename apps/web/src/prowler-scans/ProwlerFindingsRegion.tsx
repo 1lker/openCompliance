@@ -1,13 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { hrefForViewSearch, prowlerScanRecordHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
@@ -22,10 +22,10 @@ import {
   RegisterTable,
 } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
 import {
   buildScanRecordSearch,
   EMPTY_FINDINGS_FILTERS,
@@ -77,7 +77,7 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <StatusMark form="plain" label="Excepted" />;
+      return <LifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -406,9 +406,10 @@ export function ProwlerFindingsRegion({
     && (findingsQuery.pageNumber > 1 || findingsQuery.hasMore);
 
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <Pager
       page={findingsQuery.pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={findings.length}
       hasMore={findingsQuery.hasMore}
       isDisabled={findingsQuery.isFetching}
       label="Findings pagination"
@@ -559,9 +560,9 @@ export function ProwlerFindingsRegion({
 
         {findingsQuery.state.kind === "unauthorized" && (
           <PageFailure
-            kind="load"
-            title="Sign-in required"
-            description="Your session could not be verified to view findings for this scan."
+            kind="denied"
+            title="Findings unavailable"
+            description="Your access to this workspace changed while this page was open."
             action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
           />
         )}

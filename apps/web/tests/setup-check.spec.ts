@@ -101,10 +101,32 @@ async function expectAccessible(page: Page) {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 }
 
+test("a workspace lookup cannot turn a skipped credential check into a working one", async ({ page }) => {
+  await mockSession(page, operator);
+  let probes: Probe[] = [{ id: "github_app", status: "skipped", code: "not_enabled" }];
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(probes, "open_evidence") }));
+  await page.goto("/setup-check");
+
+  const setup = page.getByRole("region", { name: "Setup check", exact: true });
+  await expect(setup.getByRole("link", { name: "Not checked" })).toHaveAttribute("href", "/connectors");
+
+  probes = [
+    { id: "github_app", status: "skipped", code: "collection_paused" },
+    { id: "github_workspace", status: "ok", code: "workspace_exists" },
+  ];
+  await setup.getByRole("button", { name: "Run again" }).click();
+  await expect(setup).toContainText("1 working, 1 not set up.");
+  await expect(setup.getByRole("link", { name: "Not checked" })).toBeVisible();
+
+  probes = working;
+  await setup.getByRole("button", { name: "Run again" }).click();
+  await expect(setup.getByRole("link", { name: "1 working" })).toHaveAttribute("href", "/connectors");
+});
+
 test("shows an operator which sign-in, connector and endpoint checks work and what to fix first", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
-  await page.goto("/?view=setup-check");
+  await page.goto("/settings/workspace");
 
   await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
@@ -112,9 +134,11 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(identityRows).toHaveCount(2);
   await expect(identityRows.nth(0)).toContainText("Name");
   await expect(identityRows.nth(1)).toContainText("Sign-in method");
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("heading", { name: "Server health", level: 1 })).toBeVisible();
   const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
   const facts = setupCheck.locator("dl").first();
-  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Connectors"]);
+  await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Server credentials"]);
   await expect(facts.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:30:00Z");
   await expect(facts).toContainText("6 working, 2 need attention, 1 not set up.");
   await expect(facts).toContainText("47.1 GB free");
@@ -183,19 +207,20 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
     await held;
     return route.fulfill({ json: report(working, "open_evidence") });
   });
-  const signing = page.getByRole("heading", { name: "Audit handoff signing", level: 2 });
+  const drills = page.getByRole("heading", { name: "Restore drills", level: 2 });
   await page.goto("/setup-check");
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Server health", level: 1 })).toBeVisible();
   // Run again shows once the session is verified; the screen has drawn once its code has loaded and two frames passed.
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
     .some((entry) => /\/SetupCheckScreen-[^/]*\.js$/.test(entry.name)))).toBe(true);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const layoutShift = await observeLayoutShift(page);
-  await expect(signing).toHaveCount(0);
+  // Workspace settings opens as a dialog over Home, which may still be loading behind its scrim.
+  const layoutShift = await observeLayoutShift(page, '[role="dialog"]');
+  await expect(drills).toHaveCount(0);
   release();
   await expect(showFullCheck(page)).toBeEnabled();
-  await expect(signing).toBeVisible();
+  await expect(drills).toBeVisible();
   expect(await layoutShift()).toBe(0);
 });
 
@@ -203,7 +228,7 @@ test("lists Settings last in the operator navigation", { tag: "@narrow" }, async
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_github_connection") }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Server health", level: 1 })).toBeVisible();
 
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await navigationToggle(page).press("Enter");
@@ -284,7 +309,7 @@ test("shows the unavailable state when the server refuses the operator", async (
   await mockSession(page, operator);
   await page.route(setupCheckPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Setup check unavailable", level: 2 }) })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "View unavailable", level: 2 }) })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
 });
@@ -294,7 +319,7 @@ test("refuses a result that belongs to another workspace", async ({ page }) => {
   const other = { workspaceId: "contoso", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
   await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence", other) }));
   await page.goto("/?view=setup-check");
-  await expect(page.getByRole("heading", { name: "Setup check unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
   await expect(page.getByText("contoso")).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
@@ -321,7 +346,7 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   });
   await page.goto("/setup-check");
 
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Workspace", level: 1 }) });
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Server health", level: 1 }) });
   await expect(header.getByRole("button", { name: "Run again", exact: true })).toHaveCount(0);
   const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
   const runAgain = setupCheck.getByRole("button", { name: "Run again", exact: true });
@@ -334,14 +359,16 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   await expect(connectorsSection.getByRole("link", { name: "Manage connectors" })).toHaveAttribute("href", "/connectors");
   await expect(page.getByRole("button", { name: "Manage connectors" })).toHaveCount(0);
 
+  await page.goto("/settings/workspace?section=audits");
   const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
   const signingGroup = signingSection.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(signingGroup, { isOperator: true, onSetupCheck: true, inSetupCheck: false });
-  await expect(signingGroup.locator('a[href="/settings/workspace"]')).toHaveCount(0);
+  await expect(signingGroup.locator('a[href="/settings/workspace?section=server-health"]')).toHaveCount(0);
   await expect(signingGroup.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
-  await expect(signingGroup).toContainText(/enable audit handoff signing/i);
+  await expect(signingGroup.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/offline-verification\.md#[a-z0-9-]+$/);
+  await expect(signingSection.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on audit handoff signing" })).toContainText("compose.encryption-secret.yaml");
   await expect(signingGroup).not.toContainText(/32 bytes/i);
   await expectAccessible(page);
 });
@@ -363,7 +390,7 @@ test("keeps the older signing keys readable and a failed load retryable while si
       json: { access: operator, configured: false, keys: after ? [earlier] : [retired], nextAfter: after ? null : "2" },
     });
   });
-  await page.goto("/setup-check");
+  await page.goto("/settings/workspace?section=audits");
 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const list = signing.getByRole("list", { name: "Signing keys" });
@@ -373,13 +400,13 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(signing.getByRole("button", { name: /^(Rotate|Create) key$/ })).toHaveCount(0);
   await expect(signing.getByRole("button", { name: "Show older keys" })).toHaveCount(0);
 
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
   const statusBanner = page.getByRole("main").getByRole("status").filter({ hasText: "Signing keys could not be loaded" });
   await expect(statusBanner).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   const retryRead = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -397,11 +424,11 @@ test("keeps the older signing keys readable and a failed load retryable while si
   await expect(list.getByText(retired.fingerprint, { exact: true })).toHaveCount(0);
   expect(reads).toEqual([null, "2", "2"]);
 
-  await pager.getByRole("button", { name: "Go to previous page" }).click();
+  await pager.getByRole("button", { name: "Previous page" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(retired.fingerprint, { exact: true })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeEnabled();
 });
 
 test("lists Microsoft Entra ID, Okta, Rippling and JumpCloud probes with their marks, connection states and setting names", async ({ page }) => {

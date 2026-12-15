@@ -159,7 +159,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(filteredChecks).not.toContainText(incompleteCheck.title);
 
   await page.goto("/?view=evidence&check=missing");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence$/);
@@ -328,7 +328,7 @@ test("changes appearance by keyboard and remembers the result", async ({ page })
     await expect(appearance).toHaveAttribute("aria-expanded", "false");
   };
 
-  await expect(root).toHaveAttribute("data-theme", "light");
+  await expect(root).not.toHaveAttribute("data-theme");
   const overviewLink = navigation.getByRole("link", { name: "Overview", exact: true });
   const evidenceLink = navigation.getByRole("link", { name: "Evidence", exact: true });
   await overviewLink.focus();
@@ -338,7 +338,7 @@ test("changes appearance by keyboard and remembers the result", async ({ page })
   await page.keyboard.press("Tab");
   await expect(appearance).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(option("Light")).toHaveAttribute("aria-checked", "true");
+  await expect(option("System")).toHaveAttribute("aria-checked", "true");
   await expect(option("Monochrome")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "Light", "Dark", "System", "Monochrome", "Blue", "Violet", "Teal", "Cyan", "Pink", "Orange", "Amber",

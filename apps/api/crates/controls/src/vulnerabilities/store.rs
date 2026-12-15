@@ -471,7 +471,7 @@ pub async fn materialize_expired_acceptance_if_needed(
 
 /// Returns today's UTC date on the database clock.
 pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
-    sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)
@@ -499,11 +499,11 @@ pub async fn load_vulnerabilities(
         return Ok(Vec::new());
     }
     let fields = vulnerability_fields("$3");
-    let rows = sqlx::query_as::<_, VulnerabilityRow>(&format!(
+    let rows = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM vulnerabilities v
          WHERE v.workspace_id = $1 AND v.id = ANY($2)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(ids)
     .bind(due_soon)
@@ -533,13 +533,13 @@ pub async fn load_vulnerability(
 ) -> Result<Vulnerability, AppError> {
     let fields = vulnerability_fields("$4");
     let visible = reviewer_visible_sql("$3");
-    let row = sqlx::query_as::<_, VulnerabilityRow>(&format!(
+    let row = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND v.id = $2
            AND ($5 OR {visible})"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -562,13 +562,13 @@ pub async fn require_readable_vulnerability(
     id: i64,
 ) -> Result<(), AppError> {
     let visible = reviewer_visible_sql("$3");
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT true
          FROM vulnerabilities v
          WHERE v.workspace_id = $1
            AND v.id = $2
            AND ($4 OR {visible})"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -624,28 +624,32 @@ pub async fn load_detail(
 ) -> Result<VulnerabilityDetail, AppError> {
     let vulnerability = load_vulnerability(connection, member, reader, id, due_soon).await?;
 
-    let mut acceptances: Vec<VulnerabilityAcceptance> =
-        sqlx::query_scalar::<_, sqlx::types::Json<VulnerabilityAcceptance>>(&format!(
-            "SELECT {ACCEPTANCE_OBJECT_SQL}
+    let mut acceptances: Vec<VulnerabilityAcceptance> = sqlx::query_scalar::<
+        _,
+        sqlx::types::Json<VulnerabilityAcceptance>,
+    >(sqlx::AssertSqlSafe(format!(
+        "SELECT {ACCEPTANCE_OBJECT_SQL}
          FROM vulnerability_acceptances a
          WHERE a.workspace_id = $1 AND a.vulnerability_id = $2
          ORDER BY a.id DESC"
-        ))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .into_iter()
-        .map(|item| item.0)
-        .collect();
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(|item| item.0)
+    .collect();
 
     let mut false_positive_proposals: Vec<FalsePositiveProposal> =
-        sqlx::query_scalar::<_, sqlx::types::Json<FalsePositiveProposal>>(&format!(
-            "SELECT {FALSE_POSITIVE_OBJECT_SQL}
+        sqlx::query_scalar::<_, sqlx::types::Json<FalsePositiveProposal>>(sqlx::AssertSqlSafe(
+            format!(
+                "SELECT {FALSE_POSITIVE_OBJECT_SQL}
          FROM vulnerability_false_positive_proposals fp
          WHERE fp.workspace_id = $1 AND fp.vulnerability_id = $2
          ORDER BY fp.id DESC"
+            ),
         ))
         .bind(&member.workspace_id)
         .bind(id)
@@ -660,12 +664,13 @@ pub async fn load_detail(
         load_history_page(&mut *connection, &member.workspace_id, id, None).await?;
 
     // Reviewers see only their own active open audit engagements, never other engagements' titles.
-    let mut reviewer_selections = sqlx::query_as::<_, VulnerabilityReviewerSelection>(&format!(
-        concat!(
-            "SELECT sel.engagement_id, e.title AS engagement_title,
+    let mut reviewer_selections =
+        sqlx::query_as::<_, VulnerabilityReviewerSelection>(sqlx::AssertSqlSafe(format!(
+            concat!(
+                "SELECT sel.engagement_id, e.title AS engagement_title,
                     sel.selected_at, sel.selected_by_member_id, ",
-            person_sql!("sel.workspace_id", "sel.selected_by_member_id"),
-            " AS selected_by
+                person_sql!("sel.workspace_id", "sel.selected_by_member_id"),
+                " AS selected_by
              FROM vulnerability_reviewer_selections sel
              JOIN audit_engagements e
                ON (e.workspace_id, e.id) = (sel.workspace_id, sel.engagement_id)
@@ -680,16 +685,16 @@ pub async fn load_detail(
                    )
                ))
              ORDER BY sel.selected_at DESC, sel.engagement_id ASC"
-        ),
-        open = ENGAGEMENT_OPEN_SQL
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(reader == Reader::Operator)
-    .bind(&member.member_id)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+            ),
+            open = ENGAGEMENT_OPEN_SQL
+        )))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(reader == Reader::Operator)
+        .bind(&member.member_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     people::as_seen_by(member.role, &mut acceptances);
     people::as_seen_by(member.role, &mut false_positive_proposals);

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -12,7 +11,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineRow, PageFailure, TightStack, TileGrid } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineRow, MachineText, PageFailure, TightStack, TileGrid } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -133,7 +132,7 @@ export function RemediationProofPanel({
             <MetadataListItem label="Failed check">
               {linkFailureCheck ? (
                 <Link href={evidenceHref(failureCheckId)} hasUnderline>
-                  <Code>{truncateMiddle(failureCheckId)}</Code>
+                  <MachineText as="span">{truncateMiddle(failureCheckId)}</MachineText>
                 </Link>
               ) : (
                 <Identifier value={failureCheckId} label="failed check" />
@@ -141,7 +140,7 @@ export function RemediationProofPanel({
             </MetadataListItem>
             {repository && (
               <MetadataListItem label="Repository">
-                <Code>{repository}</Code>
+                <MachineText>{repository}</MachineText>
               </MetadataListItem>
             )}
             <MetadataListItem label="Observed">
@@ -149,7 +148,7 @@ export function RemediationProofPanel({
             </MetadataListItem>
             {(failureRunId || failureRun) && (
               <MetadataListItem label="Scheduled run">
-                <Code>{failureRun?.id ?? failureRunId}</Code>
+                <MachineText>{failureRun?.id ?? failureRunId}</MachineText>
               </MetadataListItem>
             )}
             {showCoverageWindow && failureRun && (
@@ -172,11 +171,11 @@ export function RemediationProofPanel({
             <Facts placement="peek">
               <MetadataListItem label="Passing check">
                 <Link href={evidenceHref(attachedProof.checkId)} hasUnderline>
-                  <Code>{truncateMiddle(attachedProof.checkId)}</Code>
+                  <MachineText as="span">{truncateMiddle(attachedProof.checkId)}</MachineText>
                 </Link>
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
-                <Code>{attachedProof.runId}</Code>
+                <MachineText>{attachedProof.runId}</MachineText>
               </MetadataListItem>
               <MetadataListItem label="Observed">
                 <TabularTimestamp value={attachedProof.observedAt} />
@@ -202,7 +201,7 @@ export function RemediationProofPanel({
                 <Identifier value={selectedCandidate.checkId} label="passing check" />
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
-                <Code>{selectedCandidate.runId}</Code>
+                <MachineText>{selectedCandidate.runId}</MachineText>
               </MetadataListItem>
               <MetadataListItem label="Observed">
                 <TabularTimestamp value={selectedCandidate.observedAt} />
@@ -242,7 +241,7 @@ export function RemediationProofPanel({
       {!attachedProof && task !== null && !runsComplete && runsFetchError == null && (
         <Banner
           status="warning"
-          title={failureRun ? "Older runs not loaded yet." : "Failed run not found in recent runs."}
+          title={failureRun ? "Older runs not loaded yet" : "Failed run not found in recent runs"}
           endContent={
             onLoadOlderRuns ? (
               <Button

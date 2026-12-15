@@ -157,7 +157,7 @@ Resources:
       # The server needs outbound HTTPS to many hosts: packages, the image registry, Let's Encrypt and S3.
       SecurityGroupEgress:
         #trivy:ignore:AWS-0104
-        - { IpProtocol: "-1", CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: Outbound HTTPS to packages and the image registry }
 
   ElasticIp:
     Type: AWS::EC2::EIP

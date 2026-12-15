@@ -962,7 +962,7 @@ test(
       route.fulfill({ json: { access: auditOperator, entries: [feedbackEntry], nextBefore: null } }),
     );
 
-    const openEngagementSection = async (sectionLabel: string) => {
+    const openEngagementSection = async (sectionLabel: string | RegExp) => {
       await page
         .getByRole("navigation", { name: "Audit engagement sections", exact: true })
         .getByRole("link", { name: sectionLabel, exact: true })
@@ -998,7 +998,7 @@ test(
     );
     await expectNoHorizontalOverflow();
 
-    await openEngagementSection("Reviewer feedback");
+    await openEngagementSection(/^Feedback/);
     const feedbackRegion = page.getByRole("region", { name: "Reviewer feedback" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();
@@ -1019,7 +1019,7 @@ test(
         lineHeight: lineRect ? Math.round(lineRect.height) : 0,
         whiteSpace: lineBox ? getComputedStyle(lineBox).whiteSpace : "",
         textOverflow: lineBox ? getComputedStyle(lineBox).textOverflow : "",
-        overflowX: lineBox ? getComputedStyle(lineBox).overflowX : "",
+        lineFitsRow: lineRect ? lineRect.right <= row.getBoundingClientRect().right + 1 : false,
         title: metaContainer?.getAttribute("title") ?? "",
       };
     });
@@ -1029,7 +1029,7 @@ test(
     expect(feedbackMetaLayout.lineHeight).toBeLessThanOrEqual(28);
     expect(feedbackMetaLayout.whiteSpace).toBe("nowrap");
     expect(feedbackMetaLayout.textOverflow).toBe("ellipsis");
-    expect(feedbackMetaLayout.overflowX).toBe("hidden");
+    expect(feedbackMetaLayout.lineFitsRow).toBe(true);
     expect(feedbackMetaLayout.title).toMatch(
       /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );

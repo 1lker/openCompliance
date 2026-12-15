@@ -26,8 +26,8 @@ import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
-import { isPublicTrustCenterPath } from "./routes/paths";
-import { isSettingsDialogView } from "./settings/sections";
+import { isPublicPagePath } from "./routes/paths";
+import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
@@ -142,12 +142,14 @@ function WorkspaceApp({
   const [ripplingHeaderAction, setRipplingHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
-    !notFound && view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    !notFound && view === "setup-check" && workspaceSectionId(search) === "server-health"
+      && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
   const notifications = useNotifications(
-    !notFound && view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    !notFound && view === "notifications" && access?.role === "operator" && !roleRestricted
+      && reachesSection(access, "notificationChannels") ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -239,6 +241,7 @@ function WorkspaceApp({
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "questionnaires" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
@@ -337,7 +340,8 @@ function WorkspaceApp({
       ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
         <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
           onClick={() => setEngagementCreateRequested(true)} />
-      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted
+        && reachesSection(access, "notificationChannels") ? (
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
@@ -397,7 +401,7 @@ function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
   const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
   const isPublicTrustCenter = useRouterState({
-    select: (state) => isPublicTrustCenterPath(state.location.pathname),
+    select: (state) => isPublicPagePath(state.location.pathname),
   });
   if (isPublicTrustCenter) {
     return (
@@ -421,12 +425,27 @@ function WorkspaceRoot() {
 
 const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
   .then((module) => ({ default: module.PublicTrustCenterView })));
+const PublicTrustCenterAccessView = lazy(() => import("./routes/screens/PublicTrustCenterAccessScreen")
+  .then((module) => ({ default: module.PublicTrustCenterAccessView })));
+
+/** The token of an access link on the Trust Center site (`/access/<token>`), if this page is one. */
+function siteAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const match = /^\/access\/([^/]+)\/?$/.exec(window.location.pathname);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
 
 /**
  * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
  * at `/`, with no router, workspace session or sign-in.
  */
 function TrustCenterSiteRoot({ slug }: { slug: string }) {
+  const [accessToken] = useState(siteAccessToken);
   const { appearance, setAppearance, theme } = useAppearance();
   const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
   return (
@@ -439,7 +458,9 @@ function TrustCenterSiteRoot({ slug }: { slug: string }) {
             </PublicTrustCenterShell>
           )}
           >
-            <PublicTrustCenterView slug={slug} />
+            {accessToken === null
+              ? <PublicTrustCenterView slug={slug} />
+              : <PublicTrustCenterAccessView slug={slug} token={accessToken} trustCenterHref="/" />}
           </Suspense>
         </PublicAppearanceProvider>
       </LayerProvider>

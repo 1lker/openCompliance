@@ -18,8 +18,8 @@ use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 
 use super::{
-    PublicPage, PublicTrustCenter, has_public_content, listed_subprocessor_condition, load_public,
-    public_url,
+    PublicPage, PublicTrustCenter, extras::FrameworkStatus, has_public_content,
+    listed_subprocessor_condition, load_public, public_url,
 };
 use crate::{
     AppState, access,
@@ -53,12 +53,46 @@ async fn render(state: AppState, request: PageRequest) -> Option<Response> {
             let site = site?;
             Some(page(&state, site.workspace(), true, &request.web_dist).await)
         }
+        (Surface::TrustCenter, path) if path.starts_with("/access/") => {
+            let site = site?;
+            let token = path.strip_prefix("/access/")?;
+            access_page(site.workspace(), token, true, &request.web_dist).await
+        }
         (Surface::App, path) => {
-            let slug = path.strip_prefix("/trust/")?;
-            Some(page(&state, slug, false, &request.web_dist).await)
+            let rest = path.strip_prefix("/trust/")?;
+            if let Some((slug, token)) = rest.split_once("/access/") {
+                return access_page(slug, token, false, &request.web_dist).await;
+            }
+            Some(page(&state, rest, false, &request.web_dist).await)
         }
         (Surface::TrustCenter, _) => None,
     }
+}
+
+/// The page an approved access link opens (`/trust/<workspace>/access/<token>` on the app,
+/// `/access/<token>` on the site, where the meta tag names the site's workspace). The web app
+/// reads the grant itself, so the page carries no content of the request: only the app, kept out
+/// of search because the address holds a private token.
+async fn access_page(slug: &str, token: &str, on_site: bool, web_dist: &Path) -> Option<Response> {
+    if slug.is_empty() || slug.contains('/') || token.is_empty() || token.contains('/') {
+        return None;
+    }
+    let template = tokio::fs::read_to_string(web_dist.join("index.html"))
+        .await
+        .unwrap_or_else(|_| FALLBACK_TEMPLATE.to_owned());
+    let mut response = html(
+        StatusCode::OK,
+        fill(
+            &template,
+            "Shared documents",
+            &status_head(on_site.then_some(slug)),
+            "",
+        ),
+    );
+    response
+        .headers_mut()
+        .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    Some(response)
 }
 
 async fn page(state: &AppState, slug: &str, on_site: bool, web_dist: &Path) -> Response {
@@ -173,8 +207,11 @@ fn structured_data(payload: &PublicTrustCenter, canonical: &str, description: &s
                 "name": document.title,
                 "encodingFormat": document.content_type,
                 "datePublished": document.published_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-                "url": format!("{origin}{}", document.download_path),
             });
+            // A document shared on request has no public address to point to.
+            if let Some(path) = &document.download_path {
+                item["url"] = Value::String(format!("{origin}{path}"));
+            }
             if let Some(summary) = &document.summary {
                 item["description"] = Value::String(summary.clone());
             }
@@ -232,12 +269,19 @@ fn content(payload: &PublicTrustCenter) -> String {
     } else {
         out.push_str("<ul>");
         for document in &payload.documents {
-            let _ = write!(
-                out,
-                "<li><a href=\"{}\">{}</a>",
-                escape(&document.download_path),
-                escape(&document.title)
-            );
+            match &document.download_path {
+                Some(path) => {
+                    let _ = write!(
+                        out,
+                        "<li><a href=\"{}\">{}</a>",
+                        escape(path),
+                        escape(&document.title)
+                    );
+                }
+                None => {
+                    let _ = write!(out, "<li>{} (shared on request)", escape(&document.title));
+                }
+            }
             if let Some(summary) = document.summary.as_deref() {
                 let _ = write!(out, "<p>{}</p>", escape(summary));
             }
@@ -252,10 +296,67 @@ fn content(payload: &PublicTrustCenter) -> String {
         out.push_str("</ul>");
     }
     out.push_str("</section>");
+    if !payload.frameworks.is_empty() {
+        out.push_str("<section><h2>Frameworks</h2><ul>");
+        for framework in &payload.frameworks {
+            let _ = write!(out, "<li>{}", escape(&framework.name));
+            match framework.status {
+                Some(FrameworkStatus::Compliant) => out.push_str(" · compliant"),
+                Some(FrameworkStatus::InProgress) => out.push_str(" · in progress"),
+                None => {}
+            }
+            if let Some(certificate) = &framework.certificate {
+                match &certificate.download_path {
+                    Some(path) => {
+                        let _ = write!(
+                            out,
+                            " · <a href=\"{}\">{}</a>",
+                            escape(path),
+                            escape(&certificate.title)
+                        );
+                    }
+                    None => {
+                        let _ =
+                            write!(out, " · {} (shared on request)", escape(&certificate.title));
+                    }
+                }
+            }
+            out.push_str("</li>");
+        }
+        out.push_str("</ul></section>");
+    }
     if payload.subprocessors_enabled && !payload.subprocessors.is_empty() {
         out.push_str("<section><h2>Subprocessors</h2><ul>");
         for subprocessor in &payload.subprocessors {
             let _ = write!(out, "<li>{}</li>", escape(&subprocessor.name));
+        }
+        out.push_str("</ul></section>");
+    }
+    if payload.contact_email.is_some() || payload.privacy_url.is_some() || !payload.links.is_empty()
+    {
+        out.push_str("<section><h2>Contact and links</h2><ul>");
+        if let Some(email) = payload.contact_email.as_deref() {
+            let _ = write!(
+                out,
+                "<li><a href=\"mailto:{}\">{}</a></li>",
+                escape(email),
+                escape(email)
+            );
+        }
+        if let Some(url) = payload.privacy_url.as_deref() {
+            let _ = write!(
+                out,
+                "<li><a href=\"{}\">Privacy notice</a></li>",
+                escape(url)
+            );
+        }
+        for link in &payload.links {
+            let _ = write!(
+                out,
+                "<li><a href=\"{}\">{}</a></li>",
+                escape(&link.url),
+                escape(&link.label)
+            );
         }
         out.push_str("</ul></section>");
     }
@@ -476,12 +577,13 @@ async fn sitemap_entries(
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
     );
-    let mut candidates =
-        sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(&statement)
-            .bind(access::DEMO_WORKSPACE)
-            .bind(site_workspace.as_deref())
-            .bind(surface == Surface::TrustCenter)
-            .fetch(&state.pool);
+    let mut candidates = sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(
+        sqlx::AssertSqlSafe(&statement[..]),
+    )
+    .bind(access::DEMO_WORKSPACE)
+    .bind(site_workspace.as_deref())
+    .bind(surface == Surface::TrustCenter)
+    .fetch(&state.pool);
     let mut entries = Vec::new();
     while entries.len() < SITEMAP_MAX_URLS
         && let Some((workspace, has_document, has_subprocessor, modified)) = candidates
@@ -499,7 +601,10 @@ async fn sitemap_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trust_center::{PublicSubprocessor, PublicTrustCenterDocument};
+    use crate::trust_center::{
+        PublicFramework, PublicSubprocessor, PublicTrustCenterDocument, TrustCenterDocumentAccess,
+        extras::{PublicCertificate, TrustCenterLink},
+    };
     use crate::vendors::{ProcessingRole, VendorStatus};
 
     fn at(text: &str) -> DateTime<Utc> {
@@ -522,7 +627,10 @@ mod tests {
                 content_type: "application/pdf".to_owned(),
                 size_bytes: 10,
                 published_at: at("2026-12-01T10:00:00Z"),
-                download_path: "/api/public/trust-center/acme/documents/soc2/download".to_owned(),
+                access: TrustCenterDocumentAccess::Public,
+                download_path: Some(
+                    "/api/public/trust-center/acme/documents/soc2/download".to_owned(),
+                ),
             }],
             subprocessors_enabled: true,
             subprocessors: vec![PublicSubprocessor {
@@ -530,6 +638,15 @@ mod tests {
                 processing_role: ProcessingRole::Subprocessor,
                 status: VendorStatus::InUse,
             }],
+            frameworks: vec![PublicFramework {
+                name: "SOC 2".to_owned(),
+                status: None,
+                certificate: None,
+            }],
+            nda_required: false,
+            contact_email: None,
+            privacy_url: None,
+            links: Vec::new(),
         }
     }
 
@@ -543,6 +660,58 @@ mod tests {
             "https://trust.acme.test/",
             on_site,
         )
+    }
+
+    #[test]
+    fn a_document_shared_on_request_has_no_link_and_frameworks_are_listed() {
+        let mut shown = payload();
+        shown.documents[0].access = TrustCenterDocumentAccess::OnRequest;
+        shown.documents[0].download_path = None;
+        let body = content(&shown);
+        assert!(!body.contains("<a href"), "{body}");
+        assert!(body.contains("(shared on request)"), "{body}");
+        assert!(
+            body.contains("<h2>Frameworks</h2><ul><li>SOC 2</li></ul>"),
+            "{body}"
+        );
+        let data = structured_data(&shown, "https://trust.acme.test/", "d");
+        assert!(
+            data["mainEntity"]["itemListElement"][0]["item"]
+                .get("url")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_content_names_framework_status_certificate_contact_and_links() {
+        let mut shown = payload();
+        shown.frameworks[0].status = Some(FrameworkStatus::Compliant);
+        shown.frameworks[0].certificate = Some(PublicCertificate {
+            id: "soc2".to_owned(),
+            title: "SOC 2 report".to_owned(),
+            access: TrustCenterDocumentAccess::OnRequest,
+            download_path: None,
+        });
+        shown.contact_email = Some("security@acme.test".to_owned());
+        shown.privacy_url = Some("https://acme.test/privacy".to_owned());
+        shown.links = vec![TrustCenterLink {
+            label: "Status <page>".to_owned(),
+            url: "https://status.acme.test".to_owned(),
+        }];
+        let body = content(&shown);
+        assert!(
+            body.contains("<li>SOC 2 · compliant · SOC 2 report (shared on request)</li>"),
+            "{body}"
+        );
+        assert!(
+            body.contains("href=\"mailto:security@acme.test\""),
+            "{body}"
+        );
+        assert!(
+            body.contains("href=\"https://acme.test/privacy\""),
+            "{body}"
+        );
+        assert!(body.contains("Status &lt;page&gt;"), "{body}");
     }
 
     #[test]

@@ -24,6 +24,7 @@
 //! 12. Heroku (`heroku_single_hr_complete_and_incomplete_origin_main_parity`)
 //! 13. MongoDB Atlas (`mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity`)
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{collections::BTreeMap, fs};
 
 use axum::{
@@ -155,7 +156,7 @@ fn sha256_check_id(rule: RuleIdentity, record: &Value) -> String {
     let mut canonical = record.clone();
     canonical.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
-    format!("{}-{digest:x}", rule.check_prefix)
+    format!("{}-{}", rule.check_prefix, hex_lower(digest))
 }
 
 fn assert_origin_main_parity(

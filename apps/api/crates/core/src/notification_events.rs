@@ -698,7 +698,7 @@ mod tests {
                      VALUES ($1, 'Bad events', 'slack', 'hooks.slack.com/.../x9a2', $2, NULL,
                              {bad_events_sql}, 'admin-1', 'admin-1')"
                 );
-                let err = sqlx::query(&query)
+                let err = sqlx::query(sqlx::AssertSqlSafe(&query[..]))
                     .bind(workspace)
                     .bind(b"synthetic-sealed-url".as_slice())
                     .execute(&pool)
@@ -753,7 +753,7 @@ mod tests {
             sqlx::query(
                 "INSERT INTO member_notification_preferences
                      (workspace_id, member_id, category, in_app, email)
-                 VALUES ($1, 'admin-1', 'failed_checks', true, false)",
+                 VALUES ($1, 'admin-1', 'failed_checks', true, 'off')",
             )
             .bind(workspace)
             .execute(&pool)
@@ -762,7 +762,7 @@ mod tests {
             let bad_pref_cat = sqlx::query(
                 "INSERT INTO member_notification_preferences
                      (workspace_id, member_id, category, in_app, email)
-                 VALUES ($1, 'admin-1', 'check_failed', true, false)",
+                 VALUES ($1, 'admin-1', 'check_failed', true, 'off')",
             )
             .bind(workspace)
             .execute(&pool)

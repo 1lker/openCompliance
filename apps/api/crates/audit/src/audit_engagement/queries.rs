@@ -287,7 +287,7 @@ pub async fn next_milestone(
          ORDER BY date ASC, priority ASC, engagement_id ASC
          LIMIT 1"
     );
-    sqlx::query_as::<_, NextAuditMilestone>(&query)
+    sqlx::query_as::<_, NextAuditMilestone>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(manages_program)
         .bind(reviewer)
@@ -407,7 +407,7 @@ pub async fn list(
          AND ($8::text IS NULL OR ({engagement_list}) = $8)
          ORDER BY e.id LIMIT $7 FOR SHARE OF e"
     );
-    let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
+    let mut engagements = sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
@@ -429,7 +429,7 @@ pub async fn list(
         None
     };
     // A status belongs to one list, so it narrows that list's count and leaves the other one whole.
-    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(&format!(
+    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "SELECT
              count(*) FILTER (WHERE listed.list = 'open' AND ($5::text IS NULL OR $6::text <> 'open' OR listed.state = $5)),
              count(*) FILTER (WHERE listed.list = 'closed' AND ($5::text IS NULL OR $6::text <> 'closed' OR listed.state = $5))
@@ -438,7 +438,7 @@ pub async fn list(
              FROM audit_engagements e WHERE {SCOPE}
              AND ($4::text IS NULL OR e.title ILIKE $4 ESCAPE '\\' OR COALESCE(e.auditor_firm, '') ILIKE $4 ESCAPE '\\')
          ) listed"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(member.is_operator())
     .bind(&member.member_id)
@@ -510,11 +510,9 @@ pub async fn read(
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary =
         review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
-    let has_feedback: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM audit_engagement_feedback
-             WHERE workspace_id = $1 AND engagement_id = $2
-         )",
+    let feedback_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_engagement_feedback
+         WHERE workspace_id = $1 AND engagement_id = $2",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -610,7 +608,50 @@ pub async fn read(
         iso27001_soa,
         risk_snapshots,
         framework_readiness,
-        has_feedback,
+        feedback_count,
+        has_feedback: feedback_count > 0,
         review_summary,
     }))
+}
+
+/// One workspace's GDPR review engagements as the GDPR overview counts them: open ones (every
+/// state but completed and access ended), closed ones, and the most recent open one.
+pub struct GdprReviewCounts {
+    pub open: i64,
+    pub closed: i64,
+    /// `(id, title)` of the open review created last.
+    pub latest_open: Option<(String, String)>,
+}
+
+pub async fn gdpr_review_counts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<GdprReviewCounts, sqlx::Error> {
+    let engagement_list = engagement_list_sql();
+    let query = format!(
+        "WITH reviews AS (
+             SELECT e.id, e.title, e.created_at, ({engagement_list}) AS list
+             FROM audit_engagements e
+             WHERE e.workspace_id = $1 AND e.assurance_type = 'gdpr_review'
+         )
+         SELECT
+             (SELECT count(*) FROM reviews WHERE list = 'open') AS open,
+             (SELECT count(*) FROM reviews WHERE list = 'closed') AS closed,
+             latest.id AS latest_id,
+             latest.title AS latest_title
+         FROM (SELECT 1) one
+         LEFT JOIN LATERAL (
+             SELECT id, title FROM reviews WHERE list = 'open' ORDER BY created_at DESC, id DESC LIMIT 1
+         ) latest ON true"
+    );
+    let (open, closed, latest_id, latest_title): (i64, i64, Option<String>, Option<String>) =
+        sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
+            .bind(workspace_id)
+            .fetch_one(connection)
+            .await?;
+    Ok(GdprReviewCounts {
+        open,
+        closed,
+        latest_open: latest_id.zip(latest_title),
+    })
 }

@@ -40,6 +40,8 @@ export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED_ATTR]: "true" };
 
+const BACK_HELD_NOTE_ID = "form-drawer-back-held";
+
 /** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
 const FooterSlot = createContext<HTMLElement | null>(null);
 
@@ -48,8 +50,8 @@ const RefusalHeld = createContext(false);
 
 /**
  * Whether a refused save holds this drawer. A step change settles the refusal and closes the drawer with what was
- * entered, so a stepped drawer whose steps can be left while the refusal shows (Back) disables that action meanwhile
- * and says why. Read it from the drawer's children or its `secondaryActions`.
+ * entered, so a stepped drawer's own Back (`onBack`) waits meanwhile and says why. Read it from the drawer's children
+ * or its `secondaryActions` for any other action that leaves the step.
  */
 export function useFormDrawerRefusalHeld(): boolean {
   return useContext(RefusalHeld);
@@ -74,7 +76,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
-  returnFocusFallbackRef, stepKey, children,
+  returnFocusFallbackRef, stepKey, onBack, isBackDisabled = false, children,
 }: {
   title: string;
   subtitle?: string;
@@ -106,8 +108,18 @@ export function FormDrawer({
   formRef?: RefObject<HTMLFormElement | null>;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
-  /** Identifies the active step inside a stepped drawer so validation summaries and deferred auth refusals settle on step change. */
+  /**
+   * Identifies the active step inside a stepped drawer so validation summaries and deferred auth refusals settle on
+   * step change, and a double-click on Continue never presses the next step's primary. Every stepped drawer passes it.
+   */
   stepKey?: string;
+  /**
+   * A stepped drawer's Back, the first action after Cancel; absent on the first step. It waits while the drawer saves
+   * or a refused save holds it, because leaving the step would settle the refusal and close the drawer with what was
+   * entered, and a note says why.
+   */
+  onBack?: () => void;
+  isBackDisabled?: boolean;
   children: ReactNode;
 }) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
@@ -120,6 +132,8 @@ export function FormDrawer({
   const [focusSummaryTick, setFocusSummaryTick] = useState(0);
   const [authError, setAuthError] = useState<FormAuthErrorKind | null>(null);
   const [authErrorTick, setAuthErrorTick] = useState(0);
+  /** A retry after a refusal ended without saving and without a new refusal: the refusal it retried still stands. */
+  const [retryFailed, setRetryFailed] = useState(false);
   const awaitingErrorsRef = useRef(0);
   const effectiveOpenRef = useRef(effectiveOpen);
   effectiveOpenRef.current = effectiveOpen;
@@ -167,6 +181,7 @@ export function FormDrawer({
     retryStateRef.current = "none";
     saveActionActiveRef.current = false;
     refusedInRetryRef.current = false;
+    setRetryFailed(false);
     const sessionChange = heldSessionChangeRef.current;
     heldSessionChangeRef.current = null;
     sessionChange?.();
@@ -183,6 +198,7 @@ export function FormDrawer({
     if (deferredAuthRef.current !== null) retryStateRef.current = "retrying";
     authErrorRef.current = null;
     setAuthError(null);
+    setRetryFailed(false);
   }, []);
 
   useEffect(() => {
@@ -190,9 +206,25 @@ export function FormDrawer({
   }, [isSecondarySubmitting, startRetry]);
 
   useEffect(() => {
-    if (isSubmitting || isSecondarySubmitting || !refusedInRetryRef.current) return;
-    refusedInRetryRef.current = false;
-    if (effectiveOpen && retryStateRef.current === "retrying") retryStateRef.current = "failed";
+    if (isSubmitting || isSecondarySubmitting) return;
+    if (refusedInRetryRef.current) {
+      refusedInRetryRef.current = false;
+      if (effectiveOpen && retryStateRef.current === "retrying") retryStateRef.current = "failed";
+      return;
+    }
+    if (!effectiveOpen || retryStateRef.current !== "retrying") return;
+    // A retry that ends for another reason (a 400, 404, 409 or 503) leaves the drawer open: the refusal still stands,
+    // so a later close dismisses it. A retry that saves closes the drawer in the same update or the next frame.
+    const frame = window.requestAnimationFrame(() => {
+      if (
+        effectiveOpenRef.current && retryStateRef.current === "retrying"
+        && !isSubmittingRef.current && !isSecondarySubmittingRef.current
+      ) {
+        retryStateRef.current = "failed";
+        setRetryFailed(true);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [isSubmitting, isSecondarySubmitting, effectiveOpen]);
 
   useEffect(() => {
@@ -231,6 +263,7 @@ export function FormDrawer({
         deferredAuthRef.current = null;
         retryStateRef.current = "none";
         refusedInRetryRef.current = false;
+        setRetryFailed(false);
         if (authErrorRef.current === 401) showAuthError(null);
       },
       clearDeferred: () => {
@@ -240,6 +273,7 @@ export function FormDrawer({
         saveActionActiveRef.current = false;
         refusedInRetryRef.current = false;
         heldSessionChangeRef.current = null;
+        setRetryFailed(false);
         showAuthError(null);
       },
     });
@@ -269,6 +303,7 @@ export function FormDrawer({
         refusedInRetryRef.current = false;
         authErrorRef.current = null;
         setAuthError(null);
+        setRetryFailed(false);
         deferred?.onCancel?.();
       } else {
         authErrorRef.current = null;
@@ -435,6 +470,17 @@ export function FormDrawer({
   );
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
+  const refusalHeld = effectiveOpen && (authError !== null || (retryFailed && !isSubmitting && !isSecondarySubmitting));
+  const backAction = onBack ? (
+    <Button
+      type="button"
+      label="Back"
+      variant="ghost"
+      isDisabled={isSubmitting || isSecondarySubmitting || isBackDisabled || refusalHeld}
+      aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
+      onClick={onBack}
+    />
+  ) : null;
 
   const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
     isOpen: effectiveOpen,
@@ -513,7 +559,7 @@ export function FormDrawer({
             <Layout
               header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
               content={(
-                <LayoutContent>
+                <LayoutContent className="oc-form-drawer-content">
                   <FormLayout defaultOptionality="required">
                     {effectiveOpen && summaryErrors.length > 0 && (
                       <FormErrorSummary items={summaryErrors} summaryRef={summaryRef} />
@@ -539,12 +585,17 @@ export function FormDrawer({
                 <LayoutFooter hasDivider>
                   <VStack gap={2}>
                     <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
+                    {backAction && refusalHeld && (
+                      <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
+                        {`Back is unavailable while this save is refused. ${retained.submitLabel ?? "Saving"} tries again, and ${retained.cancelLabel} closes the drawer.`}
+                      </Text>
+                    )}
                     {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
                     <OverlayFooterActions
                       cancelAction={
                         <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
                       }
-                      secondaryActions={retained.secondaryActions}
+                      secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
                       primaryAction={retained.hasSubmit && retained.submitLabel ? (
                         <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
                       ) : undefined}
@@ -562,7 +613,7 @@ export function FormDrawer({
 
   const portalTarget = getOverlayPortalContainer();
   return (
-    <RefusalHeld.Provider value={effectiveOpen && authError !== null}>
+    <RefusalHeld.Provider value={refusalHeld}>
       {portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode}
     </RefusalHeld.Provider>
   );

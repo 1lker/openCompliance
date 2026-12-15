@@ -9,9 +9,9 @@ use crate::{
         __path_check_detail, __path_export_bundle, __path_export_check,
         __path_list_check_summaries, __path_workspace_overview,
     },
-    connector_coverage, connector_inventory_routes, iso27001_isms, member_handover, my_work,
-    needs_attention, notifications, policy_reminders, setup_checklist, test_catalog_routes,
-    test_settings_routes, workspace_activity,
+    connector_coverage, connector_inventory_routes, connector_settings_routes, gdpr_readiness,
+    iso27001_isms, member_handover, my_work, needs_attention, notifications, policy_reminders,
+    setup_checklist, test_catalog_routes, test_owners, test_settings_routes, workspace_activity,
 };
 
 define_openapi! {
@@ -46,6 +46,10 @@ define_openapi! {
         member_handover::handover_owners,
         member_handover::hand_over,
         connector_inventory_routes::list,
+        connector_inventory_routes::server_setup,
+        connector_settings_routes::read,
+        connector_settings_routes::save,
+        connector_settings_routes::switch,
         connector_inventory_routes::validate,
         connector_inventory_routes::change_scope,
         connector_inventory_routes::rotate_secret_reference,
@@ -56,6 +60,15 @@ define_openapi! {
         notifications::routes::get_delivery,
         notifications::routes::retry_delivery,
         notifications::routes::put_settings,
+        notifications::preferences::read_mine,
+        notifications::preferences::save_mine,
+        notifications::preferences::read_workspace_defaults,
+        notifications::preferences::save_workspace_defaults,
+        notifications::inbox::list,
+        notifications::inbox::count_unread,
+        notifications::inbox::mark_read,
+        notifications::unsubscribe::describe,
+        notifications::unsubscribe::confirm,
         notifications::routes::create_destination,
         notifications::routes::update_destination,
         notifications::routes::delete_destination,
@@ -64,7 +77,9 @@ define_openapi! {
         test_catalog_routes::list,
         test_catalog_routes::read,
         test_settings_routes::change,
+        test_owners::change,
         connector_coverage::routes::read,
-        iso27001_isms::read
+        iso27001_isms::read,
+        gdpr_readiness::read
     )
 }

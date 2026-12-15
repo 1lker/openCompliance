@@ -319,6 +319,23 @@ test("operators change a role in place and focus returns to the row menu", { tag
   expect(writes.at(-1)?.path).toBe("/api/members/owner/role");
 });
 
+test("a member who has never signed in reads Invited until the link expires, then Invitation expired", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  const invited: Row = { ...tester, codeExpiresAt: "2099-01-01T00:00:00Z" };
+  await mockDirectory(page, [owner, invited, omar]);
+  await page.goto("/?view=members");
+
+  const status = (name: string) => page.getByRole("row").filter({ hasText: name }).or(page.getByRole("listitem").filter({ hasText: name }))
+    .locator("[data-status-form]").first();
+  await expect(status("Olivia Operator")).toHaveText(/^Active/);
+  await expect(status("Tess Tester")).toHaveText(/^Invited/);
+  await expect(status("Omar Haddad")).toHaveText(/^Invitation expired/);
+  await expect(page.getByText("Not signed in yet")).toHaveCount(0);
+  // The expired invitation offers a new link.
+  await openMenu(page, "Omar Haddad");
+  await expect(page.getByRole("menuitem", { name: "New invitation link" })).toBeVisible();
+});
+
 test("operators reissue a sign-in code that is shown once", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
@@ -493,7 +510,7 @@ test("a member another operator already changed reloads the list and says so in 
 
   await expect(page.getByLabel("Notifications").getByText("This member was changed by another operator")).toBeVisible();
   await expect(confirm).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Members unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(table).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: "Quinn Participant" }).getByText("Ended")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toBeVisible();
@@ -509,7 +526,7 @@ test("a member list that cannot be found keeps the Members view unavailable", as
   await mockSession(page);
   await page.route(membersPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=members");
-  await expect(page.getByRole("heading", { name: "Members unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 });
@@ -626,21 +643,21 @@ test("members page forward and back with Pagination instead of Load more", async
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Load more/i })).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeEnabled();
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toHaveCount(0);
   expect(reads).toEqual(["", "?after=owner"]);
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeEnabled();
 
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeEnabled();
 
   // Searching from page 1 queries the server, updates ?q= with replace history, survives reload,
   // and finds a member beyond page 1.
@@ -665,7 +682,7 @@ test("members page forward and back with Pagination instead of Load more", async
   await search.fill("");
   await expect(page).toHaveURL(/\/settings\/members$/);
   await expect(table.getByText("Omar Haddad")).toBeVisible();
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   await search.fill("Omar");
   await expect(page).toHaveURL(/\/settings\/members\?q=Omar$/);
@@ -711,7 +728,7 @@ test("a failed members page keeps the rows already shown, offers Retry, and reco
   const pages = page.getByRole("navigation", { name: "Member pages" });
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   const main = page.getByRole("main");
   const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
   const retry = main.getByRole("button", { name: "Retry", exact: true });
@@ -719,8 +736,8 @@ test("a failed members page keeps the rows already shown, offers Retry, and reco
   await expect(retry).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   await retry.click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
@@ -743,7 +760,7 @@ test("returning to the previous page after a failed members page clears the erro
   const pages = page.getByRole("navigation", { name: "Member pages" });
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   const main = page.getByRole("main");
   const failure = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
   const retry = main.getByRole("button", { name: "Retry", exact: true });
@@ -751,11 +768,11 @@ test("returning to the previous page after a failed members page clears the erro
   await expect(retry).toBeVisible();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(failure).toHaveCount(0);
   await expect(retry).toHaveCount(0);
   await expect(table.getByText("Omar Haddad")).toBeVisible();
-  await expect(pages.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pages.getByRole("button", { name: "Next page" })).toBeEnabled();
 });
 
 test("an empty later members page keeps Pagination so the previous page stays in reach", async ({ page }) => {
@@ -775,10 +792,10 @@ test("an empty later members page keeps Pagination so the previous page stays in
   const pages = page.getByRole("navigation", { name: "Member pages" });
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table).toHaveCount(0);
-  await expect(pages.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(pages.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 });
 
@@ -824,7 +841,7 @@ for (const { kind, reply } of outOfScopeMemberReplies) {
     });
 
     await page.goto("/members");
-    const unavailable = page.getByRole("heading", { name: "Members unavailable", exact: true });
+    const unavailable = page.getByRole("heading", { name: "View unavailable", exact: true });
     const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();
@@ -889,9 +906,9 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   await expect(table.getByRole("link", { name: "Olivia Operator", exact: true })).toBeVisible();
 
   // Visit page 2 and return so page 2 is already in the cache before the add.
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
   await page.getByRole("button", { name: "Add member", exact: true }).click();
@@ -912,12 +929,12 @@ test("adding a member whose ID sorts after page 1's cursor does not duplicate th
   await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
 
   // Page 2 shows both Tess and Zoe once.
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   await expect(table.getByText("Tess Tester")).toBeVisible();
   await expect(table.getByText("Zoe Zimmerman")).toBeVisible();
 
   // Returning to page 1 still shows only page 1's rows without duplicating Zoe.
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table.getByText("Omar Haddad")).toBeVisible();
   await expect(table.getByText("Zoe Zimmerman")).toHaveCount(0);
 });
@@ -950,7 +967,7 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   const pages = page.getByRole("navigation", { name: "Member pages" });
   await expect(table.getByText("Omar Haddad")).toBeVisible();
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   const main = page.getByRole("main");
   const pageError = main.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
   await expect(pageError).toBeVisible();

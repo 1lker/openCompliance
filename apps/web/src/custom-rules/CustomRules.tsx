@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -17,6 +17,7 @@ import {
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -221,9 +222,10 @@ export default function CustomRules({
           recentlySavedRowId={recentlySavedRowId ?? null}
           onRecentlySavedEnd={onRecentlySavedEnd}
           pagination={(catalog.page > 1 || catalog.hasMore) ? (
-            <Pagination
-              variant="none"
+            <Pager
               page={catalog.page}
+              pageSize={REGISTER_PAGE_SIZE}
+              totalItems={page.total}
               hasMore={catalog.hasMore}
               onChange={catalog.goTo}
               isDisabled={!catalog.settled}

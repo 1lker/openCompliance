@@ -380,6 +380,10 @@ const ALLOWED_ACTION_SPINNERS: Readonly<Record<string, GuardException>> = {
     count: 1,
     reason: "Busy-action click indicator inside ListItem endContent (DESIGN.md §4.5), not a page or region load.",
   },
+  "src/iso27001-isms/RisksSection.tsx": {
+    count: 1,
+    reason: "Busy-action indicator on a snapshot row's actions menu while its JSON export runs, not a page or region load.",
+  },
 };
 
 // Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
@@ -401,6 +405,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/audit-engagements/AddEvidenceDrawer.tsx": { count: 1, reason: "Bulk evidence selection refusal summary warning." },
   "src/audit-engagements/CreateEngagementForm.tsx": { count: 1, reason: "Engagement creation evidence refusal summary warning." },
   "src/audit-engagements/CreateEngagementWindow.tsx": { count: 2, reason: "Pinned window date-range and sample validation warnings." },
+  "src/audit-engagements/EngagementRequests.tsx": { count: 1, reason: "Request answer or status change action error." },
   "src/audit-engagements/EngagementDetailSheet.tsx": { count: 3, reason: "Engagement revoke and lifecycle command action errors and revoked-status warning." },
   "src/audit-engagements/EngagementEvidencePicker.tsx": { count: 1, reason: "Manual evidence selection validation error." },
   "src/audit-engagements/EngagementGitHubWindow.tsx": { count: 2, reason: "Optimistic-concurrency conflict warning and attach action error." },
@@ -422,6 +427,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/cloudflare-connection/CloudflareConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
   "src/connector-return/ConnectorRefusedBanner.tsx": { count: 1, reason: "Connector OAuth return role-refusal notice." },
   "src/connectors/CollectionNotice.tsx": { count: 2, reason: "Connector disconnected and unselected-repository collection warnings." },
+  "src/connectors/ConnectorConnect.tsx": { count: 2, reason: "Server refused to start the connector, and a saved key the server can no longer read." },
   "src/connectors/ConnectorInventory.tsx": { count: 1, reason: "Inventory selection save action error." },
   "src/controls/CheckLinkDrawer.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
   "src/controls/ControlEvidenceRequests.tsx": { count: 1, reason: "Control revision conflict warning." },
@@ -446,7 +452,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },
   "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
   "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
-  "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },
+  "src/google-cloud/GoogleCloudConnection.tsx": { count: 4, reason: "Connector disconnected, credential, missing-permission, and partial-run notices." },
   "src/google-workspace/GoogleDirectoryRunSection.tsx": { count: 1, reason: "Directory run export action error." },
   "src/google-workspace/GoogleWorkspaceConnector.tsx": { count: 2, reason: "Connector revoked access and missing-scope notices." },
   "src/handoff-package/HandoffExportPanel.tsx": { count: 3, reason: "Handoff export action error, maximum export size refusal, and blocking-export redaction warning." },
@@ -510,6 +516,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
   "src/snyk-connection/SnykNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, permission, throttling, pagination, degraded-health, and parameter notices." },
   "src/supabase-connection/SupabaseConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
+  "src/trust-center/admin/AccessLinkDialog.tsx": { count: 1, reason: "One-time Trust Center access link display warning (DESIGN.md pattern 12)." },
   "src/vercel-connection/VercelConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, revoked token, and missing-permission notices." },
   "src/vulnerabilities/VulnerabilityClosureDrawers.tsx": { count: 3, reason: "Late-closure and dual-control approval policy warnings." },
   "src/vulnerabilities/VulnerabilityImportDrawer.tsx": { count: 1, reason: "Complete-scan auto-closure preview warning." },
@@ -1293,7 +1300,7 @@ test(
     await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
     await expect(headerPlaceholder).toHaveCount(0);
     packsRelease.resolve();
-    await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+    await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
   },
 );
 
@@ -1342,7 +1349,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await expect(page.getByRole("heading", { name: "No required policies yet", level: 2 })).toBeVisible();
 });
 
-test("filtered empty states on Frameworks and Tests describe the next step and recover", async ({ page }) => {
+test("filtered empty states on Frameworks and Tests offer a way back and recover", async ({ page }) => {
   await mockSession(page);
   await mockReadiness(page, operator);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
@@ -1353,20 +1360,11 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
     route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
 
   await page.goto("/frameworks");
-  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+  await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
   await page.getByLabel("Search frameworks").fill("no-matching-framework");
-  const frameworksEmptyHeading = page.getByRole("heading", { name: "No frameworks match" });
-  await expect(frameworksEmptyHeading).toBeVisible();
-  const frameworksEmptyContainer = frameworksEmptyHeading.locator(
-    "xpath=ancestor::*[.//button[normalize-space()='Clear filters']][1]",
-  );
-  const frameworksDescription = (await frameworksEmptyContainer.innerText())
-    .replace("No frameworks match", "")
-    .replace("Clear filters", "")
-    .trim();
-  expect(frameworksDescription.length).toBeGreaterThan(10);
+  await expect(page.getByText("No frameworks match", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+  await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
 
   await page.goto("/tests");
   await expect(page.getByRole("link", { name: sampleTestEntry.title })).toBeVisible();

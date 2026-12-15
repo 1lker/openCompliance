@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,12 +10,26 @@ import { packHref } from "../framework-packs/pack-display";
 import { invalidatePackReads } from "../framework-packs/queries";
 import { mapControl, unmapControl, type PackKey } from "../framework-packs/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  Facts,
+  InlineFacts,
+  InlineRow,
+  ListRow,
+  PageFailure,
+  RecordPages,
+  Region,
+  RequirementCode,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -93,7 +106,7 @@ function RequirementRow({
     <ListRow
       title={(
         <>
-          <MachineText as="span">{requirementIdentifier}</MachineText>{" "}
+          <RequirementCode>{requirementIdentifier}</RequirementCode>{" "}
           <Text as="span">{requirementTitle}</Text>
         </>
       )}
@@ -141,7 +154,7 @@ function CitationRow({
           <Mark kind="framework" id={frameworkMarkIds[reference.framework]} inline>
             {frameworkLabels[reference.framework]}
           </Mark>
-          <MachineText as="span">{reference.referenceCode}</MachineText>
+          <Text as="span"><RequirementCode>{reference.referenceCode}</RequirementCode></Text>
         </InlineRow>
       )}
       meta={(
@@ -405,13 +418,15 @@ export default function ControlFrameworkReferences({
         </ContentStack>
       ) : mapped.state.status === "ready" && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No requirements mapped"
-          description={canManage
+          variant="first-use"
+          placement="region"
+          hint={canManage
             ? "Map requirements from your active frameworks."
             : "No active framework requirements are mapped to this control."}
-        />
+        >
+          No requirements mapped
+        </EmptyState>
       )}
       {showExternalSection && (
         <Region
@@ -421,7 +436,7 @@ export default function ControlFrameworkReferences({
           description="Citations that do not count toward readiness."
         >
           {needsReload && (
-            <Banner status="warning" role="alert" title="The control revision changed."
+            <Banner status="warning" role="alert" title="The control revision changed"
               description={vm.error || "Reload the current revision, then enter the reference again."}
               endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary"
                 isLoading={vm.busy} isDisabled={listBusy} onClick={() => void vm.reload()} />} />
@@ -454,6 +469,7 @@ export default function ControlFrameworkReferences({
             </Rows>
           )}
           <RecordPages label="External reference pages" page={vm.list.page} hasMore={vm.list.hasMore}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={citations.length}
             isDisabled={listBusy || vm.busy || vm.formOpen} onChange={vm.list.goTo}
             failure={pagedFailure
               ? { title: "Could not load more external references.", onRetry: vm.list.retry, isRetrying: listBusy }

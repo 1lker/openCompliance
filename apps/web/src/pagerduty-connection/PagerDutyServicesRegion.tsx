@@ -1,16 +1,15 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
+import { EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   SERVICE_ONCALL_COVERAGE_RULE_ID,
   type PagerdutyConnection,
   type PagerdutyServiceCoverageRow,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function notEvaluatedReason(connection: PagerdutyConnection): string {
   const run = connection.latestRun;
@@ -165,7 +164,7 @@ export default function PagerDutyServicesRegion({ connection }: { connection: Pa
       title="Services and on-call coverage"
       meta={meta}
       description="Enabled PagerDuty services checked for an escalation policy, an active on-call schedule and a responder currently on call."
-      actions={<Link href={testHref(SERVICE_ONCALL_COVERAGE_RULE_ID)} hasUnderline>Test details</Link>}
+      actions={<ActionLink href={testHref(SERVICE_ONCALL_COVERAGE_RULE_ID)} label="Test details" />}
     >
       {!completed ? (
         <Text color="secondary">{notEvaluatedReason(connection)}</Text>
@@ -173,11 +172,12 @@ export default function PagerDutyServicesRegion({ connection }: { connection: Pa
         <ServicesTable services={completed.services} />
       ) : (
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No enabled PagerDuty services"
-          description="The connected PagerDuty account reported zero enabled services in the latest run, so service on-call coverage recorded insufficient evidence."
-        />
+          variant="first-use"
+          placement="region"
+          hint="The connected PagerDuty account reported zero enabled services in the latest run, so service on-call coverage recorded insufficient evidence."
+        >
+          No enabled PagerDuty services
+        </EmptyState>
       )}
     </Region>
   );

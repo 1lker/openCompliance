@@ -664,13 +664,17 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Committed disposition drawer closes immediately even though GET /feedback refresh failed
   await expect(dispDrawer).toHaveCount(0);
   await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
-  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Feedback/ }).click();
   await expect(page.getByText("Could not load reviewer feedback")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
-  // Feedback pagination
+  // Feedback pagination. Without the ledger's total in the detail (an older server), the Feedback tab counts the entries
+  // the ledger lists, with "+" while older ones are unread.
+  const feedbackTab = page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Feedback/ });
+  await expect(feedbackTab).toHaveAccessibleName(new RegExp(`^Feedback\\s*${feedbackEntries.length}\\+$`));
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
+  await expect(feedbackTab).toHaveAccessibleName(new RegExp(`^Feedback\\s*${feedbackEntries.length + 1}$`));
   // The ledger names each item by the same title, with row actions in MoreMenu.
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await expect(ledger).toContainText("External report · External API penetration test, revision 1");
@@ -697,6 +701,124 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(page.getByText("Production change approval")).toHaveCount(0);
   expect(forbiddenCalls).toBe(0);
+});
+
+test("the Feedback tab carries the ledger's total from the engagement detail before the ledger answers", async ({ page }) => {
+  const engagement = {
+    id: "eng-1",
+    workspaceId: "alpha",
+    title: "January audit",
+    ...releasedTeam,
+    periodFrom: "2026-01-10",
+    periodUntil: "2026-01-20",
+    createdByMemberId: "operator",
+    createdAt: "2026-01-15T08:00:00Z",
+    periodState: "in_progress",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+  const newestEntries: Array<Record<string, unknown>> = [
+    {
+      id: "10",
+      kind: "follow_up",
+      selection: { kind: "report", findingId: "finding-1", reportId: "report-1" },
+      followUpId: null,
+      disposition: null,
+      message: "Confirm scope of external test.",
+      authorMemberId: "auditor",
+      authorRole: "reviewer",
+      recordedAt: "2026-01-15T11:00:00Z",
+    },
+  ];
+  const olderEntries = [
+    {
+      id: "5",
+      kind: "disposition",
+      selection: { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
+      followUpId: null,
+      disposition: "exception_noted",
+      message: "Initial observation note.",
+      authorMemberId: "auditor",
+      authorRole: "reviewer",
+      recordedAt: "2026-01-15T09:00:00Z",
+    },
+  ];
+  let releaseLedger = () => {};
+  const ledgerHeld = new Promise<void>((resolve) => { releaseLedger = resolve; });
+  let ledgerReads = 0;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await routeContinuity(page, reviewerScope);
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
+    json: { access: reviewerScope, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({
+    json: {
+      access: reviewerScope,
+      engagement,
+      selections: [pinnedCheck, pinnedReport],
+      hasFeedback: true,
+      feedbackCount: newestEntries.length + olderEntries.length,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => route.fulfill({
+    json: { access: reviewerScope, evidenceRevisionDigest: digestA, captureDigest, evidence: sampleCheck, exception: null, coveredBy: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/findings/finding-1/reports/report-1", (route) => route.fulfill({
+    json: { access: reviewerScope, report: inPeriodReport },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/feedback*", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      const event = {
+        id: "20",
+        kind: body.action,
+        selection: body.selection,
+        followUpId: null,
+        disposition: body.disposition,
+        message: body.rationale,
+        authorMemberId: "auditor",
+        authorRole: "reviewer",
+        recordedAt: "2026-01-15T13:00:00Z",
+      };
+      newestEntries.unshift(event);
+      return route.fulfill({ status: 201, json: event });
+    }
+    ledgerReads += 1;
+    if (ledgerReads === 1) await ledgerHeld;
+    const older = new URL(req.url()).searchParams.get("before") === "10";
+    return route.fulfill({
+      json: { access: reviewerScope, entries: older ? olderEntries : newestEntries, nextBefore: older ? null : "10" },
+    });
+  });
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("link", { name: "January audit", exact: true }).click();
+  const sections = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+  const feedbackTab = sections.getByRole("link", { name: /^Feedback/ });
+  // While the ledger has not answered, the tab already carries the total the detail reports.
+  await expect(feedbackTab).toHaveAccessibleName(/^Feedback\s*2$/);
+  releaseLedger();
+
+  // Reading the ledger's pages leaves the total as it is.
+  await feedbackTab.click();
+  await expect(page.getByText("Confirm scope of external test.")).toBeVisible();
+  await expect(feedbackTab).toHaveAccessibleName(/^Feedback\s*2$/);
+  await page.getByRole("button", { name: "Load older feedback" }).click();
+  await expect(page.getByText("Initial observation note.")).toBeVisible();
+  await expect(feedbackTab).toHaveAccessibleName(/^Feedback\s*2$/);
+
+  // A recorded disposition reads the detail again, and the tab carries the new total.
+  await sections.getByRole("link", { name: /^Selected evidence/ }).click();
+  await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
+  await page.getByRole("button", { name: "Record disposition", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record disposition" });
+  await drawer.getByRole("radio", { name: "Accepted", exact: true }).check();
+  await drawer.getByLabel("Disposition rationale").fill("Verified the approval record.");
+  await drawer.getByRole("button", { name: "Record disposition", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(feedbackTab).toHaveAccessibleName(/^Feedback\s*3$/);
 });
 
 test("clears stale engagement state on access mismatch and handles direct URL 404", async ({ page }) => {
@@ -1036,7 +1158,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
   expect(sessionCallsAfterOpen).toBe(0);
 
   // 4. Open follow-up thread from the feedback ledger.
-  await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
+  await engagementNav.getByRole("link", { name: /^Feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await ledger.getByRole("button", { name: "View thread for External report · External API penetration test, revision 1" }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
@@ -1183,7 +1305,7 @@ test("hides New engagement on denied engagements view and recovers after Recheck
   await page.goto("/audit-engagements");
   const main = page.getByRole("main");
   const deniedAlert = main.getByRole("alert").filter({
-    has: page.getByRole("heading", { name: "Audit engagements unavailable", level: 2, exact: true }),
+    has: page.getByRole("heading", { name: "View unavailable", level: 2, exact: true }),
   });
   await expect(deniedAlert).toBeVisible();
   await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);

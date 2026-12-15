@@ -43,6 +43,7 @@ import {
   type MicrosoftDefenderEndpointConnection as Connection,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type Load =
   | { kind: "loading" }
@@ -244,12 +245,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={DEFENDER_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Microsoft Defender for Endpoint connection is not available"
-          description="Only an operator of this workspace can see the Microsoft Defender for Endpoint connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

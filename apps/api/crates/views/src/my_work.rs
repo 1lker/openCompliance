@@ -18,11 +18,12 @@ use crate::{
     access::{self, Member},
     check_review::exceptions::undecidable::undecidable_ids,
     config::{DueSoonWindow, invalid_setting, setting},
+    connector_contract::Provider,
     connector_coverage::{GoogleWorkspaceConfig, routes::Configs},
     control_register::{PAGE_SIZE, policies::distribution, work_date_state},
     errors, github_inventory,
     people::{self, NamesPeople, PersonRef, person_json},
-    route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM},
+    route_guard::{self, ADMINISTER, Admits, MANAGE_PROGRAM, READ_TESTS},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
@@ -313,6 +314,14 @@ pub fn configure() -> io::Result<Option<DueSoonWindow>> {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+struct WorkCheckAccount {
+    provider: Provider,
+    target_id: String,
+    target_name: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 struct WorkItem {
     kind: WorkKind,
     /// The action that completes the work, for the row's button.
@@ -327,6 +336,9 @@ struct WorkItem {
     revision: Option<i32>,
     #[schema(required = true)]
     check_id: Option<String>,
+    /// Recorded connector target for a check result visible to a Tests reader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    check_account: Option<WorkCheckAccount>,
     #[schema(required = true)]
     evidence_revision_digest: Option<String>,
     /// Human name of the record the work belongs to.
@@ -650,7 +662,8 @@ const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
     NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
     NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
-    NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override
+    NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override,
+    NULL::jsonb AS check_account
     WHERE false AND $1::text IS NULL AND $2::text IS NULL AND $9::bigint[] IS NULL
       AND $10::text[] IS NULL AND $11::text IS NULL AND $12::bigint[] IS NULL
       AND $13::text[] IS NULL AND $14::text[] IS NULL AND $15::text[] IS NULL
@@ -660,6 +673,7 @@ const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::
 fn item_json() -> String {
     format!(
         "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
+            'checkAccount',CASE WHEN NOT self_reported THEN check_account END,
             'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
             'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
             'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at,
@@ -742,11 +756,18 @@ pub(crate) fn queue_sql_for(
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
                     item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at},
-                    item.owner_member_id,item.owner_active,item.can_move_due_date,{state_override}
+                    item.owner_member_id,item.owner_active,item.can_move_due_date,{state_override},{check_account}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
                 items = items_sql(),
+                check_account = if matches!(source.kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence)
+                    && READ_TESTS.admits(member)
+                {
+                    "item.check_account"
+                } else {
+                    "NULL::jsonb"
+                },
                 self_reported = if matches!(source.kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence) {
                     SELF_REPORTED_CHECK
                 } else {
@@ -844,28 +865,30 @@ async fn read_queue(
     let cursor = page.and_then(|(_, cursor)| cursor);
     let organization_rules = github_inventory::organization_rule_ids();
     let github_installation = github_installation.map(|id| id.to_string());
-    sqlx::query_as::<_, Snapshot>(&queue_sql_for(member, scope, rows, kinds))
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .bind((PAGE_SIZE + 1) as i64)
-        .bind(due_soon_days.map(i32::from))
-        .bind(page.map(|(state, _)| state.as_str()))
-        .bind(cursor.and_then(|cursor| cursor.sort_on))
-        .bind(cursor.map(|cursor| cursor.kind.as_str()))
-        .bind(cursor.map(|cursor| cursor.id.as_str()))
-        .bind(&inputs.undecidable)
-        .bind(&organization_rules)
-        .bind(github_installation)
-        .bind(&inputs.superseded_follow_ups)
-        .bind(&inputs.setup.step_ids)
-        .bind(&inputs.setup.step_titles)
-        .bind(&inputs.setup.step_details)
-        .bind(&inputs.setup.policy_entries)
-        .bind(&inputs.setup.policy_titles)
-        .bind(&inputs.setup.policy_unconditional)
-        .bind(&inputs.setup.step_parent_ids)
-        .fetch_one(connection)
-        .await
+    sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(
+        &(queue_sql_for(member, scope, rows, kinds))[..],
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind((PAGE_SIZE + 1) as i64)
+    .bind(due_soon_days.map(i32::from))
+    .bind(page.map(|(state, _)| state.as_str()))
+    .bind(cursor.and_then(|cursor| cursor.sort_on))
+    .bind(cursor.map(|cursor| cursor.kind.as_str()))
+    .bind(cursor.map(|cursor| cursor.id.as_str()))
+    .bind(&inputs.undecidable)
+    .bind(&organization_rules)
+    .bind(github_installation)
+    .bind(&inputs.superseded_follow_ups)
+    .bind(&inputs.setup.step_ids)
+    .bind(&inputs.setup.step_titles)
+    .bind(&inputs.setup.step_details)
+    .bind(&inputs.setup.policy_entries)
+    .bind(&inputs.setup.policy_titles)
+    .bind(&inputs.setup.policy_unconditional)
+    .bind(&inputs.setup.step_parent_ids)
+    .fetch_one(connection)
+    .await
 }
 
 /// One overdue or due soon item of a member's reminder: the record's title and due date. It

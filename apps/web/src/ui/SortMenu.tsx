@@ -1,5 +1,6 @@
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
+import { useIsNarrow } from "./breakpoints";
 
 export type SortMenuOption<V extends string> = { value: V; label: string };
 
@@ -19,6 +20,8 @@ export function SortMenu<V extends string>({
 }) {
   const current = options.find((option) => option.value === value) ?? options[0];
   const currentLabel = current?.label ?? "";
+  // Below 40rem the order sits beside the search as the sort icon alone; its name says the order.
+  const narrow = useIsNarrow();
   return (
     <DropdownMenu
       button={{
@@ -26,6 +29,8 @@ export function SortMenu<V extends string>({
         "aria-label": `Sort: ${currentLabel}`,
         variant: "ghost",
         icon: <Icon icon="arrowsUpDown" size="sm" />,
+        isIconOnly: narrow,
+        tooltip: narrow ? `Sort: ${currentLabel}` : undefined,
       }}
       alignment="end"
       hasChevron={false}

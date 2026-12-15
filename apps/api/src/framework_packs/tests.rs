@@ -18,6 +18,33 @@ mod readiness;
 const PACKS: &str = "/api/framework-packs";
 const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 
+#[test]
+fn publisher_import_matches_the_published_api_contract() {
+    let schema = serde_json::to_value(crate::openapi::contract().unwrap()).unwrap();
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web");
+    let snapshot: Value =
+        serde_json::from_slice(&std::fs::read(web.join("openapi.json")).unwrap()).unwrap();
+    // Other domains expose extra fields with test-support enabled.
+    for name in ["Publisher", "ImportSource"] {
+        let generated = &schema["components"]["schemas"][name];
+        assert!(generated.is_object(), "{name}");
+        assert_eq!(
+            generated, &snapshot["components"]["schemas"][name],
+            "{name}"
+        );
+    }
+    let publishers = schema["components"]["schemas"]["Publisher"]["enum"]
+        .as_array()
+        .unwrap();
+    let union = publishers
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join(" | ");
+    let types = std::fs::read_to_string(web.join("src/generated/schema.d.ts")).unwrap();
+    assert!(types.contains(&format!("Publisher: {union};")));
+}
+
 fn requirement<'a>(view: &'a Value, identifier: &str) -> &'a Value {
     view["requirements"]
         .as_array()
@@ -155,7 +182,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 22);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 28);
     assert!(
         list["packs"]
             .as_array()
@@ -996,10 +1023,17 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
             .find(|migration| is_notes_migration(migration))
             .map(|migration| migration.sql.clone());
         let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        // Stop just before this migration, so it and every later pack refresh run in order.
+        let notes_version = full
+            .migrations
+            .iter()
+            .find(|migration| is_notes_migration(migration))
+            .map(|migration| migration.version)
+            .expect("notes migration must exist");
         earlier.migrations = std::borrow::Cow::Owned(
             full.migrations
                 .iter()
-                .filter(|migration| !is_notes_migration(migration))
+                .filter(|migration| migration.version < notes_version)
                 .cloned()
                 .collect(),
         );
@@ -1014,7 +1048,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The Trust Services Criteria are copyrighted by the AICPA. This pack contains identifiers and project-written titles only.",
                 old_digest: "bb6dcae493a0b76e7e3c79037ac38bafd32455458607b944632f334b7447f68c",
-                new_digest: "72f1001b82241c57c5d7ef15a6fafa615a9eac5ddf8e17b134d3b478afcd1b67",
+                new_digest: "e8c860bee295bb0f21f5096f85af21f3194f47782e2c7a6508b37c48b1c771fe",
             },
             ShippedNoteCopy {
                 framework: "iso-iec-27001",
@@ -1024,7 +1058,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The standard is copyrighted by ISO and IEC. This pack contains identifiers and project-written titles only.",
                 old_digest: "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
-                new_digest: "b252fd82e167bd1d69f334d86b4eeb29f4faaee20349471f7085b4ed78870bab",
+                new_digest: "aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d",
             },
             ShippedNoteCopy {
                 framework: "eu-gdpr",
@@ -1034,7 +1068,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers are article numbers of Regulation (EU) 2016/679, grouped into project-defined sections. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The regulation text is published by the European Union. This pack contains article numbers and project-written titles only.",
                 old_digest: "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
-                new_digest: "d9fb9053f3600298250df5c88dd15f9c61591c807555397f55bd7aacfd5c027f",
+                new_digest: "357b29264909adb9391f0ce3773bb2a75d17f6863cc4ddf408499100b3319795",
             },
         ];
 
@@ -1176,7 +1210,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
         for run in 0..2 {
             if run > 0 {
                 let sql = notes_sql
-                    .as_deref()
+                    .clone()
                     .expect("framework_pack_notes migration must exist");
                 let rerun = sqlx::raw_sql(sql).execute(&pool).await.unwrap();
                 assert_eq!(
@@ -1277,8 +1311,13 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
     assert_eq!(
         frameworks,
         [
+            "aicpa-soc2-availability",
+            "aicpa-soc2-confidentiality",
+            "aicpa-soc2-privacy",
+            "aicpa-soc2-processing-integrity",
             "aicpa-soc2-security",
             "au-essential-eight",
+            "ca-pipeda",
             "ccpa-cpra",
             "cmmc",
             "eu-ai-act",
@@ -1295,6 +1334,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "nist-sp-800-171",
             "nist-sp-800-53",
             "nydfs-500",
+            "pci-dss",
             "tr-big-rehberi",
             "tr-kvkk",
             "uk-cyber-essentials",
@@ -1391,14 +1431,17 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "Business continuity policy",
             "Change management policy",
             "Cryptography and key management policy",
-            "Data classification policy",
             "Data protection policy",
             "Incident response policy",
+            "Information classification and handling policy",
             "Information security policy",
             "Logging and monitoring policy",
+            "Personal data breach response plan",
+            "Personal data storage and disposal policy",
             "Physical and environmental security policy",
             "Remote working policy",
             "Risk management policy",
+            "Special categories of personal data security policy",
             "Supplier security policy"
         ]
     );
@@ -1659,6 +1702,239 @@ async fn framework_pack_imports_validate_long_chain_and_enforce_body_limit() {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
+    use base64::Engine;
+    use open_compliance_controls::framework_packs::publisher::fixtures;
+
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let body = |request_id: &str, publisher: &str, bytes: &[u8]| {
+        json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": request_id,
+            "format": "publisher",
+            "publisher": publisher,
+            "content": base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    };
+
+    let c5 = fixtures::c5_archive();
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(body("preview-c5", "bsi_c5", &c5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["problems"], json!([]));
+    assert_eq!(preview["framework"], "bsi-c5");
+    assert_eq!(preview["edition"], "2026-en-1.0.2");
+    assert_eq!(preview["requirements"].as_array().unwrap().len(), 5);
+
+    for (request_id, publisher, bytes, framework, count) in [
+        (
+            "import-iso",
+            "iso_iec_42001",
+            fixtures::iso_42001_epub(),
+            "iso-iec-42001",
+            32,
+        ),
+        ("import-c5", "bsi_c5", c5.clone(), "bsi-c5", 3),
+        (
+            "import-isa",
+            "vda_isa",
+            fixtures::isa_workbook(),
+            "vda-isa",
+            4,
+        ),
+    ] {
+        let (status, imported) = call(
+            &app,
+            &format!("{PACKS}/imports"),
+            Some(&operator),
+            Some(body(request_id, publisher, &bytes)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+        assert_eq!(imported["pack"]["origin"], "custom");
+        assert_eq!(imported["pack"]["framework"], framework);
+        assert_eq!(imported["pack"]["requirementCount"], count);
+        assert!(
+            imported["pack"]["licenceNote"]
+                .as_str()
+                .unwrap()
+                .contains("Read from the operator's own copy"),
+            "{imported}"
+        );
+    }
+
+    // A file that is not the publisher's names the part it could not read; bad base64 is malformed.
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(body("preview-wrong", "vda_isa", &c5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["problems"],
+        json!([{"code": "unreadable_publisher_file", "line": null, "identifier": null, "field": "ISA workbook"}])
+    );
+    let mut broken = body("preview-broken", "bsi_c5", &c5);
+    broken["content"] = json!("not base64!");
+    let (status, preview) = call(
+        &app,
+        &format!("{PACKS}/imports/preview"),
+        Some(&operator),
+        Some(broken),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["problems"][0]["code"], "malformed_file");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn crosswalks_list_linked_requirements_and_their_controls_without_counting_them() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let csf = "/api/framework-packs/shipped/nist-csf/2.0";
+    let sp80053 = "/api/framework-packs/shipped/nist-sp-800-53/r5-5.2.0";
+    for (path, request) in [(csf, "activate-csf"), (sp80053, "activate-53")] {
+        let (status, body) = call(
+            &app,
+            &format!("{path}/activation"),
+            Some(&operator),
+            Some(activation(&workspace, request, true)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"control",
+            "title":"Account lifecycle","objective":"Accounts are managed.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let (status, mapped) = call(
+        &app,
+        &format!("{sp80053}/mappings"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-ac2",
+            "requirementIdentifier":"AC-2","controlId":control}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+
+    // CSF PR.AA-01 lists SP 800-53 AC-2 with its control, and NIS2 (inactive) without any.
+    let path = format!("{csf}/requirements/PR.AA-01/crosswalks");
+    let (status, read) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let linked = read["linked"].as_array().unwrap();
+    let ac2 = linked
+        .iter()
+        .find(|item| item["framework"] == "nist-sp-800-53" && item["identifier"] == "AC-2")
+        .unwrap();
+    assert_eq!(ac2["active"], true);
+    assert_eq!(ac2["name"], "NIST SP 800-53 Rev. 5");
+    assert_eq!(
+        ac2["controls"],
+        json!([{"controlId": control, "title": "Account lifecycle"}])
+    );
+    let source = &read["sources"][ac2["sources"][0].as_u64().unwrap() as usize];
+    assert_eq!(source["publisher"], "NIST");
+    assert!(linked.iter().any(|item| item["framework"] == "eu-nis2"
+        && item["active"] == false
+        && item["controls"] == json!([])));
+
+    // The link never counts: PR.AA-01 itself still has no control.
+    let (_, view) = call(&app, &format!("{csf}/requirements"), Some(&operator), None).await;
+    assert_eq!(requirement(&view, "PR.AA-01")["state"], "no_control");
+
+    // A requirement no crosswalk names lists nothing; unknown and inactive answer as elsewhere.
+    let (status, none) = call(
+        &app,
+        &format!("{sp80053}/requirements/PM-32/crosswalks"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{none}");
+    assert_eq!(
+        (none["linked"].clone(), none["sources"].clone()),
+        (json!([]), json!([]))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{csf}/requirements/XX-99/crosswalks"),
+            Some(&operator),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{ISO}/requirements/A.5.15/crosswalks"),
+            Some(&operator),
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&app, &path, Some(&reviewer), None).await,
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
+    );
+}
+
 async fn delete_call(app: &axum::Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     use axum::{
         body::{Body, to_bytes},
@@ -1833,10 +2109,10 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
         ("framework_requirement_mappings", "mapped_at"),
         ("control_manual_evidence", "recorded_at"),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET {column} = statement_timestamp() - make_interval(days => 40)
              WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .execute(&pool)
         .await

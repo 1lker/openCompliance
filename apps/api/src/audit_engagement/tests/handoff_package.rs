@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{io::Cursor, sync::Arc};
 
 use axum::http::Method;
@@ -209,7 +210,7 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
     let (status, first, header) = f.export(&f.auditor, "auditor").await;
     assert_eq!(status, StatusCode::OK);
     let first_manifest = manifest(&first);
-    let first_digest = format!("sha256:{:x}", Sha256::digest(&files(&first)[0].1));
+    let first_digest = format!("sha256:{}", hex_lower(Sha256::digest(&files(&first)[0].1)));
     assert_eq!(header.as_deref(), Some(first_digest.as_str()));
     assert_eq!(first_manifest.exported_by.member_id, "auditor");
     assert_eq!(
@@ -908,7 +909,7 @@ async fn the_package_carries_active_reports_without_membership_state() {
 }
 
 fn sha256_prefixed(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 async fn send_raw(
@@ -1094,7 +1095,7 @@ async fn tombstone_document_version(pool: &PgPool, workspace: &str, document_id:
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 20, "{preview}");
+    assert_eq!(sections.len(), 23, "{preview}");
     assert!(sections.get("vendors").is_none(), "{preview}");
     assert!(sections.get("vendorIds").is_none(), "{preview}");
     assert!(handoff.get("vendors").is_none(), "{handoff}");
@@ -1147,6 +1148,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         })
         .count();
 
+    // A package without released populations leaves the list out.
+    let populations = handoff
+        .get("populations")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let expected_sections = json!({
         "checks": active_checks,
         "reports": active_reports,
@@ -1185,6 +1192,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
             .len(),
         "feedback": handoff["feedback"].as_array().unwrap().len(),
         "auditTeam": handoff["auditTeam"].as_array().unwrap().len(),
+        "populations": populations.len(),
+        "populationSamples": populations
+            .iter()
+            .map(|population| population["sampleCount"].as_u64().unwrap())
+            .sum::<u64>(),
+        "requests": handoff.get("requests").and_then(Value::as_array).map_or(0, Vec::len),
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);

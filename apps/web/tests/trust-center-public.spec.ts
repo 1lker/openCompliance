@@ -122,6 +122,7 @@ function createTrustCenterHarness() {
         sizeBytes: doc.bytes.length,
         publishedAt: doc.publishedAt,
         downloadPath: `/api/public/trust-center/${SLUG}/documents/${doc.id}/download`,
+        access: "public" as const,
         ...(extraDocumentAttribution
           ? {
             publishedBy: doc.publishedBy,
@@ -150,6 +151,11 @@ function createTrustCenterHarness() {
       documents: activeDocuments,
       subprocessorsEnabled,
       subprocessors: liveSubprocessors,
+      frameworks: [],
+      ndaRequired: false,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
     };
   }
 

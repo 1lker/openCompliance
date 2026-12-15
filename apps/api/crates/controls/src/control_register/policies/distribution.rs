@@ -1,6 +1,7 @@
 //! Policy distribution settings, target audience rules, acknowledgement rounds,
 //! automatic material-revision reissue, periodic renewal, reassignment, and exports (IAN-63).
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -701,7 +702,7 @@ pub fn request_fingerprint<T: Serialize>(domain: &str, payload: &T) -> Result<St
     hasher.update(domain.as_bytes());
     hasher.update(b"\0");
     hasher.update(bytes);
-    Ok(format!("sha256:{:x}", hasher.finalize()))
+    Ok(format!("sha256:{}", hex_lower(hasher.finalize())))
 }
 
 /// Serializes concurrent requests sharing the same `(workspace_id, actor_member_id, scope_kind,
@@ -2822,13 +2823,13 @@ async fn load_overview_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let settings = sqlx::query_as::<_, SettingsRow>(&format!(
+    let settings = sqlx::query_as::<_, SettingsRow>(sqlx::AssertSqlSafe(format!(
         "SELECT s.due_days, s.renewal_interval_months, s.updated_at, s.updated_by_member_id,
                 {} AS updated_by
          FROM policy_distribution_settings s
          WHERE s.workspace_id = $1 AND s.policy_id = $2",
         person_sql!("s.workspace_id", "s.updated_by_member_id")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(policy_id)
     .fetch_optional(&mut *connection)
@@ -2886,12 +2887,12 @@ async fn load_overview_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut round_rows = sqlx::query_as::<_, RoundSummaryRow>(&format!(
+    let mut round_rows = sqlx::query_as::<_, RoundSummaryRow>(sqlx::AssertSqlSafe(format!(
         "{ROUND_SUMMARY_SELECT}
          AND ($3::bigint IS NULL OR rd.id < $3)
          ORDER BY rd.round_number DESC, rd.id DESC
          LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(policy_id)
     .bind(before)
@@ -2911,12 +2912,12 @@ async fn load_overview_in_tx(
         round_rows.into_iter().map(Into::into).collect();
 
     let latest_open: Option<PolicyDistributionRoundSummary> =
-        sqlx::query_as::<_, RoundSummaryRow>(&format!(
+        sqlx::query_as::<_, RoundSummaryRow>(sqlx::AssertSqlSafe(format!(
             "{ROUND_SUMMARY_SELECT}
              AND rd.closed_at IS NULL
              ORDER BY rd.round_number DESC, rd.id DESC
              LIMIT 1"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(policy_id)
         .fetch_optional(&mut *connection)
@@ -2974,15 +2975,16 @@ async fn load_round_detail_in_tx(
     round_id: i64,
     filter: RoundDetailFilter<'_>,
 ) -> Result<PolicyDistributionRoundDetail, AppError> {
-    let summary_row =
-        sqlx::query_as::<_, RoundSummaryRow>(&format!("{ROUND_SUMMARY_SELECT} AND rd.id = $3"))
-            .bind(&member.workspace_id)
-            .bind(policy_id)
-            .bind(round_id)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(not_found)?;
+    let summary_row = sqlx::query_as::<_, RoundSummaryRow>(sqlx::AssertSqlSafe(format!(
+        "{ROUND_SUMMARY_SELECT} AND rd.id = $3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(policy_id)
+    .bind(round_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     let policy_title: String = sqlx::query_scalar(
         "SELECT draft.title
@@ -3084,8 +3086,9 @@ async fn load_round_detail_in_tx(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut snapshot_history = sqlx::query_as::<_, PolicyDistributionEvent>(&format!(
-        "SELECT e.id::text AS id,
+    let mut snapshot_history =
+        sqlx::query_as::<_, PolicyDistributionEvent>(sqlx::AssertSqlSafe(format!(
+            "SELECT e.id::text AS id,
                 e.round_id::text AS round_id,
                 e.recipient_id::text AS recipient_id,
                 e.kind,
@@ -3100,15 +3103,15 @@ async fn load_round_detail_in_tx(
            AND ($3::bigint IS NULL OR e.id < $3)
          ORDER BY e.id DESC
          LIMIT $4",
-        person_sql!("e.workspace_id", "e.actor_member_id")
-    ))
-    .bind(&member.workspace_id)
-    .bind(round_id)
-    .bind(filter.history_before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+            person_sql!("e.workspace_id", "e.actor_member_id")
+        )))
+        .bind(&member.workspace_id)
+        .bind(round_id)
+        .bind(filter.history_before)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let next_history_before = if snapshot_history.len() > PAGE_SIZE {
         snapshot_history.truncate(PAGE_SIZE);
