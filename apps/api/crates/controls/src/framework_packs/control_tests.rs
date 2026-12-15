@@ -33,6 +33,18 @@ pub struct RequirementPath {
     identifier: String,
 }
 
+impl RequirementPath {
+    /// The origin, framework, edition and requirement identifier.
+    pub(crate) fn parts(&self) -> (Origin, &str, &str, &str) {
+        (
+            self.origin,
+            &self.framework,
+            &self.edition,
+            &self.identifier,
+        )
+    }
+}
+
 /// A mapped control that a test checks.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

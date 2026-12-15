@@ -24,6 +24,7 @@ import { policyRecordHref } from "../policies/policyRoute";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
 import RequirementControlTests from "./RequirementControlTests";
+import RequirementCrosswalks from "./RequirementCrosswalks";
 import RequirementLevels from "./RequirementLevels";
 import {
   REQUIREMENT_FACETS,
@@ -919,6 +920,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
           canOpenControls={canOpenControls}
           peekedControlId={!narrow ? peekedControlId : undefined}
           onOpenControl={canOpenControls && !narrow ? (controlId, opts) => openControlPeek(controlId, opts) : undefined} />
+      )}
+      {selected.state !== "section" && pack.origin === "shipped" && (
+        <RequirementCrosswalks access={access} pack={pack} identifier={selected.identifier}
+          controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
       )}
     </ContentStack>
   ) : undefined;

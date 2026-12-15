@@ -1010,6 +1010,54 @@ test("a requirement lists the tests of its mapped controls apart from its automa
   await expect(page.getByRole("heading", { level: 1, name: control.title })).toBeVisible();
 });
 
+test("a requirement lists what the publishers' crosswalks link it to in other frameworks, for information only", async ({ page }) => {
+  await mockSession(page);
+  const state = { isoActive: true, mapped: false, writes: [] as unknown[] };
+  await mockPackRoutes(page, state);
+  await mockConnectorCoverage(page);
+  const reads: string[] = [];
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements/*/crosswalks", (route) => {
+    const identifier = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2) ?? "");
+    reads.push(identifier);
+    if (identifier !== "A.5.15") return route.fulfill({ json: { access: operator, linked: [], sources: [] } });
+    return route.fulfill({ json: { access: operator, sources: [
+      { publisher: "NIST", title: "SP 800-53 Rev. 5 to ISO/IEC 27001:2022 mapping", sourceUrl: "https://csrc.nist.gov/example",
+        licence: "U.S. Government work.", note: "Not a statement of equivalence." },
+      { publisher: "ENISA", title: "NIS2 mapping table", sourceUrl: "https://www.enisa.europa.eu/example",
+        licence: "© ENISA.", note: "Advisory." },
+    ], linked: [
+      { framework: "nist-sp-800-53", edition: "r5-5.2.0", name: "NIST SP 800-53 Rev. 5", identifier: "AC-2", title: "Account Management",
+        active: true, controls: [{ controlId: inventory.id, title: inventory.title }], sources: [0] },
+      { framework: "nist-sp-800-53", edition: "r5-5.2.0", name: "NIST SP 800-53 Rev. 5", identifier: "AC-3", title: "Access Enforcement",
+        active: true, controls: [], sources: [0] },
+      { framework: "eu-nis2", edition: "2022-2555-2024-2690", name: "NIS2", identifier: "CIR-11.1", title: "Access control policy",
+        active: false, controls: [], sources: [1] },
+    ] } });
+  });
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
+  const region = page.getByRole("region", { name: "Linked in other frameworks" });
+  await expect(region).toBeVisible();
+  await expect(region).toContainText("never counts as met");
+  const rows = region.getByRole("list", { name: "Linked requirements" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByRole("link", { name: "AC-2 Account Management" }))
+    .toHaveAttribute("href", /pack=shipped%2Fnist-sp-800-53%2Fr5-5\.2\.0&requirement=AC-2/);
+  await expect(rows.nth(0).getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls/${inventory.id}`);
+  await expect(rows.nth(0)).toContainText("No control mapped");
+  await expect(rows.nth(1)).toContainText("Not active in this workspace");
+  await expect(rows.nth(1)).toContainText("CIR-11.1 Access control policy");
+  await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
+  await expect(region.getByRole("link", { name: "NIS2 mapping table" })).toHaveAttribute("href", "https://www.enisa.europa.eu/example");
+  // The link never maps a control here.
+  await expect(page.getByRole("region", { name: "Mapped controls" }).getByText("No control mapped")).toBeVisible();
+
+  // A requirement no crosswalk names shows no section.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.16");
+  await expect(page.getByRole("heading", { name: /A\.5\.16/ })).toBeVisible();
+  await expect.poll(() => reads.includes("A.5.16")).toBe(true);
+  await expect(region).toHaveCount(0);
+});
+
 test("tests of mapped controls that cannot be read say so with Retry, and a failed refresh keeps what they showed", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
