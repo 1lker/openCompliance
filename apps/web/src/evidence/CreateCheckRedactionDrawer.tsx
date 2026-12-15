@@ -1,6 +1,4 @@
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +19,7 @@ import {
   checkRedactionKeys,
   createCheckRevisionRedaction,
 } from "./redactionTransport";
+import { FoldedRows } from "../ui/layout";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
@@ -190,10 +189,7 @@ export function CreateCheckRedactionDrawer({
         ))}
       </CheckboxList>
 
-      <Collapsible
-        defaultIsOpen={false}
-        trigger={<Text as="span" type="label">Other fields to hide</Text>}
-      >
+      <FoldedRows label="Other fields to hide">
         <TextInput
           label="Other fields to hide"
           isLabelHidden
@@ -203,7 +199,7 @@ export function CreateCheckRedactionDrawer({
           onChange={setCustomFields}
           isDisabled={busy}
         />
-      </Collapsible>
+      </FoldedRows>
 
       <TextArea
         label="Reason"

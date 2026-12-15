@@ -691,13 +691,13 @@ test(
     const pagedUntouched = await openPinDialog();
     await pagedUntouched
       .getByRole("navigation", { name: "Audit engagement pages" })
-      .getByRole("button", { name: "Go to next page" })
+      .getByRole("button", { name: "Next page" })
       .click();
     await expect(pagedUntouched.getByRole("combobox", { name: /^Audit engagement/ })).toBeVisible();
     await expect(
       pagedUntouched
         .getByRole("navigation", { name: "Audit engagement pages" })
-        .getByRole("button", { name: "Go to previous page" }),
+        .getByRole("button", { name: "Previous page" }),
     ).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(pagedUntouched).toBeHidden();
@@ -710,13 +710,13 @@ test(
     await redactBox.check();
     await pagedReverted
       .getByRole("navigation", { name: "Audit engagement pages" })
-      .getByRole("button", { name: "Go to next page" })
+      .getByRole("button", { name: "Next page" })
       .click();
     await expect(pagedReverted.getByRole("combobox", { name: /^Audit engagement/ })).toBeVisible();
     await expect(
       pagedReverted
         .getByRole("navigation", { name: "Audit engagement pages" })
-        .getByRole("button", { name: "Go to previous page" }),
+        .getByRole("button", { name: "Previous page" }),
     ).toBeEnabled();
     await page.keyboard.press("Escape");
     await expect(pagedReverted).toBeHidden();
@@ -726,14 +726,14 @@ test(
     const pagedEdited = await openPinDialog();
     await pagedEdited
       .getByRole("navigation", { name: "Audit engagement pages" })
-      .getByRole("button", { name: "Go to next page" })
+      .getByRole("button", { name: "Next page" })
       .click();
     const engagementCombo = pagedEdited.getByRole("combobox", { name: /^Audit engagement/ });
     await expect(engagementCombo).toBeVisible();
     await expect(
       pagedEdited
         .getByRole("navigation", { name: "Audit engagement pages" })
-        .getByRole("button", { name: "Go to previous page" }),
+        .getByRole("button", { name: "Previous page" }),
     ).toBeEnabled();
     await engagementCombo.click();
     await page.getByRole("option", { name: /ISO 27001 Surveillance 2026/ }).click();

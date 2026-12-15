@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
@@ -8,7 +8,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { ContentStack, Facts, FilterBar, InlineFacts, PageFailure, RequirementCode, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  Facts,
+  FilterBar,
+  InlineFacts,
+  PageFailure,
+  RequirementCode,
+  TightStack,
+} from "../ui/layout";
 import { DateText } from "../ui/DateText";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -154,7 +163,7 @@ export function InactivePackPreviewBody({
         {preview.isPending && !preview.data ? (
           <RegionSkeleton label="Loading requirements preview" rows={6} />
         ) : unavailable && !preview.data ? (
-          <EmptyState
+          <AstryxEmptyState
             headingLevel={3}
             isCompact
             title="Framework unavailable"
@@ -169,11 +178,12 @@ export function InactivePackPreviewBody({
           />
         ) : totalCount === 0 ? (
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No requirements"
-            description="This framework pack does not list any requirements."
-          />
+            variant="first-use"
+            placement="region"
+            hint="This framework pack does not list any requirements."
+          >
+            No requirements
+          </EmptyState>
         ) : (
           <ContentStack>
             <FilterBar
@@ -195,7 +205,7 @@ export function InactivePackPreviewBody({
               />
             </FilterBar>
             {items.length === 0 ? (
-              <EmptyState
+              <AstryxEmptyState
                 headingLevel={3}
                 isCompact
                 title="No requirements match"

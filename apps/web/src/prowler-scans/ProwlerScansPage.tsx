@@ -7,13 +7,13 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
   ActionLink,
   Actions,
   ContentStack,
-  CursorPagination,
   type FactItem,
   Facts,
   InlineFact,
@@ -30,6 +30,7 @@ import {
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { connectorsViewTabs } from "../connectors/ConnectorsShell";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -545,11 +546,12 @@ export function ProwlerScansPage({
                   columns={columns}
                   isOneColumnList
                   pagination={(route.page > 1 || nextAfter !== null) ? (
-                    <CursorPagination
+                    <Pager
                       label="Prowler scan pages"
                       page={route.page}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={rows.length}
                       hasMore={nextAfter !== null}
-                      onChange={() => undefined}
                       getPageHref={getPageHref}
                       isDisabled={!scans.settled}
                     />

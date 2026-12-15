@@ -6,12 +6,13 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Observation, WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { TEXT_MAX } from "../shared/limits";
+import { API_LIMITS, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, DividerRows, InlineRow, TightStack, TimelineEntry } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { MessagePicker } from "./MessageTemplates";
 import { FollowUpResponseList } from "./FollowUpResponseList";
 import { FollowUpTargetText } from "./FollowUpTargetText";
 import { nextAttempt, resolveFollowUpTarget } from "./selectors";
@@ -281,7 +282,9 @@ function FollowUpCard({
         <form onSubmit={(event) => void submitResolve(event)}>
           <ContentStack>
             <FormLayout defaultOptionality="required">
-              <TextInput
+              <MessagePicker value={resolutionNote} onChange={setResolutionNote} busy={busy} limit={API_LIMITS.reviewMessageMax} />
+              <TextArea
+                maxLength={API_LIMITS.reviewMessageMax}
                 label="Resolution note"
                 isOptional
                 description="Optional note confirming how the follow-up was verified."

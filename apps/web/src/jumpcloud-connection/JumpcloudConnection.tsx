@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -20,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -730,11 +730,13 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       {!details && (!disconnected || !run) && (
         <EmptyState
           headingLevel={2}
-          title={disconnected ? "No active JumpCloud connection" : "Connect JumpCloud"}
-          description={disconnected
+          variant="first-use"
+          hint={disconnected
             ? "Reconnect JumpCloud first, then connect again to read the API key from the server file and resume tests."
             : "Connect reads the administrator API key from the server's configured file, verifies your JumpCloud organization and seals the key at rest."}
-        />
+        >
+          {disconnected ? "No active JumpCloud connection" : "Connect JumpCloud"}
+        </EmptyState>
       )}
 
       {(details || run) && (

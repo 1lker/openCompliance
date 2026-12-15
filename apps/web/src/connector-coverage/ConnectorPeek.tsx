@@ -7,6 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
+import { serverHealthHref } from "../settings/links";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { CommaList, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
@@ -191,7 +192,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
           <InlineRow>
             <Link href={setupGuideHref(connector.provider)} isExternalLink>Setup guide</Link>
             {!lacksViewCapability(access, "setup-check") && (
-              <Link href={workspaceHref("setup-check")}>Open Workspace settings</Link>
+              <Link href={serverHealthHref}>Open Workspace settings</Link>
             )}
           </InlineRow>
         </MetadataListItem>

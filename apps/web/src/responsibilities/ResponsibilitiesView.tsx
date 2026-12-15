@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,7 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
+import { EmptyState, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -366,11 +365,12 @@ export default function ResponsibilitiesView({
           />
         ) : (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No changes yet"
-            description="Name a holder above. Each change is kept here with its date, for your auditor."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Name a holder above. Each change is kept here with its date, for your auditor."
+          >
+            No changes yet
+          </EmptyState>
         )}
       </Region>
     </Page>

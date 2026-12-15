@@ -131,8 +131,8 @@ test("PageSkeleton and SigningKeySection RegionSkeleton draw bars with no animat
     await expectStaticSkeletons(main, { minCount: 6 });
     await expectPlaceholderPulses(main);
 
-    // Once setup probes land, SigningKeySection renders its own RegionSkeleton while signing keys load.
     setupGate.resolve();
+    await page.goto("/settings/workspace?section=audits");
     const signingRegion = page.getByRole("region", { name: "Audit handoff signing", exact: true });
     await expect(signingRegion).toBeVisible();
     await expect(signingRegion.getByRole("status", { name: "Loading signing keys", exact: true })).toBeAttached();

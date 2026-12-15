@@ -931,6 +931,21 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
             .await,
         (StatusCode::OK, fixed.clone())
     );
+    let regression = json!({
+        "workspaceId": w, "memberId": "operator", "requestId": "regression-after-verification",
+        "title": "Recurring storage finding", "scope": "Synthetic storage",
+        "testerMemberId": "tester", "remediationOwnerMemberId": "operator", "regressionOf": finding
+    });
+    assert_eq!(
+        f.call(
+            "/api/external-findings",
+            &operator,
+            Some(regression.clone())
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
     // Until verified, a missing version still answers not found; once verified, another version is refused.
     let (status, _) = f
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
@@ -959,6 +974,21 @@ async fn findings_and_noted_exceptions_close_only_with_fix_evidence() {
         .call(&route, &operator, Some(fix(&w, &document.to_string(), 2)))
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
+
+    let (status, recurrence) = f
+        .call("/api/external-findings", &operator, Some(regression))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recurrence}");
+    assert_ne!(recurrence["id"], finding);
+    let (_, previous) = f
+        .call(
+            &format!("/api/external-findings/{finding}"),
+            &operator,
+            None,
+        )
+        .await;
+    assert_eq!(previous["recurrences"][0]["id"], recurrence["id"]);
+    assert_eq!(previous["recurrences"][0]["earlier"], false);
 
     // An auditor's "exception noted" disposition gets a task; an accepted check does not.
     let noted = f

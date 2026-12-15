@@ -81,3 +81,18 @@ test("an empty inbox says what shows here and links to notification settings", {
   await expect(page.getByText("Nothing here yet. Events you chose to see in the app will show here.")).toBeVisible();
   await expect(page.getByRole("link", { name: "notification settings" })).toHaveAttribute("href", "/settings/notifications");
 });
+
+test("Open takes approval notifications to the record without making a decision", { tag: "@matrix" }, async ({ page }) => {
+  const state = await mockInbox(page, [
+    { ...item(2, "Check access", "approvals", null, "/changes/2"), event: "approval_requested" },
+    { ...item(1, "Review policy", "approvals", null, "/policies/49"), event: "policy_approval_requested" },
+  ]);
+  await page.route("**/api/changes/2", (route) => route.fulfill({ status: 404, json: {} }));
+  const rows = page.getByRole("list", { name: "Inbox" });
+  await page.goto("/inbox");
+  await expect(rows.getByRole("button", { name: /^Open:/ })).toHaveCount(2);
+  await expect(rows.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  await rows.getByRole("button", { name: "Open: Check access" }).press("Enter");
+  await expect(page).toHaveURL(/\/changes\/2$/);
+  await expect.poll(() => state.reads).toEqual([{ ids: [2] }]);
+});

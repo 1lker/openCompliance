@@ -4,9 +4,11 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { ContentStack, CursorPagination, DividerRows, Facts, PageFailure, TimelineEntry } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, PageFailure, TimelineEntry } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { ActivityLifecycleText } from "./ProcessingActivityStatus";
@@ -244,9 +246,11 @@ export default function ProcessingActivityRevisions({
       ) : null}
 
       {showPagination && (
-        <CursorPagination
+        <Pager
           label="Revision history pages"
           page={page}
+          pageSize={REGISTER_PAGE_SIZE}
+          itemCount={revisions.length}
           hasMore={hasMore}
           isDisabled={!settled}
           onChange={goTo}

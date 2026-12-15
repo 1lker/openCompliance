@@ -47,6 +47,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("finding_template_created", "Message template created"),
+    ("finding_template_updated", "Message template updated"),
+    ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
@@ -285,6 +288,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_turned_off", "Connector turned off"),
     ("connector_turned_on", "Connector turned on"),
     ("gdpr_profile_updated", "GDPR role updated"),
+    ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
     (

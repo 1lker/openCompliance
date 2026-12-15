@@ -416,7 +416,9 @@ fn dated_evidence(
                 daterange(pin.evidence_on,pin.evidence_on,'[]'),
                 pin.evidence_on, TRUE
          FROM control_document_pins pin
-         WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}"
+         WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}
+           AND {}",
+        super::APPLICABLE_PIN
     )
 }
 

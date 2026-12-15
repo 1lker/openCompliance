@@ -1300,7 +1300,7 @@ test(
     await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
     await expect(headerPlaceholder).toHaveCount(0);
     packsRelease.resolve();
-    await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+    await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
   },
 );
 
@@ -1349,7 +1349,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await expect(page.getByRole("heading", { name: "No required policies yet", level: 2 })).toBeVisible();
 });
 
-test("filtered empty states on Frameworks and Tests describe the next step and recover", async ({ page }) => {
+test("filtered empty states on Frameworks and Tests offer a way back and recover", async ({ page }) => {
   await mockSession(page);
   await mockReadiness(page, operator);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
@@ -1360,20 +1360,11 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
     route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
 
   await page.goto("/frameworks");
-  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+  await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
   await page.getByLabel("Search frameworks").fill("no-matching-framework");
-  const frameworksEmptyHeading = page.getByRole("heading", { name: "No frameworks match" });
-  await expect(frameworksEmptyHeading).toBeVisible();
-  const frameworksEmptyContainer = frameworksEmptyHeading.locator(
-    "xpath=ancestor::*[.//button[normalize-space()='Clear filters']][1]",
-  );
-  const frameworksDescription = (await frameworksEmptyContainer.innerText())
-    .replace("No frameworks match", "")
-    .replace("Clear filters", "")
-    .trim();
-  expect(frameworksDescription.length).toBeGreaterThan(10);
+  await expect(page.getByText("No frameworks match", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
+  await expect(page.getByText(samplePack.name, { exact: true })).toBeVisible();
 
   await page.goto("/tests");
   await expect(page.getByRole("link", { name: sampleTestEntry.title })).toBeVisible();

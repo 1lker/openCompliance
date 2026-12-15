@@ -924,6 +924,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
       documentsNotShared: 0,
       decision: body.decision as VendorReview["decision"],
       decisionNotes: (body.notes as string | null) ?? null,
+      publicSignals: null,
       findings: bodyFindings.map((item, idx) => ({
         id: String(700 + idx),
         title: item.title,
@@ -1350,6 +1351,7 @@ test("Medium-tier review accepts in-app questionnaire draft answers without uplo
       documentsNotShared: 0,
       decision: body.decision as VendorReview["decision"],
       decisionNotes: (body.notes as string | null) ?? null,
+      publicSignals: null,
       findings: [],
       recordedAt: "2026-12-10T10:00:00Z",
     };
@@ -1408,6 +1410,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
     documentsNotShared: 0,
     decision: "continue",
     decisionNotes: null,
+    publicSignals: null,
     findings: [],
     recordedAt: "2026-11-20T10:00:00Z",
   };
@@ -2255,6 +2258,7 @@ test("downgrading a vendor from High/personal to Medium/internal drops out-of-sc
       documentsNotShared: 0,
       decision: body.decision as VendorReview["decision"],
       decisionNotes: (body.notes as string | null) ?? null,
+      publicSignals: null,
       findings: [],
       recordedAt: "2026-12-10T10:10:00Z",
     };

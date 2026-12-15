@@ -85,7 +85,7 @@ const evidenceDemo = async (page: Page, count: number) => {
     const seen = window as unknown as { checkUnavailableSeen: boolean };
     seen.checkUnavailableSeen = false;
     new MutationObserver(() => {
-      if (document.body?.textContent?.includes("Check unavailable")) seen.checkUnavailableSeen = true;
+      if (document.body?.textContent?.includes("Check not found")) seen.checkUnavailableSeen = true;
     }).observe(document, { subtree: true, childList: true, characterData: true });
   });
   await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -133,7 +133,7 @@ test("pages Evidence, opens off-page checks by URL, and falls back to the newest
   expect(summaryReads.every((url) => !url.searchParams.has("limit"))).toBe(true);
   expect(requests.some((url) => url.pathname === "/api/checks")).toBe(false);
 
-  // 2. Opens a check by URL when it is not on the first page, and marks missing check IDs unavailable.
+  // 2. Opens a check by URL when it is not on the first page, and marks missing check IDs not found.
   const farId = checkId(900);
   await page.goto(`/?view=evidence&check=${farId}`);
   await expect(page.getByRole("heading", { name: "Change approval 0900", exact: true })).toBeVisible();
@@ -145,7 +145,7 @@ test("pages Evidence, opens off-page checks by URL, and falls back to the newest
   expect(requests.some((url) => url.pathname === "/api/checks")).toBe(false);
 
   await page.goto("/?view=evidence&check=check-9999");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
 
   // 3. Malformed page cursor falls back to the newest page.
   await page.goto("/?view=evidence&afterId=check-0010&afterCheckedAt=not-a-date");
@@ -189,7 +189,7 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
   await expect(page).toHaveURL((url) => url.searchParams.get("check") === second);
   await expect(checkRows(page)).toHaveCount(3);
   await expect(checkRows(page).nth(1)).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("heading", { name: "Check unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Check not found" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Change approval 0001", level: 2, exact: true })).toHaveCount(0);
   detail.release();
 
@@ -208,11 +208,11 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
   await checkRows(page).nth(2).click();
   await missing.reached;
   await expect(checkRows(page)).toHaveCount(3);
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toHaveCount(0);
   expect(await checkUnavailableSeen(page)).toBe(false);
   missing.release();
 
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
 
   // 3. Keeps the list and shows a localized detail error when reading another check fails, and Retry reads it again.
   await page.goto("/?view=evidence");
@@ -227,7 +227,7 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
   await expect(checkRows(page)).toHaveCount(3);
   await expect(checkRows(page).nth(1)).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "Could not load check", level: 2, exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Check unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Check not found" })).toHaveCount(0);
 
   failing = false;
   await page.getByRole("button", { name: "Retry" }).click();
