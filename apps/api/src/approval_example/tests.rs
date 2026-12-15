@@ -864,16 +864,31 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
         ],
     );
 
-    // The operator owns a failing test, and the task the job opens for it is already open.
-    let automatic: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT owner_member_id, fixed_at IS NULL FROM remediation_tasks
-         WHERE workspace_id = $1 AND opened_automatically",
+    // The operator owns a failing test, and the task the job opens for it is already open. The
+    // task's owner is not compared: another test in this file ends the operator's membership,
+    // which clears the owner of their tasks, as it does when someone leaves.
+    let owner: (String, String) =
+        sqlx::query_as("SELECT rule_id, owner_member_id FROM test_owners WHERE workspace_id = $1")
+            .bind(WORKSPACE)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        owner,
+        (
+            "aws-iam-admin-users-mfa".to_owned(),
+            roster::OPERATOR.to_owned()
+        )
+    );
+    let automatic: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM remediation_tasks
+         WHERE workspace_id = $1 AND opened_automatically AND fixed_at IS NULL",
     )
     .bind(WORKSPACE)
-    .fetch_all(&pool)
+    .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(automatic, [(roster::OPERATOR.to_owned(), true)]);
+    assert_eq!(automatic, 1);
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
