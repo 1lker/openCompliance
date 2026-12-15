@@ -473,6 +473,7 @@ pub async fn update(
     Ok(Json(task))
 }
 
+#[derive(FromRow)]
 struct Open {
     owner_member_id: String,
     due_on: NaiveDate,
@@ -484,30 +485,23 @@ struct Open {
 /// Locks task `id` for a closing step. A member whose contribution reaches only their own work
 /// reads another member's task as missing.
 async fn lock_open(db: &mut PgConnection, member: &Member, id: i64) -> Result<Open, AppError> {
-    let row: Option<(String, NaiveDate, AdHocRepeat, Option<AdHocOutcome>, Option<String>)> =
-        sqlx::query_as(
-            "SELECT owner_member_id, due_on, repeat, outcome, closure_note FROM ad_hoc_tasks
-             WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_optional(&mut *db)
-        .await
-        .map_err(database_unavailable)?;
-    let (owner_member_id, due_on, repeat, outcome, closure_note) = row.ok_or_else(not_found)?;
+    let open: Open = sqlx::query_as(
+        "SELECT owner_member_id, due_on, repeat, outcome, closure_note FROM ad_hoc_tasks
+         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(database_unavailable)?
+    .ok_or_else(not_found)?;
     if member
         .contribution_scope()
-        .is_some_and(|own| own != owner_member_id)
+        .is_some_and(|own| own != open.owner_member_id)
     {
         return Err(not_found());
     }
-    Ok(Open {
-        owner_member_id,
-        due_on,
-        repeat,
-        outcome,
-        closure_note,
-    })
+    Ok(open)
 }
 
 async fn close(
