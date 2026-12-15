@@ -17,7 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, IndentedRow, InlineFacts, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, InlineFacts, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { InlineRowSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -398,15 +398,13 @@ export default function ControlReviews({
                       />
                       <WrittenText as="p">{review.note}</WrittenText>
                       {review.remediationTaskId && (
-                        <IndentedRow>
-                          <ReviewRemediation
-                            access={access}
-                            control={control}
-                            review={review}
-                            onAccessError={onAccessError}
-                            onChanged={onRefreshEvidence}
-                          />
-                        </IndentedRow>
+                        <ReviewRemediation
+                          access={access}
+                          control={control}
+                          review={review}
+                          onAccessError={onAccessError}
+                          onChanged={onRefreshEvidence}
+                        />
                       )}
                     </TightStack>
                   )} />
