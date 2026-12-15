@@ -109,6 +109,7 @@ const PAGED_BY_NUMBER: Record<string, string> = {
 /** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
 const UNPAGED_PER_RECORD: Record<string, string> = {
   "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
+  "/api/audit-engagements/{id}/populations": "the sampling populations an auditor generated for one engagement, each a frozen list",
 };
 
 const shape = (path: string) => path
