@@ -8,8 +8,9 @@ import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
+import RolesSection from "./RolesSection";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
@@ -83,6 +84,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
         </SettingRows>
       </ContentStack>
       {nameDialog}
+      {access.capabilities && meets(access, "workspace_administration:workspace") && <RolesSection access={access} />}
     </>
   );
 }

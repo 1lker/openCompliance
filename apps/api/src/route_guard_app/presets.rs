@@ -4230,3 +4230,120 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         "{queue_after}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn custom_roles_are_scoped_rechecked_on_assignment_and_logged() {
+    const PATH: &str = "/api/workspace/roles";
+    let pool = pool().await;
+    let app = crate::app(state(pool.clone()), Path::new("unused"));
+    let ws = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let owner = sign_in_as(
+        &pool,
+        &app,
+        &ws,
+        "owner",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let admin = sign_in_as(
+        &pool,
+        &app,
+        &ws,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let outside = sign_in_as(
+        &pool,
+        &app,
+        &other,
+        "owner",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let create = json!({"action":"create","name":"Policy decisions",
+        "grants":[{"capability":"approval","reach":"workspace"}]});
+    assert_eq!(
+        call(&app, Method::POST, PATH, &admin, Some(create.clone())).await,
+        wrong_role()
+    );
+    let (status, catalog) = call(&app, Method::POST, PATH, &owner, Some(create)).await;
+    assert_eq!(status, StatusCode::OK);
+    let id = catalog["roles"][0]["id"].as_str().unwrap();
+    let assign = json!({"action":"assign","member":"admin","id":id});
+    let hidden = send(&app, Method::POST, PATH, &outside, Some(assign.clone())).await;
+    assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        hidden,
+        send(
+            &app,
+            Method::POST,
+            PATH,
+            &outside,
+            Some(json!({"action":"assign","member":"admin","id":"missing"}))
+        )
+        .await
+    );
+    assert_eq!(
+        call(&app, Method::POST, PATH, &admin, Some(assign.clone())).await,
+        wrong_role()
+    );
+    assert_eq!(
+        call(&app, Method::POST, PATH, &owner, Some(assign)).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&app, Method::GET, PATH, &admin, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let renewed = sign_in_as(
+        &pool,
+        &app,
+        &ws,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let (_, session) = call(&app, Method::GET, "/api/session", &renewed, None).await;
+    assert!(
+        session["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["capability"] == "approval")
+    );
+    for action in ["remove", "delete"] {
+        let mut body = json!({"action":action,"id":id});
+        if action == "remove" {
+            body["member"] = json!("admin");
+        }
+        assert_eq!(
+            call(&app, Method::POST, PATH, &owner, Some(body)).await.0,
+            StatusCode::OK
+        );
+    }
+    let events = sqlx::query_scalar::<_, String>(
+        "SELECT kind FROM access_events WHERE workspace_id=$1 AND actor_member_id='owner'
+         AND custom_role_change->>'id'=$2 ORDER BY id",
+    )
+    .bind(&ws)
+    .bind(id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            "custom_role_created",
+            "custom_role_assigned",
+            "custom_role_removed",
+            "custom_role_deleted"
+        ]
+    );
+}

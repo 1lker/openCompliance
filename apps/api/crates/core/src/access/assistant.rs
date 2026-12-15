@@ -64,7 +64,7 @@ pub(super) async fn member(
     assistant: &Assistant,
 ) -> Result<Option<Member>, AppError> {
     sqlx::query_as::<_, Member>(concat!(
-        "SELECT m.workspace_id, m.member_id, m.role, m.presets, ",
+        "SELECT m.workspace_id, m.member_id, m.role, m.presets, custom_role_grants(m.workspace_id, m.custom_role_id) AS custom_grants, ",
         crate::profile_display_name_sql!("p"),
         " AS display_name, w.display_name AS workspace_name
          FROM workspace_members m

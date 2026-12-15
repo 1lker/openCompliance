@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 175] {
     [
         Writer {
             name: "record a remediation fix",
@@ -275,6 +275,16 @@ fn writers() -> [Writer; 174] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
+        },
+        Writer {
+            name: "create a custom role",
+            method: Method::POST,
+            path: "/api/workspace/roles",
+            body: |_, _| {
+                json!({"action":"create", "name":"Policy decisions",
+                "grants":[{"capability":"approval", "reach":"workspace"}]})
+            },
+            event: Some("custom_role_created"),
         },
         Writer {
             name: "add a member",
