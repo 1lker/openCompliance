@@ -34,7 +34,7 @@ test("workspace administrators retry, add, edit and confirm deletion of a shared
   const editor = page.getByRole("dialog", { name: /^(Add|Edit) template/ });
   const name = editor.getByRole("textbox", { name: /Template name/ });
   await name.fill("x".repeat(161));
-  await expect(editor.getByText("Use 160 characters or fewer.")).toBeVisible();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
   await name.fill("Scope");
   await editor.getByRole("textbox", { name: /^Message/ }).fill("Confirm scope.");
   await editor.getByRole("button", { name: "Save template" }).click();
