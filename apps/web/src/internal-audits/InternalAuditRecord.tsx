@@ -25,6 +25,7 @@ import {
   ListRow,
   Page,
   PageFailure,
+  DividerRows,
   Rows,
   TightStack,
   useTabPanelIds,
@@ -176,7 +177,7 @@ function InternalAuditHistory({
             <RegionSkeleton label="Loading revision history" rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <Rows kind="log" aria-label="Internal audit revisions">
+              <DividerRows kind="log" aria-label="Internal audit revisions">
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [audit];
                   const byRev = new Map<number, InternalAudit>();
@@ -194,7 +195,7 @@ function InternalAuditHistory({
                     />
                   ));
                 })()}
-              </Rows>
+              </DividerRows>
               {revisions.totalPages > 1 && (
                 <Pagination
                   label="Internal audit revision pages"
