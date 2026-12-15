@@ -1,0 +1,90 @@
+name: Parser fuzzing
+# Runs the import parsers' fuzz targets (scripts/security-scan/fuzz) for a fixed time each week:
+# Prowler JSON, uploaded evidence files, CSV redaction, change record CSV fields, and the
+# migration archives. A crash fails the run and its input is uploaded as an artifact; reproduce it
+# locally as scripts/security-scan.md describes. Nothing here runs for pull requests.
+# Scheduled runs happen only on the public upstream repository, where standard runners are free.
+on:
+  schedule:
+    - cron: "47 4 * * 6"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds to fuzz each target
+        default: "600"
+
+permissions: {}
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz the import parsers
+    if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      # Same nightly and cargo-fuzz as the local scan (scripts/security-scan.md).
+      NIGHTLY: nightly-2026-12-09
+      CARGO_FUZZ_VERSION: 0.13.2
+      FUZZ_SECONDS: ${{ inputs.seconds || '600' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the nightly toolchain and cargo-fuzz
+        run: |
+          rustup toolchain install "$NIGHTLY" --profile minimal
+          cargo +"$NIGHTLY" install --locked --version "$CARGO_FUZZ_VERSION" cargo-fuzz
+      - name: Write the fuzz harness
+        # Outside the checkout, so the repository's own toolchain file and workspace do not apply.
+        run: |
+          python3 scripts/security-scan/fuzz/prepare.py "$GITHUB_WORKSPACE" "$RUNNER_TEMP/fuzz"
+          cp Cargo.lock "$RUNNER_TEMP/fuzz/Cargo.lock"
+      - name: Build the fuzz targets
+        working-directory: ${{ runner.temp }}/fuzz
+        # Two compiler processes at a time keep the build inside the runner's 16 GB.
+        env:
+          CARGO_BUILD_JOBS: "2"
+        run: cargo +"$NIGHTLY" fuzz build --fuzz-dir .
+      - name: Fuzz each target
+        id: fuzz
+        working-directory: ${{ runner.temp }}/fuzz
+        run: |
+          set -euo pipefail
+          [[ "$FUZZ_SECONDS" =~ ^[0-9]+$ ]] || { echo "seconds must be a whole number" >&2; exit 2; }
+          triple=$(rustc +"$NIGHTLY" -vV | awk '/^host:/ { print $2 }')
+          mkdir -p artifacts logs
+          status=0
+          # Two at a time on the runner's four cores, each capped at 2 GB.
+          run_target() {
+            mkdir -p "corpus/$1"
+            "target/$triple/release/$1" "corpus/$1" -artifact_prefix="artifacts/$1-" \
+              -max_total_time="$FUZZ_SECONDS" -max_len=65536 -rss_limit_mb=2048 -timeout=10 \
+              -print_final_stats=1 >"logs/$1.log" 2>&1
+          }
+          for pair in "prowler_json uploaded_evidence" "csv_redaction csv_change_records_public" "migration_archives"; do
+            pids=()
+            for target in $pair; do run_target "$target" & pids+=("$!"); done
+            for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          done
+          for log in logs/*.log; do
+            printf '### %s\n\n```\n%s\n```\n' "$(basename "$log" .log)" "$(grep -E '^(stat::|==[0-9]+==ERROR|SUMMARY)' "$log" | head -20)" >>"$GITHUB_STEP_SUMMARY"
+          done
+          if [ -n "$(ls artifacts)" ] || [ "$status" != 0 ]; then
+            echo "A fuzz target crashed or stopped early; see the logs and the fuzz-crashes artifact." >&2
+            exit 1
+          fi
+      - name: Upload crashes and logs
+        if: ${{ failure() && steps.fuzz.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: |
+            ${{ runner.temp }}/fuzz/artifacts
+            ${{ runner.temp }}/fuzz/logs
+          retention-days: 30
