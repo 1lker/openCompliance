@@ -338,12 +338,15 @@ pub enum SaveError {
     NoEncryptionSecret,
 }
 
+/// One checked change: the field, and its sealed secret or its text value (neither forgets it).
+pub type Checked = (&'static Field, Option<Vec<u8>>, Option<String>);
+
 /// Checks every change before anything is written; returns the rows to write.
 pub fn validate(
     connection: &'static Connection,
     changes: &[(String, Change)],
     secret: Option<&EncryptionSecret>,
-) -> Result<Vec<(&'static Field, Option<Vec<u8>>, Option<String>)>, SaveError> {
+) -> Result<Vec<Checked>, SaveError> {
     let mut rows = Vec::with_capacity(changes.len());
     for (key, change) in changes {
         let field = connection
@@ -390,7 +393,7 @@ pub async fn save(
     connection: &'static Connection,
     workspace_id: &str,
     member_id: &str,
-    rows: Vec<(&'static Field, Option<Vec<u8>>, Option<String>)>,
+    rows: Vec<Checked>,
 ) -> Result<(), sqlx::Error> {
     if !config::set_in_environment(connection.workspace) {
         upsert(

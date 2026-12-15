@@ -635,7 +635,8 @@ test("lists every connector with its state, and its name opens its own page", as
       await expect(state(name)).toHaveCount(0);
     }
   }
-  await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 5);
+  // Every connector with no live connection says "Not connected", whether this server has its keys or not: only GitHub and Google Cloud are connected.
+  await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 2);
   // Only a connector the inventory reports on carries its actions here; the others are set up on their own page.
   await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3);
   await expectAccessible(page);
@@ -691,7 +692,7 @@ test("Rippling is listed from the inventory, never from its own page's read, wit
   await openInventory(page, [github]);
   await expect(statusOf(page, "Rippling")).toHaveCount(0);
   await expect(connectorRow(page, "Rippling").getByText(notEnabled, { exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 3);
+  await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 1);
   await expect(page.getByRole("button", { name: "Actions for Rippling" })).toHaveCount(0);
   expect(ownReads).toBe(0);
 });
@@ -1800,8 +1801,11 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuStatus).toHaveText("Not connected");
   await expect(herokuRow.getByText("Not checked yet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Actions for Heroku" })).toHaveCount(0);
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
+  // Its only action is turning it off: there is no connection to disconnect.
+  await page.getByRole("button", { name: "Actions for Heroku" }).click();
+  await expect(page.getByRole("menuitem", { name: "Turn off" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Disconnect/i })).toHaveCount(0);
 });
 
 test("People joins reports local HR roster and import sources and links its name to its screen on Connectors", async ({ page }) => {
