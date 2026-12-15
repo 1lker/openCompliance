@@ -105,10 +105,14 @@ export function MarkdownEditor({
     heading.focus({ preventScroll: true });
   }
 
+  // The menu gives focus back to its button as it closes, so the chosen section is shown once that is done.
   function goToSection(section: MarkdownSection) {
-    if (mode === "preview") revealInPreview(section);
-    else revealInText(section);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (mode === "preview") revealInPreview(section);
+      else revealInText(section);
+    }));
   }
+
 
   function selectNextPlaceholder() {
     const textarea = textareaRef.current;

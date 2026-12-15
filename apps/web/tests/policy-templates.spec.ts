@@ -684,7 +684,8 @@ test("the policy text editor finds each placeholder left, marks them in the prev
   const revision = page.getByRole("region", { name: "Current revision" });
   await expect(revision.locator("mark")).toHaveText(["[Policy Owner]", "[Effective Date]", "[Security Contact]"]);
 
-  await page.getByRole("button", { name: "Edit draft", exact: true }).click();
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit draft" }).click();
   const form = page.getByRole("dialog", { name: "Edit draft" });
   const text = form.getByRole("textbox", { name: "Policy text", exact: true });
   const selected = () => text.evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd));
