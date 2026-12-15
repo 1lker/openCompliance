@@ -250,14 +250,20 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(checkRows(page)).toHaveCount(1);
   await expect(checkRows(page).first()).toContainText("Legacy FTP decommission");
 
-  // Clearing the filter drops ?result and lists all 7 checks, and the first one opens beside them.
-  const firstDetail = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/checks/chk-fail-1");
+  // Clearing the filter drops ?result and lists all 7 checks.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("result"));
   await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
   await expect(checkRows(page)).toHaveCount(checks.length);
-  // Its detail read can land a moment after the list, so the counts below start once it has.
-  await firstDetail;
+  // Evidence reads its page and the opened check once more while the view settles, and that second check read can
+  // land after the rows show: count from when every page read has its check read and no further read arrives.
+  let lastReads = "";
+  await expect.poll(() => {
+    const reads = `${requests.length}/${detailRequests.length}`;
+    const settled = reads === lastReads && requests.length === detailRequests.length;
+    lastReads = reads;
+    return settled;
+  }, { intervals: [500] }).toBe(true);
 
   // Search checks is debounced at 150 ms, trims URL writes, and skips whitespace-only and trailing-space no-ops.
   const searchInput = page.getByRole("searchbox", { name: "Search checks" });
