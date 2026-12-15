@@ -11,12 +11,14 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { InlineFacts, RegisterTable, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth } from "./connectionState";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
@@ -129,36 +131,6 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   tenable_vm: ({ resources }) => (resources.length > 0 ? count(resources.length, "deployment", "deployments") : providerDisplay.tenable_vm.resources),
   qualys_vmdr: ({ resources }) => (resources.length > 0 ? count(resources.length, "platform", "platforms") : providerDisplay.qualys_vmdr.resources),
 };
-
-/** The usual setup route. Public DNS and workspace imports need no provider credentials. */
-function connectionEffort(provider: ConnectorProvider): string {
-  switch (provider) {
-    case "email_domain":
-    case "people_joins":
-      return "No credentials required";
-    case "google_workspace":
-    case "slack":
-      return "Sign in";
-    case "crowdstrike_falcon":
-    case "onepassword":
-    case "sophos_central":
-    case "jamf_pro":
-    case "mongodb_atlas":
-    case "aws":
-    case "azure":
-    case "entra":
-    case "google_cloud":
-    case "github":
-    case "okta":
-    case "intune":
-    case "microsoft_defender_endpoint":
-    case "snowflake":
-    case "qualys_vmdr":
-      return "Account settings and credentials";
-    default:
-      return "API key or token";
-  }
-}
 
 /** The first fact under a connector's name: what it reads. */
 function supportingText(row: ConnectorRow): string {
@@ -385,6 +357,8 @@ function canTurnOff(provider: ConnectorProvider): boolean {
 export default function ConnectorTable({
   rows,
   coverageByProvider,
+  coveragePending,
+  coverageFailed,
   hasFrameworks = false,
   inspectedProvider = null,
   onInspectCoverage,
@@ -394,6 +368,8 @@ export default function ConnectorTable({
   emptyState,
 }: {
   rows: ConnectorRow[];
+  coveragePending: boolean;
+  coverageFailed: boolean;
   coverageByProvider?: ReadonlyMap<ConnectorProvider, ConnectorCoverageSummary>;
   hasFrameworks?: boolean;
   inspectedProvider?: ConnectorProvider | null;
@@ -429,29 +405,33 @@ export default function ConnectorTable({
     renderCell: (row) => {
       const coverage = coverageByProvider?.get(row.provider);
       const items = rowItems(row);
+      const detail = statusDetail(row);
+      const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
+        : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
+      const detailTitle = typeof detail === "string" ? detail : detail ? "Disconnected"
+        : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
+      const effort = connectionEffort[row.provider];
+      const summary = supportingText(row);
+      const requirements = coverage && hasFrameworks
+        ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
+        : undefined;
+      const unavailable = coverageFailed && !coverage ? `Tests: ${NOT_AVAILABLE}` : undefined;
+      const tests = coverage ? (
+        <TestsFact
+          provider={row.provider}
+          summary={coverage}
+          hasFrameworks={hasFrameworks}
+          selected={inspectedProvider === row.provider}
+          onInspect={onInspectCoverage}
+        />
+      ) : coveragePending ? <Pending /> : unavailable;
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
-          meta={(
-            <TightStack>
-              <InlineFacts items={[connectionEffort(row.provider), supportingText(row), statusDetail(row) ?? lastRunFact(row)]} />
-              <Text type="supporting" color="secondary">
-                What this unlocks · {coverage ? (
-                  <>
-                    <TestsFact
-                      provider={row.provider}
-                      summary={coverage}
-                      hasFrameworks={hasFrameworks}
-                      selected={inspectedProvider === row.provider}
-                      onInspect={onInspectCoverage}
-                    />
-                    {" · "}{count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")}
-                  </>
-                ) : NOT_AVAILABLE}
-              </Text>
-            </TightStack>
-          )}
+          metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, summary, effort]
+            .filter(Boolean).join(" · ")}
+          meta={<InlineFacts items={[detail ?? lastRunFact(row), tests, requirements, summary, effort]} />}
           menu={items.length > 0 ? (
             <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
           ) : undefined}

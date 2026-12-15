@@ -1088,6 +1088,7 @@ test("every connector in the contract has a row, and the rail links to none of t
   const links = table.getByRole("row").getByRole("link");
   // Screenless connectors (Sophos Central, Snowflake, Tenable VM, Qualys VMDR, Fleet) have no standalone connection screen yet, so they render plain text with no /connectors self-link.
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
+  await expect(connectorRow(page, "GitHub")).not.toContainText("Not available");
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
   expect(connectorPages.size).toBe(contractProviders.length - screenlessProviders.size);
   expect(connectorPages.has("/connectors")).toBe(false);
@@ -1519,6 +1520,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
+  await expect(connectorRow(page, "GitHub")).not.toContainText("Not available");
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
@@ -2146,4 +2148,29 @@ test("invalidates connector coverage after connector actions and framework chang
   failBoth = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub").getByRole("link", { name: /^View tests for GitHub/ })).toBeVisible();
+});
+
+test("only a failed coverage read reports unavailable tests", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, async (route) => {
+    await pending;
+    await route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+  await openInventory(page, [github]);
+  const row = connectorRow(page, "GitHub");
+  await expect(row).toContainText("Private key");
+  await expect(row).not.toContainText("Not available");
+  release();
+  await expect(row).toContainText("Tests: Not available");
+  const view = sampleCoverage();
+  await mockConnectorCoverage(page, {
+    ...view, frameworks: [], connectors: view.connectors.map((item) => ({
+      ...item, manualWithout: [], tests: item.tests.map((entry) => ({ ...entry, requirements: [] })),
+    })),
+  });
+  await page.reload();
+  await expect(row).toContainText("1 test");
+  await expect(row).not.toContainText("Not available");
+  await expect(row).not.toContainText("0 requirements");
 });
