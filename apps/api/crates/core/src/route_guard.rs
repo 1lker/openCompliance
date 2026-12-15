@@ -944,6 +944,11 @@ impl ApiRoutes {
                 },
             ))
             .layer(Extension(state.clone()))
+            // The public example's heavy reads, kept once answered; a no-op on any other server.
+            .layer(middleware::from_fn_with_state(
+                state.clone(),
+                crate::read_only_cache::layer,
+            ))
             .fallback(api_not_found)
             .layer(SetResponseHeaderLayer::overriding(
                 header::CACHE_CONTROL,
