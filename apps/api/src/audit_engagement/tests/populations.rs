@@ -385,9 +385,14 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        call(&app, &release_path, &reviewer, Some(reviewer_binding.clone()))
-            .await
-            .0,
+        call(
+            &app,
+            &release_path,
+            &reviewer,
+            Some(reviewer_binding.clone())
+        )
+        .await
+        .0,
         StatusCode::FORBIDDEN
     );
 
