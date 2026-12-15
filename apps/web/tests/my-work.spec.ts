@@ -2937,3 +2937,110 @@ test("lists due, overdue, and undated items from all five registers and incident
   }
   await expect(needsAttention.getByText(/\b0 days late\b/)).toHaveCount(0);
 });
+
+function waitingCheck(title: string, checkAccount?: WorkItem["checkAccount"], overrides: Partial<WorkItem> = {}) {
+  return item({
+    kind: "failed_check",
+    id: title,
+    checkId: title,
+    title,
+    detail: "Shared subject",
+    waitingSince: "2026-12-01",
+    checkAccount,
+    ...overrides,
+  });
+}
+
+test("Waiting groups only matching connector failures without loading the catalog", async ({ page }) => {
+  const aws = { provider: "aws", targetId: "123456789012", targetName: "Northwind production" } as const;
+  const waiting = group([
+    waitingCheck("Root account MFA", aws),
+    waitingCheck("Public buckets", { ...aws, provider: "google_cloud" }),
+    waitingCheck("CloudTrail logging", aws),
+    waitingCheck("Legacy check"),
+    waitingCheck("Script result", aws, { selfReported: true }),
+    waitingCheck("Incomplete inventory", aws, { kind: "insufficient_evidence" }),
+  ]);
+  let catalogReads = 0;
+  async function open(access: WorkspaceAccess) {
+    await routeSession(page, access, async () => ({ status: 200, json: queue(access, { waiting }) }));
+    // Even a successful catalog response must never be needed to paint the queue.
+    await page.route("**/api/test-catalog*", (route) => {
+      catalogReads++;
+      return route.fulfill({ json: { access, entries: [], unknown: [] } });
+    });
+    await page.goto("/my-work");
+  }
+
+  await open(operator);
+  const region = page.getByRole("region", { name: "Waiting for you", exact: true });
+  const rows = region.getByRole("listitem");
+  await expect(rows).toHaveCount(5);
+  for (const title of ["Public buckets", "Legacy check", "Script result", "Incomplete inventory"]) {
+    await expect(region.getByRole("link", { name: title, exact: true })).toBeVisible();
+  }
+  await expect(rows.filter({ hasText: "Incomplete inventory" })).toContainText("Insufficient evidence");
+  await region.getByRole("button", { name: "2 failed checks" }).click();
+  const panel = page.getByRole("dialog", { name: "2 failed checks" });
+  await expect(panel.getByRole("link")).toHaveText(["Root account MFA", "CloudTrail logging"]);
+  const download = panel.getByRole("button", { name: "Download JSON" });
+  await expect(download).toBeDisabled();
+  await panel.getByRole("checkbox", { name: /Select all/ }).check();
+  await expect(panel.getByRole("button", { name: "Copy links" })).toBeEnabled();
+  await panel.getByRole("checkbox", { name: "Select CloudTrail logging" }).uncheck();
+  const downloaded = page.waitForEvent("download");
+  await download.click();
+  const { readFile } = await import("node:fs/promises");
+  const records = JSON.parse(await readFile(await (await downloaded).path(), "utf8"));
+  expect(records).toEqual([expect.objectContaining({ title: "Root account MFA", account: aws.targetId })]);
+  expect(catalogReads).toBe(0);
+
+  await open({
+    ...operator,
+    memberId: "program-only",
+    capabilities: [{ capability: "program_management", reach: "workspace" }],
+  });
+  await expect(rows).toHaveCount(6);
+  await expect(region.getByRole("link", { name: "Root account MFA" })).toBeVisible();
+  expect(catalogReads).toBe(0);
+});
+
+test("check rows use account names and safe fallbacks on the first queue response", async ({ page }) => {
+  const aws = { provider: "aws", targetId: "123456789012", targetName: "Northwind production" } as const;
+  const waiting = group([
+    waitingCheck("Audit logging", aws),
+    waitingCheck("Storage encryption", aws),
+    waitingCheck("Key rotation", { ...aws, targetId: "123456789013", targetName: "Northwind staging" }),
+    waitingCheck("Service accounts", { ...aws, provider: "google_cloud", targetName: "Payments" }),
+    waitingCheck("Access keys", { ...aws, targetId: "123456789014", targetName: "123456789014" }),
+    waitingCheck("Subscription owners", {
+      provider: "azure", targetId: "subscription", targetName: "11111111-1111-4111-8111-11111111abcd",
+    }),
+    waitingCheck("Example check", { ...aws, targetId: "example:aws", targetName: "210987654321" }),
+    waitingCheck("Unnamed account", { ...aws, targetId: "123456789015", targetName: "" }),
+    waitingCheck("Partial scan", aws, { kind: "insufficient_evidence" }),
+  ]);
+  await routeSession(page, operator, async () => ({ status: 200, json: queue(operator, { waiting }) }));
+  await page.goto("/my-work");
+  const region = page.getByRole("region", { name: "Waiting for you", exact: true });
+  const rows = region.getByRole("listitem");
+  await expect(rows).toHaveCount(8);
+  for (const [title, provider, label] of [
+    ["2 failed checks", "AWS", "Northwind production"],
+    ["Key rotation", "AWS", "Northwind staging"],
+    ["Service accounts", "Google Cloud", "Payments"],
+    ["Access keys", "AWS", "Account ending in 9014"],
+    ["Subscription owners", "Azure", "Account ending in abcd"],
+    ["Example check", "AWS", "Example account"],
+    ["Unnamed account", "AWS", "Account ending in 9015"],
+    ["Partial scan", "AWS", "Northwind production"],
+  ] as const) {
+    const row = rows.filter({ hasText: title });
+    await expect(row).toContainText(provider);
+    await expect(row).toContainText(label);
+  }
+  await expect(rows.filter({ hasText: "Partial scan" })).toContainText("Insufficient evidence");
+  await expect(region).not.toContainText(/\d{12}|11111111abcd/);
+  await region.getByRole("button", { name: "2 failed checks" }).click();
+  await expect(page.getByRole("dialog", { name: "2 failed checks" })).toContainText(aws.targetId);
+});

@@ -4407,3 +4407,173 @@ async fn iso27001_traceability_evidence_state_agrees_with_control_standing() {
         "failing pinned check should surface as check_not_passing: {row}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_registers_snapshots_replay_and_isolation() {
+    const PATH: &str = "/api/iso-27001/registers";
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let presets = &[Preset::ComplianceManager];
+    let cookie = sign_in_presets(&pool, &app, &workspace, "cm", Role::Operator, presets).await;
+    let foreign = sign_in_presets(&pool, &app, &other, "cm", Role::Operator, presets).await;
+    sign_in_presets(&pool, &app, &workspace, "owner", Role::Operator, presets).await;
+    let (status, control) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &cookie,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "cm", "requestId": "link",
+            "title": "Change checks", "objective": "Require approvals.",
+            "scope": "Production", "ownerMemberId": "cm",
+            "applicability": "applicable", "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let original = json!({
+        "workspaceId": workspace, "memberId": "cm", "requestId": "initial",
+        "kind": "context", "title": "Expansion", "details": "New region",
+        "response": "Plan capacity", "ownerMemberId": "owner", "reviewOn": "2027-03-20",
+        "status": "draft", "linkedControlIds": [control["control"]["id"], control["control"]["id"]]
+    });
+    let post = |body| req_json(&app, Method::POST, PATH, &cookie, Some(body));
+    let (status, receipt) = post(original.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{receipt}");
+    let mut foreign_link = original.clone();
+    foreign_link["workspaceId"] = json!(other);
+    foreign_link["ownerMemberId"] = json!("cm");
+    let (status, _) = req_json(&app, Method::POST, PATH, &foreign, Some(foreign_link)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let id = receipt["id"].as_str().unwrap();
+    let path = format!("{PATH}/{id}");
+    let mut edit = original.clone();
+    edit["expectedRevision"] = json!(1);
+    edit["status"] = json!("active");
+    edit["reviewOn"] = json!("2001-01-01");
+    edit["title"] = json!("Growth");
+    edit["reviewNote"] = json!("Approved");
+    edit["requestId"] = json!("review");
+    let put = |body| req_json(&app, Method::PUT, &path, &cookie, Some(body));
+    let (status, reviewed) = put(edit.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{reviewed}");
+    assert_eq!(reviewed["revision"], 2);
+    assert_eq!(put(edit.clone()).await.1, reviewed);
+    edit["requestId"] = json!("stale");
+    let (status, error) = put(edit.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "revision_changed");
+
+    let history = format!("{PATH}?kind=context&history={id}");
+    let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
+    assert_eq!(page["records"][0]["reviewNote"], "Approved");
+    assert_eq!(page["records"][0]["actor"]["id"], "cm");
+    assert_eq!(page["records"][1]["controls"][0]["title"], "Change checks");
+    assert_eq!(page["records"][0]["overdue"], true);
+    assert_eq!(page["records"][0]["controls"].as_array().unwrap().len(), 1);
+    let drafts = format!("{PATH}?kind=context&status=draft");
+    let (_, page) = req_json(&app, Method::GET, &drafts, &cookie, None).await;
+    assert_eq!(page["records"], json!([]));
+    let search = format!("{PATH}?kind=context&q=Expansion");
+    let (_, page) = req_json(&app, Method::GET, &search, &cookie, None).await;
+    assert_eq!(page["records"], json!([]));
+
+    edit["workspaceId"] = json!(other);
+    for (method, url, body) in [
+        (Method::GET, history, None),
+        (Method::PUT, path.clone(), Some(edit)),
+    ] {
+        let missing = format!("{}9223372036854775807", url.strip_suffix(id).unwrap());
+        let (status, _, bytes) =
+            request_raw(&app, method.clone(), &url, Some(&foreign), body.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, absent) = request_raw(&app, method, &missing, Some(&foreign), body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes, absent);
+    }
+
+    sqlx::query("UPDATE workspace_members SET role = 'reviewer', presets = '{}' WHERE workspace_id = $1 AND member_id = 'owner'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(post(original.clone()).await, (StatusCode::OK, receipt));
+    let mut changed = original;
+    changed["title"] = json!("Different");
+    let (status, error) = post(changed).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "request_id_reused");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'isms_register_recorded'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_registers_count_records_once_and_page_history() {
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate_iso_pack(&app, &cookie, &workspace, "operator").await;
+    let path = "/api/iso-27001/registers";
+    for kind in ["context", "parties", "roles", "metrics"] {
+        let mut input = json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": kind,
+            "kind": kind, "title": "Service levels", "details": "Response time",
+            "response": "Review monthly", "ownerMemberId": "operator", "reviewOn": "2027-03-20",
+            "status": "active", "linkedControlIds": []
+        });
+        let (status, receipt) =
+            req_json(&app, Method::POST, path, &cookie, Some(input.clone())).await;
+        assert_eq!(status, StatusCode::CREATED, "{receipt}");
+        let id = receipt["id"].as_str().unwrap();
+        let url = format!("{path}/{id}");
+        let last = if kind == "metrics" { 31 } else { 3 };
+        for revision in 2..=last {
+            input["requestId"] = json!(format!("{kind}-{revision}"));
+            input["expectedRevision"] = json!(revision - 1);
+            input["title"] = json!(format!("Target {revision}"));
+            if revision == last {
+                input["reviewNote"] = json!("Reviewed");
+            }
+            let (status, body) =
+                req_json(&app, Method::PUT, &url, &cookie, Some(input.clone())).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["revision"], revision);
+        }
+        let history = format!("{path}?kind={kind}&history={id}");
+        let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
+        assert_eq!(page["records"][0]["revision"], last);
+        assert_eq!(page["hasMore"], last > 30);
+        if last > 30 {
+            assert_eq!(page["records"][29]["revision"], 2);
+            let next = format!("{history}&page=1");
+            let (_, page) = req_json(&app, Method::GET, &next, &cookie, None).await;
+            assert_eq!(page["records"][0]["revision"], 1);
+            assert_eq!(page["hasMore"], false);
+        }
+    }
+    let (_, readiness) = req_json(&app, Method::GET, ISO_READINESS, &cookie, None).await;
+    let clauses = readiness["clauses"].as_array().unwrap();
+    for (number, register) in [
+        ("4", "context"),
+        ("4", "parties"),
+        ("5", "roles"),
+        ("7", "roles"),
+        ("9", "metrics"),
+    ] {
+        let clause = clauses.iter().find(|c| c["clause"] == number).unwrap();
+        assert!(clause["links"].as_array().unwrap().iter().any(|link| {
+            link["view"] == "iso27001-register" && link["section"] == register && link["count"] == 1
+        }));
+    }
+}

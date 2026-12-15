@@ -4,24 +4,33 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../../routes/paths";
-import { DividerRows } from "../../ui/layout";
+import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
 import { Region } from "../../ui/Region";
-import type { PublicFramework } from "../types";
+import { TrustFrameworkStatusText } from "../../ui/status/TrustFrameworkStatusText";
+import type { TrustCenterDocument, TrustCenterFramework } from "../types";
 
-/** DESIGN.md pattern 18 (Region toggle): the active frameworks the public page can list. */
+/**
+ * DESIGN.md pattern 18 (Region toggle): the active frameworks the public page can list, each with
+ * the status the organisation states and the published document that proves it.
+ */
 export default function FrameworksSection({
   enabled,
   frameworks,
+  documents,
   busy,
   onTurnOn,
   onTurnOff,
+  onEdit,
 }: {
   enabled: boolean;
-  frameworks: readonly PublicFramework[];
+  frameworks: readonly TrustCenterFramework[];
+  documents: readonly TrustCenterDocument[];
   busy: boolean;
   onTurnOn: () => void;
   onTurnOff: () => void;
+  onEdit: () => void;
 }) {
+  const titleOf = (id: string | null) => documents.find((doc) => doc.id === id && doc.status === "published")?.publicTitle;
   return (
     <Region
       title="Frameworks"
@@ -29,6 +38,8 @@ export default function FrameworksSection({
       description={<>Active frameworks from <Link href={workspaceHref("frameworks")} hasUnderline>Frameworks</Link>.</>}
       actions={!enabled ? (
         <Button label="Turn on" variant="secondary" isLoading={busy} isDisabled={busy} onClick={onTurnOn} />
+      ) : frameworks.length > 0 ? (
+        <Button label="Edit status" variant="secondary" isDisabled={busy} onClick={onEdit} />
       ) : undefined}
       menu={enabled ? (
         <MoreMenu
@@ -47,9 +58,21 @@ export default function FrameworksSection({
         />
       ) : (
         <DividerRows as="ul" aria-label="Active frameworks">
-          {frameworks.map((framework, index) => (
-            <Text key={`${index}:${framework.name}`}><bdi>{framework.name}</bdi></Text>
-          ))}
+          {frameworks.map((framework) => {
+            const certificate = titleOf(framework.certificateId);
+            return (
+              <ItemLines
+                key={framework.packId}
+                lead={<Text><bdi>{framework.name}</bdi></Text>}
+                supporting={framework.status || certificate ? (
+                  <InlineFacts>
+                    {framework.status && <InlineFact><TrustFrameworkStatusText state={framework.status} /></InlineFact>}
+                    {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
+                  </InlineFacts>
+                ) : undefined}
+              />
+            );
+          })}
         </DividerRows>
       )}
     </Region>

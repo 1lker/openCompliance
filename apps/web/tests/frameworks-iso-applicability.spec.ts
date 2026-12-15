@@ -146,6 +146,8 @@ async function mockIsoReadiness(page: Page, active: () => boolean) {
   await page.route("**/api/iso-27001/soa-versions*", (route) =>
     route.fulfill({ json: { access: operator, versions: [], nextBefore: null } }),
   );
+  await page.route("**/api/iso-27001/registers*", route =>
+    route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
   await page.route("**/api/iso-27001/objectives*", (route) =>
     route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }),
   );
