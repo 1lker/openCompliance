@@ -1,6 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
-import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
 import "../ui.css";
 import type { BreadcrumbSegment } from "./PageHostContext";
 
@@ -9,7 +9,6 @@ export type WayfindingBreadcrumbsProps = {
   label?: string;
   areaBreadcrumbs?: readonly BreadcrumbSegment[];
   screenBreadcrumbs?: ReactNode;
-  breadcrumbSuffix?: string;
   /** True when the page renders sibling area tabs directly below its title (top-level tabbed area). */
   hasAreaTabs?: boolean;
   /** The page's `<h1>`. The trail ends at the last ancestor, never with a crumb that repeats it. */
@@ -107,7 +106,7 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
 /**
  * Area-down wayfinding breadcrumbs, ancestors only (breadcrumb spec, DESIGN.md "Where am I"):
  * - The current page is the `<h1>` under the trail, so it is never a crumb: the trail drops its current item (marked
- *   `isCurrent`, the `breadcrumbSuffix`, or a last crumb that links nowhere) and then any last crumbs that repeat
+ *   `isCurrent`, or a last crumb that links nowhere) and then any last crumbs that repeat
  *   `title` and link nowhere. A crumb that links always stays, so the trail keeps every way back the screen gives.
  *   What is left is the way back up, every item rendered with `isCurrent={false}` so no ancestor is announced as the
  *   current page.
@@ -122,12 +121,9 @@ export function WayfindingBreadcrumbs({
   label = "Page location",
   areaBreadcrumbs,
   screenBreadcrumbs,
-  breadcrumbSuffix,
   hasAreaTabs = false,
   title,
 }: WayfindingBreadcrumbsProps): ReactNode {
-  const trimmedSuffix = breadcrumbSuffix?.trim() ?? "";
-
   if (isValidElement<BreadcrumbsElementProps>(screenBreadcrumbs) && screenBreadcrumbs.type === Breadcrumbs) {
     const screenItems = flattenBreadcrumbChildren(screenBreadcrumbs.props.children);
     const firstItem = screenItems[0];
@@ -147,12 +143,7 @@ export function WayfindingBreadcrumbs({
       prefixSegments = matchIndex >= 0 ? areaBreadcrumbs.slice(0, matchIndex) : areaBreadcrumbs;
     }
 
-    const lastItem = screenItems[screenItems.length - 1];
-    const lastScreenLabel = lastItem !== undefined ? normalizeLabel(extractPlainText(lastItem)) : "";
-    const appendSuffix =
-      trimmedSuffix.length > 0 && normalizeLabel(trimmedSuffix) !== lastScreenLabel;
-
-    if (prefixSegments.length + screenItems.length + (appendSuffix ? 1 : 0) < 2) {
+    if (prefixSegments.length + screenItems.length < 2) {
       return null;
     }
 
@@ -162,37 +153,7 @@ export function WayfindingBreadcrumbs({
       </BreadcrumbItem>
     ));
 
-    const updatedScreenItems = [...screenItems];
-    if (appendSuffix && updatedScreenItems.length > 0) {
-      const lastIndex = updatedScreenItems.length - 1;
-      const tail = updatedScreenItems[lastIndex];
-      if (isValidElement<BreadcrumbItemElementProps>(tail)) {
-        const matchedAreaSegment =
-          !tail.props.href && lastScreenLabel
-            ? areaBreadcrumbs?.find((seg) => normalizeLabel(seg.label) === lastScreenLabel && Boolean(seg.href))
-            : undefined;
-        const patch: Partial<BreadcrumbItemElementProps> = { isCurrent: false };
-        if (matchedAreaSegment?.href) {
-          patch.href = matchedAreaSegment.href;
-        }
-        updatedScreenItems[lastIndex] = cloneElement(
-          tail as ReactElement<BreadcrumbItemElementProps>,
-          patch,
-        );
-      }
-    }
-
-    const suffixItem = appendSuffix ? (
-      <BreadcrumbItem key={`suffix-${trimmedSuffix}`} isCurrent>
-        {trimmedSuffix}
-      </BreadcrumbItem>
-    ) : null;
-
-    const combinedItems: ReactNode[] = [
-      ...prefixItems,
-      ...updatedScreenItems,
-      ...(suffixItem ? [suffixItem] : []),
-    ];
+    const combinedItems: ReactNode[] = [...prefixItems, ...screenItems];
 
     const trail = combinedItems.length > 0 && isCurrentPageItem(combinedItems[combinedItems.length - 1])
       ? combinedItems.slice(0, -1)
@@ -220,19 +181,13 @@ export function WayfindingBreadcrumbs({
   }
 
   const segments: BreadcrumbSegment[] = areaBreadcrumbs ? [...areaBreadcrumbs] : [];
-  if (trimmedSuffix.length > 0) {
-    const lastSegment = segments[segments.length - 1];
-    if (!lastSegment || normalizeLabel(lastSegment.label) !== normalizeLabel(trimmedSuffix)) {
-      segments.push({ label: trimmedSuffix });
-    }
-  }
 
   // R3: No breadcrumb on a top-level page or top-level section page (audits sections included);
   // breadcrumbs appear only on pages below one (a record, a connector page, or a settings section
   // with a navigable ancestor).
   const hasNavigableAncestor = segments.slice(0, -1).some((segment) => Boolean(segment.href));
   if (segments.length < 2 || !hasNavigableAncestor) return null;
-  if (hasAreaTabs && trimmedSuffix.length === 0 && segments.length < 3) return null;
+  if (hasAreaTabs && segments.length < 3) return null;
 
   // The last segment is the page itself, which the `<h1>` names.
   const ancestors = trimTitleRepeats(

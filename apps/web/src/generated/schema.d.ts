@@ -11972,6 +11972,12 @@ export interface components {
             controls?: components["schemas"]["SelectedControl"][];
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
+            /**
+             * Format: int64
+             * @description Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
+             *     follow-ups, responses, and resolutions.
+             */
+            feedbackCount: number;
             frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             /**

@@ -364,7 +364,6 @@ export function VendorQuestionnairePage({
     <WayfindingBreadcrumbs
       areaBreadcrumbs={host?.areaBreadcrumbs}
       screenBreadcrumbs={crumbs}
-      breadcrumbSuffix={host?.breadcrumbSuffix}
     />
   );
 

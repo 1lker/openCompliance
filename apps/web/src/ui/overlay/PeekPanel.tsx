@@ -859,7 +859,7 @@ export function PeekPanel({
           )}
           footer={retained.footer ? (
             <LayoutFooter hasDivider>
-              <OverlayFooterActions foldBelowNarrow>{retained.footer}</OverlayFooterActions>
+              <OverlayFooterActions foldBelowNarrow moreLabel={`Other actions for ${retained.title}`}>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}
         />

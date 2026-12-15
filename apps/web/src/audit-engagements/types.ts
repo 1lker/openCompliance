@@ -53,7 +53,7 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[]; counts?: EngagementListCounts };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "frameworkReadiness">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "frameworkReadiness" | "feedbackCount">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
@@ -65,6 +65,8 @@ export type AuditEngagementDetail =
     riskSnapshots?: RiskAssessmentSnapshotHeader[];
     frameworkReadiness?: EngagementFrameworkReadiness | null;
     hasFeedback?: boolean;
+    /** Every event the feedback ledger lists across its pages; absent from older servers. */
+    feedbackCount?: number;
     reviewSummary?: ReviewSummary;
     risks?: SelectedRisk[];
     internalAudits?: SelectedInternalAudit[];

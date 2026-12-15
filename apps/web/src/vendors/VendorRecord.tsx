@@ -180,7 +180,6 @@ export function VendorRecord({
     <WayfindingBreadcrumbs
       areaBreadcrumbs={host?.areaBreadcrumbs}
       screenBreadcrumbs={crumbs}
-      breadcrumbSuffix={host?.breadcrumbSuffix}
     />
   );
   if (state.status === "missing") {

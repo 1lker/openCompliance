@@ -75706,6 +75706,7 @@
           "engagement",
           "reviewers",
           "selections",
+          "feedbackCount",
           "reviewSummary"
         ],
         "properties": {
@@ -75737,6 +75738,11 @@
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "feedbackCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,\nfollow-ups, responses, and resolutions."
           },
           "frameworkReadiness": {
             "oneOf": [

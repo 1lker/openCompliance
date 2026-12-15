@@ -583,6 +583,10 @@ export async function getAuditEngagement(
     throw new ControlScopeError();
   }
   const hasFeedback = payload.hasFeedback === true;
+  const feedbackCount = payload.feedbackCount;
+  if (feedbackCount !== undefined && !isNonNegativeSafeInteger(feedbackCount)) {
+    throw new ControlScopeError();
+  }
   const reviewSummary = payload.reviewSummary === undefined ? undefined : decodeReviewSummary(payload.reviewSummary);
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
@@ -621,6 +625,7 @@ export async function getAuditEngagement(
     ...(nonconformities.length ? { nonconformities } : {}),
     ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
     ...(hasFeedback ? { hasFeedback: true } : {}),
+    ...(feedbackCount !== undefined ? { feedbackCount } : {}),
     ...(reviewSummary && { reviewSummary }),
   };
 }

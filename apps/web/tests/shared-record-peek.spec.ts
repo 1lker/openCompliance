@@ -1288,6 +1288,8 @@ test.describe("IAN-468 peek history unwind", () => {
       await expect(peek, `${rep.label}: peek open`).toBeVisible();
 
       if (rep.dismiss === "escape") {
+        // As a keyboard user would: Escape once the peek has taken focus, not while it is still being drawn.
+        await expect.poll(() => peek.evaluate((el) => el.contains(document.activeElement)), `${rep.label}: peek focused`).toBe(true);
         await page.keyboard.press("Escape");
       } else {
         await peek.getByRole("button", { name: "Close", exact: true }).click();
@@ -1300,6 +1302,24 @@ test.describe("IAN-468 peek history unwind", () => {
       await page.goBack();
       await expect(page, `${rep.label}: 1 Back returns to prior view`).toHaveURL(/\/connectors\/coverage$/);
     }
+  });
+
+  test("Escape from the Settings list behind an open peek never closes Settings under the peek", async ({ page }) => {
+    await mockSession(page);
+    await mockProgramScope(page);
+
+    await page.goto("/settings/program-scope");
+    const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+    const rowLink = page.getByRole("table", { name: "Scope entries", exact: true })
+      .getByRole("link", { name: scopeEntry1.name, exact: true });
+    await rowLink.click();
+    await expect(page.getByRole("dialog", { name: scopeEntry1.name })).toBeVisible();
+
+    // The list beside the peek stays usable; Escape pressed there must not reach Settings while a peek is over it.
+    await rowLink.focus();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/program-scope(?:\?|$)/);
   });
 
   test("normalizes reordered, default, multi-value, and cursor-implied params and keeps filters changed while a peek is open", async ({ page }) => {
