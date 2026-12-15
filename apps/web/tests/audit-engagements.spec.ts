@@ -668,9 +668,9 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   await expect(page.getByText("Could not load reviewer feedback")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
-  // Feedback pagination. The Feedback tab counts the entries the ledger lists, older ones once they are read.
+  // Feedback pagination. The Feedback tab counts the entries the ledger lists, with "+" while older ones are unread.
   const feedbackTab = page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Feedback/ });
-  await expect(feedbackTab).toHaveAccessibleName(new RegExp(`^Feedback\\s*${feedbackEntries.length}$`));
+  await expect(feedbackTab).toHaveAccessibleName(new RegExp(`^Feedback\\s*${feedbackEntries.length}\\+$`));
   await page.getByRole("button", { name: "Load older feedback" }).click();
   await expect(page.getByText("Initial observation note.")).toBeVisible();
   await expect(feedbackTab).toHaveAccessibleName(new RegExp(`^Feedback\\s*${feedbackEntries.length + 1}$`));

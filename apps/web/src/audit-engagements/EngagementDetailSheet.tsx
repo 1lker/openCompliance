@@ -1619,9 +1619,14 @@ export function EngagementDetailSheet({
       ? [{
         id: "feedback" as const,
         label: "Feedback",
-        // The entries the feedback ledger has read so far; none while it loads or when it is empty.
+        // The entries the feedback ledger has read so far, with "+" while older pages are unread; none while it loads
+        // or when it is empty.
         endContent: feedbackEntries.length > 0
-          ? <Text type="supporting" hasTabularNumbers>{feedbackEntries.length}</Text>
+          ? (
+            <Text type="supporting" hasTabularNumbers>
+              {feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length}
+            </Text>
+          )
           : undefined,
       }]
       : []),
