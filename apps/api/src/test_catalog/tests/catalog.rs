@@ -7,24 +7,37 @@ fn shipped_catalog_is_valid() {
 }
 
 /// A shipped test whose rule the replay list does not know has its check record refused on
-/// download, so every catalog entry must be replayable with the same identity.
+/// download, so every catalog entry must be replayable with the same identity, and each version
+/// it lists with the same rule and provider.
 #[test]
 fn every_shipped_rule_is_replayable() {
     let replayable: Vec<RuleIdentity> = super::replayable_rules().collect();
-    let missing: Vec<&str> = SHIPPED
-        .iter()
-        .map(|entry| entry.rule)
-        .filter(|rule| {
-            !replayable.iter().any(|known| {
+    let mut missing: Vec<&str> = Vec::new();
+    for entry in SHIPPED {
+        let rule = entry.rule;
+        if !replayable.iter().any(|known| {
+            known.id == rule.id
+                && known.version == rule.version
+                && known.provider == rule.provider
+                && known.permissions == rule.permissions
+        }) {
+            missing.push(rule.version);
+        }
+        for version in entry.versions {
+            if !replayable.iter().any(|known| {
                 known.id == rule.id
-                    && known.version == rule.version
+                    && known.version == version.version
                     && known.provider == rule.provider
-                    && known.permissions == rule.permissions
-            })
-        })
-        .map(|rule| rule.version)
-        .collect();
-    assert!(missing.is_empty(), "missing from replayable_rules: {missing:?}");
+            }) {
+                missing.push(version.version);
+            }
+        }
+    }
+    missing.dedup();
+    assert!(
+        missing.is_empty(),
+        "missing from replayable_rules: {missing:?}"
+    );
 }
 
 #[test]
