@@ -65,7 +65,6 @@ export function EngagementFeedbackSection({
       headingId="feedback-ledger-heading"
       level={headingLevel}
       isTitleHidden={isTitleHidden}
-      meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
     >
       <ContentStack>
         {loading && entries.length === 0 && <RegionSkeleton label="Loading reviewer feedback" rows={3} />}
