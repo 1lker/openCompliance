@@ -343,6 +343,8 @@ pub struct Snapshot {
     pub(crate) ancestor_sinks: Listing,
     /// The project's Cloud Monitoring alert policies.
     pub(crate) alert_policies: Listing,
+    /// The project's Cloud Logging log buckets in every location.
+    pub(crate) log_buckets: Listing,
 }
 
 impl Snapshot {
@@ -403,6 +405,7 @@ impl Snapshot {
             scc_threat_findings: Listing::default(),
             ancestor_sinks: Listing::default(),
             alert_policies: Listing::default(),
+            log_buckets: Listing::default(),
         }
     }
 
@@ -1717,6 +1720,16 @@ pub async fn snapshot(
     )
     .await;
 
+    // Cloud Logging log buckets in every location:
+    // https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/projects.locations.buckets/list
+    let log_buckets = list_all(
+        fetch,
+        &format!("{LOGGING}/projects/{id}/locations/-/buckets"),
+        "buckets",
+        TokenScope::Platform,
+    )
+    .await;
+
     Snapshot {
         project,
         iam_policy,
@@ -1771,6 +1784,7 @@ pub async fn snapshot(
         scc_threat_findings,
         ancestor_sinks,
         alert_policies,
+        log_buckets,
     }
 }
 
