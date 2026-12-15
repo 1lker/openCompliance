@@ -158,9 +158,9 @@ export function PageLayoutGroups() {
               facts={["62%", "31 of 50 criteria"]}
             />
             <RingStatCard
-              label={<Text color="secondary">Checks</Text>}
-              ring={{ value: 41, max: 48, centre: "41", caption: "of 48", label: "41 of 48 checks passed" }}
-              context={<InlineFacts tone="body" separator="space" items={["5 failed", "2 insufficient evidence"]} />}
+              label={<Text color="secondary">Checks passing</Text>}
+              ring={{ value: 41, max: 48, centre: 41, caption: "of 48", label: "Checks passing: 41 of 48" }}
+              context={["5 failed", "2 insufficient evidence"].map((fact) => <Text key={fact} color="secondary">{fact}</Text>)}
             />
           </TileGrid>
         </WideSpecimen>
