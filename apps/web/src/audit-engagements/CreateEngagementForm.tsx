@@ -73,6 +73,7 @@ import {
   type RecordPeriod,
   type RestrictedExportClass,
 } from "./types";
+import { CreateEngagementVendors, type ChosenVendor } from "./CreateEngagementVendors";
 import { useAssuranceChoices } from "./useAssuranceChoices";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 import { useStableRequestId } from "./useStableRequestId";
@@ -302,6 +303,8 @@ function CreateEngagementForm({
   const [browsingIso27001, setBrowsingIso27001] = useState(false);
   const [selectedIsoSoa, setSelectedIsoSoa] = useState<LabeledSelection | null>(null);
   const [selectedRiskSnapshots, setSelectedRiskSnapshots] = useState<LabeledSelection[]>([]);
+  const [browsingVendors, setBrowsingVendors] = useState(false);
+  const [selectedVendors, setSelectedVendors] = useState<ChosenVendor[]>([]);
   const iso27001SoaVersionId = selectedIsoSoa?.id ?? null;
   const riskSnapshotIds = useMemo(
     () => selectedRiskSnapshots.map((item) => item.id),
@@ -364,6 +367,8 @@ function CreateEngagementForm({
   isoSoaRef.current = iso27001SoaVersionId;
   const riskSnapshotIdsRef = useRef(riskSnapshotIds);
   riskSnapshotIdsRef.current = riskSnapshotIds;
+  const vendorCountRef = useRef(selectedVendors.length);
+  vendorCountRef.current = selectedVendors.length;
 
   const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
   const rememberSelectionLabel = useCallback((selection: AuditSelection, label: string) => {
@@ -377,6 +382,7 @@ function CreateEngagementForm({
       if (
         prev.selections.some((entry) => selectionMatches(entry, selection))
         || countEvidenceSelections(next, windowSampleRef.current, isoSoaRef.current, riskSnapshotIdsRef.current)
+          + vendorCountRef.current
           + frozenPolicyCountRef.current
           + scopeCountRef.current
           > MAX_ENGAGEMENT_SELECTIONS
@@ -482,6 +488,10 @@ function CreateEngagementForm({
     () => [...riskSnapshotIds].sort(),
     [riskSnapshotIds],
   );
+  const sortedVendorIds = useMemo(
+    () => selectedVendors.map(({ id }) => id).sort(),
+    [selectedVendors],
+  );
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -507,6 +517,7 @@ function CreateEngagementForm({
     : [];
   const titleValid = isValidTitle(normalizedTitle);
   const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds)
+    + selectedVendors.length
     + policyVersions.length
     + policyRosters.length;
   const committedCount = evidenceCount + assurance.scopeEntries.length;
@@ -630,7 +641,13 @@ function CreateEngagementForm({
       detail: <Text type="supporting" color="secondary">Risk assessment snapshot</Text>,
       onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
     })),
-  ], [selectedIsoSoa, selectedRiskSnapshots]);
+    ...selectedVendors.map((vendor): TrayItem => ({
+      key: `vendor:${vendor.id}`,
+      label: vendor.label,
+      detail: <Text type="supporting" color="secondary">Vendor</Text>,
+      onRemove: () => setSelectedVendors((prev) => prev.filter((item) => item.id !== vendor.id)),
+    })),
+  ], [selectedIsoSoa, selectedRiskSnapshots, selectedVendors]);
 
   const windowSampleTrayItems: TrayItem[] = useMemo(
     () => (windowSample
@@ -723,6 +740,7 @@ function CreateEngagementForm({
         applicabilityStatementId: pinned.statement?.id,
         ...(iso27001SoaVersionId ? { iso27001SoaVersionId } : {}),
         ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
+        ...(sortedVendorIds.length ? { vendorIds: sortedVendorIds } : {}),
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
         evidenceRequestUploadSelections: canonicalRequestUploadSelections,
@@ -761,6 +779,7 @@ function CreateEngagementForm({
       sortedRiskIds,
       sortedRiskSnapshotIds,
       sortedScopeIds,
+      sortedVendorIds,
     ],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
@@ -807,6 +826,7 @@ function CreateEngagementForm({
           ...(pinned.statement ? { applicabilityStatementId: pinned.statement.id } : {}),
           ...(iso27001SoaVersionId ? { iso27001SoaVersionId } : {}),
           ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
+          ...(sortedVendorIds.length ? { vendorIds: sortedVendorIds } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
           ...(canonicalRequestUploadSelections.length
@@ -1019,6 +1039,7 @@ function CreateEngagementForm({
                 + Number(Boolean(pinned.statement))
                 + Number(Boolean(iso27001SoaVersionId))
                 + riskSnapshotIds.length
+                + selectedVendors.length
                 + assurance.scopeEntries.length
                 + pendingCheckCount
                 < MAX_ENGAGEMENT_SELECTIONS}
@@ -1026,6 +1047,7 @@ function CreateEngagementForm({
                 if (windowSample) return;
                 if (
                   countEvidenceSelections(pinned, sample, iso27001SoaVersionId, riskSnapshotIds)
+                  + vendorCountRef.current
                   + frozenPolicyCountRef.current
                   + assurance.scopeEntries.length
                   + pendingCheckCountRef.current
@@ -1190,6 +1212,42 @@ function CreateEngagementForm({
                 canFitSnapshots={(nextCount) => effectiveCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
                 onChangeSoa={setSelectedIsoSoa}
                 onChangeSnapshots={setSelectedRiskSnapshots}
+              />
+            )}
+          </ContentStack>
+
+          <Divider />
+
+          <ContentStack as="section" aria-labelledby="engagement-vendors-heading">
+            <InlineRow justify="between">
+              <TightStack>
+                <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>Vendors</Heading>
+                <Text as="p" color="secondary">
+                  {selectedVendors.length > 0
+                    ? `Optional. ${selectedVendors.length} selected.`
+                    : "Optional. Vendors the audit team reads under Vendors."}
+                </Text>
+              </TightStack>
+              <Actions stretchBelow="narrow">
+                <Button
+                  type="button"
+                  label={browsingVendors ? "Hide vendors" : "Choose vendors"}
+                  variant="secondary"
+                  aria-expanded={browsingVendors}
+                  aria-controls={browsingVendors ? "create-engagement-vendor-choices" : undefined}
+                  isDisabled={submitting || (!browsingVendors && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
+                  onClick={() => setBrowsingVendors((open) => !open)}
+                />
+              </Actions>
+            </InlineRow>
+            {browsingVendors && (
+              <CreateEngagementVendors
+                id="create-engagement-vendor-choices"
+                access={access}
+                selected={selectedVendors}
+                disabled={submitting}
+                canFit={(nextCount) => effectiveCount - selectedVendors.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
+                onChange={setSelectedVendors}
               />
             )}
           </ContentStack>
