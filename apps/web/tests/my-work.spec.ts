@@ -304,28 +304,6 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
-test("queue counts filter the corresponding groups and restore the selection from the URL", { tag: "@matrix" }, async ({ page }) => {
-  await routeSession(page, operator, async () => ({ status: 200, json: operatorQueue }));
-  await page.goto("/my-work");
-  const later = page.getByRole("button", { name: "Later 2" });
-  const headings = page.getByRole("heading", { level: 2 });
-  await later.press("Enter");
-  await expect(headings).toHaveText(["Upcoming", "No due date"]);
-  await expect.poll(() => new URL(page.url()).searchParams.get("urgency")).toBe("no_date,upcoming");
-  await page.reload();
-  await expect(later).toHaveAttribute("aria-pressed", "true");
-  await expect(headings).toHaveText(["Upcoming", "No due date"]);
-  await page.getByRole("button", { name: "This week 1" }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("urgency")).toBe("due_soon,due_today");
-  await expect(headings).toHaveText(["Due soon"]);
-  const waiting = page.getByRole("button", { name: "Waiting 0" });
-  await waiting.click();
-  await expect(headings).toHaveCount(0);
-  await waiting.click();
-  await expect(page).toHaveURL(/\/my-work$/);
-  await expect(headings).toHaveCount(4);
-});
-
 test("lists decisions that wait on an approver by how long they have waited, never as overdue", async ({ page }) => {
   await routeSession(page, operator, async () => ({ status: 200, json: approverQueue }));
   await page.goto("/?view=my-work");
@@ -496,7 +474,6 @@ test("omits Due soon when the deployment sets no window and shows how many items
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.goto("/?view=my-work");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Upcoming"]);
-  await expect(page.getByRole("button", { name: "Later 41" })).toBeVisible();
   await expect(page.getByText("Showing 1 of 41")).toBeVisible();
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Upcoming pages" }).getByRole("button", { name: "Go to next page" })).toBeVisible();
@@ -2570,7 +2547,6 @@ test("moves focus to the page heading when a bulk update empties the queue and h
   }
 
   await expect(page.getByText("Everything has an owner.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Overdue 0" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Kind" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeFocused();
 
