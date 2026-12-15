@@ -1,9 +1,5 @@
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
-import { Text } from "@astryxdesign/core/Text";
-import { dayBefore } from "../audit-engagements/assurance";
 import type { AuditEngagement } from "../audit-engagements/types";
-import { DateText } from "../ui/DateText";
-import { useIsCompact } from "../ui/breakpoints";
 
 const PHASES = ["Preparation", "Audit period", "Auditor review", "Report"] as const;
 
@@ -20,28 +16,15 @@ export function auditPhase(audit: Pick<AuditEngagement, "periodState" | "complet
 
 /**
  * The next audit's phases in order (Home's audit-phase timeline): preparation until the period starts, the period
- * itself, the auditor's review of the items, then the report. Each phase carries the one date or count that tells
- * where it stands.
+ * itself, the auditor's review of the items, then the report. The tile's line above already names the next date
+ * and the review count, so the phases carry only their names.
  */
 export function AuditPhases({ audit }: { audit: AuditEngagement }) {
-  const isWide = !useIsCompact();
   const active = auditPhase(audit);
-  const reviewed = audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview);
-  const lastDay = dayBefore(audit.periodUntil);
-  const details = [
-    <>Until <DateText value={audit.periodFrom} /></>,
-    <><DateText value={audit.periodFrom} /> to <DateText value={lastDay} /></>,
-    audit.reviewItems > 0 ? <>{reviewed} of {audit.reviewItems} reviewed</> : audit.accessStartsOn
-      ? <>From <DateText value={audit.accessStartsOn} /></>
-      : null,
-    audit.completedAt ? <><DateText value={audit.completedAt} /></> : null,
-  ];
   return (
-    <Stepper activeStep={active} label="Audit phases" orientation={isWide ? "horizontal" : "vertical"}>
+    <Stepper activeStep={active} label="Audit phases" orientation="horizontal">
       {PHASES.map((phase, index) => (
-        <Step key={phase} step={index} label={phase}>
-          {details[index] && <Text type="supporting" color="secondary">{details[index]}</Text>}
-        </Step>
+        <Step key={phase} step={index} label={phase} />
       ))}
     </Stepper>
   );

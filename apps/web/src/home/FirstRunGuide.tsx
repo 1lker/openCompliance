@@ -11,7 +11,7 @@ import WorkspaceLogoDialog from "../settings/WorkspaceLogoDialog";
 import WorkspaceWebsiteDialog from "../settings/WorkspaceWebsiteDialog";
 import { workspaceBrandQuery } from "../settings/workspaceBrand";
 import { useIsCompact } from "../ui/breakpoints";
-import { ActionLink, Actions, ContentStack, Region } from "../ui/layout";
+import { ActionLink, Actions, ContentStack, Region, RowWithAction } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 
@@ -93,7 +93,7 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   const steps: { label: string; body: string; action: ReactNode }[] = [
     {
       label: "Company profile and frameworks",
-      body: "Answer a few questions about the company. The answers suggest the frameworks to activate.",
+      body: "Answer a few questions about the company. They suggest the frameworks to activate.",
       action: (
         <ActionLink href={workspaceHref("program-profile")}
           label={profile.data === null ? "Start profile" : openProfileStep ? "Continue profile" : "Open profile"} />
@@ -136,10 +136,10 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
           </Stepper>
           {/* Side by side, the steps leave no room under each label, so the current step's words follow the row. */}
           {isWide && steps[active] && (
-            <ContentStack>
-              <Text as="p" color="secondary">{steps[active].body}</Text>
-              {steps[active].action}
-            </ContentStack>
+            <RowWithAction
+              summary={<Text color="secondary">{steps[active].body}</Text>}
+              action={steps[active].action}
+            />
           )}
         </ContentStack>,
       )}
