@@ -1624,7 +1624,7 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(page).not.toHaveURL(/snapshot=999999/);
 });
 
-test("a snapshot's Export JSON in its row menu says it is busy, then downloads the file", { tag: "@webkit" }, async ({ page }) => {
+test("a snapshot's Export JSON in its row menu says it is busy, keeps the menu in view, then downloads the file", { tag: "@webkit" }, async ({ page }) => {
   await mockSession(page, () => operator);
   const title = "Q1 2027 Post-Reassessment Freeze";
   const snapshot = sampleRiskSnapshot("11", title, digestSnap2);
@@ -1667,6 +1667,14 @@ test("a snapshot's Export JSON in its row menu says it is busy, then downloads t
   await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
   await expect.poll(() => exports).toEqual(["11"]);
 
+  // The pointer and focus leave the row while the file is made: its menu button stays in view, and reads as busy.
+  const menuOpacity = () => rowMenu.evaluate((button) =>
+    getComputedStyle(button.closest(".oc-row-hover-actions") ?? button).opacity);
+  await rowMenu.blur();
+  await page.mouse.move(1, 1);
+  await expect.poll(menuOpacity).toBe("1");
+  await expect(rowMenu).toHaveAttribute("aria-busy", "true");
+
   // Until the file is made, the row says so and offers no second export.
   await rowMenu.click();
   await expect(page.getByRole("menuitem", { name: "Exporting…", exact: true })).toBeDisabled();
@@ -1675,6 +1683,7 @@ test("a snapshot's Export JSON in its row menu says it is busy, then downloads t
   releaseExport();
   expect((await download).suggestedFilename()).toBe("risk-assessment-snapshot-11.json");
   await expect(notifications(page)).toContainText("Risk assessment snapshot exported.");
+  await expect(rowMenu).not.toHaveAttribute("aria-busy", "true");
   await rowMenu.click();
   await expect(page.getByRole("menuitem", { name: "Export JSON", exact: true })).toBeEnabled();
   expect(exports).toEqual(["11"]);

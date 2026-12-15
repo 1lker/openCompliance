@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -3034,6 +3034,51 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   await expect(gdprPeek.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
   await expect(gdprPeek.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(table).toBeVisible();
+});
+
+/** Where, down the page, each comma inside `scope` is the first thing on its line: nothing of its block's content is to its left. */
+async function commasStartingALine(scope: Locator) {
+  return scope.evaluate((root) => {
+    const tops: number[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent ?? "";
+      for (let at = text.indexOf(","); at !== -1; at = text.indexOf(",", at + 1)) {
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        const comma = range.getBoundingClientRect();
+        if (comma.width === 0) continue;
+        let block = node.parentElement;
+        while (block && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement;
+        if (!block) continue;
+        const edge = block.getBoundingClientRect().left + (parseFloat(getComputedStyle(block).paddingLeft) || 0);
+        if (comma.left - edge < 2) tops.push(Math.round(comma.top));
+      }
+    }
+    return tops;
+  });
+}
+
+test("the requirement codes of a control without evidence wrap between codes, never with a comma first on a line", { tag: "@webkit" }, async ({ page }) => {
+  const codes = Array.from({ length: 16 }, (_, index) => `A.5.${index + 1}`);
+  const [missing] = isoReadiness().controls.missing;
+  await openJudgedIso(page, () => ({ ...isoReadiness(), controls: { met: 0, total: 1, missing: [{ ...missing!, requirements: codes }] } }));
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&missing=controls");
+  const region = page.getByRole("region", { name: "Controls without current evidence" });
+  await expect(region.getByRole("link", { name: "A.5.16", exact: true })).toBeVisible();
+
+  // The list still reads "A.5.1, A.5.2, ...".
+  await expect(region).toContainText(codes.join(", "));
+
+  // Down every width from a phone to a laptop, a comma that did not fit used to start the next line.
+  const startingWithComma: number[] = [];
+  for (let width = 320; width <= 1100; width += 4) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    if ((await commasStartingALine(region)).length > 0) startingWithComma.push(width);
+  }
+  expect(startingWithComma).toEqual([]);
 });
 
 test("readiness missing controls menu opens Evidence directly, missing documents row links directly, and 360 px skips the control peek", async ({ page }) => {

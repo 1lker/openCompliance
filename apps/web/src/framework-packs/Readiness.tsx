@@ -16,6 +16,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
+  CommaList,
   ContentStack,
   DividerRows,
   Facts,
@@ -368,14 +369,13 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
   if (identifiers.length === 0) return <Text type="supporting" color="secondary">No requirement</Text>;
   return (
     <Text type={supporting ? "supporting" : undefined}>
-      {identifiers.map((identifier, index) => (
-        <Fragment key={identifier}>
-          {index > 0 && ", "}
-          <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
+      <CommaList>
+        {identifiers.map((identifier) => (
+          <Link key={identifier} href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
             <Text as="span" type={supporting ? "supporting" : undefined}><RequirementCode>{identifier}</RequirementCode></Text>
           </Link>
-        </Fragment>
-      ))}
+        ))}
+      </CommaList>
     </Text>
   );
 }
@@ -772,26 +772,27 @@ export function MissingList({
               ? <Text type="supporting" color="secondary">Starter control not adopted</Text>
               : (
                 <Text type={isNarrowCell ? "supporting" : undefined}>
-                  {row.controls.map((control, index) => (
-                    <Fragment key={control.controlId}>
-                      {index > 0 && ", "}
-                      {canOpenControls ? (
-                        <Link
-                          href={controlRecordHref(control.controlId)}
-                          type={isNarrowCell ? "inherit" : undefined}
-                          color="inherit"
-                          aria-current={!isNarrow && peekedControlId === control.controlId ? "true" : undefined}
-                          onClick={openControlPeek ? (event) => {
-                            if (!isPlainLinkClick(event)) return;
-                            event.preventDefault();
-                            openControlPeek(control.controlId, { tab: "mappings" });
-                          } : undefined}
-                        >
-                          {control.title}
-                        </Link>
-                      ) : control.title}
-                    </Fragment>
-                  ))}
+                  <CommaList>
+                    {row.controls.map((control) => (
+                      <Fragment key={control.controlId}>
+                        {canOpenControls ? (
+                          <Link
+                            href={controlRecordHref(control.controlId)}
+                            type={isNarrowCell ? "inherit" : undefined}
+                            color="inherit"
+                            aria-current={!isNarrow && peekedControlId === control.controlId ? "true" : undefined}
+                            onClick={openControlPeek ? (event) => {
+                              if (!isPlainLinkClick(event)) return;
+                              event.preventDefault();
+                              openControlPeek(control.controlId, { tab: "mappings" });
+                            } : undefined}
+                          >
+                            {control.title}
+                          </Link>
+                        ) : control.title}
+                      </Fragment>
+                    ))}
+                  </CommaList>
                 </Text>
               ),
           },

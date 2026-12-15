@@ -3,7 +3,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, Fragment, isValidElement, type MouseEvent, type ReactNode, type Ref } from "react";
 import { useIsAutoHeightViewport, useIsNarrow } from "../breakpoints";
 import { truncateMiddle } from "../truncate";
 import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
@@ -73,6 +73,27 @@ function keepHyphensWithNextCharacter(code: string): ReactNode {
  */
 export function RequirementCode({ title, children }: { title?: string; children?: ReactNode }) {
   return <bdi title={title}>{typeof children === "string" ? keepHyphensWithNextCharacter(children) : children}</bdi>;
+}
+
+/**
+ * Links (or other inline-flex items) read as a sentence list, "A, B, C". Each comma belongs to the item before it, so a
+ * line wraps between items and never starts with a comma (a browser may break between an inline-flex link and the
+ * comma after it); an item longer than the line still wraps inside itself. The text, what is copied and what a screen
+ * reader reads stay "A, B, C". Plain text and `RequirementCode` lists need no helper: a comma after text cannot start
+ * a line.
+ */
+export function CommaList({ children }: { children?: ReactNode }) {
+  const items = Children.toArray(children);
+  return (
+    <>
+      {items.map((item, index) => (
+        <Fragment key={isValidElement(item) && item.key !== null ? item.key : index}>
+          {index > 0 && " "}
+          <span className="oc-comma-item">{item}{index < items.length - 1 && ","}</span>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 /** Middle-truncated supporting monospace value with a full-value tooltip when truncated. */
