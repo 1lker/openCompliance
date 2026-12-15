@@ -701,6 +701,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("isms_objective_recorded", "ISMS objective recorded"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
+        "isms_register_suggestion_dismissed",
+        "ISMS register suggestion dismissed",
+    ),
+    (
+        "isms_register_suggestion_restored",
+        "ISMS register suggestion restored",
+    ),
+    (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
     ),

@@ -13,21 +13,24 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { refreshRegister, registers, saveRevision, statuses, statusOptions, type Draft, type Kind, type Revision } from "./registerApi";
+import { refreshRegister, registers, saveRevision, statuses, statusOptions, suggestionsKey, type Draft, type Kind, type Revision, type Suggestion } from "./registerApi";
 
-export default function RegisterDrawer({ access, kind, existing, review, onClose, onSaved, onAccessChange }: {
+export default function RegisterDrawer({ access, kind, existing, review, suggestion, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   kind: Kind;
   existing: Revision | null;
   review: boolean;
+  /** A suggestion the new record starts from; the record keeps it as its source. */
+  suggestion?: Suggestion;
   onClose: () => void;
   onSaved: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const labels = registers[kind];
+  const start = existing ?? suggestion;
   const [initial] = useState<Draft>(() => ({
-    title: existing?.title ?? "", details: existing?.details ?? "", response: existing?.response ?? "",
-    ownerMemberId: existing?.owner.id ?? access.memberId, reviewOn: existing?.reviewOn ?? "",
+    title: start?.title ?? "", details: start?.details ?? "", response: start?.response ?? "",
+    ownerMemberId: existing?.owner.id ?? suggestion?.owner?.id ?? access.memberId, reviewOn: existing?.reviewOn ?? "",
     status: existing?.status ?? "draft", controls: existing?.controls ?? [], note: "",
   }));
   const [draft, setDraft] = useState(initial);
@@ -42,21 +45,25 @@ export default function RegisterDrawer({ access, kind, existing, review, onClose
     mutationFn: () => {
       const current = new AbortController();
       controller.current = current;
-      return saveRevision(access, kind, existing, draft, request.current, current.signal);
+      return saveRevision(access, kind, existing, draft, request.current, current.signal, suggestion?.source);
     },
     onError: error => {
       if (existing && apiErrorCode(error) === "revision_changed") {
         refreshRegister(client, access, kind, existing.id);
+      }
+      if (apiErrorCode(error) === "already_accepted") {
+        void client.invalidateQueries({ queryKey: suggestionsKey(access, kind) });
       }
     },
     onSuccess: id => { if (!controller.current?.signal.aborted) onSaved(id); },
   });
   const busy = mutation.isPending;
   const conflict = apiErrorCode(mutation.error) === "revision_changed";
+  const accepted = apiErrorCode(mutation.error) === "already_accepted";
   function change(fields: Partial<Draft>) {
     setDraft(prev => ({ ...prev, ...fields }));
     request.current = createRequestId("isms");
-    if (!conflict) mutation.reset();
+    if (!conflict && !accepted) mutation.reset();
   }
   function field(key: "title" | "details" | "response" | "note", label: string) {
     const max = key === "title" ? TITLE_MAX : TEXT_MAX;
@@ -73,7 +80,7 @@ export default function RegisterDrawer({ access, kind, existing, review, onClose
     if (!isValidText(trimProgramText(draft.title), TITLE_MAX)
       || ![draft.details, draft.response, ...(review ? [draft.note] : [])].every(v => isValidText(trimProgramText(v), TEXT_MAX))
       || !isControlDate(draft.reviewOn) || !draft.ownerMemberId || draft.controls.length > LINKED_ITEMS_MAX
-      || busy || conflict) return;
+      || busy || conflict || accepted) return;
     mutation.mutate();
   }
 
@@ -84,16 +91,19 @@ export default function RegisterDrawer({ access, kind, existing, review, onClose
       onClose={onClose} onSubmit={submit} isSubmitting={busy}
       isDirty={JSON.stringify(draft) !== JSON.stringify(initial)}
       submitLabel={review ? "Record review" : existing ? "Save changes" : "Add " + labels.noun}
-      disabledReason={conflict ? "This record changed. Reopen it to review the latest revision." : undefined}
+      disabledReason={conflict ? "This record changed. Reopen it to review the latest revision."
+        : accepted ? "This suggestion is already a record in this register." : undefined}
       error={mutation.error instanceof ApiError && mutation.error.status === 404
-        ? "The owner, a linked control or the record is unavailable. Choose a current operator and check the links."
-        : mutation.isError && !conflict ? "Could not save. Check the owner and linked controls, then try again." : undefined}
+        ? suggestion?.vendor
+          ? "The owner, a linked control or the vendor is unavailable. Choose a current operator and check the links."
+          : "The owner, a linked control or the record is unavailable. Choose a current operator and check the links."
+        : mutation.isError && !conflict && !accepted ? "Could not save. Check the owner and linked controls, then try again." : undefined}
     >
       <TextInput {...field("title", labels.title)} />
       <TextArea rows={3} {...field("details", labels.details)} />
       <TextArea rows={3} {...field("response", labels.response)} />
       <PersonPicker access={access} role="operator" label="Owner" isRequired isDisabled={busy}
-        knownPeople={existing ? [existing.owner] : []} value={draft.ownerMemberId}
+        knownPeople={existing ? [existing.owner] : suggestion?.owner ? [suggestion.owner] : []} value={draft.ownerMemberId}
         onChange={ownerMemberId => change({ ownerMemberId })} onAuthFailure={onAccessChange}
         status={submitted && !draft.ownerMemberId ? { type: "error", message: "Choose an owner." } : undefined} />
       <DateField label="Next review" utcSuffix={false} value={toDateValue(draft.reviewOn)}

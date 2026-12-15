@@ -3285,7 +3285,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
     const revision = records.length + 1;
     records.unshift({
       ...body, id: "45", overdue: false, revision, actor: priya, owner: priya, controls: [],
-      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null, source: body.source ?? null,
     });
     return route.fulfill({ json: { access: operator, id: "45", revision } });
   });
@@ -3345,7 +3345,7 @@ test("clause links reset register filters and keep list and history pages on rel
       kind: "metrics", id: history || !first ? "45" : "46", title: history && !first ? "Old target" : "Review time",
       revision: history && !first ? 1 : 31, status: "active", owner: priya, actor: priya, controls: [],
       recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2026-11-01", overdue: true,
-      details: "Average hours", response: "Review monthly", reviewNote: null,
+      details: "Average hours", response: "Review monthly", reviewNote: null, source: null,
     };
     const rows = params.get("kind") === "metrics" ? [record] : [];
     return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
@@ -3365,4 +3365,67 @@ test("clause links reset register filters and keep list and history pages on rel
   await page.reload();
   await panel.getByText("Show full revision").click();
   await expect(panel).toContainText("Old target");
+});
+
+test("register suggestions start a prefilled record and can be set aside and restored", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members*", route =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  const vendor = (id: string, title: string) => ({
+    source: "vendor:" + id, title, details: "Email delivery", vendor: { id, name: title }, owner: null,
+    response: "Approved in the vendor register. It holds personal data.", dismissed: false,
+  });
+  let suggestions = [vendor("7", "Mailer"), vendor("8", "Hosting")];
+  const writes: Record<string, unknown>[] = [];
+  const dismissals: Record<string, unknown>[] = [];
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers**", route => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      return route.fulfill({ json: { access: operator, records, hasMore: false } });
+    }
+    const body = request.postDataJSON();
+    writes.push(body);
+    suggestions = suggestions.filter(s => s.source !== body.source);
+    records.unshift({
+      ...body, id: "45", overdue: false, revision: 1, actor: priya, owner: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: null, source: body.source ?? null,
+    });
+    return route.fulfill({ status: 201, json: { access: operator, id: "45", revision: 1 } });
+  });
+  await page.route("**/api/iso-27001/registers/suggestions?*", route =>
+    route.fulfill({ json: { access: operator, profileStarted: true, suggestions } }));
+  await page.route("**/api/iso-27001/registers/suggestions/dismissals", route => {
+    const body = route.request().postDataJSON();
+    dismissals.push(body);
+    suggestions = suggestions.map(s => s.source === body.source ? { ...s, dismissed: body.dismissed } : s);
+    return route.fulfill({ json: { access: operator, source: body.source, dismissed: body.dismissed } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=software");
+  const region = page.getByRole("region", { name: "Suggestions" });
+  await region.getByText("Mailer", { exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add software" });
+  await expect(form.getByLabel("Software or service", { exact: true })).toHaveValue("Mailer");
+  await expect(form.getByLabel("What it is used for")).toHaveValue("Email delivery");
+  await form.getByLabel("Next review").fill("2027-04-01");
+  await form.getByRole("button", { name: "Add software", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ kind: "software", source: "vendor:7", title: "Mailer", status: "draft" });
+  await page.keyboard.press("Escape");
+  await expect(region.getByText("Mailer", { exact: true })).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Dismiss Hosting" }).click();
+  await expect(region.getByRole("button", { name: "1 dismissed" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(region.getByRole("button", { name: "Dismiss Hosting" })).toBeVisible();
+  expect(dismissals).toEqual([
+    expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: true }),
+    expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: false }),
+  ]);
 });

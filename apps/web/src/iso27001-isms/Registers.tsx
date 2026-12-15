@@ -27,7 +27,8 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import RegisterDrawer from "./RegisterDrawer";
-import { kinds, refreshRegister, registerPage, registers, statuses, statusOptions, type Kind, type Revision } from "./registerApi";
+import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
+import { kinds, refreshRegister, registerPage, registers, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
 import type { Iso27001NavigateOptions, Iso27001Route } from "./route";
 
 type Props = {
@@ -154,7 +155,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
     discardOn: [page, route.state, route.peek].join(":"),
   });
   const selected = route.peek ?? null;
-  const [form, setForm] = useState<{ record: Revision | null; review: boolean } | null>(null);
+  const [form, setForm] = useState<{ record: Revision | null; review: boolean; suggestion?: Suggestion } | null>(null);
   const client = useQueryClient();
   const toast = useActionToast();
   const status = isOneOf(statuses, route.state) ? route.state : null;
@@ -217,6 +218,10 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>
       )}
+      {suggestingKinds.includes(kind) && (
+        <RegisterSuggestions access={access} kind={kind} onAccessChange={onAccessChange}
+          onAdd={suggestion => setForm({ record: null, review: false, suggestion })} />
+      )}
       <OverlayPresence value={form ? null : selected}>
         {id => <History key={id} access={access} kind={kind} id={id}
           page={route.historyPage ?? 0} setPage={historyPage => onNavigate({ historyPage }, true)}
@@ -225,9 +230,10 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
       </OverlayPresence>
       <OverlayPresence value={form}>
         {active => <RegisterDrawer access={access} kind={kind} existing={active.record} review={active.review}
-          onAccessChange={onAccessChange} onClose={() => setForm(null)}
+          suggestion={active.suggestion} onAccessChange={onAccessChange} onClose={() => setForm(null)}
           onSaved={id => {
             refreshRegister(client, access, kind, id);
+            if (active.suggestion) void client.invalidateQueries({ queryKey: suggestionsKey(access, kind) });
             setForm(null);
             if (!selected) onNavigate({ peek: id, historyPage: 0 });
             toast.done(active.review ? "Review recorded" : "Record saved");

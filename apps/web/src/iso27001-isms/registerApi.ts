@@ -15,6 +15,8 @@ export const registers = {
   parties: { label: "Interested parties (4.2)", noun: "party", title: "Person or group", details: "What they require", response: "Commitments we will meet and how" },
   roles: { label: "Roles and competence (5.3 and 7.2)", noun: "role", title: "Role", details: "Responsibilities and decision authority", response: "Skills needed and how we verify them" },
   metrics: { label: "Measurement metrics (9.1)", noun: "metric", title: "Metric", details: "Data source, calculation and frequency", response: "Target and how results are evaluated" },
+  software: { label: "Approved software (5.9, 5.23 and 8.19)", noun: "software", title: "Software or service", details: "What it is used for", response: "Approval conditions and the data it holds" },
+  continuity: { label: "Continuity dependencies (5.29 and 5.30)", noun: "dependency", title: "Dependency", details: "What stops when it is unavailable", response: "Fallback and recovery target" },
 };
 export type Kind = keyof typeof registers;
 export const kinds = Object.keys(registers) as Kind[];
@@ -35,6 +37,8 @@ export type Revision = {
   status: Status;
   controls: NamedControl[];
   reviewNote: string | null;
+  /** The suggestion the record was created from: `profile:<answer>` or `vendor:<id>`. */
+  source: string | null;
   actor: PersonRecord;
   recordedAt: string;
 }
@@ -50,8 +54,15 @@ function validRevision(value: unknown, kind: Kind): value is Revision {
     && person(value.owner) && person(value.actor) && isTimestamp(value.recordedAt)
     && typeof value.overdue === "boolean" && isControlDate(value.reviewOn) && isOneOf(statuses, value.status)
     && (value.reviewNote === null || isValidText(value.reviewNote, TEXT_MAX))
+    && (value.source === null || isSource(value.source))
     && Array.isArray(value.controls) && value.controls.length <= LINKED_ITEMS_MAX
     && value.controls.every(c => isRecord(c) && isProgramRecordId(c.id) && isNonEmptyString(c.title));
+}
+
+const SOURCE = /^(profile:[a-z][a-z0-9_]{0,40}(:[a-z][a-z0-9_]{0,40})?|vendor:[1-9][0-9]{0,18})$/;
+
+function isSource(value: unknown): value is string {
+  return typeof value === "string" && SOURCE.test(value);
 }
 
 const path = "/api/iso-27001/registers";
@@ -93,8 +104,55 @@ export type Draft = Pick<Revision, "title" | "details" | "response" | "reviewOn"
   note: string;
 };
 
+export type Suggestion = {
+  source: string;
+  title: string;
+  details: string;
+  response: string;
+  vendor: { id: string; name: string } | null;
+  owner: PersonRecord | null;
+  dismissed: boolean;
+};
+
+function validSuggestion(value: unknown): value is Suggestion {
+  return isRecord(value) && isSource(value.source) && isValidText(value.title, TITLE_MAX)
+    && isValidText(value.details, TEXT_MAX) && isValidText(value.response, TEXT_MAX)
+    && typeof value.dismissed === "boolean" && (value.owner === null || person(value.owner))
+    && (value.vendor === null || (isRecord(value.vendor) && isProgramRecordId(value.vendor.id)
+      && isNonEmptyString(value.vendor.name) && value.source === "vendor:" + value.vendor.id));
+}
+
+export function suggestionsKey(access: WorkspaceAccess, kind: Kind) {
+  return [...iso27001IsmsKeys.all(access), "registers", kind, "suggestions"] as const;
+}
+
+export function registerSuggestions(access: WorkspaceAccess, kind: Kind) {
+  return queryOptions({
+    queryKey: suggestionsKey(access, kind),
+    queryFn: async ({ signal }) => {
+      const { record } = await requestScopedJson(path + "/suggestions?kind=" + kind, access, {}, signal);
+      if (!Array.isArray(record.suggestions) || !record.suggestions.every(validSuggestion)) {
+        throw new Iso27001ScopeError("Invalid register suggestions");
+      }
+      return record.suggestions as Suggestion[];
+    },
+  });
+}
+
+export async function setSuggestionDismissed(access: WorkspaceAccess, kind: Kind, source: string, dismissed: boolean,
+  signal: AbortSignal) {
+  const { record } = await requestScopedJson(path + "/suggestions/dismissals", access, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, kind, source, dismissed }),
+  }, signal);
+  if (record.source !== source || record.dismissed !== dismissed) {
+    throw new Iso27001ScopeError("Invalid suggestion receipt");
+  }
+}
+
 export async function saveRevision(access: WorkspaceAccess, kind: Kind, existing: Revision | null,
-  draft: Draft, requestId: string, signal: AbortSignal) {
+  draft: Draft, requestId: string, signal: AbortSignal, source?: string) {
   const { controls, note, ...fields } = draft;
   const { record } = await requestScopedJson(existing ? path + "/" + existing.id : path, access, {
     method: existing ? "PUT" : "POST",
@@ -102,6 +160,7 @@ export async function saveRevision(access: WorkspaceAccess, kind: Kind, existing
     body: JSON.stringify({
       ...fields, kind, requestId, workspaceId: access.workspaceId, memberId: access.memberId,
       expectedRevision: existing?.revision, linkedControlIds: controls.map(c => c.id), reviewNote: note || undefined,
+      source: existing ? undefined : source,
     }),
   }, signal);
   if (!isProgramRecordId(record.id) || (existing && record.id !== existing.id)
