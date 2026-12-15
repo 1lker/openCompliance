@@ -609,10 +609,10 @@ test("the Legal holds and Deletion log tabs count what the server totals say, no
 
   // The filter bar reports the page that loaded; the tab keeps the total.
   await retentionTab(page, "Legal holds").click();
-  await expect(page.getByText("Showing 25 holds").first()).toBeVisible();
+  await expect(page.getByText("25 holds", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("tab", { name: /^Legal holds\s*31$/ })).toBeVisible();
   await retentionTab(page, "Deletion log").click();
-  await expect(page.getByText("Showing 25 deletions").first()).toBeVisible();
+  await expect(page.getByText("25 deletions", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("tab", { name: /^Deletion log\s*47$/ })).toBeVisible();
 });
 

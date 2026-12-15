@@ -407,7 +407,7 @@ export default function ControlProwlerEvidence({
                   count={
                     findingsData.findings.length > 0
                       ? [
-                          `Showing ${findingsData.findings.length} ${findingsData.findings.length === 1 ? "finding" : "findings"}`,
+                          `${findingsData.findings.length} ${findingsData.findings.length === 1 ? "finding" : "findings"}`,
                           vm.findingsPageNumber > 1 ? `page ${vm.findingsPageNumber}` : undefined,
                         ]
                           .filter(Boolean)

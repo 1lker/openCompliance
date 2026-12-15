@@ -91,8 +91,8 @@ function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; ex
 
 /** How many rows are open and in which order, with the total when known and the first page holds fewer. */
 function queueMeta(shown: number, shownRecords: number, total: number, exact: boolean) {
-  if (!exact) return `Showing ${shown} open · most urgent first`;
-  return `${shownRecords < total ? `Showing ${shown} of ${total}` : total} open · most urgent first`;
+  if (!exact) return `${shown} open · most urgent first`;
+  return `${shownRecords < total ? `${shown} of ${total}` : total} open · most urgent first`;
 }
 
 /**
