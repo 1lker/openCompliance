@@ -315,7 +315,8 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
             .bind(&workspace).bind(&population_id).execute(&pool).await.is_err()
     );
 
-    // A repository collected for part of the period is incomplete, with the gap named.
+    // A repository collected for part of the period is incomplete, with the gap named. GitHub has
+    // no health event in this workspace, so the uncovered day reads as not connected.
     let mut partial = operator_binding.clone();
     partial["kind"] = json!("github_merged_pull_requests");
     partial["repositoryId"] = json!("801");
@@ -324,7 +325,7 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     assert_eq!(incomplete["population"]["completeness"], "incomplete");
     assert_eq!(
         incomplete["population"]["gaps"],
-        json!([{"from":"2026-01-02T00:00:00Z","until":"2026-01-03T00:00:00Z","state":"not_collected"}])
+        json!([{"from":"2026-01-02T00:00:00Z","until":"2026-01-03T00:00:00Z","state":"not_connected"}])
     );
 
     // The People register is kept by hand: unverified, never complete.
