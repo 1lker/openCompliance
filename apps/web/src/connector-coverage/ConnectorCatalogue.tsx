@@ -1,9 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorRowHealth } from "../connectors/connectionState";
 import {
@@ -12,7 +10,7 @@ import {
 import { isScreenless, type ScreenlessConnectorProvider } from "../connectors/sections";
 import { reconnectsOnOwnScreen, type Connector, type ConnectorProvider } from "../connectors/transport";
 import type { ConnectorRow } from "../connectors/useConnectorRows";
-import { CatalogueCard, InlineRow, Region, TileGrid } from "../ui/layout";
+import { CatalogueCard, EmptyState, InlineRow, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 
 // The inventory names the selected scope (often just "Account"). Describe the evidence within it.
@@ -59,6 +57,9 @@ const collections: Partial<Record<ConnectorProvider, string>> = {
 type Props = {
   access: WorkspaceAccess;
   rows: ConnectorRow[];
+  query: string;
+  category?: ConnectorCategory;
+  onFilter: (query: string, category?: ConnectorCategory) => void;
   onConnect: (provider: ScreenlessConnectorProvider) => void;
   onReconnect: (connector: Connector) => void;
 };
@@ -77,8 +78,7 @@ function connectAction(row: ConnectorRow, { onConnect, onReconnect }: Props) {
 }
 
 export function ConnectorCatalogue(props: Props) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<ConnectorCategory>();
+  const { query, category, onFilter } = props;
   const needle = query.trim().toLowerCase();
   const matches = props.rows.filter((row) => {
     if (connectorRowHealth(row) !== "not_configured") return false;
@@ -95,12 +95,12 @@ export function ConnectorCatalogue(props: Props) {
   return (
     <Region title="Available connectors" actions={(
       <TextInput label="Search connectors" isLabelHidden placeholder="Search connectors" startIcon="search"
-        hasClear value={query} onChange={setQuery} />
+        hasClear value={query} onChange={(value) => onFilter(value, category)} />
     )}>
       <InlineRow role="group" aria-label="Connector categories">
         {CONNECTOR_CATEGORY_ORDER.map((key) => (
           <ToggleButton key={key} label={CONNECTOR_CATEGORY_LABELS[key]} isPressed={category === key}
-            onPressedChange={(pressed) => setCategory(pressed ? key : undefined)} />
+            onPressedChange={(pressed) => onFilter(query, pressed ? key : undefined)} />
         ))}
       </InlineRow>
       {matches.length ? (
@@ -121,12 +121,10 @@ export function ConnectorCatalogue(props: Props) {
           })}
         </TileGrid>
       ) : needle || category ? (
-        <EmptyState title="No connectors match" headingLevel={3} isCompact
-          description="Change or clear the filters to see more connectors."
-          actions={<Button label="Clear filters" variant="secondary" onClick={() => {
-            setQuery("");
-            setCategory(undefined);
-          }} />} />
+        <EmptyState variant="no-results" placement="region"
+          action={<Button label="Clear filters" variant="ghost" onClick={() => onFilter("")} />}>
+          No connectors match
+        </EmptyState>
       ) : (
         <Text color="secondary">No connectors are available to add.</Text>
       )}
