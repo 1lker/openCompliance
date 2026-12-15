@@ -78,10 +78,7 @@ export default function AcknowledgeAllDialog({
       {count === 0 && <Text color="secondary">Nothing is waiting for your acknowledgement.</Text>}
       {count > 0 && (
         <>
-          <Text color="secondary" id={listLabel}>
-            You confirm that you have read and understood each revision below. Each acknowledgement is recorded
-            against the exact revision listed.
-          </Text>
+          <Text color="secondary" id={listLabel}>You confirm that you have read and understood each revision below.</Text>
           <Rows kind="records" aria-labelledby={listLabel}>
             {items.map((item) => (
               <ListItem
