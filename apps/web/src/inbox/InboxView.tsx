@@ -12,7 +12,6 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, EmptyState, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
-import { ApprovalAction } from "./ApprovalAction";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 export const INBOX_DESCRIPTION = "Events you chose to see in the app, newest first.";
@@ -111,7 +110,6 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
               date={<DateText value={item.createdAt} withTime />}
               body={(
                 <Actions>
-                  <ApprovalAction access={access} item={item} onReviewed={() => markItemRead(item)} />
                   <Button label="Open" aria-label={`Open: ${item.title}`} variant="ghost" onClick={() => open(item)} />
                 </Actions>
               )}
