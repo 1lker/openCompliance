@@ -543,7 +543,7 @@ test("RecordRestoreDrillDrawer preserves draft on 401/403, retries idempotently,
     return route.fulfill({ json: { access: fullOperator, drill: found } });
   });
 
-  await page.goto("/settings/workspace");
+  await page.goto("/settings/workspace?section=server-health");
   const drillsRegion = page.getByRole("region", { name: "Restore drills" });
   await expect(drillsRegion).toBeVisible();
   await drillsRegion.getByRole("button", { name: "Record restore drill", exact: true }).click();
@@ -583,7 +583,7 @@ test("RecordRestoreDrillDrawer preserves draft on 401/403, retries idempotently,
   expect(submittedPayloads[0]?.requestId).toBe(submittedPayloads[1]?.requestId);
   expect(submittedPayloads[1]?.requestId).toBe(submittedPayloads[2]?.requestId);
   await expect(page.getByRole("dialog", { name: "Restore drill", exact: true })).toBeVisible();
-  await page.getByRole("dialog", { name: "Restore drill", exact: true }).getByRole("button", { name: "Back to Workspace", exact: true }).click();
+  await page.getByRole("dialog", { name: "Restore drill", exact: true }).getByRole("button", { name: "Back to Server health", exact: true }).click();
   await expect(drillsRegion.getByRole("table", { name: "Restore drills" }).getByRole("row")).toHaveCount(2);
 
   // Scope mismatch (RecoveryScopeError) triggers workspace session revalidation.

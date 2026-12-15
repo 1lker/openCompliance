@@ -466,17 +466,17 @@ const notSetUpConnectors: ReadonlyArray<{
   },
 ];
 
-test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {
+test("Audits never links back to Workspace from a not-set-up capability", async ({ page }) => {
   await mockSetupCheckWithUnsignedHandoff(page);
 
-  await page.goto(viewPaths["setup-check"]);
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  await page.goto("/settings/workspace?section=audits");
+  await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const group = signing.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(group, { isOperator: true, onSetupCheck: true });
-  await expect(group.locator('a[href="/settings/workspace"]')).toHaveCount(0);
+  await expect(group.locator('a[href="/settings/workspace?section=server-health"]')).toHaveCount(0);
   await expect(group.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(group.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/offline-verification\.md#[a-z0-9-]+$/);
   await expect(group).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");

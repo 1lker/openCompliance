@@ -670,7 +670,7 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await expect(setupCheckItem).toBeVisible();
   await setupCheckItem.click();
 
-  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(page).toHaveURL(/\/settings\/workspace\?section=server-health$/);
   expect(await readWindowMarker(page)).toBe("menu-link");
 });
 

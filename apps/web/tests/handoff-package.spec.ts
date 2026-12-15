@@ -287,7 +287,7 @@ test("rotates the signing key after a confirmation, keeps the retired key listed
     return route.fulfill({ json: { access: operator, configured: true, keys: current, nextAfter: null } });
   });
 
-  await page.goto("/?view=setup-check");
+  await page.goto("/settings/workspace?section=audits");
   const list = page.getByRole("list", { name: "Signing keys" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByRole("listitem").first()).toContainText("Active");
