@@ -74,7 +74,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         &app,
         &requests,
         &reviewer,
-        Some(with("reviewer", json!({"title":"Other","controlId":"999999"}))),
+        Some(with(
+            "reviewer",
+            json!({"title":"Other","controlId":"999999"}),
+        )),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
@@ -103,7 +106,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{imported}");
-    assert_eq!((imported["created"].clone(), imported["skipped"].clone()), (json!(2), json!(0)));
+    assert_eq!(
+        (imported["created"].clone(), imported["skipped"].clone()),
+        (json!(2), json!(0))
+    );
     let (status, imported) = call(
         &app,
         &format!("{requests}/import"),
@@ -112,7 +118,10 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{imported}");
-    assert_eq!((imported["created"].clone(), imported["skipped"].clone()), (json!(0), json!(2)));
+    assert_eq!(
+        (imported["created"].clone(), imported["skipped"].clone()),
+        (json!(0), json!(2))
+    );
     let (status, _) = call(
         &app,
         &format!("{requests}/import"),
@@ -146,10 +155,24 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         Some(with("operator", json!({"ownerMemberId":"reviewer"}))),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "an owner must be an operator");
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "an owner must be an operator"
+    );
     for (cookie, member, thread, body) in [
-        (&second, "second", "internal", "Pulling the sign-off from the drive"),
-        (&reviewer, "reviewer", "shared", "Include the reviewer names"),
+        (
+            &second,
+            "second",
+            "internal",
+            "Pulling the sign-off from the drive",
+        ),
+        (
+            &reviewer,
+            "reviewer",
+            "shared",
+            "Include the reviewer names",
+        ),
     ] {
         let (status, posted) = call(
             &app,
@@ -208,7 +231,11 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         Some(with("reviewer", json!({"decision":"accepted"}))),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "an unsent answer cannot be decided");
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "an unsent answer cannot be decided"
+    );
 
     // The preparer cannot send their own answer unless they say they are the only operator.
     let send = format!("{one}/answers/{answer}/send");
@@ -286,7 +313,11 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         Some(by("reviewer")),
     )
     .await;
-    assert_eq!(status, StatusCode::CONFLICT, "an accepted request stays accepted");
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "an accepted request stays accepted"
+    );
 
     // A discarded draft returns the request to open; the audit team may withdraw it.
     let other = format!("{requests}/{}", {

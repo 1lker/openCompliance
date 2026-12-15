@@ -1070,7 +1070,10 @@ pub async fn prepare_answer(
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
     let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
-    if !matches!(current, AuditRequestState::Open | AuditRequestState::Returned) {
+    if !matches!(
+        current,
+        AuditRequestState::Open | AuditRequestState::Returned
+    ) {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
     if let Some((document, version)) = attachment {
