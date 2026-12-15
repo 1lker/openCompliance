@@ -2,8 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../shared/timeouts";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import type { FailedGroup } from "./FailedChecksPeek";
+import type { QueueRow } from "./WorkTable";
 import { myWorkKeys, myWorkQuery } from "./queries";
 import {
+  isBulkSelectable,
   loadMyWorkPage,
   MyWorkScopeError,
   workGroupKeys,
@@ -428,4 +432,25 @@ export function useMyWork({
     retryGroupPage,
     retry: load,
   };
+}
+
+/** Index the current page before its first paint. Only non-selectable failures share a row. */
+export function useCheckAccounts(access: WorkspaceAccess, rows?: readonly QueueRow[]) {
+  return useMemo(() => {
+    const byRow = new Map<string, FailedGroup>();
+    if (!rows || isRoleRestricted(access, "tests")) return byRow;
+    const failures = new Map<string, FailedGroup>();
+    for (const row of rows) {
+      const account = row.checkAccount;
+      if (!account) continue;
+      const fold = row.kind === "failed_check" && !isBulkSelectable(row);
+      const key = JSON.stringify([account.provider, account.targetId]);
+      const previous = fold ? failures.get(key) : undefined;
+      const group: FailedGroup = previous ?? { ...account, checks: [] };
+      group.checks.push(row);
+      if (fold) failures.set(key, group);
+      byRow.set(row.rowKey, group);
+    }
+    return byRow;
+  }, [access, rows]);
 }
