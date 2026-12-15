@@ -1373,7 +1373,7 @@ test("a refused pack file names each problem by line, requirement, policy and fi
   expect(imports).toEqual([]);
 });
 
-test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", async ({ page }) => {
+test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", { tag: ["@matrix"] }, async ({ page }) => {
   await mockSession(page);
   const previews: Record<string, unknown>[] = [];
   const imports: Record<string, unknown>[] = [];
@@ -1395,7 +1395,14 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
     return route.fulfill({ status: 201, json: { access: operator, pack: { ...custom, framework: "vda-isa", edition: "2027.1-en", name: "VDA ISA" } } });
   });
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
+  await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
+  const open = page.getByRole("button", { name: "Import custom pack", exact: true });
+  if (await open.isVisible()) {
+    await open.click();
+  } else {
+    await page.getByRole("button", { name: "More framework actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Import custom pack", exact: true }).click();
+  }
   const drawer = page.getByRole("dialog", { name: "Import custom pack" });
 
   // A C5 archive goes as base64 bytes, and a part the API cannot read is named.
@@ -1410,6 +1417,20 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
   await expect(listed.first()).toContainText("not the publisher's file");
   await expect(listed.first()).toContainText("Part version_and_license.yml");
   expect(previews[0]).toMatchObject({ format: "publisher", publisher: "bsi_c5", content: archive.toString("base64") });
+
+  const iso = drawer.getByRole("radio", { name: "ISO/IEC 42001 EPUB" });
+  await iso.check();
+  await expect(iso).toBeChecked();
+  await expect.poll(() => drawer.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(drawer.getByText(/licensed English ISO/)).toBeVisible();
+  const epub = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+  const input = drawer.locator('input[type="file"]');
+  await expect(input).toHaveAttribute("accept", /\.epub/);
+  await input.setInputFiles({ name: "sample.epub", mimeType: "application/epub+zip", buffer: epub });
+  problems = [{ code: "unreadable_publisher_file", line: null, identifier: null, field: "EPUB container" }];
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  await expect(listed.first()).toContainText("Part EPUB container");
+  expect(previews[1]).toMatchObject({ format: "publisher", publisher: "iso_iec_42001", content: epub.toString("base64") });
 
   // A readable ISA workbook previews and imports as is.
   problems = [];
