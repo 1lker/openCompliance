@@ -11,10 +11,11 @@ fn every_connection_names_its_own_settings_once() {
     let mut keys = HashSet::new();
     for connection in CONNECTIONS {
         assert!(
-            providers.insert(connection.provider),
+            !providers.contains(&connection.provider),
             "{:?} twice",
             connection.provider
         );
+        providers.push(connection.provider);
         assert!(
             names.insert(connection.startup_name),
             "{} twice",
