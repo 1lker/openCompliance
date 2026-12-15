@@ -75,8 +75,10 @@ test("lists every repository with its decision, selects an undecided repository 
   }
   const billing = rowOf(repositories, "example/billing");
   await expect(billing).toContainText("Production");
-  // Its decision (selected), its coverage (covered) and its connection (connected) are each the good side of a judgement.
-  await expect(billing.locator('[data-status-form="done"]')).toHaveCount(3);
+  // Selected is a decision that is in effect, not a good outcome, so it reads as on; its coverage (covered) and its
+  // connection (connected) are each the good side of a judgement.
+  await expect(billing.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(billing.locator('[data-status-form="done"]')).toHaveCount(2);
   await expect(rowOf(repositories, "example/sandbox").locator('[data-status-form="attention"]')).toHaveCount(1);
   expect(reads()).toBe(1);
 
