@@ -530,11 +530,11 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
   ) => (
     <>
       <Selector label={`${name} likelihood`} placeholder="Choose likelihood"
-        options={likelihoodOptions} value={draft.likelihood} hasClear={name === "Residual"} isOptional={name === "Residual"}
+        options={likelihoodOptions} value={draft.likelihood} hasClear isOptional={name === "Residual"}
         isDisabled={write.busy}
         onChange={(value) => set({ ...draft, likelihood: value })} />
       <Selector label={`${name} impact`} placeholder="Choose impact"
-        options={impactOptions} value={draft.impact} hasClear={name === "Residual"} isOptional={name === "Residual"}
+        options={impactOptions} value={draft.impact} hasClear isOptional={name === "Residual"}
         isDisabled={write.busy}
         onChange={(value) => set({ ...draft, impact: value })} />
     </>
