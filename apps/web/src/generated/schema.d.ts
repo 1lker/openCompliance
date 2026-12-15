@@ -6021,6 +6021,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/incidents/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignIncidentOwners"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/incidents/settings": {
         parameters: {
             query?: never;
@@ -9981,6 +9997,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignVendorOwners"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}": {
         parameters: {
             query?: never;
@@ -13159,6 +13191,14 @@ export interface components {
             access: components["schemas"]["Member"];
             requests: components["schemas"]["EvidenceRequest"][];
         };
+        /** @description The answer of a bulk owner change. */
+        BulkIncidentOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The incidents left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedIncidentOwner"][];
+            /** @description The incidents that moved to the new owner, in the order they were sent. */
+            updated: components["schemas"]["ReassignedIncident"][];
+        };
         /** @description Moves the due date of up to 30 open work items in a single transaction. */
         BulkMoveWorkDueDate: {
             /** Format: date */
@@ -13211,6 +13251,16 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/incidents/reassign-owner`. */
+        BulkReassignIncidentOwner: {
+            /** @description 1 to 30 distinct incident IDs. */
+            incidentIds: string[];
+            memberId: string;
+            /** @description A workspace member who may own an incident. */
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         BulkReassignPolicyOwner: {
             memberId: string;
             /** @description An active operator in the same workspace. */
@@ -13228,6 +13278,13 @@ export interface components {
             /** @description 1 to 30 distinct risk IDs. */
             riskIds: string[];
             workspaceId: string;
+        };
+        /** @description Request body for `POST /api/vendors/reassign-owner`. */
+        BulkReassignVendorOwner: components["schemas"]["VendorWriteBinding"] & {
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            /** @description 1 to 30 distinct vendor IDs. */
+            vendorIds: string[];
         };
         /** @description Request body for `POST /api/vulnerabilities/reassign-owner`. */
         BulkReassignVulnerabilityOwner: {
@@ -13249,6 +13306,14 @@ export interface components {
          * @enum {string}
          */
         BulkSkipReason: "not_open" | "unchanged" | "not_movable";
+        /** @description The answer of a bulk owner change. */
+        BulkVendorOwnerOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The vendors left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedVendorOwner"][];
+            /** @description The vendors that moved to the new owner, in the order they were sent. */
+            updated: components["schemas"]["ReassignedVendor"][];
+        };
         /** @description The answer of a bulk change. */
         BulkVulnerabilityOutcome: {
             access: components["schemas"]["Member"];
@@ -21389,6 +21454,11 @@ export interface components {
         IncidentFollowUpStatus: "open" | "completed";
         /** @enum {string} */
         IncidentKind: "security" | "personal_data_breach" | "both";
+        /**
+         * @description Why a selected incident was left as it was.
+         * @enum {string}
+         */
+        IncidentOwnerSkipReason: "unchanged" | "closed";
         IncidentPage: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
@@ -29497,6 +29567,9 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        ReassignedIncident: {
+            id: string;
+        };
         ReassignedPolicy: {
             id: string;
         };
@@ -29504,6 +29577,9 @@ export interface components {
             id: string;
             /** Format: int32 */
             revision: number;
+        };
+        ReassignedVendor: {
+            id: string;
         };
         Receipt: {
             captureDigest?: string | null;
@@ -32957,6 +33033,10 @@ export interface components {
             parentId?: string | null;
             reason: components["schemas"]["HandoverSkipReason"];
         };
+        SkippedIncidentOwner: {
+            id: string;
+            reason: components["schemas"]["IncidentOwnerSkipReason"];
+        };
         SkippedPolicyOwner: {
             id: string;
             reason: components["schemas"]["PolicyOwnerSkipReason"];
@@ -32969,6 +33049,10 @@ export interface components {
         SkippedRiskOwner: {
             id: string;
             reason: components["schemas"]["RiskOwnerSkipReason"];
+        };
+        SkippedVendorOwner: {
+            id: string;
+            reason: components["schemas"]["VendorOwnerSkipReason"];
         };
         SkippedVulnerability: {
             id: string;
@@ -35716,6 +35800,11 @@ export interface components {
             riskTitle: string | null;
             title: string;
         };
+        /**
+         * @description Why a selected vendor was left as it was.
+         * @enum {string}
+         */
+        VendorOwnerSkipReason: "unchanged" | "ended";
         VendorPage: {
             access: components["schemas"]["Member"];
             /** @description Whether another page follows under the active view, search, filters and sort. */
@@ -66938,6 +67027,93 @@ export interface operations {
             };
         };
     };
+    reassignIncidentOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignIncidentOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkIncidentOwnerOutcome"];
+                };
+            };
+            /** @description Each open incident with a different owner moved to the new owner and recorded in Activity; incidents that are closed or already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkIncidentOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or incident list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or capability refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An incident or the requested owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getIncidentSettings: {
         parameters: {
             query?: never;
@@ -89762,6 +89938,93 @@ export interface operations {
                 };
             };
             /** @description Vendor catalog could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignVendorOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignVendorOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVendorOwnerOutcome"];
+                };
+            };
+            /** @description Each vendor in use or proposed with a different owner moved to the new owner in a new revision; vendors that are ended or already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVendorOwnerOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or vendor list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A vendor or the requested owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch, or a vendor reached its revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
