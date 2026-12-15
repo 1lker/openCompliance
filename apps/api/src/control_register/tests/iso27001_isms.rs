@@ -4407,3 +4407,87 @@ async fn iso27001_traceability_evidence_state_agrees_with_control_standing() {
         "failing pinned check should surface as check_not_passing: {row}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_registers_snapshots_replay_and_isolation() {
+    const PATH: &str = "/api/iso-27001/registers";
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let presets = &[Preset::ComplianceManager];
+    let cookie = sign_in_presets(&pool, &app, &workspace, "cm", Role::Operator, presets).await;
+    let foreign = sign_in_presets(&pool, &app, &other, "cm", Role::Operator, presets).await;
+    sign_in_presets(&pool, &app, &workspace, "owner", Role::Operator, presets).await;
+    let (status, control) = req_json(
+        &app,
+        Method::POST,
+        CONTROLS,
+        &cookie,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "cm", "requestId": "link",
+            "title": "Change checks", "objective": "Require approvals.",
+            "scope": "Production", "ownerMemberId": "cm",
+            "applicability": "applicable", "nextReviewOn": "2027-06-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let original = json!({
+        "workspaceId": workspace, "memberId": "cm", "requestId": "initial",
+        "kind": "context", "title": "Expansion", "details": "New region",
+        "response": "Plan capacity", "ownerMemberId": "owner", "reviewOn": "2027-03-20",
+        "status": "draft", "linkedControlIds": [control["control"]["id"]]
+    });
+    let post = |body| req_json(&app, Method::POST, PATH, &cookie, Some(body));
+    let (status, receipt) = post(original.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{receipt}");
+    let id = receipt["id"].as_str().unwrap();
+    let path = format!("{PATH}/{id}");
+    let mut edit = original.clone();
+    edit["expectedRevision"] = json!(1);
+    edit["title"] = json!("Growth");
+    edit["reviewNote"] = json!("Approved");
+    edit["requestId"] = json!("review");
+    let put = |body| req_json(&app, Method::PUT, &path, &cookie, Some(body));
+    let (status, reviewed) = put(edit.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{reviewed}");
+    assert_eq!(reviewed["revision"], 2);
+    assert_eq!(put(edit.clone()).await.1, reviewed);
+    edit["requestId"] = json!("stale");
+    assert_eq!(put(edit.clone()).await.0, StatusCode::CONFLICT);
+
+    let history = format!("{PATH}?kind=context&history={id}");
+    let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
+    assert_eq!(page["records"][0]["reviewNote"], "Approved");
+    assert_eq!(page["records"][0]["actor"]["id"], "cm");
+    assert_eq!(page["records"][1]["controls"][0]["title"], "Change checks");
+    let search = format!("{PATH}?kind=context&q=Expansion");
+    let (_, page) = req_json(&app, Method::GET, &search, &cookie, None).await;
+    assert_eq!(page["records"], json!([]));
+
+    edit["workspaceId"] = json!(other);
+    for (method, url, body) in [
+        (Method::GET, history, None),
+        (Method::PUT, path.clone(), Some(edit)),
+    ] {
+        let missing = format!("{}9223372036854775807", url.strip_suffix(id).unwrap());
+        let (status, _, bytes) =
+            request_raw(&app, method.clone(), &url, Some(&foreign), body.clone()).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, absent) = request_raw(&app, method, &missing, Some(&foreign), body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(bytes, absent);
+    }
+
+    sqlx::query("UPDATE workspace_members SET role = 'reviewer', presets = '{}' WHERE workspace_id = $1 AND member_id = 'owner'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(post(original.clone()).await.1, receipt);
+    let mut changed = original;
+    changed["title"] = json!("Different");
+    assert_eq!(post(changed).await.0, StatusCode::CONFLICT);
+}

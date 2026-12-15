@@ -322,6 +322,10 @@ async fn append(
             return Err(not_found());
         }
     }
+    // The original owner may have changed roles since the write succeeded.
+    if let Some(id) = replay(db, member, &input.request_id, &digest).await? {
+        return Ok((id, revision));
+    }
     access::require_workspace_role(
         db,
         &member.workspace_id,
@@ -385,20 +389,33 @@ async fn append(
         return Ok((id, revision));
     }
 
+    // Another transaction may have committed the same request during the insert.
+    replay(db, member, &input.request_id, &digest)
+        .await?
+        .map(|id| (id, revision))
+        .ok_or_else(|| conflict(ErrorCode::RevisionChanged))
+}
+
+async fn replay(
+    db: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+    digest: &[u8],
+) -> Result<Option<String>, AppError> {
     let replay: Option<(String, Vec<u8>)> = sqlx::query_as(
         "SELECT record_id::text, request_digest FROM isms_register_revisions
          WHERE workspace_id = $1 AND actor_member_id = $2 AND request_id = $3",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
-    .bind(input.request_id)
+    .bind(request_id)
     .fetch_optional(db)
     .await
     .map_err(database_unavailable)?;
     match replay {
-        Some((id, original)) if original == digest => Ok((id, revision)),
+        Some((id, original)) if original == digest => Ok(Some(id)),
         Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
-        None => Err(conflict(ErrorCode::RevisionChanged)),
+        None => Ok(None),
     }
 }
 

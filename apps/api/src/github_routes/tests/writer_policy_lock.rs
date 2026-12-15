@@ -33,7 +33,16 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn register_body(workspace: &str, member: &str) -> Value {
+    json!({
+        "workspaceId": workspace, "memberId": member, "requestId": "register-lock",
+        "kind": "roles", "title": "Coordinator", "details": "Schedule meetings",
+        "response": "Review minutes", "ownerMemberId": member, "reviewOn": "2027-01-01",
+        "status": "active", "linkedControlIds": []
+    })
+}
+
+fn writers() -> [Writer; 176] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1467,6 +1476,24 @@ fn writers() -> [Writer; 174] {
                 })
             },
             event: Some("risk_snapshot_exported"),
+        },
+        Writer {
+            name: "create an ISMS register record",
+            method: Method::POST,
+            path: "/api/iso-27001/registers",
+            body: register_body,
+            event: None,
+        },
+        Writer {
+            name: "revise an ISMS register record",
+            method: Method::PUT,
+            path: "/api/iso-27001/registers/1",
+            body: |workspace, member| {
+                let mut input = register_body(workspace, member);
+                input["expectedRevision"] = json!(1);
+                input
+            },
+            event: None,
         },
         Writer {
             name: "create an ISMS objective",
