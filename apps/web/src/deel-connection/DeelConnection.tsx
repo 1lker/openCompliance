@@ -530,7 +530,7 @@ export default function DeelConnection({ access }: {
           provider="deel"
           labelledBy={headingId}
           access={access}
-          consequence="The Deel people roster check and downstream offboarding checks cannot read people from Deel until the server administrator connects a Deel organization with an Organization API token file."
+          consequence="The Deel people roster check and downstream offboarding checks cannot read people from Deel until an administrator connects a Deel organization with an Organization API token file."
           permissions={(
             <DeelAccessRegion scopes={connection.scopes} configured={false} />
           )}

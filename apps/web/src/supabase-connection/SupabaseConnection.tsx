@@ -461,7 +461,7 @@ export default function SupabaseConnection({ access }: {
           provider="supabase"
           labelledBy={headingId}
           access={access}
-          consequence="Supabase security checks cannot run until the server administrator connects a Supabase organization with a read-only Scoped Personal Access Token."
+          consequence="Supabase security checks cannot run until an administrator connects a Supabase organization with a read-only Scoped Personal Access Token."
         />
       </Page>
     );

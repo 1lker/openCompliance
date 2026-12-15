@@ -47,7 +47,7 @@ export type PageHeaderProps = {
   headingId?: string;
   /** A record view passes a ref so opening the record can move focus to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** `"section"` draws the `<h1>` at the section-heading step (D6), for a page hosted in a pane (the Settings dialog). */
+  /** `"section"` draws the `<h1>` at the section-heading step (the `label` step a `Region` title uses), for a page hosted in a pane (the Settings dialog). */
   titleSize?: "page" | "section";
 };
 

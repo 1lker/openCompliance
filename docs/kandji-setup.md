@@ -8,7 +8,7 @@ The Kandji (Iru Endpoint Management) connector reads managed device inventory an
 - **Official tenant API origin:** One of the official HTTPS API origins with no path, query, fragment, credentials, or explicit port:
   - US: `https://{subdomain}.api.kandji.io` or `https://{subdomain}.api.iru.com`
   - EU: `https://{subdomain}.api.eu.kandji.io` or `https://{subdomain}.api.eu.iru.com`
-- **Shared sign-in:** Configure shared OIDC sign-in with MFA first. Because the connector holds provider credentials, the server refuses to start it without shared OIDC sign-in or in public demo mode.
+- **Public demo:** Because the connector holds provider credentials, the server refuses to start it in public demo mode.
 
 ## Create a dedicated read-only API token
 

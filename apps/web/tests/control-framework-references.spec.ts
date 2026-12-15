@@ -68,7 +68,7 @@ async function mockWorkspace(page: Page, current = () => control, access: () => 
 }
 
 async function openMappingsTab(page: Page) {
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   return page.getByRole("region", { name: "Framework requirements", exact: true });
 }
 
@@ -198,8 +198,8 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(revisionReads).toBe(1);
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Add mapping", exact: true }).click();
   await page.getByRole("menuitem", { name: "Add external reference", exact: true }).click();
@@ -274,7 +274,7 @@ test("aborts a held control-specific read on tab switch and blocks reviewer read
   const section = await openMappingsTab(page);
   try {
     await request;
-    await page.getByRole("button", { name: "Evidence", exact: true }).click();
+    await page.getByRole("tab", { name: "Evidence", exact: true }).click();
     await expect(section).toHaveCount(0);
   } finally {
     release();
@@ -285,7 +285,7 @@ test("aborts a held control-specific read on tab switch and blocks reviewer read
   access = { ...operator, role: "reviewer" };
   await page.goto("/controls/12?tab=mappings");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mappings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Mappings", exact: true })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
 });
 

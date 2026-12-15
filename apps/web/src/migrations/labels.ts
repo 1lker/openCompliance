@@ -191,6 +191,10 @@ const categoryLabels: Record<MigrationFindingCategory, string> = {
 
 const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\baicpa-soc2-security\/2017\b/gi, "SOC 2 (2017)"],
+  [/\baicpa-soc2-availability\/2017\b/gi, "SOC 2 Availability (2017)"],
+  [/\baicpa-soc2-confidentiality\/2017\b/gi, "SOC 2 Confidentiality (2017)"],
+  [/\baicpa-soc2-processing-integrity\/2017\b/gi, "SOC 2 Processing Integrity (2017)"],
+  [/\baicpa-soc2-privacy\/2017\b/gi, "SOC 2 Privacy (2017)"],
   [/\biso-iec-27001\/2022\b/gi, "ISO/IEC 27001 (2022)"],
   [/\buk-gdpr\/2016-679-uk-2026-09-30\b/gi, "UK GDPR"],
   [/\beu-gdpr\/2016-679\b/gi, "GDPR (2016/679)"],
@@ -212,7 +216,12 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\bccpa-cpra\/2026\b/gi, "CCPA and CPRA"],
   [/\bnydfs-500\/23nycrr500-2023\b/gi, "NYDFS Part 500"],
   [/\bftc-safeguards\/16cfr314-2024\b/gi, "FTC Safeguards Rule"],
+  [/\bpci-dss\/4\.0\.1\b/gi, "PCI DSS 4.0.1"],
   [/\baicpa-soc2-security\b/gi, "SOC 2"],
+  [/\baicpa-soc2-availability\b/gi, "SOC 2 Availability"],
+  [/\baicpa-soc2-confidentiality\b/gi, "SOC 2 Confidentiality"],
+  [/\baicpa-soc2-processing-integrity\b/gi, "SOC 2 Processing Integrity"],
+  [/\baicpa-soc2-privacy\b/gi, "SOC 2 Privacy"],
   [/\biso-iec-27001\b/gi, "ISO/IEC 27001"],
   [/\buk-gdpr\b/gi, "UK GDPR"],
   [/\beu-gdpr\b/gi, "GDPR"],
@@ -234,6 +243,7 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\bccpa-cpra\b/gi, "CCPA and CPRA"],
   [/\bnydfs-500\b/gi, "NYDFS Part 500"],
   [/\bftc-safeguards\b/gi, "FTC Safeguards Rule"],
+  [/\bpci-dss\b/gi, "PCI DSS"],
 ];
 
 const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([

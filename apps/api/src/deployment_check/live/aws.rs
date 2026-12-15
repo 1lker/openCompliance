@@ -53,6 +53,11 @@ pub(super) fn refusal(error: ConfigError) -> Probe {
                     "account_id_invalid",
                     "Set OPEN_COMPLIANCE_AWS_ACCOUNT_ID to the 12-digit ID of the AWS account to read.",
                 ),
+                "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"
+                | "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE" => (
+                    "access_key_invalid",
+                    "Set OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID to a long-term access key ID (AKIA...) together with OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE, a readable file holding its secret access key, or remove both. Connect on the AWS page saves both.",
+                ),
                 "OPEN_COMPLIANCE_AWS_ROLE_ARN" | "OPEN_COMPLIANCE_AWS_EXTERNAL_ID" => (
                     "role_invalid",
                     "Set OPEN_COMPLIANCE_AWS_ROLE_ARN to a role in OPEN_COMPLIANCE_AWS_ACCOUNT_ID together with OPEN_COMPLIANCE_AWS_EXTERNAL_ID, the external ID its trust policy requires (2 to 1224 characters of letters, digits and + = , . @ : / _ -), or remove both.",

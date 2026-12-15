@@ -127,7 +127,7 @@ One component, `FormDrawer`, for every create and edit.
 
 | Size | `width` | Used for |
 | --- | --- | --- |
-| `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, product owner decision D8, 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
+| `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, set by the product owner on 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
 | `default` | prop omitted, so Astryx's default (`400`) applies and follows upgrades | `FormDrawer`s with only a few short fields (defaults to `default`) |
 
 In short:
@@ -137,7 +137,7 @@ In short:
 
 No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40` and `WIDE_DRAWER_WIDTH`, which stops growing at the cap of 760 px so a peek on a large screen never covers the list titles beside it (the panel is 760 wide from 1520 px up). The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
 
-**Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
+**Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`, or, in a drawer that opens work on another record and is reached away from it, the record's title, as `Assign remediation` names the finding) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
 **Footer.** End-aligned (Drawer and Dialog docs: footer actions "aligned to the end"). The disabled-reason text has its own line above the buttons (`role="status"`), so a long reason never pushes a button onto a second row. The buttons are one row, in this order: `Cancel` (ghost), any secondary action (`Back` in a stepped drawer, `Save changes` beside `Approve`), the one primary. The primary is a verb plus object: `Save control`, `Add risk`, `Upload document`. Never `Submit`, never a secondary-styled submit.
 
@@ -381,7 +381,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Role | Component |
 | --- | --- |
 | Page title; on a record page this is the record's title | `Heading level={1}`, from `PageHeader` only |
-| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only (decision D6). A region whose title only repeats the selected tab passes `isTitleHidden`: the heading stays for screen readers and is not drawn; keep it drawn when it is the only thing separating the region from the content above it |
+| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only. A region whose title only repeats the selected tab passes `isTitleHidden`: the heading stays for screen readers and is not drawn; keep it drawn when it is the only thing separating the region from the content above it |
 | Sub-region title | A `Region level={3}` is drawn like a region title, as an `h3`; outside `Region`, `Heading level={3}` |
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
@@ -477,7 +477,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | View | Primary | Notes |
 | --- | --- | --- |
 | Home, My work / queue, Activity | none | Rows carry their own action |
-| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
+| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` and `Place legal hold` in the `MoreMenu`, also when only one applies: a second text button beside `Download evidence` wraps the header in the check pane |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
 | Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
 | Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |
@@ -487,6 +487,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Policies / a policy | `New policy` / by state: `Submit for review`, `Review revision`, `New draft revision` | |
 | Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
 | Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
+| A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
@@ -782,7 +783,7 @@ Open Compliance uses one motion language and one corner-radius scale, driven dir
   | --- | --- |
   | `--radius-none` | `0px` |
   | `--radius-inner` | `6px` |
-  | `--radius-element` | `12px` |
+  | `--radius-element` | `8px` (the scale gives 12px; `appearance.tsx` sets it to `--oc-radius-control`, the 8px claude.ai draws on controls) |
   | `--radius-container` | `18px` |
   | `--radius-page` | `42px` |
   | `--radius-full` | `9999px` |

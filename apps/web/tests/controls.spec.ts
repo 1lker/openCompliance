@@ -364,7 +364,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   // Open the full record from the peek and browse immutable revisions on the History tab.
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12/);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page).toHaveURL(/\/controls\/12\?tab=history/);
   const history = page.getByRole("region", { name: "Revision history" });
   await expect(history).toContainText("Revision 2");
@@ -516,6 +516,8 @@ async function choosePerson(page: Page, form: Locator, field: string, name: stri
   if (await chosen.count()) await chosen.click();
   await form.getByRole("combobox", { name: new RegExp(`^${field}`) }).fill(name.split(" ")[0]!);
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  // The picker hands focus to the chosen person on the next frame; a field filled before then loses its focus to it.
+  await expect(chosen).toBeFocused();
 }
 
 /** Opens the edit form of a control with recurring evidence, whose every save the server refuses as a missing person. */

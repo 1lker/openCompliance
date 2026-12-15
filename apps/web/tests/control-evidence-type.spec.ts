@@ -133,13 +133,13 @@ test("shows the evidence type of every control and, for an automated one, its te
   await page.getByRole("link", { name: twoStep.title }).click();
   if (isNarrow) {
     await expect(page).toHaveURL(/\/controls\/5(?:\?|$)/);
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
   } else {
     const peek = page.getByRole("dialog", { name: twoStep.title, exact: true });
     await expect(peek.getByText("Evidence type", { exact: true })).toHaveCount(1);
     await expect(peek.getByText("Automated test", { exact: true }).first()).toBeVisible();
     await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
   }
   await expect(page).toHaveURL(/\/controls\/5\?tab=details/);
   const detail = page.getByRole("region", { name: twoStep.title, exact: true });

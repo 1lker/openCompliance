@@ -242,7 +242,7 @@ export default function IntuneConnection({ access }: {
           provider="intune"
           labelledBy={headingId}
           access={access}
-          consequence="Disk encryption, anti-malware compliance policy, and Microsoft Defender protection checks cannot run until the server administrator connects a Microsoft Intune tenant."
+          consequence="Disk encryption, anti-malware compliance policy, and Microsoft Defender protection checks cannot run until an administrator connects a Microsoft Intune tenant."
           permissions={(
             <IntuneAccessRegion
               permissions={connection.permissions}

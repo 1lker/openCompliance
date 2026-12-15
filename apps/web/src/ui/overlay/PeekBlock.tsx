@@ -14,7 +14,7 @@ export type PeekBlockProps = {
 /**
  * One block inside a peek (`InfoDrawer` or `PeekPanel`, LAYOUT-SPEC §1, §2 and §3, [T:incident-console:427, 481]):
  * `VStack gap={2}` binding the block heading and its content. The heading is claude.ai's section heading, 14 / 20 at
- * medium weight (the `label` step, as `Region` titles, decision D6): the peek is a narrow panel, so a block title
+ * medium weight (the `label` step, as `Region` titles): the peek is a narrow panel, so a block title
  * stays quieter than the panel title above it.
  */
 export function PeekBlock({ title, actions, children }: PeekBlockProps) {

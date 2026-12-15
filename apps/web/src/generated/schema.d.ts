@@ -89194,7 +89194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first) */
+            /** @description The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first) */
             409: {
                 headers: {
                     [name: string]: unknown;

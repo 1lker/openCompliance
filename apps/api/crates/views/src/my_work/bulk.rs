@@ -30,7 +30,10 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     github_inventory,
     limits::TEXT_MAX,
-    remediation_tasks::{REMEDIATION_OWNERS, store::update_nonconformity_task},
+    remediation_tasks::{
+        REMEDIATION_OWNERS,
+        store::{TASK_OPEN, update_nonconformity_task},
+    },
     route_guard::{Admits, Internal},
     valid_id,
     validation::{optional_text, positive_id, text},
@@ -664,11 +667,7 @@ pub(crate) async fn assign_remediation_owner(
     );
     let (current_owner, is_open) =
         sqlx::query_as::<_, (Option<String>, bool)>(sqlx::AssertSqlSafe(format!(
-            "SELECT task.owner_member_id,
-                (task.verified_at IS NULL
-                 AND task.fixed_at IS NULL
-                 AND (task.source_kind <> 'connector_check'
-                      OR connector_check_fixed_by($1, task.failure_check_id) IS NULL)) AS is_open
+            "SELECT task.owner_member_id, (task.fixed_at IS NULL AND {TASK_OPEN}) AS is_open
          FROM remediation_tasks task
          WHERE task.workspace_id = $1 AND task.id = $2
            AND task.source_kind <> 'nonconformity'

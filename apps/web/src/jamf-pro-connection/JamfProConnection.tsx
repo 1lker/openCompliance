@@ -543,7 +543,7 @@ export default function JamfProConnection({ access }: {
           provider="jamf_pro"
           labelledBy={headingId}
           access={access}
-          consequence="The FileVault and anti-malware checks cannot run until the server administrator connects a Jamf Pro 11.30.0 or later server with a read-only API client."
+          consequence="The FileVault and anti-malware checks cannot run until an administrator connects a Jamf Pro 11.30.0 or later server with a read-only API client."
           permissions={connection.privileges.length > 0 && (
             <AccessRegion
               privileges={connection.privileges}

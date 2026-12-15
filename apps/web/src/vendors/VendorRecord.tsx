@@ -31,8 +31,8 @@ import {
   PageHeaderMenu,
   Region,
   Rows,
-  TabPanel,
   TightStack,
+  useTabPanelIds,
   type FactItem,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -157,7 +157,7 @@ export function VendorRecord({
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const host = usePageHostContext();
-  const tabBase = useId();
+  const { tabId, panelId } = useTabPanelIds<VendorTab>();
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
   const detail = state.data;
@@ -227,8 +227,6 @@ export function VendorRecord({
       {headerMenu}
     </Actions>
   ) : (questionnaireLink ?? headerMenu ?? undefined);
-  const tabId = (tab: VendorTab) => `${tabBase}-tab-${tab}`;
-  const panelId = (tab: VendorTab) => `${tabBase}-panel-${tab}`;
 
   const summaryFacts = (
     <ContentStack as="section" aria-label="Vendor summary">
@@ -301,33 +299,32 @@ export function VendorRecord({
       ) : undefined}
       secondaryActions={secondaryActions}
       tabs={tabs}
+      tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       facts={summaryFacts}
       notice={notice}
       overlays={overlays}
     >
-      <TabPanel id={panelId(route.tab)} aria-labelledby={tabId(route.tab)}>
-        {route.tab === "reviews" && (
-          <Reviews
-            detail={detail}
-            access={access}
-            primary={primary}
-            startsAtQuestionnaire={startsAtQuestionnaire}
-            item={route.item}
-            onRecord={() => runTask(vendor.tier ? "review" : "tier")}
-            onSaved={onSaved}
-            onAccessChange={onAccessChange}
-          />
-        )}
-        {route.tab === "details" && <Details access={access} vendor={vendor} tiering={detail.tiering} />}
-        {route.tab === "history" && (
-          <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
-            nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
-        )}
-        {route.tab === "comments" && (
-          <RecordComments key={`comments:${vendor.id}`} access={access} kind="vendor" recordId={vendor.id}
-            onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)} />
-        )}
-      </TabPanel>
+      {route.tab === "reviews" && (
+        <Reviews
+          detail={detail}
+          access={access}
+          primary={primary}
+          startsAtQuestionnaire={startsAtQuestionnaire}
+          item={route.item}
+          onRecord={() => runTask(vendor.tier ? "review" : "tier")}
+          onSaved={onSaved}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {route.tab === "details" && <Details access={access} vendor={vendor} tiering={detail.tiering} />}
+      {route.tab === "history" && (
+        <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
+          nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
+      )}
+      {route.tab === "comments" && (
+        <RecordComments key={`comments:${vendor.id}`} access={access} kind="vendor" recordId={vendor.id}
+          onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)} />
+      )}
     </Page>
   );
 }

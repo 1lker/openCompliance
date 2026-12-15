@@ -26,6 +26,7 @@ import {
   PageFailure,
   Rows,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { OwnerField } from "../ui/people/OwnerField";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -207,6 +208,7 @@ export default function NonconformityRecord({
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
   useRecordTitle(nc?.title);
+  const { tabId, panelId } = useTabPanelIds<NonconformityRecordTab>();
 
   useEffect(() => {
     if (nc?.id) headingRef.current?.focus();
@@ -287,17 +289,20 @@ export default function NonconformityRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={tab}
       onChange={(value) => onTab(value as NonconformityRecordTab)}
       aria-label="Corrective action sections"
     >
-      <Tab value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       <Tab
+        id={tabId("effectiveness")}
+        panelId={panelId("effectiveness")}
         value="effectiveness"
         label={narrow ? "Reviews" : "Effectiveness reviews"}
         endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
       />
-      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
     </TabList>
   );
 
@@ -366,6 +371,7 @@ export default function NonconformityRecord({
         />
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={tab === "details" ? facts : undefined}
       factsOnTab

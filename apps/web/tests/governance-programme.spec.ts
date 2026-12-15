@@ -12,6 +12,7 @@ import type {
 } from "../src/internal-audits/types";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { expectSelectedTabPanel } from "./support/tabs";
 
 const priya = person("priya-shah", "Priya Shah");
 const lena = person("lena-fischer", "Lena Fischer");
@@ -423,7 +424,8 @@ test("draft management review leads with Edit draft, supports single-topic edits
   ]);
 
   // 3. Decisions & actions tab shows empty state when no decisions exist, and Add decision records one.
-  await page.getByRole("button", { name: /^Decisions & actions/ }).click();
+  await page.getByRole("tab", { name: /^Decisions & actions/ }).click();
+  await expectSelectedTabPanel(page, "Management review sections", /^Decisions & actions/);
   await expect(page.getByRole("heading", { name: "No decisions recorded" })).toBeVisible();
   await page.getByRole("button", { name: "Add decision" }).click();
   const decisionDrawer = page.getByRole("dialog", { name: "Add decision" });

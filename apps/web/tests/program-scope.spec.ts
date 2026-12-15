@@ -289,9 +289,9 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await form.getByRole("button", { name: "Save scope assignment" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   expect(reloads).toBe(1);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByText(control.scope, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   await expect(section.getByRole("button", { name: "Assign scope entry", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();

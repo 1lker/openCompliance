@@ -1094,6 +1094,7 @@ async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_hel
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let owner = sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
     let next_owner = sign_in(&app, &pool, &workspace, "next-owner", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "third", Role::Operator, None).await;
     // An administrator alone may not own a remediation task.
     sign_in(
         &app,
@@ -1194,34 +1195,106 @@ async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_hel
     );
     assert_eq!(finding_task().await["owner"]["id"], "owner");
 
-    // A new owner who may not own a remediation task leaves it with the owner who holds it; so does any new owner
-    // while the task is held by a member other than the previous owner.
-    for (request, to) in [
-        ("to-administrator", "administrator"),
-        ("to-next", "next-owner"),
-    ] {
-        let (status, edited) = edit(&app, &detail, &operator, reown(request, to)).await;
-        assert_eq!(status, StatusCode::OK, "{edited}");
-        assert_eq!(edited["remediationOwnerMemberId"], to);
-        assert_eq!(finding_task().await["owner"]["id"], "owner");
-    }
+    let assigned_entries = |task: &Value| {
+        task["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "assigned")
+            .count()
+    };
+
+    // A new owner who may not own a remediation task leaves it with the owner who holds it.
+    let (status, edited) = edit(
+        &app,
+        &detail,
+        &operator,
+        reown("to-administrator", "administrator"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["remediationOwnerMemberId"], "administrator");
+    assert_eq!(finding_task().await["owner"]["id"], "owner");
+    // The task left behind follows the next owner change.
+    let (status, _) = edit(&app, &detail, &operator, reown("to-next", "next-owner")).await;
+    assert_eq!(status, StatusCode::OK);
+    let followed = finding_task().await;
+    assert_eq!(followed["owner"]["id"], "next-owner", "{followed}");
+    assert_eq!(assigned_entries(&followed), 2, "{followed}");
+
+    // A task given directly to another member stays with them when the finding's owner changes.
+    let (status, reassigned) = call(
+        &app,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "direct-task",
+            "sourceKind": "external_finding", "sourceId": id, "ownerMemberId": "owner"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reassigned}");
+    let (status, _) = edit(&app, &detail, &operator, reown("to-third", "third")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "owner");
     let (status, _) = edit(&app, &detail, &operator, reown("back-to-owner", "owner")).await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(assigned_entries(&finding_task().await), 3);
 
     // The open task moves with its owner, in the task's history and the new owner's work.
-    let (status, edited) = edit(&app, &detail, &operator, reown("moves-task", "next-owner")).await;
+    let moves = reown("moves-task", "next-owner");
+    let (status, edited) = edit(&app, &detail, &operator, moves.clone()).await;
     assert_eq!(status, StatusCode::OK, "{edited}");
     let moved = finding_task().await;
     assert_eq!(moved["owner"]["id"], "next-owner", "{moved}");
     let history = moved["history"].as_array().unwrap();
-    assert_eq!(history.len(), 2, "{moved}");
-    assert_eq!(history[1]["kind"], "assigned");
-    assert_eq!(history[1]["actor"]["id"], "operator");
-    assert_eq!(history[1]["owner"]["id"], "next-owner");
+    assert_eq!(assigned_entries(&moved), 4, "{moved}");
+    let last = history
+        .iter()
+        .rev()
+        .find(|entry| entry["kind"] == "assigned")
+        .unwrap();
+    assert_eq!(last["actor"]["id"], "operator");
+    assert_eq!(last["owner"]["id"], "next-owner");
     let (_, work) = call(&app, "/api/my-work", &next_owner, None).await;
     assert!(lists_task(&work), "{work}");
     let (_, work) = call(&app, "/api/my-work", &owner, None).await;
     assert!(!lists_task(&work), "{work}");
+    // Replaying the edit that moved the task returns the finding and records no second assignment.
+    let (status, replayed) = edit(&app, &detail, &operator, moves).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["remediationOwnerMemberId"], "next-owner");
+    let after_replay = finding_task().await;
+    assert_eq!(after_replay["owner"]["id"], "next-owner");
+    assert_eq!(assigned_entries(&after_replay), 4, "{after_replay}");
+
+    // A task whose owner was removed follows the next owner change.
+    sqlx::query(
+        "UPDATE remediation_tasks SET owner_member_id = NULL WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(task_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _) = edit(
+        &app,
+        &detail,
+        &operator,
+        reown("ownerless-to-third", "third"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "third");
+    let (status, _) = edit(
+        &app,
+        &detail,
+        &operator,
+        reown("third-to-next", "next-owner"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "next-owner");
 
     // A recorded fix waits for verification with the member who recorded it.
     let document: i64 = sqlx::query_scalar(
@@ -1271,14 +1344,5 @@ async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_hel
     assert_eq!(status, StatusCode::OK);
     let closed = finding_task().await;
     assert_eq!(closed["owner"]["id"], "next-owner", "{closed}");
-    assert_eq!(
-        closed["history"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|entry| entry["kind"] == "assigned")
-            .count(),
-        2,
-        "{closed}"
-    );
+    assert_eq!(assigned_entries(&closed), 6, "{closed}");
 }

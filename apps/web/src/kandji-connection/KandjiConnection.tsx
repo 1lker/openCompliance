@@ -531,7 +531,7 @@ export default function KandjiConnection({ access }: {
           provider="kandji"
           labelledBy={headingId}
           access={access}
-          consequence="FileVault disk encryption checks and the shared Kandji (Iru) device roster cannot run until the server administrator connects a Kandji (Iru) tenant with a read-only Bearer API token file."
+          consequence="FileVault disk encryption checks and the shared Kandji (Iru) device roster cannot run until an administrator connects a Kandji (Iru) tenant with a read-only Bearer API token file."
           permissions={connection.permissions.length > 0 && (
             <AccessRegion
               permissions={connection.permissions}

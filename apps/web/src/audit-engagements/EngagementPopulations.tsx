@@ -411,7 +411,7 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                   {draw.seed && (
                     <InlineRow>
                       <Text type="supporting" color="secondary">Seed</Text>
-                      <Identifier value={draw.seed} label="seed" />
+                      <Identifier value={draw.seed} label="seed" isWhole />
                       <Text type="supporting" color="secondary">{draw.algorithm}</Text>
                     </InlineRow>
                   )}
