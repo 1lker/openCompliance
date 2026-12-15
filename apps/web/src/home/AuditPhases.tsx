@@ -37,9 +37,9 @@ export function AuditPhases({ audit }: { audit: AuditEngagement }) {
     audit.completedAt ? <><DateText value={audit.completedAt} /></> : null,
   ];
   return (
-    <Stepper activeStep={active} label="Audit phases" orientation={isWide ? "horizontal" : "vertical"} density="compact">
+    <Stepper activeStep={active} label="Audit phases" orientation={isWide ? "horizontal" : "vertical"}>
       {PHASES.map((phase, index) => (
-        <Step key={phase} step={index} label={phase} density="compact">
+        <Step key={phase} step={index} label={phase}>
           {details[index] && <Text type="supporting" color="secondary">{details[index]}</Text>}
         </Step>
       ))}

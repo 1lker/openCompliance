@@ -5,7 +5,7 @@ import { CollectionPausePlainText } from "../recovery/InstallationIdentityNotice
 import { Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import FirstRunGuide, { firstRunGuideShown, guidesFirstRun } from "./FirstRunGuide";
+import FirstRunGuide, { guidesFirstRun } from "./FirstRunGuide";
 import HomeCounts from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
@@ -52,8 +52,7 @@ export default function OperatorHome({
         )}
         <HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />
         {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
-          <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange}
-            showsProfilePrompt={!firstRunGuideShown(access)} />
+          <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
         {isDemoWorkspace ? (
           overview && overview.total > 0 && <RecentChecks overview={overview} />

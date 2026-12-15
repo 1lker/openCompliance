@@ -354,11 +354,9 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
  * that opens the page where its work is done. Home shows it while a step is still to do, and goes back to its queue once
  * every step that can be done is.
  */
-export default function SetupChecklist({ access, onAccessChange, showsProfilePrompt = true }: {
+export default function SetupChecklist({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
-  /** False while the guided first run above already opens the company profile. */
-  showsProfilePrompt?: boolean;
 }) {
   const { data, failed, withdrawn, loadedAt } = useSetupChecklist(access, onAccessChange);
   const { search, onNavigateSearch } = useWorkspaceRoute();
@@ -408,7 +406,7 @@ export default function SetupChecklist({ access, onAccessChange, showsProfilePro
             hasValueLabel
             formatValueLabel={() => `${doneStages.length} of ${stages.length} stages done`}
           />
-          {showsProfilePrompt && <ProfilePromptRow access={access} />}
+          <ProfilePromptRow access={access} />
           {visibleStages.length > 0 && stageRows(data)}
         </ContentStack>
       )}

@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 182] {
+fn writers() -> [Writer; 183] {
     [
         Writer {
             name: "save an evidence form",

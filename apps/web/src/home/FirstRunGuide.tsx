@@ -4,12 +4,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { memberKeys } from "../members/queries";
-import { listMembers } from "../members/transport";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
-import { withRequestTimeout } from "../shared/timeouts";
 import WorkspaceLogoDialog from "../settings/WorkspaceLogoDialog";
 import WorkspaceWebsiteDialog from "../settings/WorkspaceWebsiteDialog";
 import { workspaceBrandQuery } from "../settings/workspaceBrand";
@@ -58,7 +55,7 @@ export function firstRunGuideShown(access: WorkspaceAccess): boolean {
  * The guided first run (DESIGN.md pattern 3, multi-step setup and first run): what a new workspace's administrator
  * does first, in order. The company profile asks about the company and activates the frameworks it suggests; then
  * the website and logo; then the first invitations. Each step is done when the record says so, not when it was
- * clicked, and the guide leaves Home once all three are done or the administrator hides it.
+ * clicked; inviting is the last step and stays open, and the guide leaves Home when the administrator hides it.
  */
 export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   const isWide = !useIsCompact();
@@ -67,14 +64,9 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   const enabled = !hidden;
   const profile = useQuery({ ...programProfileQuery(access), enabled });
   const brand = useQuery({ ...workspaceBrandQuery(access), enabled });
-  const members = useQuery({
-    queryKey: memberKeys.page(access, "", null),
-    queryFn: ({ signal }) => listMembers(access, null, withRequestTimeout(signal)),
-    enabled,
-  });
   if (hidden) return null;
   // A failed read leaves the guide out: the setup checklist below still names every step.
-  if (profile.isError || brand.isError || members.isError) return null;
+  if (profile.isError || brand.isError) return null;
 
   const hide = () => {
     rememberHidden(access);
@@ -90,20 +82,13 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
       {children}
     </Region>
   );
-  if (!profile.isSuccess || !brand.isSuccess || !members.isSuccess) {
+  if (!profile.isSuccess || !brand.isSuccess) {
     return region(<RegionSkeleton label="Loading the first steps" rows={3} />, true);
   }
 
   const openProfileStep = firstOpenStep(profile.data);
-  const done = [
-    openProfileStep === undefined,
-    brand.data.website !== null,
-    members.data.members.length > 1 || members.data.nextAfter !== null,
-  ];
-  if (done.every(Boolean)) {
-    rememberHidden(access);
-    return null;
-  }
+  // Inviting has no end the records can show, so the last step stays open until the administrator hides the guide.
+  const done = [openProfileStep === undefined, brand.data.website !== null, false];
   const active = done.findIndex((step) => !step);
   const steps: { label: string; body: string; action: ReactNode }[] = [
     {

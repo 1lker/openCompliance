@@ -17,14 +17,12 @@ function percent(done: number, total: number) {
 function ShareTile({ label, done, total, href }: { label: string; done: number; total: number; href?: string }) {
   const share = `${percent(done, total)}%`;
   const count = `${done} of ${total}`;
-  return (
-    <StatTile
-      {...(href ? { href, linkLabel: `${label}: ${share}, ${count}` } : {})}
-      label={<Text>{label}</Text>}
-      progress={{ label, value: done, max: total, isLabelHidden: true }}
-      facts={[share, count]}
-    />
-  );
+  const figure = {
+    label: <Text>{label}</Text>,
+    progress: { label, value: done, max: total, isLabelHidden: true },
+    facts: [share, count] as const,
+  };
+  return href ? <StatTile {...figure} href={href} linkLabel={`${label}: ${share}, ${count}`} /> : <StatTile {...figure} />;
 }
 
 /** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
