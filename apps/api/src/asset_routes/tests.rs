@@ -436,3 +436,69 @@ async fn github_repositories_keep_the_scope_the_github_repositories_screen_decid
     let (_, read) = call(&app, &format!("{ASSETS}/{api}"), Some(&operator), None).await;
     assert_eq!(read["asset"]["scopeEntry"]["name"], "Marketing", "{read}");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_owner_who_left_stays_until_an_update_changes_the_owner() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "omar", Role::Operator).await;
+    sync(&pool, &workspace, &[("1", "northwind/api")]).await;
+    let (_, list) = call(&app, ASSETS, Some(&operator), None).await;
+    let api = list["assets"][0]["id"].as_str().unwrap().to_owned();
+    let path = format!("{ASSETS}/{api}");
+    let (status, owned) = put(
+        &app,
+        &path,
+        &operator,
+        json!({"ownerMemberId": "omar", "classification": []}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owned}");
+
+    // Omar leaves the workspace.
+    let (status, deactivated) = call(
+        &app,
+        "/api/members/omar/deactivate",
+        Some(&operator),
+        Some(json!({"workspaceId": workspace, "memberId": "priya", "requestId": "omar-leaves"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deactivated}");
+    let (_, read) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(read["asset"]["owner"]["id"], "omar", "{read}");
+    assert_eq!(read["asset"]["owner"]["active"], false, "{read}");
+
+    // Classifying the repository keeps him as its owner.
+    let (status, classified) = put(
+        &app,
+        &path,
+        &operator,
+        json!({"ownerMemberId": "omar", "classification": ["production"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{classified}");
+    assert_eq!(classified["asset"]["owner"]["id"], "omar");
+    assert_eq!(classified["asset"]["classification"], json!(["production"]));
+
+    // Once someone clears the owner, he cannot be chosen again.
+    let (status, cleared) = put(
+        &app,
+        &path,
+        &operator,
+        json!({"classification": ["production"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert!(cleared["asset"]["owner"].is_null(), "{cleared}");
+    let (status, _) = put(
+        &app,
+        &path,
+        &operator,
+        json!({"ownerMemberId": "omar", "classification": ["production"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

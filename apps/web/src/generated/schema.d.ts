@@ -39701,7 +39701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No such asset, the owner is not an internal member, or the scope entry is not an active entry of this workspace */
+            /** @description No such asset, or an owner or scope entry the request changes to is not an internal member or not an active entry of this workspace; an owner who left or a scope entry that ended stays until the request changes it */
             404: {
                 headers: {
                     [name: string]: unknown;

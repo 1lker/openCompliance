@@ -770,7 +770,7 @@ pub async fn record(
         (status = 400, description = "A field is too long or malformed, a tag is not allowed, a provider asset was given a description or review date, or a manual one none", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management or administrator access or request origin was refused", body = ApiError),
-        (status = 404, description = "No such asset, the owner is not an internal member, or the scope entry is not an active entry of this workspace", body = ApiError),
+        (status = 404, description = "No such asset, or an owner or scope entry the request changes to is not an internal member or not an active entry of this workspace; an owner who left or a scope entry that ended stays until the request changes it", body = ApiError),
         (status = 409, description = "The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)", body = ApiError)
     )
 )]
@@ -805,24 +805,37 @@ pub async fn update(
             ErrorCode::ConnectorScopeSetByRepositorySelection,
         ));
     }
-    let scope_entry = decisions(
-        &mut tx,
-        &member.workspace_id,
-        payload.owner_member_id.as_deref(),
-        if scoped_on_github {
-            None
-        } else {
-            payload.scope_entry_id.as_deref()
-        },
-    )
-    .await?;
-    let workspace = member.workspace_id.clone();
-    let actor = member.member_id.clone();
     let owner_before = current.owner.as_ref().map(|person| person.id.clone());
     let scope_before = current
         .scope_entry
         .as_ref()
         .and_then(|entry| entry.id.parse::<i64>().ok());
+    // Only an owner or a scope entry the request changes must be admitted or active now: an owner
+    // who left, or a scope entry that ended, stays on the asset until someone changes it.
+    let scope_changed = !scoped_on_github
+        && payload.scope_entry_id.as_deref()
+            != current.scope_entry.as_ref().map(|entry| entry.id.as_str());
+    let chosen_scope = decisions(
+        &mut tx,
+        &member.workspace_id,
+        payload
+            .owner_member_id
+            .as_deref()
+            .filter(|owner| owner_before.as_deref() != Some(*owner)),
+        payload.scope_entry_id.as_deref().filter(|_| scope_changed),
+    )
+    .await?;
+    // A GitHub repository's own scope entry stays empty: its decision is read from the GitHub
+    // repositories screen.
+    let scope_entry = if scoped_on_github {
+        None
+    } else if scope_changed {
+        chosen_scope
+    } else {
+        scope_before
+    };
+    let workspace = member.workspace_id.clone();
+    let actor = member.member_id.clone();
     let mut changed = false;
     if owner_before != payload.owner_member_id {
         member_event(
