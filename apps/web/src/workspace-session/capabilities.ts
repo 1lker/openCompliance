@@ -74,6 +74,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
+  questionnaires: { route: "GET /api/security-questionnaires", requires: "program_management:workspace" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },

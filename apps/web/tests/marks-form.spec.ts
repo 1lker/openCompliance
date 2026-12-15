@@ -17,7 +17,7 @@ const ownedConnectors = connectorProviders.filter((provider) => !nonBrandConnect
 const connectorRecords: Record<string, ConnectorMark> = connectorMarks;
 // Shipped frameworks whose owner offers its logo only to its own programmes and licensees: they keep our text tile,
 // and the manifest's rule says why.
-const textTileFrameworks = new Set(["pci-dss"]);
+const textTileFrameworks = new Set(["ca-pipeda", "pci-dss"]);
 const shippedFileFrameworks = shippedFrameworks.filter((framework) => !textTileFrameworks.has(framework));
 
 const provenance = {

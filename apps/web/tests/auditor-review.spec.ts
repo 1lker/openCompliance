@@ -7,6 +7,11 @@ import { truncateMiddle } from "../src/ui/truncate";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
 import { expectBlockedWithDescribedReason } from "./support/submitReason";
 
+const templatesPath = "**/api/external-findings/message-templates";
+test.beforeEach(async ({ page }) => {
+  await page.route(templatesPath, (route) => route.fulfill({ json: [] }));
+});
+
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
 const reviewPath = "**/api/checks/check-42/review";
@@ -449,6 +454,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await page.goto("/?view=evidence&check=check-42");
 
   await reviewRegion.getByRole("button", { name: "Mark resolved", exact: true }).click();
+  await reviewRegion.getByLabel("Resolution note").fill("x".repeat(999));
+  await reviewRegion.getByRole("combobox", { name: /Message template/ }).click();
+  await expect(page.getByRole("option", { name: /Accept remediation/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await reviewRegion.getByLabel("Resolution note").fill("Verified CHG-8841 approval timestamp.");
   await reviewRegion.getByRole("button", { name: "Confirm resolution", exact: true }).click();
   await expect(reviewRegion.getByRole("alert")).toContainText("Review update could not be saved");
@@ -1811,4 +1820,24 @@ test("deep-links open follow-ups into reply composer once, clears followUp on ch
     await expect(card, `${access.memberId}: followUp=${followUpId}`).toBeFocused();
     await expect(page.getByLabel("Operator response"), `${access.memberId}: followUp=${followUpId}`).toHaveCount(0);
   }
+});
+
+test("a reviewer appends a workspace reply without submitting and cannot overflow a draft", async ({ page }) => {
+  await mockSession(page, reviewerAccess);
+  await page.route(reviewPath, (route) => route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) }));
+  await page.route(templatesPath, (route) => route.fulfill({
+    json: [{ id: "scope", revision: 1, title: "Scope", message: "Confirm the dates." }],
+  }));
+  await page.goto("/?view=evidence&check=check-42");
+  await page.getByRole("button", { name: "Request follow-up", exact: true }).click();
+  const field = page.getByLabel("Requested clarification or artifact");
+  const picker = page.getByRole("combobox", { name: /Message template/ });
+  await field.fill("One more question.");
+  await picker.click();
+  await page.getByRole("option", { name: /Workspace · Scope/ }).click();
+  await expect(field).toHaveValue("One more question.\n\nConfirm the dates.");
+  await field.fill("x".repeat(1999));
+  await picker.click();
+  await expect(page.getByRole("option", { name: /Request more evidence/ })).toBeDisabled();
+  await expect(field).toHaveValue("x".repeat(1999));
 });

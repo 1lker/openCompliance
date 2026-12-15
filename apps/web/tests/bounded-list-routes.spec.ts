@@ -110,6 +110,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 /** Lists that page by a 1-based page number of a fixed size, with the total, instead of a cursor. */
 const PAGED_BY_NUMBER: Record<string, string> = {
   "/api/program/people": "50 people a page, by name",
+  "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
 };
 

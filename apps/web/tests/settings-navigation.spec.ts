@@ -54,8 +54,10 @@ async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = opera
 const DIALOG_SECTIONS = [
   { label: "Workspace", path: "/settings/workspace", heading: "Workspace" },
   { label: "Members", path: "/settings/members", heading: "Members" },
+  { label: "Server health", path: "/settings/workspace?section=server-health", heading: "Server health" },
   { label: "Program scope", path: "/settings/program-scope", heading: "Program scope" },
   { label: "Responsibilities", path: "/settings/responsibilities", heading: "Responsibilities" },
+  { label: "Audits", path: "/settings/workspace?section=audits", heading: "Audits" },
   { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Evidence retention", path: "/settings/evidence-retention", heading: "Evidence retention" },
   { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
@@ -72,12 +74,13 @@ const PAGE_SECTIONS = [
 test("/settings redirects to the first allowed section by capability for operator and compliance manager", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, true);
 
-  // Full operator cold-loading /settings lands on /settings/workspace with live auth method + Setup check.
+  // Full operator cold-loading /settings lands on /settings/workspace with the live sign-in method.
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/settings\/workspace$/);
   await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
   await expect(page.getByText("Single sign-on (OpenID Connect)", { exact: true })).toBeVisible();
-  await expect(page.getByText("Tested live", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Setup check" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Audit handoff signing" })).toHaveCount(0);
 
   // Compliance manager lacks workspace_administration, so cold-loading /settings lands on /settings/program-scope.
   await mockSettingsWorkspace(page, complianceManager, false);
@@ -90,10 +93,12 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav).toBeVisible();
   await expect(innerNav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(innerNav.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
+  await expect(innerNav.getByRole("link", { name: "Server health", exact: true })).toHaveCount(0);
+  await expect(innerNav.getByRole("link", { name: "Audits", exact: true })).toHaveCount(0);
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("eight Settings sections open in the dialog at their own URLs, and the company profile, Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
+test("Settings sections open at their own URLs in the dialog, while Company profile, Import and Activity log open as separate pages", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");

@@ -2116,8 +2116,8 @@ test("invalidates connector coverage after connector actions and framework chang
   const rail = await openNavigation(page);
   await rail.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
@@ -2173,4 +2173,43 @@ test("only a failed coverage read reports unavailable tests", async ({ page }) =
   await expect(row).toContainText("1 test");
   await expect(row).not.toContainText("Not available");
   await expect(row).not.toContainText("0 requirements");
+});
+
+test("the connector catalogue survives reload, returns to the filtered inventory on Back and closes from the rail", async ({ page }) => {
+  await mockConnectorCoverage(page);
+  await openInventory(page, [github, google]);
+  const search = page.getByRole("textbox", { name: "Search connectors" });
+  await search.fill("github");
+  await expect(page).toHaveURL(/q=github/);
+  await (await revealFilterCombobox(page, /^Category/)).click();
+  await page.getByRole("option", { name: "Code & delivery", exact: true }).click();
+  await expect(page).toHaveURL(/category=code/);
+  const inventory = page.url();
+  await page.getByRole("link", { name: "Add connector" }).click();
+  const grid = page.getByRole("group", { name: "Available connectors" });
+  await expect(grid).toBeVisible();
+  await expect(search).toHaveValue("");
+  const identity = page.getByRole("button", { name: "Identity & workspace" });
+  await identity.click();
+  await expect(identity).toHaveAttribute("aria-pressed", "true");
+  await search.fill("okta");
+  await expect(grid.getByRole("link", { name: "Connect Okta" })).toBeVisible();
+  await expect(grid.getByRole("link")).toHaveCount(1);
+  const catalogue = page.url();
+
+  await page.reload();
+  await expect(search).toHaveValue("okta");
+  await expect(identity).toHaveAttribute("aria-pressed", "true");
+  await expect(grid.getByRole("link", { name: "Connect Okta" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(inventory);
+  await expect(search).toHaveValue("github");
+  await expect(connectorRow(page, "GitHub")).toBeVisible();
+
+  await page.goto(catalogue);
+  await expect(search).toHaveValue("okta");
+  await (await openNavigation(page)).getByRole("link", { name: "Connectors", exact: true }).click();
+  await expect(page).toHaveURL(/\/connectors$/);
+  await expect(page.getByRole("table", { name: "Connectors" })).toBeVisible();
+  await expect(search).toHaveValue("");
 });

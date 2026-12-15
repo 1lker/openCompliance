@@ -118,7 +118,7 @@ async function routeHome(page: Page, access: WorkspaceAccess, answer: Checklist 
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: { ...overview, access } }));
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: emptyWork(access) }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: emptyWork(access) }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   const scope = { workspaceId: access.workspaceId, memberId: access.memberId };
@@ -386,7 +386,7 @@ test("reviewers, testers, participants, contributors and members without program
 
 test("when the queue and setup checklist both fail to load, Home's banner names the queue first", async ({ page }) => {
   await routeHome(page, operator, fresh);
-  await page.route("**/api/my-work", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await page.route(CHECKLIST, (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await page.goto("/");
   const banner = page.getByRole("alert").filter({ hasText: /the queue and the setup checklist/ });
@@ -732,7 +732,7 @@ test("a completed workspace whose refresh fails shows no warning about a checkli
     checklistFailed();
   });
   // The queue's refresh fails after the checklist's, so Home's one banner has taken both by the time it names the queue.
-  await page.route("**/api/my-work", async (route) => {
+  await page.route("**/api/my-work*", async (route) => {
     if (!fail) return route.fulfill({ json: emptyWork(operator) });
     await checklistFailure;
     await route.fulfill({ status: 500, json: { error: "unavailable" } });

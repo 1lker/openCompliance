@@ -335,3 +335,74 @@ test("a participant downloads an uploaded training file from My work", async ({ 
   await expect(peek.getByRole("link", { name: "phishing-awareness.pdf" })).toHaveAttribute("href", "/api/trainings/6/material");
   await expect(peek.getByText("512.0 KiB")).toBeVisible();
 });
+
+test("chart search opens the right namesake on page two and edits their manager", { tag: "@matrix" }, async ({ page }) => {
+  await routeBasics(page, operator);
+  const ada = person("51", "Ada Lin", { email: "ada.design@northwind.example", department: "Design" });
+  const ben = person("9", "Ben Ortiz");
+  let manager = { id: "7", displayName: "Maya Chen", email: "maya@northwind.example" };
+  const writes: unknown[] = [];
+  await page.route("**/api/program/people/org-chart**", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    const report = {
+      ...ada, page: 2, managerId: manager.id, managerName: manager.displayName, managerEmail: manager.email,
+    };
+    const people = q === "nobody" ? [] : q ? [report] : [
+      { ...report, id: "1", page: 1, department: "Engineering", email: "ada@northwind.example" }, report,
+    ];
+    return route.fulfill({ json: { access: operator, people, hasMore: false } });
+  });
+  await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
+    const second = new URL(route.request().url()).searchParams.get("page") === "2";
+    return route.fulfill({ json: {
+      access: operator, people: second ? [{ ...ada, manager }] : [ben],
+      page: second ? 2 : 1, total: 51, pageSize: 50,
+      summary: { active: 51, overduePolicies: 0, overdueTrainings: 0, excluded: 0 },
+    } });
+  });
+  await page.route("**/api/program/people/51/manager", (route) => {
+    writes.push(route.request().postDataJSON());
+    manager = { id: ben.id, displayName: ben.displayName, email: ben.email! };
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/people?tab=org-chart");
+  const links = page.getByRole("link", { name: "Ada Lin" });
+  await expect(links).toHaveCount(2);
+  const team = page.getByRole("button", { name: /Maya Chen.*direct report/ });
+  await team.focus();
+  await team.press("Enter");
+  await expect(links.first()).not.toBeVisible();
+  const search = page.getByLabel("Search organisation chart");
+  await search.fill("nobody");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(links).toHaveCount(2);
+  await search.fill("Design");
+  await expect(links).toHaveCount(1);
+  await links.click();
+  await expect(page).toHaveURL(/page=2.*peek=51/);
+  const peek = page.getByRole("dialog", { name: "Ada Lin" });
+  await expect(peek.getByText("Maya Chen")).toBeVisible();
+  await peek.getByRole("button", { name: "Person actions" }).click();
+  await page.getByRole("menuitem", { name: "Change manager" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change manager" });
+  await dialog.getByRole("combobox").fill("Ben");
+  await page.getByRole("option", { name: /Ben Ortiz/ }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(peek.getByText("Ben Ortiz")).toBeVisible();
+  expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, managerId: "9" }]);
+});
+
+test("the organisation chart retries a failed read and handles an empty directory", async ({ page }) => {
+  await routeBasics(page, operator);
+  let failing = true;
+  await page.route("**/api/program/people/org-chart**", (route) => failing
+    ? route.fulfill({ status: 500, json: { error: "access_unavailable" } })
+    : route.fulfill({ json: { access: operator, people: [], hasMore: false } }));
+  await page.goto("/people?tab=org-chart");
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  failing = false;
+  await retry.click();
+  await expect(page.getByText(/No active people yet/)).toBeVisible();
+});

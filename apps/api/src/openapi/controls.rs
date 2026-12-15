@@ -3,8 +3,10 @@
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
     evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
-    people_register, prowler_imports, restore_drills, training, vulnerabilities,
+    people_register, prowler_imports, restore_drills, security_questionnaires, training,
+    vulnerabilities,
 };
+use open_compliance_controls::evidence_forms;
 
 define_openapi! {
     pub(super) struct ControlsApi("controls");
@@ -152,6 +154,10 @@ define_openapi! {
         check_review::request_follow_up,
         check_review::respond,
         check_review::resolve,
+        external_findings::templates::list_templates,
+        external_findings::templates::create_template,
+        external_findings::templates::update_template,
+        external_findings::templates::delete_template,
         external_findings::list,
         external_findings::create,
         external_findings::read,
@@ -159,6 +165,7 @@ define_openapi! {
         external_findings::record_report,
         external_findings::report_files::upload,
         external_findings::report_files::download,
+        evidence_forms::submit,
         evidence_documents::list,
         evidence_documents::upload,
         evidence_documents::detail,
@@ -216,6 +223,17 @@ define_openapi! {
         change_records::csv_import::preview,
         change_records::csv_import::commit,
         change_records::automation::record,
+        security_questionnaires::list,
+        security_questionnaires::create,
+        security_questionnaires::read,
+        security_questionnaires::answer,
+        security_questionnaires::suggest,
+        security_questionnaires::complete,
+        security_questionnaires::export,
+        security_questionnaires::library::list,
+        security_questionnaires::library::create,
+        security_questionnaires::library::revise,
+        security_questionnaires::library::archive,
         vulnerabilities::list,
         vulnerabilities::create,
         vulnerabilities::detail,
@@ -274,6 +292,8 @@ define_openapi! {
         control_register::program_risks::snapshots::detail,
         control_register::program_risks::snapshots::export_download,
         people_register::list,
+        people_register::org_chart,
+        people_register::set_manager,
         training::list,
         training::create,
         training::detail,

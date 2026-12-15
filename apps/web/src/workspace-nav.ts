@@ -83,6 +83,7 @@ export const views = {
   findings: { label: "External findings", href: workspaceHref("findings") },
   "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
   "access-reviews": { label: "Access reviews", href: workspaceHref("access-reviews") },
+  questionnaires: { label: "Security questionnaires", href: workspaceHref("questionnaires") },
   controls: { label: "Controls", href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
@@ -149,6 +150,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
   "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
+  questionnaires: "Security questionnaires from customers, answered from a reusable answer library and published policies, then exported.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   "ai-assistants": "Connect Claude, ChatGPT or Cursor to read this workspace with your own access. They cannot change anything.",
   inbox: "Events you chose to see in the app, newest first.",
@@ -259,6 +261,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "findings",
     "internal-audits",
     "access-reviews",
+    "questionnaires",
     "controls",
     "program-scope",
     "responsibilities",
@@ -342,13 +345,8 @@ export const workflowNavGroups = [
       "vendors",
       "incidents",
       "changes",
+      "privacy",
     ],
-  },
-  {
-    id: "privacy",
-    title: "Privacy",
-    isHeaderHidden: false,
-    items: ["privacy"],
   },
   {
     id: "audits",
@@ -460,6 +458,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   engagements: "audits",
   "internal-audits": "audits",
   "access-reviews": "audits",
+  questionnaires: "audits",
   findings: "audits",
   "trust-center": "trust-center",
   settings: "settings",
@@ -592,6 +591,7 @@ const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
   "vendors",
   "incidents",
   "changes",
+  "privacy",
 ]);
 const SETTINGS_AREA_VIEWS: ReadonlySet<View> = new Set([
   "setup-check",
@@ -671,19 +671,11 @@ export function areaBreadcrumbsForView(
     ];
   }
 
-  if (view === "privacy") {
-    return [{ label: "Privacy" }];
-  }
-  if (view === "data-subject-requests") {
+  if (view === "data-subject-requests" || view === "processing-activities") {
     return [
+      { label: "Program" },
       { label: "Privacy", href: views.privacy.href },
-      { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
-    ];
-  }
-  if (view === "processing-activities") {
-    return [
-      { label: "Privacy", href: views.privacy.href },
-      { label: "Processing activities", href: workspaceHref("processing-activities") },
+      { label: viewLabel(view, access), href: workspaceHref(view) },
     ];
   }
 
@@ -712,6 +704,12 @@ export function areaBreadcrumbsForView(
     return [
       { label: "Audits", href: views.audits.href },
       { label: "Access reviews", href: workspaceHref("access-reviews") },
+    ];
+  }
+  if (view === "questionnaires") {
+    return [
+      { label: "Audits", href: views.audits.href },
+      { label: "Security questionnaires", href: workspaceHref("questionnaires") },
     ];
   }
   if (view === "trust-center") {

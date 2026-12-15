@@ -14,7 +14,7 @@ const PRIVACY_TABS: readonly { view: PrivacyView; label: string }[] = [
   { view: "processing-activities", label: "Processing activities" },
 ];
 
-const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Privacy" }];
+const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Program" }, { label: "Privacy" }];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
   return view === "data-subject-requests" || view === "processing-activities";
@@ -92,9 +92,9 @@ export function privacyAreaTitle(
 
 /**
  * Area host for Privacy views (`Data subject requests` and `Processing activities`).
- * Multi-tab list views use the title `"Privacy"` over plain `AreaNav` section links, with no
- * breadcrumb or description. Single-tab roles keep their list title. Record details keep their
- * own title with a linkless `Privacy` ancestor breadcrumb.
+ * Multi-tab list views use the title `"Privacy"` over plain `AreaNav` section links, with a
+ * Program / Privacy trail. Single-tab roles keep their list title. Record details keep their
+ * own title with linkless Program and Privacy ancestors.
  */
 export default function PrivacyShell({
   view,

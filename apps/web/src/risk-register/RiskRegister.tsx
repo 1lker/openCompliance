@@ -6,7 +6,7 @@ import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
@@ -45,6 +45,7 @@ import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import RiskForm from "./RiskForm";
+import RiskMatrix, { readMatrixCell, riskCell, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
@@ -67,6 +68,7 @@ import {
   type BulkRiskOwnerOutcome,
   type Risk,
   type RiskListFilters,
+  type RiskListPage,
   type RiskRatingFilter,
   type RiskSort,
   type RiskTreatmentFilter,
@@ -119,13 +121,17 @@ const SORT_OPTIONS: { value: RiskSort; label: string }[] = [
   { value: "rating_asc", label: "Lowest rating" },
 ];
 
-export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
+export default function RiskRegister({ access, search, onNavigateSearch: navigate, onAccessChange }: {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseRiskRoute(search), [search]);
+  const matrix = readMatrixCell(search);
+  const onNavigateSearch = useCallback((next: string, options?: NavigateSearchOptions) => {
+    navigate(withMatrix(next, matrix), options);
+  }, [matrix, navigate]);
   const routeQuery = route.q;
   const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
   const prevRouteQuery = useRef(routeQuery);
@@ -165,7 +171,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
     route.riskId
       ? `record:${route.riskId}`
-      : JSON.stringify([list, activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
+      : JSON.stringify([list, matrix, activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
   );
 
   // A facet narrows or orders the list in place, so it starts again on page 1 and keeps the open peek (DESIGN.md 1.4).
@@ -218,9 +224,31 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const [closureAction, setClosureAction] = useState<{ risk: Risk; mode: RiskClosureMode } | null>(null);
   const [peekControlRevision, setPeekControlRevision] = useState<{ controlId: string; revision?: number } | null>(null);
   const loading = records.status === "loading";
-  // Another page follows the one on screen.
-  const hasMore = records.page?.hasMore ?? false;
-  const items = records.page?.items ?? EMPTY_RISKS;
+  // Use the same scoped, ordered pages as the register. Never report partial counts as totals.
+  const cache = useQueryClient().getQueryState<InfiniteData<RiskListPage>>(riskRegisterKeys.risks(access, listFilters));
+  const pages = records.page ? cache?.data?.pages : undefined;
+  const morePages = pages?.at(-1)?.hasMore;
+  const [requestedMatrix, setRequestedMatrix] = useState(false);
+  const loadMatrix = !route.riskId && Boolean(matrix || requestedMatrix || records.page?.counts);
+  useEffect(() => {
+    if (loadMatrix && morePages && !records.busy && cache?.status === "success") records.retryPage();
+  }, [cache?.status, loadMatrix, morePages, records]);
+
+  const allRisks = useMemo(() => {
+    if (!pages || morePages) return EMPTY_RISKS;
+    return [...new Map(pages.flatMap((page) => page.items.map((risk) => [risk.id, risk] as const))).values()];
+  }, [morePages, pages]);
+  const matches = useMemo(() => matrix ? allRisks.filter((risk) => riskCell(risk) === matrix) : null, [allRisks, matrix]);
+  const offset = (records.pageNumber - 1) * REGISTER_PAGE_SIZE;
+  const items = useMemo(() => matches
+    ? matches.slice(offset, offset + REGISTER_PAGE_SIZE)
+    : records.page?.items ?? EMPTY_RISKS, [matches, offset, records.page]);
+  const hasMore = matches ? offset + REGISTER_PAGE_SIZE < matches.length : records.page?.hasMore ?? false;
+  useEffect(() => {
+    if (matches && !morePages && records.page && offset > 0 && offset >= matches.length) {
+      toPage(Math.max(1, Math.ceil(matches.length / REGISTER_PAGE_SIZE)));
+    }
+  }, [matches, morePages, offset, records.page, toPage]);
 
   const knownOwnersRef = useRef(new Map<string, string>());
   for (const owner of records.page?.owners ?? []) {
@@ -245,6 +273,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     access.memberId,
     access.role,
     canBulkReassign,
+    matrix,
     list,
     activeQuery,
     ownerFilter ?? null,
@@ -414,11 +443,18 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     searchBox.onChange(next);
   }
 
+  function changeMatrix(cell: MatrixCell | null) {
+    clearSaved();
+    const q = searchBox.takeCommittedDraft();
+    setActiveQuery(q);
+    navigate(withMatrix(buildRiskSearch({ q, list, facets, peekId: route.peekId }), cell), { replace: true, settled: true });
+  }
+
   function handleClearFilters() {
     searchBox.reset("");
     setActiveQuery("");
     clearSaved();
-    onNavigateSearch(buildRiskSearch({ list }), { replace: true, settled: true });
+    navigate(buildRiskSearch({ list }), { replace: true, settled: true });
   }
 
   function selectList(next: RiskList) {
@@ -588,7 +624,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   }
 
   const hasFacetFilters = Boolean(ownerFilter || treatmentFilter || statusFilter || ratingFilter);
-  const isFiltered = activeQuery.length > 0 || hasFacetFilters;
+  const isFiltered = activeQuery.length > 0 || hasFacetFilters || matrix !== null;
   const hasNonDefaultSort = Boolean(sortOrder);
   const secondaryFilterCount = (ownerFilter ? 1 : 0)
     + (treatmentFilter ? 1 : 0)
@@ -626,7 +662,9 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const listCounts = records.page?.counts;
   const countText = !records.page
     ? undefined
-    : listCounts
+    : matches && !morePages
+      ? `${matches.length} ${matches.length === 1 ? "risk" : "risks"}`
+      : listCounts
       ? `${listCounts[list]} ${listCounts[list] === 1 ? "risk" : "risks"}`
       : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
 
@@ -742,8 +780,8 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
     <ViewTabs
       label="Risk lists"
       tabs={[
-        { id: "open", label: "Open", href: riskListHref(activeQuery, "open", { ...facets, status: undefined }), endContent: tabCount("open") },
-        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed", facets), endContent: tabCount("closed") },
+        { id: "open", label: "Open", href: withMatrix(riskListHref(activeQuery, "open", { ...facets, status: undefined }), matrix), endContent: tabCount("open") },
+        { id: "closed", label: "Closed", href: withMatrix(riskListHref(activeQuery, "closed", facets), matrix), endContent: tabCount("closed") },
       ]}
       currentId={list}
       onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
@@ -772,6 +810,16 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   const peekIndex = route.peekId !== null ? items.findIndex((item) => item.id === route.peekId) : -1;
   const previousRisk = peekIndex > 0 ? items[peekIndex - 1] : undefined;
   const nextRisk = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1] : undefined;
+
+  const matrixView = morePages
+    ? !loadMatrix
+      ? <Button label="Show risk matrix for all pages" variant="secondary" onClick={() => setRequestedMatrix(true)} />
+      : cache?.status === "error"
+        ? <Button label="Retry loading risk matrix" variant="secondary" onClick={records.retryPage} />
+        : <RegionSkeleton label="Loading risk matrix" rows={3} />
+    : (allRisks.length || (matrix && records.page))
+      ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} />
+      : null;
 
   const overlays = (
     <>
@@ -858,10 +906,14 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       )}
       {searching ? (
         <RegionSkeleton label="Searching risks" rows={2} />
-      ) : records.page?.items.length ? (
+      ) : matrix && morePages ? (
+        matrixView
+      ) : items.length ? (
         <ContentStack>
+          {matrixView}
           <RiskRegisterTable
-            risks={records.page.items}
+            matrix={matrix}
+            risks={items}
             currentId={route.peekId}
             onOpenPeek={openPeek}
             pagination={<>{pageActions}{pager}</>}
@@ -879,6 +931,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         </ContentStack>
       ) : (
         <ContentStack>
+          {matrixView}
           {records.page && (
             isFiltered ? (
               <EmptyState

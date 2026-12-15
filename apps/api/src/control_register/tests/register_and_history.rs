@@ -1285,6 +1285,23 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     )
     .await;
 
+    // Two requirements from the same pack count separately but show one framework.
+    sqlx::query(
+        "WITH extra AS (
+             INSERT INTO framework_pack_requirements (workspace_id,pack_id,position,identifier,title)
+             VALUES ($1,$2,1,'CC6.2','Account registration') RETURNING id
+         )
+         INSERT INTO framework_requirement_mappings (workspace_id,requirement_id,control_id,
+             control_revision,mapped_by_member_id,request_id)
+         SELECT $1,id,$3::bigint,1,'alice','map-extra' FROM extra",
+    )
+    .bind(&workspace)
+    .bind(active_pack)
+    .bind(&c1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Attach a passing check receipt and an open evidence request to c1.
     let check_id = format!("northwind-{}", "c".repeat(72));
     sqlx::query(
@@ -1420,10 +1437,10 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
         first["frameworks"],
         json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
     );
-    assert_eq!(first["requirementRefs"], json!(["CC6.1"]));
+    assert_eq!(first["requirementRefs"], json!(["CC6.1", "CC6.2"]));
     // c3 is mapped only to the inactive pack, so it lists no requirement.
     assert_eq!(all["controls"][2]["requirementRefs"], json!([]));
-    assert_eq!(first["sectionCounts"]["frameworkRequirements"], 1);
+    assert_eq!(first["sectionCounts"]["frameworkRequirements"], 2);
     assert_eq!(first["sectionCounts"]["policies"], 1);
     assert_eq!(first["sectionCounts"]["openEvidenceRequests"], 1);
     assert!(first["sectionCounts"]["activityEvents"].as_i64().unwrap() >= 3);
