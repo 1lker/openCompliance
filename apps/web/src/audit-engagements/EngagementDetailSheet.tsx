@@ -1939,7 +1939,7 @@ export function EngagementDetailSheet({
         )}
 
         {isOverview && (
-          <Region title="Overview" headingId="engagement-overview-heading" level={2}>
+          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden>
             <Facts placement="page" aria-label="Engagement status summary">
               <MetadataListItem label="Audit team">
                 <InlineFacts tone="body" items={teamSummaryItems} />
@@ -2033,6 +2033,7 @@ export function EngagementDetailSheet({
             title={`Selected evidence (${selectedEvidenceCount})`}
             headingId="selected-evidence-heading"
             level={2}
+            isTitleHidden
             isFocusTarget
             actions={addEvidence}
           >
@@ -2468,6 +2469,7 @@ export function EngagementDetailSheet({
         {showFeedback && hasFeedbackTargets && (
           <EngagementFeedbackSection
             engagementId={engagement.id}
+            isTitleHidden={!requestedFollowUpId}
             titles={titles}
             entries={feedbackEntries}
             followUpStates={feedbackFollowUpStates}
