@@ -1,0 +1,68 @@
+import { useEffect } from "react";
+import type { WorkspaceAccess } from "../api";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { sessionScopeKey } from "../shared/access";
+import type { RecordCommand } from "../ui/CommandMenu";
+
+const LIMIT = 8;
+
+// Remember visits from register rows and deep links as well as command selections.
+function openedRecord(search: string): string | undefined {
+  const params = new URLSearchParams(search);
+  const peek = params.get("peek");
+  const view = params.get("view");
+  function record(kind: string, id: string | null) {
+    return id ? `record:${kind}:${id}` : undefined;
+  }
+  switch (view) {
+    case "evidence": return record("evidence", params.get("check"));
+    case "people": return record("person", peek);
+    case "findings": return record("finding", peek ?? params.get("finding"));
+    case "policies": return record("policy", params.get("policyId") ?? params.get("policy"));
+    case "controls": return record("control", peek?.startsWith("control:") ? peek.slice(8) : params.get("controlId") ?? params.get("control"));
+    case "risk-register":
+    case "vendors":
+    case "incidents": {
+      const kind = view === "risk-register" ? "risk" : view.slice(0, -1);
+      return record(kind, peek?.startsWith(`${kind}:`) ? peek.slice(kind.length + 1) : params.get(kind));
+    }
+  }
+}
+
+function readRecent(key: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, LIMIT) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function useRecentKey(access: WorkspaceAccess | undefined) {
+  const { search, verifyingNavigation } = useWorkspaceRoute();
+  const key = access ? `command-recent:${JSON.stringify(sessionScopeKey(access))}` : undefined;
+  const id = openedRecord(search);
+  useEffect(() => {
+    if (!key || !id || verifyingNavigation) return;
+    try {
+      const ids = [id, ...readRecent(key).filter((other) => other !== id)];
+      localStorage.setItem(key, JSON.stringify(ids.slice(0, LIMIT)));
+    } catch {
+      // Storage may be disabled or full. Search still works.
+    }
+  }, [id, key, verifyingNavigation]);
+  return key;
+}
+
+// Storage only determines order. Labels and destinations always come from current, allowed results.
+export function groupRecent(key: string, records: RecordCommand[]): RecordCommand[] {
+  const remaining = new Map(records.map((record) => [record.id, record]));
+  const recent: RecordCommand[] = [];
+  for (const id of readRecent(key)) {
+    const record = remaining.get(id);
+    if (!record) continue;
+    remaining.delete(id);
+    recent.push({ ...record, group: "Recently opened", hint: record.group });
+  }
+  return [...recent, ...remaining.values()];
+}

@@ -11,6 +11,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, EmptyState, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
+import { ApprovalAction } from "./ApprovalAction";
 import { inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 export const INBOX_DESCRIPTION = "Events you chose to see in the app, newest first.";
@@ -46,8 +47,12 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
 
-  function open(item: InboxItem) {
+  function markItemRead(item: InboxItem) {
     if (item.readAt === null) read.mutate({ ids: [item.id] });
+  }
+
+  function open(item: InboxItem) {
+    markItemRead(item);
     void router.navigate({ href: item.linkPath });
   }
 
@@ -101,6 +106,12 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
               status={item.readAt === null ? <StatusMark form="badge" tone="info" label="New" /> : undefined}
               meta={categoryLabel(item.category)}
               date={<DateText value={item.createdAt} withTime />}
+              body={(
+                <Actions>
+                  <ApprovalAction access={access} item={item} onReviewed={() => markItemRead(item)} />
+                  <Button label="Open" aria-label={`Open: ${item.title}`} variant="ghost" size="sm" onClick={() => open(item)} />
+                </Actions>
+              )}
             />
           ))}
         </Rows>
