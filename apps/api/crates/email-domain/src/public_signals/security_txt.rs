@@ -176,7 +176,12 @@ pub(super) async fn read(domain: &str, lookup: &Lookup) -> SecurityTxtSignal {
             .headers()
             .get(header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.trim_start().to_ascii_lowercase().starts_with("text/plain"));
+            .is_some_and(|value| {
+                value
+                    .trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("text/plain")
+            });
         if !plain {
             return signal(
                 SignalState::NotMet,
@@ -185,7 +190,10 @@ pub(super) async fn read(domain: &str, lookup: &Lookup) -> SecurityTxtSignal {
         }
         let url = target.url().to_string();
         let Some(body) = body(response).await else {
-            return signal(SignalState::Unknown, "The security.txt file could not be read.");
+            return signal(
+                SignalState::Unknown,
+                "The security.txt file could not be read.",
+            );
         };
         return judge(url, parse(&body), Utc::now());
     }

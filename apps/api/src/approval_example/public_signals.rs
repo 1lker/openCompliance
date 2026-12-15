@@ -22,10 +22,12 @@ const DOMAINS: [(&str, &str); 4] = [
 
 /// The part is complete once any domain is listed for an example vendor.
 pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM vendor_signal_domains WHERE workspace_id = $1)")
-        .bind(WORKSPACE)
-        .fetch_one(pool)
-        .await
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM vendor_signal_domains WHERE workspace_id = $1)",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(pool)
+    .await
 }
 
 fn snapshot() -> Result<std::collections::HashMap<String, DomainSignals>, serde_json::Error> {

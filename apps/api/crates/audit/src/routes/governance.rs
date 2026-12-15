@@ -125,7 +125,10 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vendors/{id}/public-signals/domains/{domain}",
-            route_guard::delete(Members(MANAGE_PROGRAM), vendors::public_signals::remove_domain),
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                vendors::public_signals::remove_domain,
+            ),
         )
         .route(
             "/vendors/{id}/public-signals/read",

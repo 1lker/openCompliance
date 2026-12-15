@@ -127,7 +127,10 @@ pub(crate) fn summary_sql(vendor: &str) -> String {
 }
 
 /// The summary of `domains` for a vendor whose record does or does not name a trust page.
-pub fn summary(domains: &[Option<&DomainSignals>], trust_page: bool) -> Option<VendorSignalSummary> {
+pub fn summary(
+    domains: &[Option<&DomainSignals>],
+    trust_page: bool,
+) -> Option<VendorSignalSummary> {
     if domains.is_empty() {
         return None;
     }
@@ -338,14 +341,25 @@ pub async fn add_domain(
     let reader = installed(reader)?;
 
     // Refuse before reaching the network when the write would be refused anyway.
-    let mut check = state.pool.begin().await.map_err(errors::database_unavailable)?;
+    let mut check = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut check, &state, &headers, &member).await?;
     admit_domain(&mut check, &member.workspace_id, vendor_id, &domain, false).await?;
-    check.rollback().await.map_err(errors::database_unavailable)?;
+    check
+        .rollback()
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let signals = reader.read(&domain).await;
 
-    let mut tx = state.pool.begin().await.map_err(errors::database_unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let trust_page = admit_domain(&mut tx, &member.workspace_id, vendor_id, &domain, true).await?;
     sqlx::query(
@@ -467,15 +481,24 @@ pub async fn read_again(
     bind_session(&member, &input.workspace_id, &input.member_id)?;
     let reader = installed(reader)?;
 
-    let mut check = state.pool.begin().await.map_err(errors::database_unavailable)?;
+    let mut check = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut check, &state, &headers, &member).await?;
-    if scope(&mut check, &member.workspace_id, vendor_id, false).await?.status
+    if scope(&mut check, &member.workspace_id, vendor_id, false)
+        .await?
+        .status
         == VendorStatus::Ended
     {
         return Err(conflict(ErrorCode::VendorEnded));
     }
     let listed = domains(&mut check, &member.workspace_id, vendor_id).await?;
-    check.rollback().await.map_err(errors::database_unavailable)?;
+    check
+        .rollback()
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let now = Utc::now();
     let due: Vec<String> = listed
@@ -499,7 +522,11 @@ pub async fn read_again(
     .into_iter()
     .collect();
 
-    let mut tx = state.pool.begin().await.map_err(errors::database_unavailable)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let scope = scope(&mut tx, &member.workspace_id, vendor_id, true).await?;
     if scope.status == VendorStatus::Ended {
