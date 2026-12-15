@@ -470,6 +470,8 @@ async function choosePerson(page: Page, form: Locator, field: string, name: stri
   if (await chosen.count()) await chosen.click();
   await form.getByRole("combobox", { name: new RegExp(`^${field}`) }).fill(name.split(" ")[0]!);
   await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  // The picker hands focus to the chosen person on the next frame; a field filled before then loses its focus to it.
+  await expect(chosen).toBeFocused();
 }
 
 /** Opens the edit form of a control with recurring evidence, whose every save the server refuses as a missing person. */

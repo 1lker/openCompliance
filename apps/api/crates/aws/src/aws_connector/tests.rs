@@ -7453,6 +7453,73 @@ mod settings {
         assert!(!shown.contains(values["OPEN_COMPLIANCE_AWS_EXTERNAL_ID"]));
     }
 
+    /// An access key saved for the server: both halves or neither, the ID in IAM's long-term shape,
+    /// the secret read from its file and never shown in debug output. A role is optional with it.
+    #[test]
+    fn an_access_key_needs_both_halves_and_its_secret_stays_out_of_debug_output() {
+        let secret = "wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEYab";
+        let path =
+            std::env::temp_dir().join(format!("open-compliance-aws-secret-{}", std::process::id()));
+        std::fs::write(&path, format!("{secret}\n")).unwrap();
+        let file = path.to_str().unwrap().to_owned();
+        let load_with = |pairs: &[(&str, &str)]| {
+            let values: HashMap<String, String> = [
+                ("OPEN_COMPLIANCE_AWS_WORKSPACE", "northwind"),
+                ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "111122223333"),
+            ]
+            .iter()
+            .chain(pairs)
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+            Config::from_settings(|key| values.get(key).cloned(), false, true)
+        };
+
+        let config = load_with(&[
+            ("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE"),
+            ("OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE", &file),
+        ])
+        .unwrap()
+        .unwrap();
+        let key = config.access_key.as_ref().unwrap();
+        assert_eq!(key.id, "AKIAIOSFODNN7EXAMPLE");
+        assert_eq!(key.secret, secret);
+        assert!(config.role.is_none());
+        let shown = format!("{config:?}");
+        assert!(shown.contains("AKIAIOSFODNN7EXAMPLE"));
+        assert!(!shown.contains(secret));
+
+        assert_eq!(
+            load_with(&[("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE")]).err(),
+            Some(ConfigError::Invalid(
+                "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE"
+            ))
+        );
+        assert_eq!(
+            load_with(&[("OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE", &file)]).err(),
+            Some(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"))
+        );
+        // A temporary key needs a session token the server never takes.
+        assert_eq!(
+            load_with(&[
+                ("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "ASIAIOSFODNN7EXAMPLE"),
+                ("OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE", &file),
+            ])
+            .err(),
+            Some(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"))
+        );
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            load_with(&[
+                ("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE"),
+                ("OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE", &file),
+            ])
+            .err(),
+            Some(ConfigError::Invalid(
+                "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE"
+            ))
+        );
+    }
+
     #[test]
     fn a_role_needs_its_external_id_and_must_be_in_the_configured_account() {
         let mut values = complete();

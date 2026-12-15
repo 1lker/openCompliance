@@ -509,7 +509,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           provider="gitlab"
           labelledBy={headingId}
           access={effectiveAccess}
-          consequence="GitLab merge-request and approval tests cannot run until the server administrator sets up a read-only GitLab access token file for this workspace."
+          consequence="GitLab merge-request and approval tests cannot run until an administrator sets up a read-only GitLab access token file for this workspace."
         />
       </Page>
     );

@@ -155,7 +155,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           provider="heroku"
           labelledBy={headingId}
           access={access}
-          consequence="Heroku compliance tests cannot run until the server administrator configures a read-only Heroku OAuth token file for this workspace."
+          consequence="Heroku compliance tests cannot run until an administrator configures a read-only Heroku OAuth token file for this workspace."
         />
       </Page>
     );

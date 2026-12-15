@@ -355,7 +355,7 @@ export default function AzureDevOpsConnection({ access }: {
           provider="azure_devops"
           labelledBy={headingId}
           access={access}
-          consequence="Azure DevOps checks cannot run until the server administrator configures a credential file or managed identity for this workspace."
+          consequence="Azure DevOps checks cannot run until an administrator configures a credential file or managed identity for this workspace."
         />
       </Page>
     );
