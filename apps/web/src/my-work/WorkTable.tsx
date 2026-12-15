@@ -288,6 +288,15 @@ function groupDate(item: QueueRow, asOf: string): ReactNode {
   }
 }
 
+/** Some sources return a machine identifier in the display-name field too. */
+function accountLabel(account: Pick<FailedGroup, "targetName" | "targetId">): string {
+  const name = account.targetName.trim();
+  const machineName = /^(?:[0-9]+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
+  if (name && !machineName.test(name) && !name.startsWith("example:")) return name;
+  if (account.targetId.startsWith("example:")) return "Example account";
+  return `Account ending in ${(name || account.targetId).slice(-4)}`;
+}
+
 /** Why a row a team manager cannot select has no checkbox: the change is made on its record. */
 const NOT_SELECTABLE_NOTE = "Update on record";
 
@@ -330,7 +339,7 @@ export function WorkRows({
 }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
-    && rows.some((row) => row.kind === "failed_check" && row.checkId && !row.selfReported));
+    && rows.some((row) => (row.kind === "failed_check" || row.kind === "insufficient_evidence") && row.checkId && !row.selfReported));
   const groups = new Map<string, FailedGroup>();
   const byRow = new Map<string, FailedGroup>();
   for (const row of rows) {
@@ -359,7 +368,7 @@ export function WorkRows({
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
               title={<Mark inline kind="connector" id={account.provider}>{account.checks.length} failed checks</Mark>}
-              meta={<InlineFacts items={[connector, item.detail || account.targetId]} />}
+              meta={<InlineFacts items={[connector, accountLabel(account)]} />}
               isCurrent={account === opened || account.checks.some((row) => row.rowKey === activePeekKey)}
               selection={selection ? null : undefined}
               onActivate={() => {
@@ -376,14 +385,17 @@ export function WorkRows({
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
         const peekable = isPeekableWorkItem(item, access);
-        const detailText = item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
+        const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
+          && !item.selfReported && item.checkId ? accounts?.get(item.checkId) : undefined;
+        const kindLabel = source ? providerDisplay[source.provider].label : kindLabels[item.kind];
+        const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
           : null;
         const { status, date } = rowEnd(item, asOf, showOwner);
         const selectable = isBulkSelectable(item);
         const notesNotSelectable = groupHasSelectableRows && !selectable;
-        const metaFacts: ReactNode[] = [kindLabels[item.kind]];
-        const metaText: string[] = [kindLabels[item.kind]];
+        const metaFacts: ReactNode[] = [kindLabel];
+        const metaText: string[] = [kindLabel];
         if (showOwner) {
           metaFacts.push(ownerFact(item));
           metaText.push(ownerFact(item));
@@ -409,7 +421,8 @@ export function WorkRows({
           <ListRow
             key={item.rowKey}
             titleId={workTitleId(item.rowKey)}
-            title={item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
+            title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
+              : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
             date={dateLine}
             meta={<InlineFacts items={metaFacts} />}
