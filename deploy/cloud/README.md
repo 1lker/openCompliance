@@ -187,7 +187,8 @@ ignores it and says so in the install log.
   released. Keep your own settings in `settings.env` instead.
 - Database migrations only go forward. To return to an older version, restore the backup taken
   before the update into a new install. An older version refuses to start on a database a newer one
-  has migrated.
+  has migrated, and names the release that migrated it.
+- `opencompliance status` shows the release the server runs (`"version"`), as `/api/health` does.
 
 ### Backups
 

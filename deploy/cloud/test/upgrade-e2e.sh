@@ -3,11 +3,13 @@
 # backup on a fresh server, the way an operator would after losing it:
 #
 #   1. Starts the oldest version with the approval example (Open Compliance's own synthetic program:
-#      controls, policies, evidence and private evidence files) and takes a backup of it.
+#      controls, policies, evidence and private evidence files), exports a check's verification
+#      bundle as its operator and takes a backup of it.
 #   2. Installs a server with the host script of that version and restores the backup onto it.
 #   3. For each later version, does what `opencompliance update VERSION` does: a backup with the old
 #      version's tools, the checkout moved to the new image's commit, the new host script's steps.
-#      After each step the app must be ready and no table may have lost rows.
+#      After each step the app must be ready, no table may have lost rows, and the new image must
+#      verify the exported bundle offline (without a network).
 #   4. Takes a last backup, deletes the server with its data, installs a new one with the same
 #      encryption secret, restores the backup, runs verify-recovery and starts it.
 #   5. Starts the newest older version with other migrations on the upgraded database, which must
@@ -99,6 +101,20 @@ sys.exit(1 if bad else 0)
 PY
 }
 
+# The exported bundle, verified offline by VERSION's image; prints the verdict's first line.
+verify_bundle() {
+    local output
+    output=$(docker run --rm --network none -v "$root/bundle.tar:/bundle.tar:ro" "$image:$1" verify-bundle /bundle.tar 2>&1) \
+        || { printf '     %s\n' "$output" | tail -n 3; return 1; }
+    printf '     %.160s\n' "$output"
+}
+
+# The release the server reports, from versions that report one.
+server_release() {
+    curl -fsS -k --noproxy "*" --max-time 10 --connect-to "$domain:443:127.0.0.1:$port" "https://$domain/api/health/live" 2>/dev/null \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version", "not reported"))' 2>/dev/null || echo "not reported"
+}
+
 ready() {
     # The proxy answers only its own host name, without a port.
     curl -fsS -k --noproxy "*" --max-time 10 --connect-to "$domain:443:127.0.0.1:$port" "https://$domain/api/health/ready" >/dev/null
@@ -122,7 +138,7 @@ OC_IMAGE='$image'
 OC_VERSION='$version'
 CFG
     printf 'OPEN_COMPLIANCE_HTTPS_BIND=127.0.0.1\nOPEN_COMPLIANCE_HTTPS_PORT=%s\n' "$port" >"$dir/data/settings.env"
-    git clone --quiet "$root/origin.git" "$dir/src"
+    git -c advice.detachedHead=false clone --quiet "$root/origin.git" "$dir/src"
     git -C "$dir/src" -c advice.detachedHead=false checkout --quiet --detach "$(revision_of "$version")"
 }
 
@@ -179,7 +195,7 @@ started=1
 # --- 1. The example program on the oldest version, and a backup of it.
 first=${versions[0]}
 log "1. the approval example on $first"
-git clone --quiet "$root/origin.git" "$root/example"
+git -c advice.detachedHead=false clone --quiet "$root/origin.git" "$root/example"
 git -C "$root/example" -c advice.detachedHead=false checkout --quiet --detach "$(revision_of "$first")"
 example() {
     (cd "$root/example" && OPEN_COMPLIANCE_IMAGE=$image OPEN_COMPLIANCE_VERSION=$first OPEN_COMPLIANCE_PORT=$example_port \
@@ -189,6 +205,21 @@ example_files=(-p "$example_project" -f compose.yaml -f compose.image.yaml -f de
 example docker compose "${example_files[@]}" up -d --wait --wait-timeout 600
 check "the example is ready on $first" \
     curl -fsS --noproxy "*" --max-time 10 "http://127.0.0.1:$example_port/api/health/ready" -o /dev/null
+# A check's verification bundle, as the example's operator downloads it.
+example_url=http://127.0.0.1:$example_port
+example_api() {
+    curl -fsS --noproxy "*" --max-time 60 -b "$root/cookies" -c "$root/cookies" -H "Origin: $example_url" \
+        -H 'Content-Type: application/json' "$@"
+}
+check "the example signs its operator in" \
+    example_api -o /dev/null -X POST -d '{"memberId":"example-operator"}' "$example_url/api/example/session"
+bundle_check=$(example docker compose "${example_files[@]}" exec -T db psql -U portable -d portable -Atc \
+    "SELECT check_id FROM github_change_captures WHERE workspace_id = 'approval-example' ORDER BY check_id LIMIT 1")
+check "the operator exports the verification bundle of $bundle_check" \
+    example_api -o "$root/bundle.tar" -X POST -d '{"workspaceId":"approval-example"}' "$example_url/api/checks/$bundle_check/bundle"
+chmod 0644 "$root/bundle.tar"
+check "$first verifies the bundle offline" verify_bundle "$first"
+# Counted after the export, which records access events, as the backup sees the database.
 count_rows example docker compose "${example_files[@]}" >"$root/counts-example"
 printf '     %s tables, %s rows\n' "$(wc -l <"$root/counts-example")" "$(awk '{s += $2} END {print s}' "$root/counts-example")"
 check "the example holds evidence files" grep -qE '^github_change_captures [1-9]' "$root/counts-example"
@@ -232,6 +263,8 @@ printf 'time the update to %s took %s s, backup included\n' "$target" "$((SECOND
     check "no table lost rows from $previous to $target" compare_counts "$root/counts-$previous" "$root/counts-$target"
     check "the update kept the database password and the encryption secret" \
         test "$password $secret" = "$(cat "$OC_DATA/secrets/postgres-password") $(cat "$OC_DATA/secrets/encryption-secret")"
+    check "$target verifies the bundle $first exported, offline" verify_bundle "$target"
+    printf 'the server reports release %s\n' "$(server_release)"
     previous=$target
 done
 last=$previous

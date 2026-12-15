@@ -10,6 +10,7 @@ use std::{
     io::{self, Write},
 };
 
+use open_compliance_core::release;
 use sqlx::PgPool;
 
 use crate::{
@@ -157,29 +158,69 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     .await
 }
 
-/// Applies this build's migrations. A database that a newer build has migrated is refused before
-/// anything is served or written: this build cannot know what the newer tables mean.
+/// Applies this build's migrations and records that this release has served the database. A
+/// database that a newer build has migrated is refused before anything is served or written: this
+/// build cannot know what the newer tables mean.
 async fn migrate(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     match open_compliance_migrations::MIGRATOR.run(pool).await {
         Err(sqlx::migrate::MigrateError::VersionMissing(version)) => {
-            eprintln!("{}", newer_database_message(version));
+            let newer = newer_release(pool, version).await;
+            eprintln!("{}", newer_database_message(version, newer.as_deref()));
             std::process::exit(1);
         }
-        result => Ok(result?),
+        result => result?,
     }
+    sqlx::query(
+        "INSERT INTO release_history (release, newest_migration) VALUES ($1, $2)
+         ON CONFLICT (release) DO UPDATE
+         SET newest_migration = EXCLUDED.newest_migration, last_started_at = statement_timestamp()",
+    )
+    .bind(release::release())
+    .bind(newest_known_migration())
+    .execute(pool)
+    .await
+    .map_err(|_| io::Error::other("Could not record this release in the database"))?;
+    Ok(())
 }
 
-fn newer_database_message(version: i64) -> String {
-    let known = open_compliance_migrations::MIGRATOR
+fn newest_known_migration() -> i64 {
+    open_compliance_migrations::MIGRATOR
         .iter()
         .map(|migration| migration.version)
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+}
+
+/// The release that last served the database and knows migration `version`, if the database
+/// records one. Only reads: a missing table (a database from before releases were recorded) or any
+/// other error just leaves the release unnamed.
+async fn newer_release(pool: &PgPool, version: i64) -> Option<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT release FROM release_history WHERE newest_migration >= $1
+         ORDER BY last_started_at DESC LIMIT 1",
+    )
+    .bind(version)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten()
+    .filter(|name| release::is_release_name(name))
+}
+
+fn newer_database_message(version: i64, newer: Option<&str>) -> String {
+    let known = newest_known_migration();
+    let this = release::release();
+    let (updated_by, start) = match newer {
+        Some(newer) => (format!("Open Compliance {newer}"), newer.to_owned()),
+        None => (
+            "a newer version of Open Compliance".to_owned(),
+            "the newer version".to_owned(),
+        ),
+    };
     format!(
-        "This database was updated by a newer version of Open Compliance: it has migration {version}, \
-         and this version knows migrations up to {known}. Start the newer version again, or restore \
-         the backup taken before the update into a new install (docs/workspace-recovery.md). \
-         Nothing was changed."
+        "This database was updated by {updated_by}: it has migration {version}, and this version \
+         ({this}) knows migrations up to {known}. Start {start} again, or restore the backup taken \
+         before the update into a new install (docs/workspace-recovery.md). Nothing was changed."
     )
 }
 
