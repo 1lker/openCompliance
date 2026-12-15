@@ -744,7 +744,7 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 49] = [
+const SEEDED_TABLES: [&str; 50] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -794,6 +794,7 @@ const SEEDED_TABLES: [&str; 49] = [
     "audit_engagement_requests",
     "audit_engagement_request_messages",
     "audit_engagement_request_answers",
+    "test_owners",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -862,6 +863,17 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
             ("submitted".to_owned(), 1, 0),
         ],
     );
+
+    // The operator owns a failing test, and the task the job opens for it is already open.
+    let automatic: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT owner_member_id, fixed_at IS NULL FROM remediation_tasks
+         WHERE workspace_id = $1 AND opened_automatically",
+    )
+    .bind(WORKSPACE)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(automatic, [(roster::OPERATOR.to_owned(), true)]);
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;

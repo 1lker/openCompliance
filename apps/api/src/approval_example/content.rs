@@ -14,7 +14,7 @@ use tower::ServiceExt;
 
 use super::{
     WORKSPACE, audit_requests, connectors, privacy, program, program_content as text, roster,
-    samples, templates,
+    samples, templates, test_owner,
 };
 use crate::{AppState, access, limits};
 
@@ -46,6 +46,7 @@ pub(super) struct Pending {
     pub(super) privacy: bool,
     pub(super) templates: bool,
     pub(super) requests: bool,
+    pub(super) test_owner: bool,
 }
 
 impl Pending {
@@ -60,6 +61,7 @@ impl Pending {
             privacy: !privacy::seeded(&state.pool).await?,
             templates: !templates::seeded(&state.pool).await?,
             requests: !audit_requests::seeded(&state.pool).await?,
+            test_owner: !test_owner::seeded(&state.pool).await?,
         })
     }
 
@@ -71,7 +73,8 @@ impl Pending {
             || self.samples
             || self.requests
             || self.privacy
-            || self.templates)
+            || self.templates
+            || self.test_owner)
     }
 }
 
@@ -119,6 +122,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the populations, so requests can point at sampled rows.
         if pending.requests {
             audit_requests::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the connector results, which hold the test's failure.
+        if pending.test_owner {
+            test_owner::seed(&app, &state.pool, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }
