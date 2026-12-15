@@ -347,7 +347,7 @@ export default function QuestionnaireRecord({
           )}
         />
         {shown.length === 0 ? (
-          <EmptyState isCompact headingLevel={2} {...emptyTab(tab, open)} />
+          <EmptyState isCompact headingLevel={2} title={emptyTab(tab, open).title} description={emptyTab(tab, open).description} />
         ) : (
           <RegisterTable
             kind="records"
