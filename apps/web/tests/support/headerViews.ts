@@ -1445,7 +1445,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   const connPath = (pattern: string) => pattern.replace(/^\*\*/, "");
 
   ok("/api/ai-drafting/settings", {
-    access: operator, enabled: false, allowLocal: false, model: "", baseUrl: "", version: 0, hasKey: false,
+    access: operator, enabled: false, model: "", baseUrl: "", version: 0, hasKey: false,
   });
   ok("/api/authentication", { oidc: false });
   ok("/api/session", operator);
