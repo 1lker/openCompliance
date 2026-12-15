@@ -744,7 +744,7 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 50] = [
+const SEEDED_TABLES: [&str; 51] = [
     "vendor_signal_domains",
     "framework_packs",
     "framework_pack_activations",
@@ -795,6 +795,7 @@ const SEEDED_TABLES: [&str; 50] = [
     "audit_engagement_requests",
     "audit_engagement_request_messages",
     "audit_engagement_request_answers",
+    "test_owners",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -863,6 +864,32 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
             ("submitted".to_owned(), 1, 0),
         ],
     );
+
+    // The operator owns a failing test, and the task the job opens for it is already open. The
+    // task's owner is not compared: another test in this file ends the operator's membership,
+    // which clears the owner of their tasks, as it does when someone leaves.
+    let owner: (String, String) =
+        sqlx::query_as("SELECT rule_id, owner_member_id FROM test_owners WHERE workspace_id = $1")
+            .bind(WORKSPACE)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        owner,
+        (
+            "aws-iam-admin-users-mfa".to_owned(),
+            roster::OPERATOR.to_owned()
+        )
+    );
+    let automatic: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM remediation_tasks
+         WHERE workspace_id = $1 AND opened_automatically AND fixed_at IS NULL",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(automatic, 1);
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;

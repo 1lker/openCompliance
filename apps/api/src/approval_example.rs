@@ -25,6 +25,7 @@ mod public_signals;
 mod samples;
 pub(crate) mod switch;
 mod templates;
+mod test_owner;
 #[cfg(test)]
 mod tests;
 

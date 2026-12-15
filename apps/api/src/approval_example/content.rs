@@ -14,7 +14,7 @@ use tower::ServiceExt;
 
 use super::{
     WORKSPACE, audit_requests, connectors, privacy, program, program_content as text,
-    public_signals, roster, samples, templates,
+    public_signals, roster, samples, templates, test_owner,
 };
 use crate::{AppState, access, limits};
 
@@ -46,6 +46,7 @@ pub(super) struct Pending {
     pub(super) privacy: bool,
     pub(super) templates: bool,
     pub(super) requests: bool,
+    pub(super) test_owner: bool,
     pub(super) signals: bool,
 }
 
@@ -61,6 +62,7 @@ impl Pending {
             privacy: !privacy::seeded(&state.pool).await?,
             templates: !templates::seeded(&state.pool).await?,
             requests: !audit_requests::seeded(&state.pool).await?,
+            test_owner: !test_owner::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
         })
     }
@@ -74,6 +76,7 @@ impl Pending {
             || self.requests
             || self.privacy
             || self.templates
+            || self.test_owner
             || self.signals)
     }
 }
@@ -122,6 +125,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the populations, so requests can point at sampled rows.
         if pending.requests {
             audit_requests::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the connector results, which hold the test's failure.
+        if pending.test_owner {
+            test_owner::seed(&app, &state.pool, &operator).await?;
         }
         // After the program, which creates the vendors the domains belong to.
         if pending.signals {

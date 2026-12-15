@@ -66,6 +66,23 @@ fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
     }
 }
 
+/// The rule the example gives an owner, so a task opened for a failing test shows: the AWS
+/// administrators' MFA test when it fails in the example, otherwise the first failing rule
+/// outside GitHub, whose checks keep their own tasks.
+pub(super) fn failing_rule() -> Option<&'static str> {
+    const PREFERRED: &str = "aws-iam-admin-users-mfa";
+    let failing = |rule: &&CatalogRule| {
+        !rule.scheduled()
+            && rule.provider() != Provider::Github
+            && outcome(rule.rule.id, RUNS - 1).0 == Outcome::Failed
+    };
+    let rules = || SHIPPED.iter().filter(failing);
+    rules()
+        .find(|rule| rule.rule.id == PREFERRED)
+        .or_else(|| rules().next())
+        .map(|rule| rule.rule.id)
+}
+
 /// Health per provider: a few connectors show the states an operator has to act on.
 fn health_of(provider: Provider) -> HealthChange {
     match provider {
@@ -331,6 +348,11 @@ mod tests {
             rules.len()
         );
         assert!(failed > 0);
+    }
+
+    #[test]
+    fn the_example_has_a_failing_test_outside_github_to_give_an_owner() {
+        assert_eq!(failing_rule(), Some("aws-iam-admin-users-mfa"));
     }
 
     #[test]

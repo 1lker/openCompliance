@@ -57,6 +57,7 @@ where
                     privacy: false,
                     templates: false,
                     requests: false,
+                    test_owner: false,
                     signals: false,
                 },
             )
@@ -444,6 +445,7 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
             privacy: false,
             templates: false,
             requests: false,
+            test_owner: false,
             signals: false,
         };
 
