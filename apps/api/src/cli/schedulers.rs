@@ -52,10 +52,51 @@ impl BackgroundTasks {
 
 /// The workspace a connector's settings name, when they name a valid one. A refused connector
 /// still counts for it.
-fn named_workspace(key: &str) -> Option<String> {
-    crate::config::setting(key)
+fn named_workspace(setting: Option<String>) -> Option<String> {
+    setting
         .map(|workspace| workspace.trim().to_owned())
         .filter(|id| crate::valid_id(id) && id != crate::access::DEMO_WORKSPACE)
+}
+
+/// Which source-control connectors' settings were refused at startup.
+#[derive(Clone, Copy, Default)]
+struct RefusedSourceControl {
+    github: bool,
+    azure_devops: bool,
+    bitbucket: bool,
+    gitlab: bool,
+}
+
+/// Each refused source-control connector with the workspace its own settings name (read through
+/// `setting`). A refused connector still holds repositories for that workspace, so the checks that
+/// read the repository scope treat them as missing rather than absent; one that names no valid
+/// workspace counts for every workspace.
+fn refused_source_control(
+    refused: RefusedSourceControl,
+    setting: impl Fn(&str) -> Option<String>,
+) -> Vec<(Provider, Option<String>)> {
+    [
+        (
+            Provider::Github,
+            refused.github,
+            github_routes::WORKSPACE_SETTING,
+        ),
+        (
+            Provider::AzureDevops,
+            refused.azure_devops,
+            azure_devops::ENV_WORKSPACE,
+        ),
+        (
+            Provider::Bitbucket,
+            refused.bitbucket,
+            bitbucket::WORKSPACE_ENV,
+        ),
+        (Provider::Gitlab, refused.gitlab, gitlab::WORKSPACE_SETTING),
+    ]
+    .into_iter()
+    .filter(|(_, refused, _)| *refused)
+    .map(|(provider, _, key)| (provider, named_workspace(setting(key))))
+    .collect()
 }
 
 pub(super) async fn start_and_layer(
@@ -302,30 +343,15 @@ pub(super) async fn start_and_layer(
         gitlab_workspace: gitlab
             .as_deref()
             .map(|config| config.workspace().to_owned()),
-        // A refused connector still holds repositories for the workspace its settings name, so
-        // the checks that read the repository scope treat it as missing rather than absent.
-        refused: [
-            (
-                Provider::Github,
-                startup.github_refused,
-                github_routes::WORKSPACE_SETTING,
-            ),
-            (
-                Provider::AzureDevops,
-                azure_devops_refused,
-                azure_devops::ENV_WORKSPACE,
-            ),
-            (
-                Provider::Bitbucket,
-                bitbucket_refused,
-                bitbucket::WORKSPACE_ENV,
-            ),
-            (Provider::Gitlab, gitlab_refused, gitlab::WORKSPACE_SETTING),
-        ]
-        .into_iter()
-        .filter(|(_, refused, _)| *refused)
-        .map(|(provider, _, key)| (provider, named_workspace(key)))
-        .collect(),
+        refused: refused_source_control(
+            RefusedSourceControl {
+                github: startup.github_refused,
+                azure_devops: azure_devops_refused,
+                bitbucket: bitbucket_refused,
+                gitlab: gitlab_refused,
+            },
+            crate::config::setting,
+        ),
     });
     let snyk = enabled_or_off("Snyk", snyk::Config::load(&state.access, oidc));
     let snyk_schedule = snyk.clone().map(|config| {
@@ -567,3 +593,6 @@ pub(super) async fn start_and_layer(
 
     Ok((router, BackgroundTasks { handles }))
 }
+
+#[cfg(test)]
+mod tests;
