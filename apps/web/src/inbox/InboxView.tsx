@@ -6,13 +6,14 @@ import type { WorkspaceAccess } from "../api";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import { viewPaths } from "../routes/paths";
+import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, EmptyState, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { ApprovalAction } from "./ApprovalAction";
-import { inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
+import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
 export const INBOX_DESCRIPTION = "Events you chose to see in the app, newest first.";
 
@@ -48,7 +49,9 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const unread = inbox.data?.pages[0]?.unread ?? 0;
 
   function markItemRead(item: InboxItem) {
-    if (item.readAt === null) read.mutate({ ids: [item.id] });
+    if (item.readAt === null) read.mutate({ ids: [item.id] }, {
+      onError: () => toast.failed("Could not mark the notification as read. Try again."),
+    });
   }
 
   function open(item: InboxItem) {
@@ -71,7 +74,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   if (inbox.status === "pending") {
     return <Page type="register" description={INBOX_DESCRIPTION}><DividerRowsSkeleton rows={6} label="Loading your inbox" /></Page>;
   }
-  if (inbox.status === "error") {
+  if (inbox.status === "error" && (!inbox.data || inbox.error instanceof InboxScopeError || isAuthError(inbox.error))) {
     return (
       <Page type="register" description={INBOX_DESCRIPTION}>
         <PageFailure kind="load" title="Could not load your inbox" onRetry={retry} />

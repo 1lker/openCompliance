@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { InboxItem } from "../src/inbox/transport";
+import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
 const member = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -80,4 +81,93 @@ test("an empty inbox says what shows here and links to notification settings", {
   await page.goto("/inbox");
   await expect(page.getByText("Nothing here yet. Events you chose to see in the app will show here.")).toBeVisible();
   await expect(page.getByRole("link", { name: "notification settings" })).toHaveAttribute("href", "/settings/notifications");
+});
+
+test("keyboard approval targets only the current independent change and marks just that event read", { tag: "@matrix" }, async ({ page }) => {
+  const state = await mockInbox(page, [1, 2, 3, 4, 5].map((id) => ({
+    ...item(id, `Change ${id}`, "approvals", null, `/changes/${id}`), event: "approval_requested",
+  })));
+  const createdAt = "2026-12-01T08:00:00Z";
+  let approved = false;
+  const change = {
+    id: "1", title: "Change 1", description: "Rotate staging certificates", category: "cloud-console-and-iam",
+    changeType: "normal", state: "awaiting_approval", implementedWithoutApproval: false, requesterMemberId: "other",
+    source: "manual", createdAt, updatedAt: createdAt, submittedAt: createdAt,
+  };
+  const seen = new Set<string>();
+  await page.route(/\/api\/changes\/\d+$/, (route) => {
+    const id = route.request().url().split("/").at(-1)!;
+    seen.add(id);
+    return route.fulfill({ json: { access: member, history: [], evidenceDocuments: [], change: {
+      ...change, id: id === "2" ? "99" : id,
+      submittedAt: id === "3" ? "2026-12-20T00:00:00Z" : id === "5" ? null : createdAt,
+      requesterMemberId: id === "4" ? member.memberId : "other",
+      state: approved && id === "1" ? "approved" : "awaiting_approval",
+    } } });
+  });
+  await page.route("**/api/changes/1/approve", (route) => {
+    approved = true;
+    return route.fulfill({ json: { access: member, change: { ...change, state: "approved", approvedAt: "2026-12-19T10:00:00Z" } } });
+  });
+  await page.goto("/inbox");
+  await expect.poll(() => seen.size).toBe(5);
+  const approve = page.getByRole("button", { name: "Approve: Change 1" });
+  await approve.press("Enter");
+  const dialog = page.getByRole("dialog", { name: /Approve change/ });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(approve).toBeFocused();
+  expect(state.reads).toEqual([]);
+  await expect(page.getByRole("button", { name: /^Approve:/ })).toHaveCount(1);
+  await approve.press("Space");
+  await dialog.getByRole("button", { name: "Approve change" }).click();
+  await expect.poll(() => state.reads).toEqual([{ ids: [1] }]);
+  await expect(approve).toHaveCount(0);
+  await page.getByRole("button", { name: "Open: Change 2" }).press("Enter");
+  await expect(page).toHaveURL(/\/changes\/2$/);
+  await expect.poll(() => state.reads).toEqual([{ ids: [1] }, { ids: [2] }]);
+});
+
+test("a policy review keeps the notification unread on failure and retries the same revision", async ({ page }) => {
+  const state = await mockInbox(page, [1, 2].map((id) => ({
+    ...item(id, `Policy ${id}`, "approvals", null, "/policies/49"), event: "policy_approval_requested",
+  })));
+  const author = person("dana-okafor", "Dana Okafor");
+  const created = { title: "Access policy", createdAt: "2026-12-01T08:00:00Z", createdByMemberId: author.id, createdBy: author };
+  const revision = {
+    ...created, policyId: "49", revision: 1, content: "Review access annually.", state: "in_review",
+    change: null, review: null, publication: null,
+    submission: { submittedAt: "2026-12-12T08:00:00Z", submittedByMemberId: author.id, submittedBy: author },
+  };
+  await page.route("**/api/program/policies/49", (route) => route.fulfill({ json: {
+    access: member, currentRevision: revision, lastPublishedRevision: null, inForceRevision: null,
+    policy: {
+      ...created, id: "49", currentRevision: 1, currentState: "in_review", latestPublishedRevision: null,
+      lastPublishedAt: null, ownerMemberId: author.id, owner: author, reviewIntervalMonths: null,
+      inForceRevision: null, effectiveFrom: null, nextReviewOn: null, reviewDue: false, retiredAt: null,
+    },
+  } }));
+  const writes: unknown[] = [];
+  await page.route("**/api/program/policies/49/revisions/1/review", (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.fulfill({ status: 500, json: {} });
+    return route.fulfill({ json: { access: member, revision: {
+      ...revision, state: "changes_requested", review: {
+        decision: "changes_requested", reason: "Clarify scope.", reviewedAt: "2026-12-13T08:00:00Z",
+        reviewedByMemberId: member.memberId, reviewedBy: person(member.memberId, "Priya Shah"), singleOperator: false,
+      },
+    } } });
+  });
+  await page.goto("/inbox");
+  await page.getByRole("button", { name: "Approve: Policy 2" }).press("Enter");
+  await page.getByRole("radio", { name: "Request changes" }).click();
+  await page.getByLabel("Review reason").fill("Clarify scope.");
+  const save = page.getByRole("button", { name: "Record review" });
+  await save.click();
+  await expect(page.getByText(/Could not record the review/).first()).toBeVisible();
+  expect(state.reads).toEqual([]);
+  await save.click();
+  await expect.poll(() => state.reads).toEqual([{ ids: [2] }]);
+  expect(writes).toEqual([writes[0], writes[0]]);
+  await expect(page.getByRole("button", { name: /^Approve:/ })).toHaveCount(0);
 });

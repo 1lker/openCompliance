@@ -24,7 +24,6 @@ export function PolicyApproval({ access, item, policyId, onReviewed }: {
   const policy = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => readPolicy(access, policyId, withRequestTimeout(signal)),
-    retry: false,
   });
   // Pin the revision while the form is open, even if a background refresh replaces it.
   const [base, setBase] = useState<PolicyRevision>();
@@ -34,7 +33,7 @@ export function PolicyApproval({ access, item, policyId, onReviewed }: {
       const payload = JSON.stringify([revision.revision, review]);
       if (pending.current?.payload !== payload) pending.current = { payload, id: createRequestId() };
       return writePolicy(access, { kind: "review", base: revision, review }, pending.current.id,
-        withRequestTimeout(new AbortController().signal));
+        withRequestTimeout());
     },
     onSuccess: () => {
       setBase(undefined);
@@ -49,7 +48,11 @@ export function PolicyApproval({ access, item, policyId, onReviewed }: {
   const eligible = policy.isSuccess && !policy.isFetching && !policy.data.policy.retiredAt
     && revision?.state === "in_review" && revision.submission
     && Date.parse(revision.submission.submittedAt) <= Date.parse(item.createdAt);
-  if (!base && (!eligible || save.isSuccess)) return null;
+  if ((!eligible && !base) || save.isSuccess) return null;
+  if (base && !policy.isFetching && !save.isPending && (!eligible || revision?.revision !== base.revision)) {
+    setBase(undefined);
+    return null;
+  }
   return (
     <>
       <Button
