@@ -316,7 +316,7 @@ test("a tester can open assigned findings but cannot reuse another member's resu
   });
   const query = await openInboxSearch(page, access);
   await query.fill("foreign");
-  await expect(page.getByText("No page, record or command matches")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Search and go to" }).getByText("No page, record or command matches")).toBeVisible();
   await query.fill("sample");
   await page.getByRole("option", { name: /Sample finding/ }).click();
   await expect(page).toHaveURL(/\/audits\/findings\?peek=sample-1$/);
