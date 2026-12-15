@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -41,6 +42,7 @@ import {
   ViewTabs,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { personFact, personName } from "../ui/Person";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -103,6 +105,11 @@ function supportsFact(
     return `${inactive.length} inactive ${inactive.length === 1 ? "framework" : "frameworks"}`;
   }
   return undefined;
+}
+
+/** The test's owner as one fact of its row; a reviewer, and a test nobody owns, show none. */
+function ownerText(entry: TestCatalogEntry): string | undefined {
+  return entry.owner ? personFact(entry.owner.person) : undefined;
 }
 
 /** The latest complete run in the row's date slot, or that there has been none. */
@@ -258,6 +265,21 @@ function CatalogList({
       .sort((left, right) => left.label.localeCompare(right.label));
   }, [entries]);
 
+  // Owners come from the tests themselves: everyone who owns one, plus the owner a link filtered by.
+  const ownerOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const entry of entries) {
+      if (entry.owner) byId.set(entry.owner.person.id, personName(entry.owner.person));
+    }
+    const list = [...byId.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((left, right) => left.label.localeCompare(right.label));
+    if (filters.owner && !byId.has(filters.owner)) {
+      list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? "Your tests" : "Selected owner" });
+    }
+    return list;
+  }, [access.memberId, entries, filters.owner]);
+
   const frameworkOptions = useMemo(() => {
     const byId = new Map<string, { label: string; active: boolean }>();
     for (const entry of entries) {
@@ -284,11 +306,12 @@ function CatalogList({
     return entries.filter((entry) => {
       if (filters.provider.length > 0 && !filters.provider.includes(entry.provider)) return false;
       if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.includes(req.framework))) return false;
+      if (filters.owner && entry.owner?.person.id !== filters.owner) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
       return `${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`.toLowerCase().includes(needle);
     });
-  }, [entries, filters.framework, filters.provider, filters.q]);
+  }, [entries, filters.framework, filters.owner, filters.provider, filters.q]);
   // A test that waits for its source to be connected cannot run and has nothing to show, so the list leaves it out
   // until the operator asks for every test, or for the disabled ones by their status. Its Disabled count stays.
   const waitsForSource = useMemo(
@@ -428,10 +451,12 @@ function CatalogList({
                 items={reason ? [
                   source,
                   <Text key="reason" type="supporting" color="primary">{reason}</Text>,
+                  ownerText(entry),
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
                   openThreadsFact(openThreads?.get(entry.ruleId)),
                 ] : [
                   source,
+                  ownerText(entry),
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
                   disabled ? undefined : cadenceText(entry.cadence, reviewer),
                   openThreadsFact(openThreads?.get(entry.ruleId)),
@@ -519,7 +544,7 @@ function CatalogList({
 
     // Every test the filters match waits for its source: the Disabled count opens them, and the line says what to do.
     if (onlyWaitingTests) {
-      const narrowed = filters.q.trim() !== "" || filters.provider.length > 0 || filters.framework.length > 0;
+      const narrowed = filters.q.trim() !== "" || filters.provider.length > 0 || filters.framework.length > 0 || filters.owner !== null;
       return (
         <ContentStack>
           {counts}
@@ -669,6 +694,17 @@ function CatalogList({
             options={frameworkOptions}
             onChange={(values) => updateFilters({ framework: values })}
           />
+          {ownerOptions.length > 0 && (
+            <Selector
+              label="Owner"
+              isLabelHidden
+              placeholder="Owner"
+              hasClear
+              value={filters.owner}
+              options={ownerOptions}
+              onChange={(value) => updateFilters({ owner: value ?? null })}
+            />
+          )}
           {waitsForSource && (
             <FilterSelector
               label="Tests shown"

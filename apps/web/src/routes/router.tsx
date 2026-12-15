@@ -642,7 +642,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "page", "peek", "tab"),
+    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "owner", "page", "peek", "tab"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const prowlerScansRoute = createRoute({

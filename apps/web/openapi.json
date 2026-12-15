@@ -65090,6 +65090,98 @@
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
       }
     },
+    "/api/test-catalog/{ruleId}/owner": {
+      "put": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "changeTestOwner",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "Rule identifier, such as github.change-approval",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeTestOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The test's owner after the change: the chosen member, or the main control's owner when none is chosen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestOwnerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such test, or the owner may not own remediation work in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The owner could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/test-catalog/{ruleId}/settings/{parameter}": {
       "put": {
         "tags": [
@@ -82821,6 +82913,23 @@
             }
           }
         }
+      },
+      "ChangeTestOwner": {
+        "type": "object",
+        "description": "Request body for `PUT /api/test-catalog/{ruleId}/owner`.",
+        "required": [
+          "ownerMemberId"
+        ],
+        "properties": {
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A member who may own remediation work; null returns the test to its main control's owner."
+          }
+        },
+        "additionalProperties": false
       },
       "ChangeType": {
         "type": "string",
@@ -157439,6 +157548,10 @@
           "howToFix": {
             "type": "string"
           },
+          "owner": {
+            "$ref": "#/components/schemas/TestOwner",
+            "description": "Who answers for the test's failures: the member an operator chose, else the owner of the\ntest's main control. Left out when it has neither, and always for a reviewer."
+          },
           "permissions": {
             "type": "array",
             "items": {
@@ -157532,6 +157645,106 @@
             "type": "string"
           }
         }
+      },
+      "TestOwner": {
+        "type": "object",
+        "description": "A test's owner and where the owner comes from.",
+        "required": [
+          "person",
+          "source",
+          "control",
+          "chosenBy",
+          "chosenAt"
+        ],
+        "properties": {
+          "chosenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "chosenBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who chose the owner, and when; none while the main control's owner owns the test."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "control": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestOwnerControl",
+                "description": "The test's main control, when it has one; its owner owns the test unless another was chosen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TestOwnerSource"
+          }
+        }
+      },
+      "TestOwnerControl": {
+        "type": "object",
+        "description": "The control whose owner owns a test.",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TestOwnerResponse": {
+        "type": "object",
+        "description": "A test's owner after a change.",
+        "required": [
+          "access",
+          "ruleId",
+          "owner"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestOwner",
+                "description": "None when the test has no main control and no chosen owner."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ruleId": {
+            "type": "string"
+          }
+        }
+      },
+      "TestOwnerSource": {
+        "type": "string",
+        "description": "Where a test's owner comes from.",
+        "enum": [
+          "chosen",
+          "control"
+        ]
       },
       "TestParameterBounds": {
         "type": "object",

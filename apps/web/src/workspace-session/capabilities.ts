@@ -191,6 +191,9 @@ export const sectionRequirements = {
   changeTestSettings: {
     route: "PUT /api/test-catalog/{ruleId}/settings/{parameter}", requires: "test_settings:workspace",
   },
+  changeTestOwner: {
+    route: "PUT /api/test-catalog/{ruleId}/owner", requires: "program_management:workspace",
+  },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
   },
