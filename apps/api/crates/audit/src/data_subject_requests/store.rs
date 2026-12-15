@@ -542,6 +542,10 @@ pub async fn queue_counts(
     })
 }
 
+/// One page of the register. A reviewer's list read is not recorded as an access event, although
+/// a matching row shows one sentence of its summary: the engagement's selection events already say
+/// which requests the reviewer can read, and opening one records `audit_dsr_read`
+/// (`record_reviewer_read`). See "What an external reviewer's reads record" in docs/permissions.md.
 pub async fn list(
     connection: &mut PgConnection,
     member: &Member,
