@@ -96,7 +96,7 @@ export default function PolicyRevisionView({
       {hasProcessLog && (
         <TightStack>
           {revision.change && (
-            <WrittenText as="p" type="supporting" color="secondary">
+            <WrittenText as="p" color="secondary">
               {revision.change.class === "material" ? "Material change: people must acknowledge it again" : "Minor change"}
               {revision.change.reason ? `. ${revision.change.reason}` : ""}
             </WrittenText>

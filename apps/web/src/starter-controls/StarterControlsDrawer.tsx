@@ -85,7 +85,7 @@ function groupCodes(library: StarterLibrary, requirements: { framework: string; 
 
 function CodeGroups({ groups }: { groups: CodeGroup[] }) {
   return groups.map((group) => (
-    <WrittenText key={group.name} type="supporting">{group.name}: {group.codes.join(", ")}</WrittenText>
+    <WrittenText key={group.name} color="secondary">{group.name}: {group.codes.join(", ")}</WrittenText>
   ));
 }
 

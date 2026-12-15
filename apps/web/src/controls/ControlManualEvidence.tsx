@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -124,9 +123,9 @@ export default function ControlManualEvidence({
               </MetadataListItem>
               <MetadataListItem label="Control revision">Revision {item.controlRevision}</MetadataListItem>
               <MetadataListItem label="Document reference">
-                <Code size="inherit">
+                <MachineText>
                   <BreakAtSeparators value={item.documentReference} />
-                </Code>
+                </MachineText>
               </MetadataListItem>
               {item.documentDigest && (
                 <MetadataListItem label="SHA-256">

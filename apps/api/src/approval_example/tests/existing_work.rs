@@ -15,7 +15,7 @@ use super::{
     super::{
         WORKSPACE,
         content::{self, Pending},
-        program, program_content as text, roster,
+        evidence_readiness, program, program_content as text, roster,
     },
     get, items, member_call, seeded_counts, state, switch_to,
 };
@@ -52,6 +52,7 @@ where
                     roles: true,
                     program: false,
                     document: false,
+                    evidence: false,
                     connectors: false,
                     samples: false,
                     privacy: false,
@@ -188,7 +189,11 @@ impl Example {
             ("program_risks", 5),
             ("program_scope_entries", 4),
             ("program_applicability_statements", 1),
-            ("evidence_documents", 1),
+            // The access review register and the documents behind the starter list's readiness.
+            (
+                "evidence_documents",
+                1 + evidence_readiness::DOCUMENTS as i64,
+            ),
         ] {
             assert_eq!(
                 self.count(&format!(
@@ -440,6 +445,7 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
             roles: false,
             program: true,
             document: false,
+            evidence: false,
             connectors: false,
             samples: false,
             privacy: false,

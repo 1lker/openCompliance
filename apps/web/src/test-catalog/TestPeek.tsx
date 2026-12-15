@@ -167,12 +167,21 @@ export default function TestPeek({
         hasNavigation={hasNavigation}
         focusKey={entry.ruleId}
       >
-        <EmptyState
-          title="Test unavailable"
-          description="This test is not in the catalog for your workspace. Close this panel or pick another test from the list."
-          headingLevel={3}
-          isCompact
-        />
+        {detail.notFound ? (
+          <EmptyState
+            title="Test not found"
+            description="It may not exist in this workspace, or it may not be shared with you."
+            headingLevel={3}
+            isCompact
+          />
+        ) : (
+          <PageFailure
+            kind="denied"
+            title="Test unavailable"
+            description="Your access to this workspace changed while this page was open."
+            action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          />
+        )}
       </PeekPanel>
     );
   }

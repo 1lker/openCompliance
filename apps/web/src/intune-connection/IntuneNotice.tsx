@@ -1,11 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import { Fragment, type ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { PageFailure, SettingCode } from "../ui/layout";
+import { MachineText, PageFailure, SettingCode } from "../ui/layout";
 import { views } from "../workspace-nav";
 import {
   ANTIMALWARE_POLICY_RULE_ID,
@@ -232,7 +231,7 @@ export default function IntuneNotice({ connection, dataFailure }: {
     const { missingPolicyIds } = run.antimalwarePolicy;
     if (missingPolicyIds.length > 0) {
       const policyCodes = missingPolicyIds.map((id) => (
-        <Code key={id} size="inherit"><BreakAtSeparators value={id} /></Code>
+        <MachineText key={id} as="span"><BreakAtSeparators value={id} /></MachineText>
       ));
       return (
         <Banner

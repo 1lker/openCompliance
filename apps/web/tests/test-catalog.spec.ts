@@ -1004,7 +1004,7 @@ test("browser Back closes a switched test peek directly to the filtered page and
   await expect(row1Link).toBeVisible();
 });
 
-test("shows Test unavailable without stale summary facts when opening a peek returns 404", async ({ page }) => {
+test("shows Test not found without stale summary facts when opening a peek returns 404", async ({ page }) => {
   await mockCatalog(page, operator, [github, google]);
   await page.route("**/api/test-catalog/github.change-approval*", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -1015,8 +1015,7 @@ test("shows Test unavailable without stale summary facts when opening a peek ret
 
   const peek = page.getByRole("dialog", { name: "Change approval" });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("heading", { name: "Test unavailable" })).toBeVisible();
-  await expect(peek.getByText(/not in the catalog/i)).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Test not found" })).toBeVisible();
   await expect(peek.getByRole("term")).toHaveCount(0);
   await expect(peek.getByText("Enabled", { exact: true })).toHaveCount(0);
   await expect(peek.getByText("northwind/payments-api")).toHaveCount(0);
@@ -1029,10 +1028,24 @@ test("shows Test unavailable without stale summary facts when opening a peek ret
   const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
   await expect(googlePeek).toBeVisible();
   await expect(googlePeek.getByRole("heading", { name: "Latest runs" })).toBeVisible();
-  await expect(googlePeek.getByRole("heading", { name: "Test unavailable" })).toHaveCount(0);
+  await expect(googlePeek.getByRole("heading", { name: "Test not found" })).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a peek link to a test the catalog does not list opens the peek with its not-found line", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google]);
+
+  await page.goto("/tests?show=all&peek=test%3Anot-a-test");
+  const peek = page.getByRole("dialog", { name: "Test", exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Test not found" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tests", exact: true })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/peek=/);
 });
 
 test("omits stepping controls when a deep-linked test is not on the visible catalog page", async ({ page }) => {

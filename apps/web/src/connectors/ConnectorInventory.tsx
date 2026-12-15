@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -20,6 +19,7 @@ import {
   FilterBar,
   FilterSelector,
   InlineRow,
+  MachineText,
   Page,
   PageFailure,
   Region,
@@ -157,7 +157,7 @@ function ValidationResult({ result }: { result: Result }) {
         <DividerRows kind="log">
           {result.resources.map((check) => (
             <InlineRow key={check.resource}>
-              <Text><Code size="inherit">{check.resource}</Code></Text>
+              <MachineText>{check.resource}</MachineText>
               <LifecycleText
                 kind="resource_check"
                 state={check.reachable ? "reachable" : (check.problem ?? "unreachable")}
@@ -189,7 +189,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     meta: { shellBackground: true },
   });
   // Read while rendering, so that the page renders again when the read fails; Retry then sees the failure.
-  const coverageFailed = coverageQuery.isError;
+  const coverageFailed = canReadCoverage && coverageQuery.isError;
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
@@ -218,11 +218,12 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
 
   const coverageConnectorByProvider = useMemo(() => {
     const map = new Map<ConnectorProvider, CoverageConnector>();
+    if (!canReadCoverage) return map;
     for (const connector of coverageQuery.data?.connectors ?? []) {
       map.set(connector.provider, connector);
     }
     return map;
-  }, [coverageQuery.data]);
+  }, [canReadCoverage, coverageQuery.data]);
 
   const coverageSummaryByProvider = useMemo(() => {
     const map = new Map<ConnectorProvider, ConnectorCoverageSummary>();
@@ -466,7 +467,9 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         <ContentStack>
           <ConnectorTable
             rows={filteredRows}
-            coverageByProvider={coverageSummaryByProvider.size > 0 ? coverageSummaryByProvider : undefined}
+            coverageByProvider={coverageSummaryByProvider}
+            coveragePending={canReadCoverage && coverageQuery.isPending}
+            coverageFailed={coverageFailed}
             hasFrameworks={hasFrameworks}
             inspectedProvider={inspectedProvider}
             onInspectCoverage={coverageConnectorByProvider.size > 0 ? setInspectedProvider : undefined}

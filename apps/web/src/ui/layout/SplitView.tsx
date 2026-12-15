@@ -81,7 +81,8 @@ export type SplitViewProps = {
  *   `LayoutContent padding={6}`, resizable `LayoutPanel` at the inline end (`useResizable` seeded to 58% of
  *   the surface width, clamped so the list keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
  *   While that pane is narrower than 640 px (`NARROW_BREAKPOINT_PX`), registers inside it use their stacked
- *   narrow rows (`isNarrowPane`).
+ *   narrow rows (`isNarrowPane`). The list pane follows the same rule with its own width, so a list squeezed beside
+ *   an open detail stacks its rows rather than clipping its columns.
  * - Stacked below 1024 px, or when the surface is narrower than both pane floors: one scrolling stack ordering
  *   list, `Divider`, and detail in reading order, or, with `compactLayout="replace"`, the detail in place of the list.
  */
@@ -186,6 +187,8 @@ export function SplitView({
   }, [isStacked, surfaceWidth, resizePane]);
 
   const hasDetail = Boolean(detail);
+  const isListPaneNarrow =
+    hasDetail && !isStacked && surfaceWidth > 0 && pane.size > 0 && surfaceWidth - pane.size < NARROW_BREAKPOINT_PX;
   const replaceListWithDetail = compactLayout === "replace" && isStacked && hasDetail;
   useEffect(() => {
     if (embedded || scrollMode === null) return;
@@ -470,7 +473,7 @@ export function SplitView({
             <VStack gap={6} className={embedded && !isStacked && detail ? "oc-split-embedded-list" : undefined}>
               {!embedded && shell?.banners}
               {notice}
-              {list}
+              <PageHostProvider isNarrowPane={isListPaneNarrow}>{list}</PageHostProvider>
             </VStack>
           </LayoutContent>
         </div>
