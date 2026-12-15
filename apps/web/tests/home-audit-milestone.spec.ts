@@ -46,6 +46,9 @@ async function routeHome(page: Page, access: WorkspaceAccess, nextAuditMilestone
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access, nextAuditMilestone) }));
   await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...emptyMyWork, access } }));
+  await page.route("**/api/my-work?scope=everyone", (route) => route.fulfill({
+    json: { ...emptyMyWork, access, scope: "everyone" },
+  }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
   await page.route("**/api/workspace/activity*", (route) => route.fulfill({ json: { access, events: [], nextBefore: null } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
