@@ -39,9 +39,7 @@ fn writers() -> [Writer; 175] {
             name: "change a directory manager",
             method: Method::PUT,
             path: "/api/program/people/1/manager",
-            body: |workspace, member| {
-                json!({"workspaceId": workspace, "memberId": member, "managerId": null})
-            },
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "managerId": null}),
             event: None,
         },
         Writer {
