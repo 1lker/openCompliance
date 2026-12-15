@@ -1156,6 +1156,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-request-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditRequestLists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-request-lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAuditRequestList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/authentication": {
         parameters: {
             query?: never;
@@ -12805,6 +12837,47 @@ export interface components {
             key: string;
             title: string;
         };
+        /**
+         * @description What an auditor wants for a request.
+         * @enum {string}
+         */
+        AuditRequestKind: "point_in_time" | "population" | "sample";
+        /** @description A shipped item a request names, and the workspace item adopted from it. */
+        AuditRequestListItem: {
+            controlId: string | null;
+            controlTitle: string | null;
+            /**
+             * Format: date
+             * @description When periodic evidence falls due again.
+             */
+            dueOn: string | null;
+            itemId: string | null;
+            libraryItemId: string;
+            /** @description The adopted item's name, or the shipped name when no control adopted it. */
+            name: string;
+            state: components["schemas"]["EvidenceItemState"] | null;
+        };
+        AuditRequestListReadiness: components["schemas"]["AuditRequestListSummary"] & {
+            access: components["schemas"]["Member"];
+            /** @description In the list's order. */
+            requests: components["schemas"]["ReadyRequest"][];
+        };
+        /** @description A shipped list with how ready the workspace is for it. */
+        AuditRequestListSummary: {
+            counts: components["schemas"]["AuditRequestReadinessCounts"];
+            /** @description Whether the workspace has an active pack of one of the list's frameworks. */
+            frameworkActive: boolean;
+            frameworks: string[];
+            id: string;
+            name: string;
+            note: string;
+            requestCount: number;
+            version: string;
+        };
+        AuditRequestLists: {
+            access: components["schemas"]["Member"];
+            lists: components["schemas"]["AuditRequestListSummary"][];
+        };
         AuditRequestMessage: {
             author: components["schemas"]["PersonRef"];
             authorRole: components["schemas"]["Role"];
@@ -12813,6 +12886,22 @@ export interface components {
             /** Format: date-time */
             postedAt: string;
             thread: components["schemas"]["AuditRequestThread"];
+        };
+        /**
+         * @description How ready the workspace is to answer a request, from the evidence items its controls adopted
+         *     from the request's shipped items. Items no control adopted are left out of the rule while at
+         *     least one was adopted.
+         * @enum {string}
+         */
+        AuditRequestReadiness: "missing" | "stale" | "due_soon" | "ready" | "not_applicable" | "not_set_up";
+        /** @description How many of a list's requests stand at each readiness. */
+        AuditRequestReadinessCounts: {
+            dueSoon: number;
+            missing: number;
+            notApplicable: number;
+            notSetUp: number;
+            ready: number;
+            stale: number;
         };
         /**
          * @description Where a request stands. The audit team reads `in_review` as `open`: it never learns that an
@@ -30786,6 +30875,17 @@ export interface components {
             periods: components["schemas"]["AuditPeriod"][];
             readiness: components["schemas"]["FrameworkReadiness"];
         };
+        /** @description One request of a list with how ready the workspace is to answer it. */
+        ReadyRequest: {
+            detail: string;
+            id: string;
+            items: components["schemas"]["AuditRequestListItem"][];
+            /** @description The key that adds the request to an engagement through its request import. */
+            key: string;
+            kind: components["schemas"]["AuditRequestKind"];
+            readiness: components["schemas"]["AuditRequestReadiness"];
+            title: string;
+        };
         /** @description Request body for `POST /api/data-subject-requests/{id}/systems/{scopeEntryId}/owner`. */
         ReassignDsrSystemTaskOwner: {
             memberId: string;
@@ -44128,6 +44228,112 @@ export interface operations {
                 };
             };
             /** @description Selection could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditRequestLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shipped starter request lists, each with how many of its requests the workspace is ready for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestLists"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The lists could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readAuditRequestList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Starter request list ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every request of the list with how ready the workspace is to answer it and the evidence items behind it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestListReadiness"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The list could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

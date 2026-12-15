@@ -53,6 +53,7 @@ import {
   type AuditRequestThread,
   type ImportPreview,
 } from "./requestsTransport";
+import { StarterRequestListDrawer } from "./StarterRequestListDrawer";
 import { EngagementApiError, type AuditEngagement } from "./types";
 
 type Filter = "open" | "answered" | "closed" | "all";
@@ -704,7 +705,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
     queryFn: ({ signal }) => listRequests(engagement.id, withRequestTimeout(signal)),
   });
   const [filter, setFilter] = useState<Filter>("open");
-  const [drawer, setDrawer] = useState<"new" | "import" | null>(null);
+  const [drawer, setDrawer] = useState<"new" | "import" | "starter" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const operator = access.role === "operator";
   const requests = list.data?.requests ?? [];
@@ -724,6 +725,10 @@ export default function EngagementRequests({ access, engagement, controls, locke
   const shown = filter === "all" ? requests : requests.filter((request) => filterOf(request) === filter);
   const open = requests.find((request) => request.id === openId);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: listKey });
+  const existingKeys = useMemo(
+    () => new Set(requests.flatMap((request) => (request.importKey ? [request.importKey] : []))),
+    [requests],
+  );
 
   return (
     <Region
@@ -736,6 +741,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
         : "What you asked the organization for. Accept an answer or return it with what is missing."}
       actions={!locked ? (
         <InlineRow>
+          {operator && <Button label="Add from starter list" variant="secondary" onClick={() => setDrawer("starter")} />}
           {operator && <Button label="Import list" variant="secondary" onClick={() => setDrawer("import")} />}
           <Button label={operator ? "Record request" : "Ask for something"} variant="secondary" onClick={() => setDrawer("new")} />
         </InlineRow>
@@ -749,7 +755,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
           headingLevel={3}
           title="No requests yet"
           description={operator
-            ? "Import the auditor's request list, or record a request they sent another way."
+            ? "Start from a list of what auditors commonly ask for, import the auditor's own list, or record a request they sent another way."
             : "Ask the organization for what you need to see. They answer here, and you accept or return each answer."}
         />
       ) : (
@@ -809,6 +815,16 @@ export default function EngagementRequests({ access, engagement, controls, locke
             refresh();
             setFilter("open");
             setOpenId(detail.request.id);
+          }} />
+      )}
+      {drawer === "starter" && (
+        <StarterRequestListDrawer access={access} engagement={engagement} isOpen existingKeys={existingKeys}
+          onClose={() => setDrawer(null)} onAuthFailure={onAuthFailure}
+          onAdded={(result) => {
+            setDrawer(null);
+            toast.done(`${plural(result.created, "request")} added`);
+            refresh();
+            setFilter("open");
           }} />
       )}
       {drawer === "import" && (

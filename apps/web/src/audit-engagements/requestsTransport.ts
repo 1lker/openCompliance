@@ -304,3 +304,56 @@ export function previewImport(text: string): ImportPreview {
   if (rows.length > 200) problems.push("One import takes up to 200 requests. Split the file.");
   return { rows, problems };
 }
+
+export type AuditRequestReadiness = components["schemas"]["AuditRequestReadiness"];
+export type AuditRequestListSummary = components["schemas"]["AuditRequestListSummary"];
+export type AuditRequestListReadiness = components["schemas"]["AuditRequestListReadiness"];
+export type ReadyRequest = components["schemas"]["ReadyRequest"];
+
+const READINESS: ReadonlySet<unknown> = new Set<AuditRequestReadiness>([
+  "ready", "due_soon", "stale", "missing", "not_applicable", "not_set_up",
+]);
+const KINDS: ReadonlySet<unknown> = new Set(["point_in_time", "population", "sample"]);
+const ITEM_STATES: ReadonlySet<unknown> = new Set(["missing", "current", "due_soon", "stale", "not_applicable"]);
+const COUNT_KEYS = ["ready", "dueSoon", "stale", "missing", "notApplicable", "notSetUp"] as const;
+
+function isListSummary(value: unknown): value is AuditRequestListSummary {
+  return isRecord(value) && isNonEmptyString(value.id) && isNonEmptyString(value.version)
+    && isNonEmptyString(value.name) && typeof value.note === "string"
+    && Array.isArray(value.frameworks) && value.frameworks.every(isNonEmptyString)
+    && typeof value.frameworkActive === "boolean" && isNonNegativeSafeInteger(value.requestCount)
+    && isRecord(value.counts) && COUNT_KEYS.every((key) => isNonNegativeSafeInteger((value.counts as Record<string, unknown>)[key]));
+}
+
+function isListItem(value: unknown): boolean {
+  return isRecord(value) && isNonEmptyString(value.libraryItemId) && isNonEmptyString(value.name)
+    && (value.state === null || ITEM_STATES.has(value.state)) && isNullableDate(value.dueOn)
+    && isNullableString(value.controlId) && isNullableString(value.controlTitle) && isNullableString(value.itemId);
+}
+
+function isReadyRequest(value: unknown): value is ReadyRequest {
+  return isRecord(value) && isNonEmptyString(value.id) && isNonEmptyString(value.key)
+    && isNonEmptyString(value.title) && typeof value.detail === "string" && KINDS.has(value.kind)
+    && READINESS.has(value.readiness) && Array.isArray(value.items) && value.items.every(isListItem);
+}
+
+/** The starter request lists this build ships, with how ready the workspace is for each. */
+export async function listStarterLists(signal: AbortSignal): Promise<AuditRequestListSummary[]> {
+  const payload = await fetchJson("/api/audit-request-lists", { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access)
+    || !Array.isArray(payload.lists) || !payload.lists.every(isListSummary)) {
+    throw new Error("Invalid starter request lists");
+  }
+  return payload.lists;
+}
+
+/** One starter list, every request with how ready the workspace is to answer it. */
+export async function readStarterList(listId: string, signal: AbortSignal): Promise<AuditRequestListReadiness> {
+  const payload = await fetchJson(`/api/audit-request-lists/${encodeURIComponent(listId)}`, { method: "GET", signal });
+  const requests: unknown = isRecord(payload) ? payload.requests : undefined;
+  if (!isRecord(payload) || !isMember(payload.access) || !isListSummary(payload) || payload.id !== listId
+    || !Array.isArray(requests) || !requests.every(isReadyRequest)) {
+    throw new Error("Invalid starter request list");
+  }
+  return payload as AuditRequestListReadiness;
+}
