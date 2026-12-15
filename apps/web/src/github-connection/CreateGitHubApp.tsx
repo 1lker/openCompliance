@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { withRequestTimeout } from "../shared/timeouts";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, PageHeaderActions, SecretCard, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, MachineText, PageHeaderActions, SecretCard, SettingCode, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -69,7 +69,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
           <SecretCard>
             <Facts placement="peek">
               <MetadataListItem label="App ID"><Identifier value={app.appId} label="App ID" /></MetadataListItem>
-              {app.owner && <MetadataListItem label="Owner"><Code size="inherit">{app.owner}</Code></MetadataListItem>}
+              {app.owner && <MetadataListItem label="Owner"><MachineText>{app.owner}</MachineText></MetadataListItem>}
               <MetadataListItem label="Private key">
                 <Actions>
                   <Button label="Download key" variant="secondary" onClick={download} />
@@ -89,7 +89,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
             <Text as="p">1. Put the key file on the server, readable only by the app, and set:</Text>
             <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_APP_ID={app.appId}</Code></Text>
             <Text as="p"><Code size="inherit">OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/run/secrets/{keyFile}</Code></Text>
-            <Text as="p">2. Install the App on the repositories in scope and set <Code size="inherit">OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID</Code> to the number at the end of the installation page address, and <Code size="inherit">OPEN_COMPLIANCE_GITHUB_WORKSPACE</Code> to this workspace:</Text>
+            <Text as="p">2. Install the App on the repositories in scope and set <SettingCode value="OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID" /> to the number at the end of the installation page address, and <SettingCode value="OPEN_COMPLIANCE_GITHUB_WORKSPACE" /> to this workspace:</Text>
             <Identifier value={workspaceId} label="workspace ID" />
             <Text as="p">3. Restart the app, then verify and select repositories on this screen.</Text>
           </TightStack>

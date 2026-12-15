@@ -19,6 +19,7 @@ import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -44,7 +45,7 @@ import {
   useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { Pager } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -86,7 +87,6 @@ import {
   type TestRun,
   type TestStarterControl,
 } from "./transport";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
 
@@ -590,7 +590,7 @@ export default function TestRecord({
   // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
   const readsComments = access.role !== "reviewer";
   const openThreads = useOpenThreadCounts(access, "test", readsComments).data?.get(ruleId) ?? 0;
-  useRecordTitle(loaded?.entry.title);
+  useRecordTitle(detail.notFound ? "Test not found" : loaded?.entry.title);
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
@@ -613,12 +613,9 @@ export default function TestRecord({
   if (detail.status === "unavailable") {
     return (
       <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
-        <EmptyState
-          title="Test unavailable"
-          description="This test is not in the catalog for your workspace."
-          headingLevel={2}
-          actions={<ActionLink href={backHref} label="Back to tests" />}
-        />
+        {detail.notFound
+          ? <RecordNotFound title="Test not found" back={{ href: backHref, label: "Back to tests" }} />
+          : <PageUnavailable back={{ href: backHref, label: "Back to tests" }} />}
       </Page>
     );
   }

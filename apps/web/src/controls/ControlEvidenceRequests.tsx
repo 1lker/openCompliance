@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -24,6 +23,7 @@ import { formatDate, formatDateTime } from "../ui/format";
 import {
   Actions,
   ContentStack,
+  EmptyState,
   InlineFacts,
   InlineRow,
   ListRow,
@@ -679,13 +679,15 @@ export default function ControlEvidenceRequests({
             </Rows>
           ) : records.page && (
             <EmptyState
-              isCompact
               headingLevel={subsectionLevel}
-              title="No evidence requests for this control."
-              description={control.retirement
+              variant="first-use"
+              placement="region"
+              hint={control.retirement
                 ? "No evidence requests were recorded before retirement."
                 : "Request evidence from an operator or participant with a due date."}
-            />
+            >
+              No evidence requests for this control.
+            </EmptyState>
           )}
           {!records.page && records.status === "loading" && <RegionSkeleton label="Loading evidence requests" rows={2} />}
           {records.status === "error" && (!records.page || requiresRefresh) && (

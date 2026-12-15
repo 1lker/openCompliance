@@ -503,7 +503,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     releaseChecks?.();
   }
 
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
@@ -533,7 +533,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   ]);
   await page.goBack();
   await expect(page).toHaveURL("/evidence?check=revoked-grant");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
   await startLeakWatch("/my-work", ["Revoked audit check"]);
@@ -546,7 +546,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await startLeakWatch("/evidence?check=revoked-grant", ["Revoked audit check", "Download evidence"]);
   await page.goForward();
   await expect(page).toHaveURL("/evidence?check=revoked-grant");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
   expect(await readSpaInstance(page)).toBe(spaInstance);
   expect(await sidebar.evaluate((element, original) => element === original, originalSidebar!)).toBe(true);

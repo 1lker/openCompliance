@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -11,7 +10,7 @@ import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblem, type FieldProblems } from "../ui/feedback";
-import { ContentStack, TightStack } from "../ui/layout";
+import { ContentStack, FoldedRows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { riskAcceptanceReasonCodes, riskAcceptanceReasons, type RiskAcceptanceReason } from "./acceptance";
 import type { AcceptanceProposal, Risk } from "./transport";
@@ -156,10 +155,7 @@ export default function AcceptanceProposalForm({
             description={riskAcceptanceReasons[code].summary} align="first-line" />
         ))}
       </RadioList>
-      <Collapsible
-        defaultIsOpen={false}
-        trigger={<Text as="span" type="supporting" color="secondary">Full reason definitions</Text>}
-      >
+      <FoldedRows label="Full reason definitions">
         <ContentStack>
           {riskAcceptanceReasonCodes.map((code) => (
             <TightStack key={code}>
@@ -168,7 +164,7 @@ export default function AcceptanceProposalForm({
             </TightStack>
           ))}
         </ContentStack>
-      </Collapsible>
+      </FoldedRows>
       <TextArea label="Proposal rationale" value={reason} rows={4} isDisabled={busy}
         onChange={(value) => { setReason(value); clear("rationale"); }}
         onBlur={() => {

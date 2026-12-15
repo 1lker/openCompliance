@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,14 +20,7 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {
-  InlineFacts,
-  ListRow,
-  PageFailure,
-  RecordPages,
-  Region,
-  Rows,
-} from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -487,13 +479,15 @@ export default function ControlEvidenceItems({
       )}
       {list.page && items.length === 0 && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No evidence items yet"
-          description={canChange
+          variant="first-use"
+          placement="region"
+          hint={canChange
             ? "Add an item or attach a document, check, or manual record."
             : "No evidence items are listed for this control."}
-        />
+        >
+          No evidence items yet
+        </EmptyState>
       )}
       {items.length > 0 && (
         <Rows aria-label="Evidence items">

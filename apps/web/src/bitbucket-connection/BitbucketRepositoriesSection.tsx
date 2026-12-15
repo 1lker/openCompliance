@@ -1,5 +1,4 @@
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -11,7 +10,7 @@ import { useState } from "react";
 import { codePointLength } from "../shared/decoders";
 import { SHORT_REASON_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { Actions, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, EmptyState, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -204,11 +203,12 @@ export function BitbucketRepositoriesSection({
     >
       {repositories.length === 0 ? (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No repositories discovered"
-          description="Connect a Bitbucket Cloud workspace and run collection to list its repositories."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Connect a Bitbucket Cloud workspace and run collection to list its repositories."
+        >
+          No repositories discovered
+        </EmptyState>
       ) : (
         <RegisterTable
           kind="records"

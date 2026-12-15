@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -13,16 +12,7 @@ import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { ApiError } from "../shared/apiError";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import {
-  ContentStack,
-  Facts,
-  MachineText,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-  Rows,
-} from "../ui/layout";
+import { ContentStack, EmptyState, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -442,11 +432,12 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
               description="Connect Heroku to verify the server token file and start running read-only compliance tests."
             >
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title={disconnected ? "Reconnect Heroku" : "Connect Heroku"}
-                description="Connect verifies the read-only OAuth token file on the server, detects your Heroku plan, and seals the token so tests can run."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Connect verifies the read-only OAuth token file on the server, detects your Heroku plan, and seals the token so tests can run."
+              >
+                {disconnected ? "Reconnect Heroku" : "Connect Heroku"}
+              </EmptyState>
             </Region>
           )}
           {accessRegion}

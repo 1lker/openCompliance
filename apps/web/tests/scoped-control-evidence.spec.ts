@@ -548,7 +548,7 @@ test("opens authorized control detail by keyboard, flags a changed revision, and
   await expect(page.getByRole("heading", { name: sampleRequest.prompt, exact: true })).toBeVisible();
 
   await page.goto(`/?view=controls&control=${controlCurrent.id}&request=${sampleRequest.id}&request=5`);
-  await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evidence request not found", exact: true })).toBeVisible();
   expect(genericCatalogueReads).toBe(0);
 });
 

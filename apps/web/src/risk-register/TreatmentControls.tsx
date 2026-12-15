@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -17,7 +16,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
+import { EmptyState, InlineFact, InlineFacts, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -254,20 +253,22 @@ export default function TreatmentControls({
           </Rows>
         ) : links.page && (activeCount === 0 ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No treatment controls linked"
-            description={canManage
+            variant="first-use"
+            placement="region"
+            hint={canManage
               ? "Link a control that mitigates or monitors this risk."
               : "No controls are linked to treat or monitor this risk."}
-          />
+          >
+            No treatment controls linked
+          </EmptyState>
         ) : (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No active links on this page"
-            description="Use Previous or Next to find this risk's active treatment controls."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Use Previous or Next to find this risk's active treatment controls."
+          >
+            No active links on this page
+          </EmptyState>
         ))}
         {ended.length > 0 && (
           <Region title="Earlier links" level={3} meta={countOnPage(ended.length)}>

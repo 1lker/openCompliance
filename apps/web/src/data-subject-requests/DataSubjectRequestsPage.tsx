@@ -684,7 +684,7 @@ export function DataSubjectRequestsPage({
                     label="Data subject request pages"
                     page={pageNumber}
                     pageSize={REGISTER_PAGE_SIZE}
-                    totalItems={page.total}
+                    itemCount={requests.length}
                     hasMore={nextBefore !== null}
                     getPageHref={(target) =>
                       dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)

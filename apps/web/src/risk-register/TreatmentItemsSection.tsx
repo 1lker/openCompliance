@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -28,6 +27,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import {
+  EmptyState,
   InlineFact,
   InlineFacts,
   ItemLines,
@@ -696,20 +696,22 @@ export default function TreatmentItemsSection({
       ) : activeItems.length === 0 ? (
         activeCount === 0 ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No treatment plan items yet"
-            description={canManage
+            variant="first-use"
+            placement="region"
+            hint={canManage
               ? "Add a treatment item to assign an owner, due date and target control for this risk."
               : "No treatment plan items have been recorded for this risk."}
-          />
+          >
+            No treatment plan items yet
+          </EmptyState>
         ) : (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No active treatment plan items on this page"
-            description="Use Previous or Next to find this risk's active treatment plan items."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Use Previous or Next to find this risk's active treatment plan items."
+          >
+            No active treatment plan items on this page
+          </EmptyState>
         )
       ) : (
         <RegisterTable<RiskTreatmentItem>

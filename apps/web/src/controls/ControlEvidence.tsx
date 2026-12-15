@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,14 +6,7 @@ import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
-import {
-  InlineFacts,
-  ListRow,
-  PageFailure,
-  RecordPages,
-  Region,
-  Rows,
-} from "../ui/layout";
+import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -169,11 +161,13 @@ export default function ControlEvidence({
         </Rows>
       ) : vm.page && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No linked checks"
-          description="Link a retained check snapshot to pin its result to this control revision."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Link a retained check snapshot to pin its result to this control revision."
+        >
+          No linked checks
+        </EmptyState>
       )}
       <RecordPages label="Linked check pages" page={vm.list.page} hasMore={vm.list.hasMore}
         pageSize={REGISTER_PAGE_SIZE} itemCount={vm.page?.links.length ?? 0}

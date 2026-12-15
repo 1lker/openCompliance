@@ -1,4 +1,3 @@
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DividerRows, Region, TightStack } from "../ui/layout";
+import { DividerRows, FoldedRows, Region, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { packHref } from "./pack-display";
 import { packKeys } from "./queries";
@@ -77,11 +76,11 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
                   <>
                     <Text type="supporting" color="secondary">Not active in this workspace</Text>
                     {/* An inactive framework can link dozens of requirements; they stay folded below the active ones. */}
-                    <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show {plural(group.items.length)}</Text>}>
+                    <FoldedRows label={`Show ${plural(group.items.length)}`}>
                       <TightStack>
                         {group.items.map((item) => <Text key={item.identifier}>{item.identifier} {item.title}</Text>)}
                       </TightStack>
-                    </Collapsible>
+                    </FoldedRows>
                   </>
                 )}
                 {group.active && group.items.map((item) => (
