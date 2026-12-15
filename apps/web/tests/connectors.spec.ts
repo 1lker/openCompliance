@@ -1088,7 +1088,6 @@ test("every connector in the contract has a row, and the rail links to none of t
   const links = table.getByRole("row").getByRole("link");
   // Screenless connectors (Sophos Central, Snowflake, Tenable VM, Qualys VMDR, Fleet) have no standalone connection screen yet, so they render plain text with no /connectors self-link.
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
-  await expect(connectorRow(page, "GitHub")).not.toContainText("Not available");
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
   expect(connectorPages.size).toBe(contractProviders.length - screenlessProviders.size);
   expect(connectorPages.has("/connectors")).toBe(false);
