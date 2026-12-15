@@ -4479,8 +4479,10 @@ async fn contribution_from_a_custom_role_allows_an_evidence_assignment() {
         Method::POST,
         "/api/members/dana/role",
         &owner,
-        Some(json!({"workspaceId":ws,"memberId":"priya","requestId":"new-profile",
-                    "role":"operator","presets":["contributor"]})),
+        Some(
+            json!({"workspaceId":ws,"memberId":"priya","requestId":"new-profile",
+                    "role":"operator","presets":["contributor"]}),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{changed}");
