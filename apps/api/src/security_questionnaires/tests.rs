@@ -287,7 +287,7 @@ async fn a_questionnaire_is_suggested_from_the_library_and_policies_approved_exp
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(refused["code"], "questionnaire_not_ready");
+    assert_eq!(refused["error"], "questionnaire_not_ready");
 
     let revision = questions[0]["revision"].as_i64().unwrap();
     let approve = |revision: i64, answer: Option<&str>| {
@@ -308,7 +308,7 @@ async fn a_questionnaire_is_suggested_from_the_library_and_policies_approved_exp
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(stale["code"], "stale_revision");
+    assert_eq!(stale["error"], "stale_revision");
     let (status, approved) = call(
         &app,
         Method::PUT,
@@ -397,7 +397,7 @@ async fn a_questionnaire_is_suggested_from_the_library_and_policies_approved_exp
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(locked["code"], "questionnaire_completed");
+    assert_eq!(locked["error"], "questionnaire_completed");
     let write = sqlx::query(
         "UPDATE security_questionnaire_questions SET answer = 'Changed'
          WHERE workspace_id = $1 AND questionnaire_id = $2::bigint AND position = 1",
@@ -481,7 +481,7 @@ async fn library_entries_are_searched_revised_against_their_revision_and_archive
     assert_eq!(revised["answer"]["revision"], 2);
     let (status, stale) = call(&app, Method::PUT, &path, &op, Some(revise(1))).await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(stale["code"], "stale_revision");
+    assert_eq!(stale["error"], "stale_revision");
 
     let archive = json!({"workspaceId": workspace, "memberId": "op", "revision": 2});
     let (status, _) = call(
@@ -593,6 +593,6 @@ async fn a_file_with_no_questions_or_not_a_spreadsheet_is_refused_with_its_reaso
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-        assert_eq!(refused["code"], code);
+        assert_eq!(refused["error"], code);
     }
 }
