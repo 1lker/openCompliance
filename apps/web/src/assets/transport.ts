@@ -49,7 +49,7 @@ export const stateLabels: Record<AssetState, string> = {
 
 export const attentionLabels: Record<AssetAttention, string> = {
   unowned: "No owner",
-  unscoped: "Not in scope",
+  unscoped: "No scope entry",
   review_due: "Review due",
 };
 

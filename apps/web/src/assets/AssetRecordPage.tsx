@@ -2,11 +2,14 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { workspaceHref } from "../routes/paths";
 import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -140,6 +143,24 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
   }
 }
 
+/**
+ * Where the asset sits in the program's scope. A GitHub repository's scope is its decision on the GitHub repositories
+ * screen: an out-of-scope one shows the reason given there, and an undecided one links to where it is decided.
+ */
+function ScopeFact({ asset }: { asset: Asset }) {
+  if (asset.scopeEntry) return <Text>{asset.scopeEntry.name}</Text>;
+  const reason = asset.connectorScope?.decision === "out_of_scope" ? asset.connectorScope.reason : null;
+  const undecided = asset.kind === "repository" && !asset.connectorScope;
+  if (!reason && !undecided) return <Text color="secondary">{scopeText(asset)}</Text>;
+  return (
+    <VStack gap={1}>
+      <Text color="secondary">{scopeText(asset)}</Text>
+      {reason ? <Text type="supporting">{reason}</Text> : null}
+      {undecided ? <Link href={workspaceHref("github")} hasUnderline>Decide on GitHub</Link> : null}
+    </VStack>
+  );
+}
+
 function History({ asset, history }: { asset: Asset; history: readonly AssetEvent[] }) {
   if (history.length === 0) {
     return <EmptyState
@@ -208,7 +229,7 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
   onStale: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const write = useAssetWrite(onAccessChange, { asset, onStale });
+  const write = useAssetWrite(onAccessChange, { onStale });
   const [scopeEntryId, setScopeEntryId] = useState(asset.scopeEntry?.id ?? null);
   const [tags, setTags] = useState<string[]>(asset.classification);
   const [description, setDescription] = useState(asset.description ?? "");
@@ -283,7 +304,7 @@ function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange
   onStale: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const write = useAssetWrite(onAccessChange, { kind: "retire", asset, onStale });
+  const write = useAssetWrite(onAccessChange, { kind: "retire", onStale });
   return (
     <ConfirmDialog
       isOpen
@@ -409,7 +430,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
         },
         {
           label: "Scope entry",
-          value: asset.scopeEntry ? <Text>{asset.scopeEntry.name}</Text> : <Text color="secondary">{scopeText(asset)}</Text>,
+          value: <ScopeFact asset={asset} />,
         },
         { label: "Classification", value: <Classification tags={asset.classification} /> },
         manual

@@ -216,3 +216,26 @@ test("a reviewer cannot open the inventory", async ({ page }) => {
   await expect(page.getByRole("table", { name: "Assets" })).toHaveCount(0);
   expect(reads).toBe(0);
 });
+
+test("a repository's scope follows its GitHub decision: no scope change here, the reason when out of scope, a way to decide when undecided", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const excluded: Asset = {
+    ...repository, id: "21", name: "northwind/old-site", scopeEntry: null,
+    connectorScope: { decision: "out_of_scope", reason: "Archived marketing site" },
+  };
+  const undecided: Asset = { ...repository, id: "22", name: "northwind/sandbox", scopeEntry: null, connectorScope: null };
+  await page.route(/\/api\/assets\/21$/, (route) => route.fulfill({ json: detailOf(operator, excluded) }));
+  await page.route(/\/api\/assets\/22$/, (route) => route.fulfill({ json: detailOf(operator, undecided) }));
+
+  await page.goto("/connectors/assets/21");
+  await expect(page.getByRole("heading", { level: 1, name: "northwind/old-site" })).toBeVisible();
+  await expect(page.getByText("Archived marketing site")).toBeVisible();
+  await page.getByRole("button", { name: "More actions for northwind/old-site" }).click();
+  await expect(page.getByRole("menuitem", { name: "Change classification" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Change scope entry" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/connectors/assets/22");
+  await expect(page.getByRole("heading", { level: 1, name: "northwind/sandbox" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Decide on GitHub" })).toHaveAttribute("href", "/github");
+});

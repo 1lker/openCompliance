@@ -81,14 +81,14 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, onAccessC
 export type AssetWriteKind = "record" | "update" | "retire";
 
 /** The words a failed asset write shows in its form. */
-export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update", asset?: AssetDetail["asset"]): string {
+export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update"): string {
   if (error instanceof ApiError) {
     if (error.status === 404 && kind === "retire") return "This asset no longer exists.";
-    if (error.status === 404 && asset?.owner && !asset.owner.active) {
-      return "The owner left the workspace. Choose a new owner first.";
-    }
     if (error.status === 404) return "The owner or the scope entry is no longer available. Choose again.";
     if (error.status === 409 && error.code === "request_id_reused") return "This request conflicts with an earlier one. Try again.";
+    if (error.status === 409 && error.code === "connector_scope_set_by_repository_selection") {
+      return "Its scope changed on the GitHub screen. The page now shows it; save again.";
+    }
     if (error.status === 409) return "This asset is retired, so it can no longer change.";
     if (error.status === 400) return "Check the fields and try again.";
   }
@@ -101,7 +101,7 @@ export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update
  */
 export function useAssetWrite(
   onAccessChange: (error?: ApiError) => void,
-  { kind = "update", asset, onStale }: { kind?: AssetWriteKind; asset?: AssetDetail["asset"]; onStale?: () => void } = {},
+  { kind = "update", onStale }: { kind?: AssetWriteKind; onStale?: () => void } = {},
 ) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -129,15 +129,15 @@ export function useAssetWrite(
       }
       if (failure instanceof ApiError && failure.status === 409) {
         requestId.current = createRequestId();
-        // The asset was retired elsewhere: read it again, so the page stops offering changes.
+        // The asset changed elsewhere (retired, or its GitHub decision moved): read it again.
         if (failure.code !== "request_id_reused") onStale?.();
       }
-      setError(assetWriteMessage(failure, kind, asset));
+      setError(assetWriteMessage(failure, kind));
     } finally {
       controller.current = null;
       setBusy(false);
     }
-  }, [onAccessChange, kind, asset, onStale]);
+  }, [onAccessChange, kind, onStale]);
 
   const reset = useCallback(() => {
     controller.current?.abort();
