@@ -166460,6 +166460,13 @@
             "$ref": "#/components/schemas/VendorChange",
             "description": "What the latest revision changed."
           },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorContact"
+            },
+            "maxItems": 50
+          },
           "contractReference": {
             "type": [
               "string",
@@ -166539,6 +166546,15 @@
           "id": {
             "type": "string"
           },
+          "inherentRiskScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
+          },
           "lastReviewedOn": {
             "type": [
               "string",
@@ -166590,6 +166606,15 @@
               "null"
             ],
             "description": "Why an ended vendor was reopened, recorded on `reopened` revisions only."
+          },
+          "residualRiskScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0
           },
           "reviewState": {
             "$ref": "#/components/schemas/ReviewState"
@@ -166760,6 +166785,44 @@
           "reopened"
         ]
       },
+      "VendorContact": {
+        "type": "object",
+        "description": "Supply an email address, a phone number, or both.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "VendorDetail": {
         "type": "object",
         "required": [
@@ -166815,6 +166878,17 @@
           "country"
         ],
         "properties": {
+          "contacts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/VendorContact"
+            },
+            "description": "Replace all contacts, at most one primary. Omit to preserve, send [] to clear.",
+            "maxItems": 50
+          },
           "contractReference": {
             "type": [
               "string",
@@ -166856,6 +166930,16 @@
             ],
             "description": "Where the vendor publishes its data processing agreement."
           },
+          "inherentRiskScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Before controls. Omit to preserve or send null to clear.",
+            "maximum": 100,
+            "minimum": 0
+          },
           "legalEntity": {
             "type": [
               "string",
@@ -166872,6 +166956,16 @@
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "residualRiskScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "After controls. Omit to preserve or send null to clear.",
+            "maximum": 100,
+            "minimum": 0
           },
           "securityPageUrl": {
             "type": [

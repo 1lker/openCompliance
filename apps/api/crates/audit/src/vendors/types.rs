@@ -346,10 +346,11 @@ pub(crate) struct Vendor {
     #[schema(required = true)]
     subprocessors_url: Option<String>,
     #[sqlx(json)]
+    #[schema(required = false, max_items = 50)]
     contacts: Vec<VendorContact>,
-    #[schema(required = true, minimum = 0, maximum = 100)]
+    #[schema(required = false, minimum = 0, maximum = 100)]
     inherent_risk_score: Option<i16>,
-    #[schema(required = true, minimum = 0, maximum = 100)]
+    #[schema(required = false, minimum = 0, maximum = 100)]
     residual_risk_score: Option<i16>,
     /// The starter catalog vendor ID this record was created from, if any.
     #[schema(required = true)]

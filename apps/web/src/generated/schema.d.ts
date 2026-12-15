@@ -37185,6 +37185,7 @@ export interface components {
             certificateState: components["schemas"]["CertificateState"];
             /** @description What the latest revision changed. */
             change: components["schemas"]["VendorChange"];
+            contacts?: components["schemas"]["VendorContact"][];
             contractReference: string | null;
             /** Format: date */
             contractSignedOn: string | null;
@@ -37205,6 +37206,8 @@ export interface components {
             /** Format: date */
             endedOn: string | null;
             id: string;
+            /** Format: int32 */
+            inherentRiskScore?: number | null;
             /** Format: date */
             lastReviewedOn: string | null;
             /** @description The legal entity the organisation contracts with. */
@@ -37219,6 +37222,8 @@ export interface components {
             publicSignals?: components["schemas"]["VendorSignalSummary"] | null;
             /** @description Why an ended vendor was reopened, recorded on `reopened` revisions only. */
             reopenReason?: string | null;
+            /** Format: int32 */
+            residualRiskScore?: number | null;
             reviewState: components["schemas"]["ReviewState"];
             /** Format: date-time */
             revisedAt: string;
@@ -37262,6 +37267,14 @@ export interface components {
         };
         /** @enum {string} */
         VendorChange: "created" | "edited" | "tiered" | "approved" | "in_use" | "reviewed" | "ended" | "reopened";
+        /** @description Supply an email address, a phone number, or both. */
+        VendorContact: {
+            email?: string | null;
+            name: string;
+            phone?: string | null;
+            primary?: boolean;
+            role?: string | null;
+        };
         VendorDetail: {
             access: components["schemas"]["Member"];
             /** @description Up to 30 reviews, newest first. */
@@ -37275,6 +37288,8 @@ export interface components {
         };
         /** @description The fields an operator records on a vendor. */
         VendorFields: {
+            /** @description Replace all contacts, at most one primary. Omit to preserve, send [] to clear. */
+            contacts?: components["schemas"]["VendorContact"][] | null;
             contractReference?: string | null;
             /** Format: date */
             contractSignedOn?: string | null;
@@ -37287,12 +37302,22 @@ export interface components {
             dpaSignedOn?: string | null;
             /** @description Where the vendor publishes its data processing agreement. */
             dpaUrl?: string | null;
+            /**
+             * Format: int32
+             * @description Before controls. Omit to preserve or send null to clear.
+             */
+            inherentRiskScore?: number | null;
             /** @description The legal entity the organisation contracts with, up to 160 characters. */
             legalEntity?: string | null;
             /** @description Up to 160 characters after trimming. */
             name: string;
             ownerMemberId: string;
             processingRole: components["schemas"]["ProcessingRole"];
+            /**
+             * Format: int32
+             * @description After controls. Omit to preserve or send null to clear.
+             */
+            residualRiskScore?: number | null;
             securityPageUrl?: string | null;
             /** @description The service provided, up to 2,000 characters after trimming. */
             service: string;
