@@ -112,7 +112,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
               body={(
                 <Actions>
                   <ApprovalAction access={access} item={item} onReviewed={() => markItemRead(item)} />
-                  <Button label="Open" aria-label={`Open: ${item.title}`} variant="ghost" size="sm" onClick={() => open(item)} />
+                  <Button label="Open" aria-label={`Open: ${item.title}`} variant="ghost" onClick={() => open(item)} />
                 </Actions>
               )}
             />

@@ -64,7 +64,7 @@ function ChangeApproval({ access, item, changeId, onReviewed }: Props & { change
   }
   return (
     <>
-      <Button label="Approve" aria-label={`Approve: ${item.title}`} variant="secondary" size="sm"
+      <Button label="Approve" aria-label={`Approve: ${item.title}`} variant="secondary"
         onClick={() => { if (change) setSelected(change); }} />
       <ApproveChangeDialog
         isOpen={selected !== null}

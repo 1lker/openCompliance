@@ -59,7 +59,6 @@ export function PolicyApproval({ access, item, policyId, onReviewed }: {
         label="Approve"
         aria-label={`Approve: ${item.title}`}
         variant="secondary"
-        size="sm"
         onClick={() => { save.reset(); setBase(revision); }}
       />
       {base && (
