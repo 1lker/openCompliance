@@ -4,7 +4,7 @@ use crate::{
     ApiError, ErrorCode, access, ai_assistant, api_tokens, approval_example, assignment_members,
     audit_engagement, control_register, evidence_retention, first_setup, incidents,
     installation_identity, limits, members, my_work, oidc_routes, ops_health, ops_metrics,
-    setup_check, vendors, workspace_activity, workspace_name,
+    setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
 
 define_openapi! {
@@ -19,6 +19,11 @@ define_openapi! {
         approval_example::switch::switch,
         assignment_members::list,
         workspace_name::rename,
+        workspace_brand::read,
+        workspace_brand::set_website,
+        workspace_brand::read_logo,
+        workspace_brand::upload_logo,
+        workspace_brand::remove_logo,
         members::routes::list,
         members::routes::add,
         members::routes::reissue_code,

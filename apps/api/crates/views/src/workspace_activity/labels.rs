@@ -51,6 +51,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
+    ("workspace_website_changed", "Workspace website changed"),
+    ("workspace_logo_changed", "Workspace logo changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),

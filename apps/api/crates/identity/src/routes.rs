@@ -7,7 +7,8 @@ use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
 use crate::{
-    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes, workspace_name,
+    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes,
+    workspace_brand, workspace_name,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -20,6 +21,22 @@ pub fn routes() -> ApiRoutes {
             "/workspace/name",
             route_guard::put(Members(ADMINISTER), workspace_name::rename)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/workspace/brand",
+            route_guard::get(Members(ANY_MEMBER), workspace_brand::read),
+        )
+        .route(
+            "/workspace/website",
+            route_guard::put(Members(ADMINISTER), workspace_brand::set_website)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/workspace/logo",
+            route_guard::get(Members(ANY_MEMBER), workspace_brand::read_logo)
+                .put(Members(ADMINISTER), workspace_brand::upload_logo)
+                .delete(Members(ADMINISTER), workspace_brand::remove_logo)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/members",

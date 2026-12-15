@@ -308,6 +308,13 @@ fn writers() -> [Writer; 182] {
             event: Some("workspace_name_changed"),
         },
         Writer {
+            name: "set the workspace website",
+            method: Method::PUT,
+            path: "/api/workspace/website",
+            body: |_, _| json!({"website": "https://northwind.example"}),
+            event: Some("workspace_website_changed"),
+        },
+        Writer {
             name: "add a member",
             method: Method::POST,
             path: "/api/members",

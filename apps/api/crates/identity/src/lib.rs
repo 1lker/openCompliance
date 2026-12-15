@@ -9,6 +9,7 @@ pub mod first_setup;
 pub mod members;
 pub mod oidc_routes;
 mod routes;
+pub mod workspace_brand;
 pub mod workspace_name;
 
 use open_compliance_core::{
