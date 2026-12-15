@@ -206,6 +206,18 @@
 }
 
 /*
+ * R5: A row-title button in a register cell (a row that opens a dialog rather than a page) sits on the
+ * cell's content line like a row-title link: no button padding or fill of its own, because the row
+ * already paints the hover fill. Its supporting lines and the next column then share its top and left edge.
+ */
+.oc-register-table tbody td .oc-row-trigger,
+.oc-register-table tbody td .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+}
+
+/*
  * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
  * rows without a page of their own). Always visible on coarse pointers, narrow screens, or when open.
  */

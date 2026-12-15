@@ -719,10 +719,11 @@ function CatalogList({
     || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
     <FilterBar label="Filter tests" count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
+      {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}
       <TextInput
-        label="Search tests"
+        label={hasTabs ? "Search custom rules" : "Search tests"}
         isLabelHidden
-        placeholder="Search tests"
+        placeholder={hasTabs ? "Search custom rules" : "Search tests"}
         enterKeyHint="search"
         startIcon="search"
         hasClear

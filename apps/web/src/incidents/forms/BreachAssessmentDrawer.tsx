@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -16,7 +15,7 @@ import { useIsNarrow } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
-import { FormDrawer, FormDrawerFooterContent, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
+import { FormDrawer, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { scrollDrawerToTop } from "../../ui/overlay/scrollDrawerToTop";
 import { Person } from "../../ui/Person";
@@ -277,38 +276,6 @@ function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boole
     default:
       return null;
   }
-}
-
-const BACK_HELD_NOTE_ID = "breach-assessment-back-held";
-
-/**
- * Back on the second and third steps. While a refused save holds the drawer, leaving the step would settle the
- * refusal and close the drawer with everything entered, so Back waits and `BackHeldNote` says why.
- */
-function BackButton({ isDisabled, onClick }: { isDisabled: boolean; onClick: () => void }) {
-  const refusalHeld = useFormDrawerRefusalHeld();
-  return (
-    <Button
-      type="button"
-      label="Back"
-      variant="ghost"
-      isDisabled={isDisabled || refusalHeld}
-      aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
-      onClick={onClick}
-    />
-  );
-}
-
-function BackHeldNote({ submitLabel }: { submitLabel: string }) {
-  const refusalHeld = useFormDrawerRefusalHeld();
-  if (!refusalHeld) return null;
-  return (
-    <FormDrawerFooterContent>
-      <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
-        {`Back is unavailable while this save is refused. ${submitLabel} tries again, and Cancel closes the drawer.`}
-      </Text>
-    </FormDrawerFooterContent>
-  );
 }
 
 /**
@@ -1276,14 +1243,8 @@ function BreachAssessmentDrawerBody({
       error={write.error || undefined}
       onFormChange={write.clearError}
       formRef={formRef}
-      secondaryActions={step !== "breach" ? (
-        <BackButton
-          isDisabled={write.busy}
-          onClick={() => goToStep(BREACH_STEPS[BREACH_STEPS.indexOf(step) - 1] ?? "breach")}
-        />
-      ) : undefined}
+      onBack={step !== "breach" ? () => goToStep(BREACH_STEPS[BREACH_STEPS.indexOf(step) - 1] ?? "breach") : undefined}
     >
-      <BackHeldNote submitLabel={submitLabel} />
       <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
       <ContentStack containerRef={stepContainer}>
         <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
