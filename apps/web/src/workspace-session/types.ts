@@ -29,6 +29,7 @@ export type WorkspaceView =
   | "findings"
   | "internal-audits"
   | "access-reviews"
+  | "questionnaires"
   | "controls"
   | "program-scope"
   | "responsibilities"

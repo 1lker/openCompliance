@@ -165,6 +165,13 @@ export const LIFECYCLES = {
     removal_open: attention("Removal open"),
     removed: done("Removed"),
   },
+  questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
+  questionnaire_question: {
+    open: plain("Unanswered"),
+    suggested: progress("Suggested"),
+    drafted: progress("Draft"),
+    approved: done("Approved"),
+  },
   repository: {
     selected: on("Selected"),
     out_of_scope: plain("Out of scope"),

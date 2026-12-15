@@ -133,6 +133,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   engagements: "audits",
   "internal-audits": "audits",
   "access-reviews": "audits",
+  questionnaires: "audits",
   findings: "audits",
   "trust-center": "trust-center",
   settings: "settings",
