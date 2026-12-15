@@ -1146,7 +1146,7 @@ pub async fn remove_from_engagement(
         (status = 200, description = "Erasure executed through the shared deletion-to-tombstone path; retained held records carry their recorded legal basis", body = DsrErasureResultResponse),
         (status = 400, description = "Invalid ID, targets, or legal basis input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Privacy capability or session binding required", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused", body = ApiError),
         (status = 404, description = "Data subject request or targeted evidence record not found in this workspace", body = ApiError),
         (status = 409, description = "Request closed, not an erasure request, held item missing legal basis (retention_legal_basis_required), already tombstoned, or requestId reused with different payload", body = DsrErasureBlockedError),
         (status = 500, description = "Erasure execution failed", body = ApiError)
