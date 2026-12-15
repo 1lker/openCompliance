@@ -25,3 +25,41 @@
   border-radius: var(--oc-textarea-radius);
   padding: var(--spacing-2) var(--spacing-3);
 }
+
+/*
+ * The editor's bar: the field's label, then the tools for the text (placeholders, sections), then Write and Preview at
+ * the end of the line. Below 40rem (the narrow breakpoint) the tools take their own line under the label and the
+ * Write and Preview switch, so neither wraps inside itself.
+ */
+.oc-markdown-editor-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "label tools view";
+  align-items: center;
+  column-gap: var(--spacing-2);
+  row-gap: var(--spacing-1);
+}
+
+.oc-markdown-editor-label {
+  grid-area: label;
+}
+
+.oc-markdown-editor-tools {
+  grid-area: tools;
+  justify-content: end;
+}
+
+.oc-markdown-editor-view {
+  grid-area: view;
+}
+
+@media (width < 40rem) {
+  .oc-markdown-editor-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label view" "tools tools";
+  }
+
+  .oc-markdown-editor-tools {
+    justify-content: start;
+  }
+}

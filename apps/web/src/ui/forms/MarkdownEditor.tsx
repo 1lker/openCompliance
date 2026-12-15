@@ -139,9 +139,9 @@ export function MarkdownEditor({
 
   return (
     <VStack gap={3}>
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Text as="span" type="label" aria-hidden="true">{label}</Text>
-        <HStack gap={1} vAlign="center" wrap="wrap">
+      <div className="oc-markdown-editor-bar">
+        <Text as="span" type="label" aria-hidden="true" className="oc-markdown-editor-label">{label}</Text>
+        <HStack gap={1} vAlign="center" wrap="wrap" className="oc-markdown-editor-tools">
           {placeholderCount > 0 && (
             <Button variant="ghost" size="sm" isDisabled={isDisabled}
               label={placeholderCount === 1 ? "1 placeholder left" : `${placeholderCount} placeholders left`}
@@ -155,15 +155,17 @@ export function MarkdownEditor({
               ))}
             </DropdownMenu>
           )}
+        </HStack>
+        <div className="oc-markdown-editor-view">
           <SegmentedControl label="Write or preview" size="sm" value={mode} isDisabled={isDisabled}
             onChange={(next) => changeMode(next === "preview" ? "preview" : "write")}>
             <SegmentedControlItem value="write" label="Write" />
             <SegmentedControlItem value="preview" label="Preview" />
           </SegmentedControl>
-        </HStack>
-      </HStack>
+        </div>
+      </div>
       {mode === "write" ? (
-        <TextArea ref={textareaRef} label={label} isLabelHidden value={value} rows={rows} isDisabled={isDisabled}
+        <TextArea ref={textareaRef} label={label} isLabelHidden width="100%" value={value} rows={rows} isDisabled={isDisabled}
           onChange={(next) => onChange(next)} onBlur={() => onBlur?.()} status={status} />
       ) : (
         <div ref={previewRef} className="oc-markdown-preview" role="region" aria-label="Preview">
