@@ -4175,6 +4175,21 @@ pub(crate) fn device_roster(inputs: &Inputs) -> device_roster::Roster {
     }
 }
 
+/// What the JumpCloud run read about each system of [`device_roster`]: full-disk encryption, OS
+/// version and last contact. The system listing names no assigned user.
+pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
+    latest_systems_by_id(&inputs.systems)
+        .into_values()
+        .map(|system| device_roster::DevicePosture {
+            device_id: system.id.clone(),
+            disk_encrypted: system.fde.as_ref().and_then(|fde| fde.active),
+            os_version: system.os_version.clone(),
+            last_seen_at: system.last_contact,
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// Binary-searches the maximum number of detail rows that still fit inside one 64 KiB portable
 /// connector-check export.
 fn fit_rows(workspace: &str, total: usize, build: impl Fn(usize) -> CheckResult) -> CheckResult {

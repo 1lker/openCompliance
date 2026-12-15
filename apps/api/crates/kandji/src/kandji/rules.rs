@@ -1508,3 +1508,27 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
         devices,
     }
 }
+
+/// What the Kandji (Iru) run read about each managed device of [`device_roster`]: its assigned
+/// user, FileVault status, OS version and last check-in. A device with no FileVault record, or a
+/// FileVault listing that failed, reports no encryption.
+pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
+    let filevault = if inputs.filevault_error.is_none() {
+        latest_filevault_by_id(&inputs.filevault)
+    } else {
+        BTreeMap::new()
+    };
+    latest_devices_by_id(&inputs.devices)
+        .into_values()
+        .map(|device| device_roster::DevicePosture {
+            device_id: device.device_id.clone(),
+            user_email: device.user_email.clone(),
+            disk_encrypted: filevault
+                .get(device.device_id.as_str())
+                .and_then(|record| record.status),
+            os_version: device.os_version.clone(),
+            last_seen_at: device.last_checkin,
+            ..Default::default()
+        })
+        .collect()
+}

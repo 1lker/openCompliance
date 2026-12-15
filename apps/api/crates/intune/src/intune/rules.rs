@@ -952,3 +952,20 @@ pub fn device_roster(inputs: &Snapshot) -> device_roster::Roster {
         devices,
     }
 }
+
+/// What the Intune run read about each managed device of [`device_roster`]: its primary user,
+/// encryption, OS version and last sync.
+pub fn device_postures(inputs: &Snapshot) -> Vec<device_roster::DevicePosture> {
+    inputs
+        .managed_devices
+        .iter()
+        .map(|device| device_roster::DevicePosture {
+            device_id: device.id.clone(),
+            user_email: device.user_principal_name.clone(),
+            disk_encrypted: device.is_encrypted,
+            os_version: device.os_version.clone(),
+            last_seen_at: device.last_sync_date_time,
+            ..Default::default()
+        })
+        .collect()
+}

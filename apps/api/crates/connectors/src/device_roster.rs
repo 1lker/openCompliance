@@ -321,19 +321,35 @@ fn stored_roster(roster: &Roster) -> Roster {
 /// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
 /// transaction. It replaces an earlier one, also when it was read in part, since the managed
 /// devices are then not known; an incomplete roster is stored with no devices; it never replaces
-/// a roster read later.
+/// a roster read later. The roster is stored with no device posture.
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
     roster: &Roster,
 ) -> Result<(), sqlx::Error> {
+    record_with_postures(connection, workspace, provider, roster, &[]).await
+}
+
+/// [`record`], with what the device connector reported about each device's security settings and
+/// assigned user. Only the postures of the roster's devices are kept, and none for an incomplete
+/// roster. A user's email is stored only as [`owner_digest`], so the stored roster names nobody;
+/// the People register finds a person's devices by the digest of their email.
+pub async fn record_with_postures(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    roster: &Roster,
+    postures: &[DevicePosture],
+) -> Result<(), sqlx::Error> {
     let stored = stored_roster(roster);
+    let stored_postures = stored_postures(&stored, postures);
     sqlx::query(
-        "INSERT INTO device_rosters (workspace_id, provider, as_of, complete, roster)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO device_rosters (workspace_id, provider, as_of, complete, roster, postures)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (workspace_id, provider) DO UPDATE
-         SET as_of = EXCLUDED.as_of, complete = EXCLUDED.complete, roster = EXCLUDED.roster
+         SET as_of = EXCLUDED.as_of, complete = EXCLUDED.complete, roster = EXCLUDED.roster,
+             postures = EXCLUDED.postures
          WHERE device_rosters.as_of <= EXCLUDED.as_of",
     )
     .bind(workspace)
@@ -341,10 +357,88 @@ pub async fn record(
     .bind(stored.as_of)
     .bind(stored.complete)
     .bind(Json(stored))
+    .bind(Json(stored_postures))
     .execute(&mut *connection)
     .await?;
     crate::asset_inventory::reconcile_devices(connection, workspace, provider, roster).await?;
     Ok(())
+}
+
+/// What a device connector reported about one device of its roster: its assigned user and the
+/// security settings the device manager states. Every setting is `None` when the connector does
+/// not report it, and a setting that is not reported never counts as met.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DevicePosture {
+    /// The device connector's own ID for the device, as in [`Device::id`].
+    pub device_id: String,
+    /// The email of the user the device manager assigns the device to.
+    pub user_email: Option<String>,
+    pub disk_encrypted: Option<bool>,
+    pub firewall_enabled: Option<bool>,
+    pub screen_lock_enabled: Option<bool>,
+    pub antivirus_active: Option<bool>,
+    pub os_version: Option<String>,
+    /// When the device last checked in with the device manager.
+    pub last_seen_at: Option<DateTime<Utc>>,
+}
+
+/// One device's posture as `device_rosters.postures` stores it: the assigned user's email only as
+/// its [`owner_digest`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StoredPosture {
+    pub device_id: String,
+    pub owner_digest: Option<String>,
+    pub disk_encrypted: Option<bool>,
+    pub firewall_enabled: Option<bool>,
+    pub screen_lock_enabled: Option<bool>,
+    pub antivirus_active: Option<bool>,
+    pub os_version: Option<String>,
+    pub last_seen_at: Option<DateTime<Utc>>,
+}
+
+/// The digest a device's assigned user is stored as: the SHA-256 of the trimmed, lowercased email,
+/// in hex. `None` for a blank email. The People register compares it with the same digest of a
+/// person's email (`encode(sha256(convert_to(lower(btrim(email)), 'UTF8')), 'hex')`).
+pub fn owner_digest(email: &str) -> Option<String> {
+    let normalized = email.trim().to_lowercase();
+    (!normalized.is_empty())
+        .then(|| open_compliance_core::canonical_json::sha256_hex(normalized.as_bytes()))
+}
+
+fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPosture> {
+    if !roster.complete {
+        return Vec::new();
+    }
+    let ids: BTreeSet<&str> = roster
+        .devices
+        .iter()
+        .map(|device| device.id.as_str())
+        .collect();
+    let mut by_id = BTreeMap::new();
+    for posture in postures {
+        if ids.contains(posture.device_id.as_str()) {
+            by_id.insert(
+                posture.device_id.as_str(),
+                StoredPosture {
+                    device_id: posture.device_id.clone(),
+                    owner_digest: posture.user_email.as_deref().and_then(owner_digest),
+                    disk_encrypted: posture.disk_encrypted,
+                    firewall_enabled: posture.firewall_enabled,
+                    screen_lock_enabled: posture.screen_lock_enabled,
+                    antivirus_active: posture.antivirus_active,
+                    os_version: posture
+                        .os_version
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|version| !version.is_empty())
+                        .map(str::to_owned),
+                    last_seen_at: posture.last_seen_at,
+                },
+            );
+        }
+    }
+    by_id.into_values().collect()
 }
 
 /// Removes `provider`'s device roster row for `workspace` in the caller's transaction so a
@@ -822,6 +916,48 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_posture_is_stored_for_a_device_of_a_complete_roster_with_its_user_as_a_digest() {
+        let as_of = Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap();
+        let roster = Roster {
+            as_of,
+            complete: true,
+            devices: vec![device("a", Platform::Macos)],
+        };
+        let postures = [
+            DevicePosture {
+                device_id: "a".to_owned(),
+                user_email: Some(" Sam@Example.com ".to_owned()),
+                disk_encrypted: Some(true),
+                os_version: Some(" ".to_owned()),
+                ..Default::default()
+            },
+            DevicePosture {
+                device_id: "not-in-roster".to_owned(),
+                user_email: Some("lee@example.com".to_owned()),
+                ..Default::default()
+            },
+        ];
+        let stored = stored_postures(&roster, &postures);
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].owner_digest, owner_digest("sam@example.com"));
+        assert_eq!(stored[0].disk_encrypted, Some(true));
+        assert_eq!(stored[0].os_version, None);
+        assert!(
+            !serde_json::to_string(&stored)
+                .unwrap()
+                .contains("example.com")
+        );
+        assert_eq!(owner_digest("  "), None);
+
+        let incomplete = Roster {
+            as_of,
+            complete: false,
+            devices: vec![device("a", Platform::Macos)],
+        };
+        assert!(stored_postures(&incomplete, &postures).is_empty());
+    }
 
     fn device(id: &str, platform: Platform) -> Device {
         Device {

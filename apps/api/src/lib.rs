@@ -46,6 +46,7 @@ mod custom_rules;
 mod data_subject_requests;
 mod datadog;
 mod deel;
+mod devices;
 mod digitalocean_connector;
 mod email_domain;
 mod entra;

@@ -100,7 +100,14 @@ pub(crate) async fn write_run(
     .await?;
     let roster = rules::device_roster(&receipt.inputs);
     if roster.complete {
-        device_roster::record(connection, config.workspace(), Provider::Fleet, &roster).await?;
+        device_roster::record_with_postures(
+            connection,
+            config.workspace(),
+            Provider::Fleet,
+            &roster,
+            &rules::device_postures(&receipt.inputs),
+        )
+        .await?;
     } else {
         device_roster::record_incomplete(
             connection,
