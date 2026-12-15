@@ -44,6 +44,7 @@ import {
   Page,
   PageFailure,
   RegisterTable,
+  Region,
   RowSummary,
   RowWithAction,
   ViewTabs,
@@ -450,7 +451,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const filters = (
     <FilterBar
       label="Filter frameworks"
-      endContent={<Button variant="secondary" label="Custom frameworks" onClick={() => setEditing(true)} />}
       count={resultCount(rows.length, all.length, activeCount)}
     >
       <TextInput
@@ -530,7 +530,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         notice={notice}
         overlays={overlays}
       >
-        <ContentStack as="section" aria-label="All frameworks">
+        <Region title="All frameworks" level={2} headingId="all-frameworks-heading"
+          actions={<Button variant="secondary" label="Custom frameworks" onClick={() => setEditing(true)} />}>
           <RegisterTable
             aria-label="Frameworks"
             data={rows}
@@ -542,7 +543,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
               description="Change or clear the search and filters to see more frameworks."
               actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
           />
-        </ContentStack>
+        </Region>
       </Page>
     </PageHostProvider>
   );

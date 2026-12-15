@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { listControls, requestControlResponse } from "../controls/transport";
 import { isRecord, isStringArray } from "../shared/decoders";
-import { createRequestId } from "../shared/requestId";
+import { ID_MAX, TITLE_MAX, TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { packKeys } from "./queries";
 
@@ -71,13 +71,13 @@ export async function controlOptions(access: WorkspaceAccess, signal: AbortSigna
   return Array.from(options, ([value, label]) => ({ value, label }));
 }
 
-export async function saveVersion(access: WorkspaceAccess, version: Version, publish: boolean) {
+export async function saveVersion(access: WorkspaceAccess, version: Version, publish: boolean, discard: boolean, requestId: string) {
   const { payload } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, signal: withRequestTimeout(),
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId: createRequestId(),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, discard,
       document: version.document, revision: version.revision, baseEdition: version.baseEdition, publish }),
   });
-  if (payload.revision !== version.revision + 1) throw new Error("Unexpected revision");
+  if (typeof payload.revision !== "number" || !Number.isInteger(payload.revision) || payload.revision <= version.revision) throw new Error("Unexpected revision");
 }
 
 export function newVersion(): Version {
@@ -95,11 +95,11 @@ export function itemProblems(items: Item[]) {
   const counts = new Map<string, number>();
   for (const item of items) counts.set(item.identifier, (counts.get(item.identifier) ?? 0) + 1);
   return items.map(({ identifier, title, description }) => ({
-    identifier: !identifier || identifier.length > 64 || !identifier.split(/[._-]/).every((part) =>
+    identifier: !identifier || identifier.length > ID_MAX || !identifier.split(/[._-]/).every((part) =>
       /^[a-zA-Z0-9()&]+( [a-zA-Z0-9()&]+)*$/.test(part))
-      ? "Use up to 64 letters, digits, single spaces or separators such as . and -."
+      ? `Use up to ${ID_MAX} letters, digits, single spaces or separators such as . and -.`
       : counts.get(identifier) !== 1 ? "Use a unique ID." : undefined,
-    title: !title.trim() || title.length > 160 ? "Enter a title of up to 160 characters." : undefined,
-    description: description && description.length > 2000 ? "Use up to 2,000 characters." : undefined,
+    title: !title.trim() || title.length > TITLE_MAX ? `Enter a title of up to ${TITLE_MAX} characters.` : undefined,
+    description: description && description.length > TEXT_MAX ? `Use up to ${TEXT_MAX} characters.` : undefined,
   }));
 }

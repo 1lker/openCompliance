@@ -9,6 +9,8 @@ import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { FRAMEWORK_EDITION_MAX, ID_MAX, TITLE_MAX, TEXT_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { starterKeys } from "../starter-controls/queries";
 import { useActionToast } from "../ui/feedback";
 import { Actions } from "../ui/layout";
@@ -26,6 +28,7 @@ type Props = {
 
 function failureMessage(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === "framework_id_taken") return "This framework ID is taken. Choose another ID or open the existing framework.";
     if (error.code === "stale_revision") return "The framework changed. Reopen the editor to load the latest version.";
     if (error.code === "pack_edition_exists") return "This edition already exists. Choose a new edition.";
     if (error.code === "control_retired") return "A mapped control was retired. Remove it before saving.";
@@ -43,6 +46,8 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const toast = useActionToast();
   const form = useRef<HTMLFormElement>(null);
   const [source, setSource] = useState("@new");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const lastRequest = useRef<{ body: string; id: string } | null>(null);
   const [initial, setInitial] = useState<Version>();
   const [edited, setEdited] = useState<Document>();
   // Row positions keep children attached while a section ID is being rewritten.
@@ -64,12 +69,16 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     enabled: Boolean(initial), retry: false, gcTime: 0,
   });
   const save = useMutation({
-    mutationFn: ({ value, publish }: { value: Version; publish: boolean }) => saveVersion(access, value, publish),
+    mutationFn: ({ value, publish, discard = false }: { value: Version; publish: boolean; discard?: boolean }) => {
+      const body = JSON.stringify([value, publish, discard]);
+      if (lastRequest.current?.body !== body) lastRequest.current = { body, id: createRequestId() };
+      return saveVersion(access, value, publish, discard, lastRequest.current.id);
+    },
     onError: (failure) => {
       if (isAuthError(failure)) onAccessChange(failure);
       setError(failureMessage(failure));
     },
-    onSuccess: (_, { value, publish }) => {
+    onSuccess: (_, { value, publish, discard }) => {
       const { name, framework, edition } = value.document;
       const keys: (readonly unknown[])[] = [editorKey(access), editorKey(access, framework)];
       if (publish) {
@@ -79,18 +88,34 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       for (const queryKey of keys) void client.invalidateQueries({ queryKey, exact: true });
       onClose();
       if (publish) toast.done(`${name} published.`, { href: packHref({ origin: "custom", framework, edition }) });
+      else if (discard) toast.done(`Draft discarded for ${name}.`);
       else toast.done(`Draft saved for ${name}.`);
     },
   });
 
   const doc = edited ?? initial?.document;
   if (!initial || !doc) {
+    const draft = catalogue.data?.find((choice) => choice.framework === source && choice.draft);
+    const loading = catalogue.isFetching || (source !== "@new" && version.isFetching);
     const failed = catalogue.isError ? catalogue : source !== "@new" && version.isError ? version : undefined;
+    if (confirmDiscard && draft && version.data) {
+      const value = version.data;
+      return (
+        <FormDrawer title="Discard shared draft?" size="wide" stepKey="discard" onClose={onClose}
+          isDirty={false} isSubmitting={save.isPending} submitLabel="Discard draft" error={error || undefined}
+          onBack={() => { setConfirmDiscard(false); setError(""); }}
+          onSubmit={() => save.mutate({ value, publish: false, discard: true })}>
+          <Text>Everyone will lose the saved draft of {draft.name}. Published editions will stay available.</Text>
+        </FormDrawer>
+      );
+    }
     return (
       <FormDrawer title="Custom frameworks" size="wide" onClose={onClose} stepKey="choose"
         subtitle="Create a framework, resume a shared draft or start from the latest custom edition."
         isDirty={false} isSubmitting={false} submitLabel="Continue"
-        isSubmitDisabled={source !== "@new" && (!version.data || version.isFetching || version.isError)}
+        isSubmitDisabled={loading || Boolean(failed) || (source !== "@new" && !version.data)}
+        secondaryActions={draft && version.data && !loading && !failed
+          ? <Button label="Discard draft" variant="secondary" onClick={() => setConfirmDiscard(true)} /> : undefined}
         error={failed ? "Could not load custom frameworks." : undefined}
         onSubmit={() => {
           const selected = source === "@new" ? newVersion() : version.data;
@@ -103,6 +128,8 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
           options={[{ value: "@new", label: "Create custom framework" }, ...(catalogue.data ?? []).map((choice) => ({
             value: choice.framework, label: (choice.draft ? "Resume draft · " : "New version · ") + choice.name,
           }))]} hasSearch />
+        {loading && <Text>Loading custom frameworks…</Text>}
+        {!loading && !failed && !catalogue.data?.length && <Text>No custom frameworks yet.</Text>}
         {failed && <Button label="Retry" variant="secondary" onClick={() => void failed.refetch()} />}
       </FormDrawer>
     );
@@ -113,14 +140,14 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const parentPosition = parents[index] ?? null;
   const problems = itemProblems(doc.items);
   const basic = {
-    framework: slug(doc.framework, 64) ? undefined : "Enter a framework ID of up to 64 characters.",
-    name: doc.name.trim() && doc.name.length <= 160 ? undefined : "Enter a name of up to 160 characters.",
+    framework: slug(doc.framework, ID_MAX) ? undefined : `Enter a framework ID of up to ${ID_MAX} characters.`,
+    name: doc.name.trim() && doc.name.length <= TITLE_MAX ? undefined : `Enter a name of up to ${TITLE_MAX} characters.`,
   };
   const fields = {
     ...basic,
-    edition: slug(doc.edition, 32) && doc.edition !== initial.baseEdition ? undefined : "Enter a new edition of up to 32 characters.",
-    sourceNote: doc.sourceNote.trim() && doc.sourceNote.length <= 2000 ? undefined : "Enter a source note of up to 2,000 characters.",
-    licenceNote: doc.licenceNote.trim() && doc.licenceNote.length <= 2000 ? undefined : "Enter a licence note of up to 2,000 characters.",
+    edition: slug(doc.edition, FRAMEWORK_EDITION_MAX) && doc.edition !== initial.baseEdition ? undefined : `Enter a new edition of up to ${FRAMEWORK_EDITION_MAX} characters.`,
+    sourceNote: doc.sourceNote.trim() && doc.sourceNote.length <= TEXT_MAX ? undefined : `Enter a source note of up to ${TEXT_MAX} characters.`,
+    licenceNote: doc.licenceNote.trim() && doc.licenceNote.length <= TEXT_MAX ? undefined : `Enter a licence note of up to ${TEXT_MAX} characters.`,
   };
   function check(field: string, problem?: string) {
     return {
@@ -145,10 +172,12 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   };
   const submit = (publish: boolean) => {
     if (busy) return;
-    const invalid = problems.findIndex((problem) => Object.values(problem).some(Boolean));
-    if (Object.values(publish ? fields : basic).some(Boolean) || (publish && invalid >= 0)) {
+    const invalid = problems.findIndex((problem, i) => publish ? Object.values(problem).some(Boolean)
+      : doc.items[i]!.identifier.length > ID_MAX || doc.items[i]!.title.length > TITLE_MAX || Boolean(problem.description));
+    const oversized = doc.edition.length > FRAMEWORK_EDITION_MAX || doc.sourceNote.length > TEXT_MAX || doc.licenceNote.length > TEXT_MAX;
+    if (Object.values(publish ? fields : basic).some(Boolean) || oversized || invalid >= 0) {
       setChecked(true);
-      if (publish && invalid >= 0) setIndex(invalid);
+      if (invalid >= 0) setIndex(invalid);
       setError("Correct the highlighted fields.");
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
@@ -178,8 +207,8 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       subtitle={initial.baseEdition
         ? `Editing a copy of edition ${initial.baseEdition}. Publishing keeps earlier editions read-only.`
         : "Use your own words. Publishing activates this edition for the workspace."}
-      stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setChecked(false); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
-      isSubmitting={busy && save.variables?.publish} isSecondarySubmitting={busy && !save.variables?.publish}
+      stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setIndex(0); setBlurred([]); setChecked(false); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
+      isSubmitting={busy && Boolean(save.variables?.publish)} isSecondarySubmitting={busy && !save.variables?.publish}
       secondaryActions={<Button variant="secondary" label="Save draft" isDisabled={busy}
         isLoading={busy && !save.variables?.publish} onClick={() => submit(false)} />}
       onSubmit={() => submit(true)} submitLabel="Publish version">
@@ -222,6 +251,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
             options={[...options, ...missing.map((value) => ({ value, label: "Unavailable control" }))]}
             triggerDisplay="labels" isDisabled={busy || !controls.data} onChange={(controlIds) => update({ controlIds })} />
           {controls.isError && <Button label="Retry loading controls" variant="secondary" onClick={() => void controls.refetch()} />}
+          {controls.isSuccess && !options.length && <Text>No controls available to map.</Text>}
           {controls.isPending && <Text>Loading controls…</Text>}
         </>}
         {hasChildren && <Text>Removing this item moves its children up one level.</Text>}

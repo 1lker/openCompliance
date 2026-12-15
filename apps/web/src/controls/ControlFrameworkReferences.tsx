@@ -241,6 +241,12 @@ export default function ControlFrameworkReferences({
       toast.done(`Mapped ${identifier}.`);
     } catch (failure) {
       if (signal.aborted) return;
+      if (apiErrorCode(failure) === "pack_superseded") {
+        void mapped.reload();
+        void invalidatePackReads(queryClient, access, pack);
+        toast.failed("This earlier edition is read-only.");
+        return;
+      }
       if (failure instanceof ApiError && failure.status === 404) {
         const outcome = await mapped.reload();
         if (signal.aborted || outcome === "access") return;
@@ -271,6 +277,12 @@ export default function ControlFrameworkReferences({
       toast.done(`Unmapped ${identifier}.`, { undo: () => void remap(pack, identifier) });
     } catch (failure) {
       if (signal.aborted) return;
+      if (apiErrorCode(failure) === "pack_superseded") {
+        void mapped.reload();
+        void invalidatePackReads(queryClient, access, pack);
+        toast.failed("This earlier edition is read-only.");
+        return;
+      }
       if (failure instanceof ApiError && failure.status === 404) {
         const outcome = await mapped.reload();
         if (signal.aborted || outcome === "access") return;
