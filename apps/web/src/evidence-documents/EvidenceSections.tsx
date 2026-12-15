@@ -4,6 +4,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { views } from "../workspace-nav";
+import { EvidenceFormAction } from "../evidence-forms/EvidenceFormAction";
 import { requestsSearch } from "../evidence-register/route";
 import { reachesSection } from "../workspace-session/capabilities";
 import { documentsSearch } from "./route";
@@ -57,5 +58,10 @@ export function EvidenceSections({
  */
 export function UploadDocumentAction() {
   if (!useDocumentUploadAvailable()) return null;
-  return <Button label="Upload document" variant="primary" onClick={requestDocumentUpload} />;
+  return (
+    <>
+      <EvidenceFormAction />
+      <Button label="Upload document" variant="primary" onClick={requestDocumentUpload} />
+    </>
+  );
 }

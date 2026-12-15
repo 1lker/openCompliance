@@ -11,6 +11,7 @@ pub mod connector_record;
 pub mod control_register;
 pub mod custom_rules;
 pub mod evidence_documents;
+pub mod evidence_forms;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
