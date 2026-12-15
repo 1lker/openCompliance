@@ -525,8 +525,12 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
     observer.observe(bar);
     if (endRef.current) observer.observe(endRef.current);
     if (overflowBtnRef.current) observer.observe(overflowBtnRef.current);
+    // A scope picker in the leading or trailing slot changes width with its chosen label; the row re-measures then too.
+    for (const slot of bar.querySelectorAll<HTMLElement>('[data-oc-filter-slot="leading"], [data-oc-filter-slot="trailing"]')) {
+      observer.observe(slot);
+    }
     return () => observer.disconnect();
-  }, [canManageOverflow, hasOverflowButton, recomputeOverflow]);
+  }, [canManageOverflow, hasOverflowButton, leadingItems.length, recomputeOverflow, trailingItems.length]);
 
   const hasEnd = sortItems.length > 0 || Boolean(countNode) || Boolean(endContent);
 

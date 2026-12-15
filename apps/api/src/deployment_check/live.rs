@@ -395,7 +395,8 @@ impl Target {
     /// Reads the same settings the server reads at startup.
     pub(crate) fn from_environment(policy: &AccessPolicy) -> Self {
         let oidc = oidc_routes::live_provider_settings(policy);
-        let shared_oidc = matches!(oidc, Ok(Some(_)));
+        // The same rule as the server: connectors start without shared sign-in.
+        let shared_oidc = true;
         Self {
             origin: policy.origin().to_owned(),
             public_demo: policy.public_demo,

@@ -4,525 +4,630 @@
   "name": "ISO/IEC 27001",
   "edition": "2022",
   "legacyFramework": "iso27001",
-  "sourceNote": "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Consult the official source for the requirement wording.",
-  "licenceNote": "The standard is copyrighted by ISO and IEC.",
+  "sourceNote": "Identifiers and headings follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.",
+  "licenceNote": "The standard is copyrighted by ISO and IEC. This pack reproduces none of its text: the descriptions are summaries in this project's own words.",
   "requirements": [
     {
       "identifier": "4",
-      "title": "Organizational context"
+      "title": "Organizational context",
+      "description": "Work out what shapes your security programme: the internal and external issues that matter, who your interested parties are and what they expect from you, and where the boundaries of your ISMS lie. Write the scope down and set the management system up so it is kept running and improved."
     },
     {
       "identifier": "5",
-      "title": "Leadership"
+      "title": "Leadership",
+      "description": "Top management owns the ISMS. They back it visibly, make sure it fits the business strategy, approve an information security policy, give people the resources they need and assign clear security roles with the authority to act."
     },
     {
       "identifier": "6",
-      "title": "Planning"
+      "title": "Planning",
+      "description": "Plan how to deal with risks and opportunities. Define a repeatable method to assess information security risks, decide how each risk will be treated, compare your chosen controls against Annex A in a Statement of Applicability, set measurable security objectives with owners and dates, and plan changes to the ISMS in a controlled way."
     },
     {
       "identifier": "7",
-      "title": "Support"
+      "title": "Support",
+      "description": "Give the ISMS what it needs to work: people and budget, staff who are competent for their security duties, awareness of the policy and their part in it, agreed internal and external communication, and documented information that is created, kept current and controlled."
     },
     {
       "identifier": "8",
-      "title": "Operation"
+      "title": "Operation",
+      "description": "Run the plans in day-to-day operations. Control the processes the ISMS depends on, including outsourced ones, repeat risk assessments at planned intervals and after significant change, carry out the risk treatment plan and keep records showing that you did."
     },
     {
       "identifier": "9",
-      "title": "Performance evaluation"
+      "title": "Performance evaluation",
+      "description": "Check that the ISMS works. Decide what to monitor and measure and how to judge the results, run internal audits to a planned programme, and hold management reviews that look at results, changes and improvement needs, keeping records of each."
     },
     {
       "identifier": "10",
-      "title": "Improvement"
+      "title": "Improvement",
+      "description": "Keep getting better. When something does not conform, react to it, find the root cause, fix it so it does not recur and record what you did, and keep improving how suitable, adequate and effective the ISMS is."
     },
     {
       "identifier": "A",
-      "title": "Annex A reference controls"
+      "title": "Annex A reference controls",
+      "description": "The reference list of 93 security controls. Compare your own controls against it so nothing necessary is missed, and explain in the Statement of Applicability why each one is included or left out."
     },
     {
       "identifier": "A.5",
       "title": "Organizational controls",
-      "parent": "A"
+      "parent": "A",
+      "description": "Controls about how the organisation governs security: policies, roles, suppliers, incidents, continuity, legal duties and reviews."
     },
     {
       "identifier": "A.6",
       "title": "People controls",
-      "parent": "A"
+      "parent": "A",
+      "description": "Controls about people before, during and after their work for you: screening, terms, training, discipline and confidentiality."
     },
     {
       "identifier": "A.7",
       "title": "Physical controls",
-      "parent": "A"
+      "parent": "A",
+      "description": "Controls about physical spaces and equipment: perimeters, entry, offices, utilities, cabling, maintenance and disposal."
     },
     {
       "identifier": "A.8",
       "title": "Technological controls",
-      "parent": "A"
+      "parent": "A",
+      "description": "Controls about technology: devices, access, authentication, logging, networks, cryptography, secure development and change."
     },
     {
       "identifier": "A.5.1",
       "title": "Security policies",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Write an information security policy and topic-specific policies, have management approve them, share them with staff and relevant outside parties, and review them at planned intervals or when things change."
     },
     {
       "identifier": "A.5.2",
       "title": "Security roles and responsibilities",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Decide who is responsible for which security tasks, write it down and assign people to those roles, so every security duty has an owner."
     },
     {
       "identifier": "A.5.3",
       "title": "Separation of conflicting duties",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Split duties and responsibilities that conflict, so that one person cannot both carry out and approve, or both make and hide, a sensitive change."
     },
     {
       "identifier": "A.5.4",
       "title": "Management duties for security",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Managers make sure their staff and contractors follow the security policy and procedures that apply to them."
     },
     {
       "identifier": "A.5.5",
       "title": "Contact with authorities",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Know which authorities (regulators, law enforcement, supervisory bodies) you may need to contact, and keep the contact routes ready."
     },
     {
       "identifier": "A.5.6",
       "title": "Contact with specialist groups",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Stay in touch with security forums, professional associations and specialist groups to learn about threats and good practice."
     },
     {
       "identifier": "A.5.7",
       "title": "Threat intelligence",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Collect and analyse information about threats that are relevant to you and use it to guide your security measures."
     },
     {
       "identifier": "A.5.8",
       "title": "Security in projects",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Build information security into project management, whatever the type of project, from start to finish."
     },
     {
       "identifier": "A.5.9",
       "title": "Asset inventory",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Keep an inventory of information and of the assets that hold or process it, each with a named owner, and keep it up to date."
     },
     {
       "identifier": "A.5.10",
       "title": "Acceptable use of assets",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Set and publish rules for acceptable use of information and assets, and procedures for handling them."
     },
     {
       "identifier": "A.5.11",
       "title": "Return of assets",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "When people leave or a contract ends, get back all organisational assets they hold, such as laptops, badges and documents."
     },
     {
       "identifier": "A.5.12",
       "title": "Information classification",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Classify information by how sensitive and important it is (confidentiality, integrity, availability and legal needs) so it gets the right protection."
     },
     {
       "identifier": "A.5.13",
       "title": "Information labelling",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Label information according to your classification scheme with procedures that make the label visible to the people handling it."
     },
     {
       "identifier": "A.5.14",
       "title": "Information transfer",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Have rules, procedures or agreements for transferring information inside the organisation and to others, for every kind of transfer channel."
     },
     {
       "identifier": "A.5.15",
       "title": "Access control rules",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Set rules for physical and logical access to information and assets based on business and security needs, and put them into effect."
     },
     {
       "identifier": "A.5.16",
       "title": "Identity management",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Manage the full lifecycle of identities of people and systems, from creation to removal."
     },
     {
       "identifier": "A.5.17",
       "title": "Authentication secrets",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Control how passwords and other authentication secrets are issued and managed, and tell users how to handle them safely."
     },
     {
       "identifier": "A.5.18",
       "title": "Access rights",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Grant, review, change and remove access rights in line with your access policy and rules, including at role changes and departures."
     },
     {
       "identifier": "A.5.19",
       "title": "Supplier relationship security",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Define processes to manage the security risks that come with using suppliers' products and services."
     },
     {
       "identifier": "A.5.20",
       "title": "Security in supplier agreements",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Agree the relevant security requirements with each supplier in writing, based on the kind of relationship."
     },
     {
       "identifier": "A.5.21",
       "title": "ICT supply chain security",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Manage security risks in the supply chain of the ICT products and services you buy, including your suppliers' own suppliers."
     },
     {
       "identifier": "A.5.22",
       "title": "Supplier service monitoring and change",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Monitor and review how suppliers perform on security, and manage changes in their services."
     },
     {
       "identifier": "A.5.23",
       "title": "Cloud service security",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Set processes for acquiring, using, managing and leaving cloud services in line with your security needs."
     },
     {
       "identifier": "A.5.24",
       "title": "Incident management planning",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Plan and prepare for incidents: define incident management processes, roles and responsibilities in advance."
     },
     {
       "identifier": "A.5.25",
       "title": "Security event assessment",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Assess security events and decide whether they count as incidents."
     },
     {
       "identifier": "A.5.26",
       "title": "Incident response",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Respond to security incidents according to the documented procedures."
     },
     {
       "identifier": "A.5.27",
       "title": "Learning from incidents",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Use what you learn from incidents to strengthen your controls and lower the chance or impact of future incidents."
     },
     {
       "identifier": "A.5.28",
       "title": "Evidence collection",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Have procedures to identify, collect, acquire and preserve evidence about security events, so it can be relied on later."
     },
     {
       "identifier": "A.5.29",
       "title": "Security during disruption",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Plan how to keep information security at the right level during a disruption."
     },
     {
       "identifier": "A.5.30",
       "title": "ICT continuity readiness",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Make sure ICT systems are ready for disruption, based on continuity objectives and ICT continuity requirements, and test that readiness."
     },
     {
       "identifier": "A.5.31",
       "title": "Legal and contractual obligations",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Identify, document and keep current the legal, statutory, regulatory and contractual requirements that bear on information security, and how you meet them."
     },
     {
       "identifier": "A.5.32",
       "title": "Intellectual property",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Have procedures to protect intellectual property rights, including proper use of licensed software."
     },
     {
       "identifier": "A.5.33",
       "title": "Records protection",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Protect records from loss, destruction, falsification, unauthorised access and release."
     },
     {
       "identifier": "A.5.34",
       "title": "Privacy and personal data protection",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Identify and meet the requirements for privacy and the protection of personal data that apply to you."
     },
     {
       "identifier": "A.5.35",
       "title": "Independent security review",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Have your approach to information security, and how it is put into practice, reviewed independently at planned intervals or when significant changes happen."
     },
     {
       "identifier": "A.5.36",
       "title": "Policy and standard conformance",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Regularly check that the organisation follows its security policy, topic-specific policies, rules and standards."
     },
     {
       "identifier": "A.5.37",
       "title": "Documented operating procedures",
-      "parent": "A.5"
+      "parent": "A.5",
+      "description": "Write down operating procedures for information processing facilities and make them available to the people who need them."
     },
     {
       "identifier": "A.6.1",
       "title": "Background screening",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Run background checks on candidates before they join, and repeat them where needed, in proportion to the role, the information it touches and the law."
     },
     {
       "identifier": "A.6.2",
       "title": "Employment terms",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Employment and contractor agreements state the security responsibilities of both the person and the organisation."
     },
     {
       "identifier": "A.6.3",
       "title": "Security awareness and training",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Give staff and relevant parties security awareness, education and training suited to their role, and refresh it regularly, including on policy updates."
     },
     {
       "identifier": "A.6.4",
       "title": "Disciplinary process",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Have a formal, communicated disciplinary process for people who breach the security policy."
     },
     {
       "identifier": "A.6.5",
       "title": "Duties after leaving or changing role",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Define the security duties that still apply after someone leaves or changes role, tell them, and enforce them."
     },
     {
       "identifier": "A.6.6",
       "title": "Confidentiality agreements",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Use confidentiality or non-disclosure agreements that reflect your needs, have staff and relevant parties sign them, and review them regularly."
     },
     {
       "identifier": "A.6.7",
       "title": "Remote working",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Put security measures in place for people working remotely, to protect information accessed, processed or stored outside your premises."
     },
     {
       "identifier": "A.6.8",
       "title": "Reporting security events",
-      "parent": "A.6"
+      "parent": "A.6",
+      "description": "Give people an easy, known channel to report observed or suspected security events quickly."
     },
     {
       "identifier": "A.7.1",
       "title": "Physical perimeters",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Define security perimeters to protect areas that hold information and other associated assets."
     },
     {
       "identifier": "A.7.2",
       "title": "Physical entry",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Protect secure areas with entry controls and access points."
     },
     {
       "identifier": "A.7.3",
       "title": "Securing offices and facilities",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Design and apply physical security for offices, rooms and facilities."
     },
     {
       "identifier": "A.7.4",
       "title": "Physical monitoring",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Continuously monitor premises for unauthorised physical access."
     },
     {
       "identifier": "A.7.5",
       "title": "Environmental threat protection",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Design and apply protection against physical and environmental threats such as fire, flood, natural disasters and deliberate attacks."
     },
     {
       "identifier": "A.7.6",
       "title": "Working in secure areas",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Set and apply security measures for working in secure areas."
     },
     {
       "identifier": "A.7.7",
       "title": "Clear desk and screen",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Set clear desk rules for papers and removable media, and clear screen rules for information processing facilities, and enforce them."
     },
     {
       "identifier": "A.7.8",
       "title": "Equipment placement and protection",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Site equipment securely and protect it."
     },
     {
       "identifier": "A.7.9",
       "title": "Off-site asset security",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Protect assets that are used or taken off-site."
     },
     {
       "identifier": "A.7.10",
       "title": "Storage media",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Manage storage media through their whole life (acquisition, use, transport and disposal) in line with your classification and handling rules."
     },
     {
       "identifier": "A.7.11",
       "title": "Supporting utilities",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Protect information processing facilities from power cuts and other failures of supporting utilities."
     },
     {
       "identifier": "A.7.12",
       "title": "Cabling security",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Protect power, data and supporting service cables from interception, interference and damage."
     },
     {
       "identifier": "A.7.13",
       "title": "Equipment maintenance",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Maintain equipment correctly so information stays available, intact and confidential."
     },
     {
       "identifier": "A.7.14",
       "title": "Secure disposal or reuse of equipment",
-      "parent": "A.7"
+      "parent": "A.7",
+      "description": "Before disposing of or reusing equipment, check that sensitive data and licensed software have been removed or securely overwritten."
     },
     {
       "identifier": "A.8.1",
       "title": "Endpoint devices",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Protect information stored on, processed by or reachable from user endpoint devices such as laptops and phones."
     },
     {
       "identifier": "A.8.2",
       "title": "Privileged access",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Restrict and manage the allocation and use of privileged access rights."
     },
     {
       "identifier": "A.8.3",
       "title": "Restricting access to information",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Restrict access to information and application functions according to your access control policy."
     },
     {
       "identifier": "A.8.4",
       "title": "Source code access",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Manage read and write access to source code, development tools and software libraries appropriately."
     },
     {
       "identifier": "A.8.5",
       "title": "Secure authentication",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Use secure authentication technologies and procedures that fit the access restrictions and your access policy, such as multi-factor authentication."
     },
     {
       "identifier": "A.8.6",
       "title": "Capacity management",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Monitor and adjust the use of resources against current and expected capacity needs."
     },
     {
       "identifier": "A.8.7",
       "title": "Malware protection",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Protect against malware, supported by appropriate user awareness."
     },
     {
       "identifier": "A.8.8",
       "title": "Technical vulnerability management",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Get timely information about technical vulnerabilities in systems you use, assess your exposure, and take suitable measures such as patching."
     },
     {
       "identifier": "A.8.9",
       "title": "Configuration management",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Establish, document, implement, monitor and review secure configurations of hardware, software, services and networks."
     },
     {
       "identifier": "A.8.10",
       "title": "Information deletion",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Delete information from systems, devices and other storage once it is no longer needed."
     },
     {
       "identifier": "A.8.11",
       "title": "Data masking",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Mask data, for example by pseudonymisation or anonymisation, in line with your access policy, business needs and legal requirements."
     },
     {
       "identifier": "A.8.12",
       "title": "Data leakage prevention",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Apply data leakage prevention measures to systems, networks and devices that process, store or send sensitive information."
     },
     {
       "identifier": "A.8.13",
       "title": "Backups",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Keep backup copies of information, software and systems, and test them regularly in line with an agreed backup policy."
     },
     {
       "identifier": "A.8.14",
       "title": "Redundant processing facilities",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Build enough redundancy into information processing facilities to meet availability requirements."
     },
     {
       "identifier": "A.8.15",
       "title": "Logging",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Produce, store, protect and analyse logs that record activities, exceptions, faults and other relevant events."
     },
     {
       "identifier": "A.8.16",
       "title": "Monitoring",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Monitor networks, systems and applications for anomalous behaviour and act to evaluate possible incidents."
     },
     {
       "identifier": "A.8.17",
       "title": "Clock synchronisation",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Synchronise the clocks of information processing systems to approved time sources."
     },
     {
       "identifier": "A.8.18",
       "title": "Privileged utility programs",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Restrict and tightly control utility programs that can override system and application controls."
     },
     {
       "identifier": "A.8.19",
       "title": "Software installation on production systems",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Use procedures and measures to manage software installation on operational systems securely."
     },
     {
       "identifier": "A.8.20",
       "title": "Network security",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Secure, manage and control networks and network devices to protect information in systems and applications."
     },
     {
       "identifier": "A.8.21",
       "title": "Network service security",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Identify, put in place and monitor security mechanisms, service levels and service requirements for network services."
     },
     {
       "identifier": "A.8.22",
       "title": "Network segregation",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Separate groups of information services, users and systems from each other on your networks."
     },
     {
       "identifier": "A.8.23",
       "title": "Web filtering",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Manage access to external websites to reduce exposure to malicious content."
     },
     {
       "identifier": "A.8.24",
       "title": "Cryptography",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Define and apply rules for effective use of cryptography, including key management."
     },
     {
       "identifier": "A.8.25",
       "title": "Secure development lifecycle",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Set and apply rules for the secure development of software and systems."
     },
     {
       "identifier": "A.8.26",
       "title": "Application security requirements",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Identify, specify and approve security requirements when developing or acquiring applications."
     },
     {
       "identifier": "A.8.27",
       "title": "Secure architecture and engineering",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Set, document, maintain and apply principles for engineering secure systems in every development activity."
     },
     {
       "identifier": "A.8.28",
       "title": "Secure coding",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Apply secure coding principles in software development."
     },
     {
       "identifier": "A.8.29",
       "title": "Security testing during development",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Define and carry out security testing during the development lifecycle."
     },
     {
       "identifier": "A.8.30",
       "title": "Outsourced development",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Direct, monitor and review the activities of outsourced system development."
     },
     {
       "identifier": "A.8.31",
       "title": "Separate development, test and production",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Keep development, testing and production environments separate and secured."
     },
     {
       "identifier": "A.8.32",
       "title": "Change management",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Subject changes to information processing facilities and systems to change management procedures."
     },
     {
       "identifier": "A.8.33",
       "title": "Test data",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Select, protect and manage test information appropriately."
     },
     {
       "identifier": "A.8.34",
       "title": "Protecting systems during audit testing",
-      "parent": "A.8"
+      "parent": "A.8",
+      "description": "Plan and agree audit tests and other assurance activities on operational systems with the right management, to limit disruption."
     }
   ],
   "requiredPolicies": [

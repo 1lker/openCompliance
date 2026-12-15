@@ -1059,6 +1059,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   font-family: var(--font-family-code);
 }
 
+/* A hyphen of a requirement code with the character after it: the line never breaks between them (RequirementCode). */
+.oc-code-hyphen {
+  white-space: nowrap;
+}
+
 .oc-setting-code {
   display: inline-block;
   max-inline-size: 100%;

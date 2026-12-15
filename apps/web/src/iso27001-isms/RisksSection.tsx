@@ -3,6 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -339,18 +340,26 @@ export default function RisksSection({
       header: <VisuallyHidden>Actions</VisuallyHidden>,
       width: pixel(56),
       align: "end",
-      renderCell: (snap) => (
-        <RowHoverActions>
-          <MoreMenu
-            label={`Actions for ${snap.title}`}
-            alignment="end"
-            items={[
-              { label: "Inspect", onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
-              { label: "Export JSON", isDisabled: exportingId !== null, onClick: () => void handleExportSnapshot(snap.id) },
-            ]}
-          />
-        </RowHoverActions>
-      ),
+      renderCell: (snap) => {
+        const isExporting = exportingId === snap.id;
+        return (
+          <RowHoverActions>
+            <MoreMenu
+              label={`Actions for ${snap.title}`}
+              alignment="end"
+              icon={isExporting ? <Spinner size="sm" aria-label="Exporting" /> : undefined}
+              items={[
+                { label: "Inspect", onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
+                {
+                  label: isExporting ? "Exporting…" : "Export JSON",
+                  isDisabled: exportingId !== null,
+                  onClick: () => void handleExportSnapshot(snap.id),
+                },
+              ]}
+            />
+          </RowHoverActions>
+        );
+      },
     },
   ];
 

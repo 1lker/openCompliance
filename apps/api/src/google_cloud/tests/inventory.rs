@@ -263,12 +263,14 @@ async fn a_disconnect_stops_scheduled_runs_and_run_now_and_a_reconnect_starts_on
     assert_eq!(count(&pool, "google_cloud_runs", &workspace).await, 1);
 }
 
-/// Reads the recorded responses, after an operator disconnects Google Cloud on the first read.
+/// Reads the recorded responses, after an operator disconnects Google Cloud on the first read,
+/// and reconnects it straight away when `reconnect` is set.
 struct DisconnectedWhileReading<'a> {
     responses: Recorded,
     deployment: &'a Router,
     operator: &'a str,
     disconnected: AtomicBool,
+    reconnect: bool,
 }
 
 impl Fetch for DisconnectedWhileReading<'_> {
@@ -277,6 +279,11 @@ impl Fetch for DisconnectedWhileReading<'_> {
             let (status, change) =
                 post(self.deployment, DISCONNECT, self.operator, json!({})).await;
             assert_eq!(status, StatusCode::OK, "{change}");
+            if self.reconnect {
+                let (status, change) =
+                    post(self.deployment, RECONNECT, self.operator, json!({})).await;
+                assert_eq!(status, StatusCode::OK, "{change}");
+            }
         }
         self.responses.fetch(request).await
     }
@@ -306,6 +313,7 @@ async fn a_run_going_when_google_cloud_is_disconnected_stores_nothing_after_it()
         deployment: &deployment,
         operator: &operator,
         disconnected: AtomicBool::new(false),
+        reconnect: false,
     };
     assert!(matches!(
         run::collect_and_record(&pool, &config, &source, Some(id)).await,
@@ -337,4 +345,129 @@ async fn a_run_going_when_google_cloud_is_disconnected_stores_nothing_after_it()
         listed(&deployment, &operator).await.unwrap()["collection"],
         "disconnected"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_run_that_outlives_a_disconnect_and_reconnect_stores_nothing() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let workspace = access::random_token().unwrap();
+    let config = config(
+        &workspace,
+        Scope::Projects(vec![PROJECT.into()]),
+        Credentials::KeyFile(KEY_FILE.into()),
+    );
+    let deployment = deployment(&pool, &config);
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    // Connected before the run starts, so the run has an inventory row to fence on.
+    let (status, change) = post(&deployment, DISCONNECT, &operator, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    let (status, change) = post(&deployment, RECONNECT, &operator, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    let mut tx = pool.begin().await.unwrap();
+    let id = schedule::claim_requested(&mut tx, &config, "priya")
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // The connector is connected again when the run writes, but not the connection it read with.
+    let source = DisconnectedWhileReading {
+        responses: compliant_now(),
+        deployment: &deployment,
+        operator: &operator,
+        disconnected: AtomicBool::new(false),
+        reconnect: true,
+    };
+    assert!(matches!(
+        run::collect_and_record(&pool, &config, &source, Some(id)).await,
+        Err(run::RunError::Disconnected)
+    ));
+    assert!(source.disconnected.load(Ordering::SeqCst));
+    assert_eq!(check_records(&pool, &workspace).await, 0);
+    assert_eq!(count(&pool, "connector_health_events", &workspace).await, 0);
+    assert_eq!(
+        listed(&deployment, &operator).await.unwrap()["collection"],
+        "connected"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_disconnected_google_cloud_refuses_verify_and_shows_no_next_run() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let workspace = access::random_token().unwrap();
+    let config = projects(&workspace);
+    let deployment = deployment(&pool, &config);
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+    let mut connection = pool.acquire().await.unwrap();
+    schedule::save(&mut connection, &workspace, "priya", 24, true)
+        .await
+        .unwrap();
+    drop(connection);
+    let (status, page) = get(&deployment, "/api/connectors/google-cloud", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["disconnected"], false);
+    assert!(page["schedule"]["nextRunAt"].is_string(), "{page}");
+
+    let (status, change) = post(&deployment, DISCONNECT, &operator, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    let (status, page) = get(&deployment, "/api/connectors/google-cloud", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["disconnected"], true);
+    assert_eq!(page["schedule"]["enabled"], true);
+    assert_eq!(page["schedule"]["nextRunAt"], Value::Null);
+
+    // Verify reads nothing and records no health while disconnected.
+    let (status, body) = post(
+        &deployment,
+        "/api/connectors/google-cloud/verify",
+        &operator,
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "connector_disconnected");
+    assert_eq!(count(&pool, "connector_health_events", &workspace).await, 0);
+
+    let (status, change) = post(&deployment, RECONNECT, &operator, json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{change}");
+    let (status, page) = get(&deployment, "/api/connectors/google-cloud", &operator).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["disconnected"], false);
+    assert!(page["schedule"]["nextRunAt"].is_string(), "{page}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_first_disconnect_waits_for_a_run_that_holds_the_provider_lock() {
+    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    let workspace = access::random_token().unwrap();
+    let config = projects(&workspace);
+    let deployment = deployment(&pool, &config);
+    let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
+
+    // A run's write holds the provider lock; the first-ever disconnect waits for it to end.
+    let mut lock_tx = pool.begin().await.unwrap();
+    crate::connector_inventory::lock_provider(
+        &mut lock_tx,
+        &workspace,
+        crate::connector_contract::Provider::GoogleCloud,
+    )
+    .await
+    .unwrap();
+    let disconnect = {
+        let deployment = deployment.clone();
+        let operator = operator.clone();
+        tokio::spawn(async move { post(&deployment, DISCONNECT, &operator, json!({})).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !disconnect.is_finished(),
+        "a first Google Cloud disconnect must wait on the provider lock"
+    );
+    lock_tx.commit().await.unwrap();
+    let (status, change) = disconnect.await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{change}");
+    assert_eq!(change["connector"]["collection"], "disconnected");
 }

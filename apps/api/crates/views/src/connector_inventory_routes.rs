@@ -56,6 +56,24 @@ pub struct Inventory {
     connectors: Vec<Connector>,
 }
 
+/// The setting a server installed by `deploy/cloud/host/install.sh` sets to `true`
+/// (`deploy/cloud/host/compose.host.yaml`): its connectors are turned on with `OC_CONNECTORS`
+/// and `sudo opencompliance update` rather than with Compose files.
+const HOST_INSTALL: &str = "OPEN_COMPLIANCE_HOST_INSTALL";
+
+/// What a connector's turn-on steps need to know about this server.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ConnectorServerSetup)]
+pub struct ServerSetup {
+    access: Member,
+    /// The origin the server builds its redirect addresses from, such as `https://compliance.example.com`.
+    origin: String,
+    /// Whether the one-step cloud install set this server up (`OC_CONNECTORS` and
+    /// `sudo opencompliance update`); otherwise it runs from hand-written Compose files.
+    host_install: bool,
+}
+
 #[derive(Serialize, ToSchema)]
 #[schema(as = ConnectorValidation)]
 pub struct Validation {
@@ -1094,6 +1112,32 @@ pub async fn list(
     Ok(Json(Inventory {
         access: member,
         connectors,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/server-setup",
+    operation_id = "readConnectorServerSetup",
+    tag = OPENAPI_TAG,
+    responses(
+        (status = 200, description = "The origin redirect addresses are built from, and whether the one-step cloud install set this server up", body = ServerSetup),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Operator access is required", body = ApiError),
+        (status = 404, description = "Unavailable in public demo mode", body = ApiError)
+    )
+)]
+pub async fn server_setup(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ServerSetup>, AppError> {
+    let (tx, member) = access::guard(&state, &headers).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(ServerSetup {
+        access: member,
+        origin: state.access.origin().trim_end_matches('/').to_owned(),
+        host_install: open_compliance_core::config::setting(HOST_INSTALL).as_deref()
+            == Some("true"),
     }))
 }
 

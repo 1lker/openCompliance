@@ -497,7 +497,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           provider="jumpcloud"
           labelledBy={headingId}
           access={access}
-          consequence="JumpCloud tests cannot run until the server administrator configures a JumpCloud API key file for this workspace."
+          consequence="JumpCloud tests cannot run until an administrator configures a JumpCloud API key file for this workspace."
           permissions={connection.scopes.length > 0 && (
             <Region
               title="Access"

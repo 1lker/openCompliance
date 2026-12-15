@@ -14,6 +14,7 @@ pub mod http_support;
 pub mod lifecycle_catalog;
 pub mod microsoft_graph;
 pub mod repository_scope;
+pub mod saved_settings;
 pub mod secret_file;
 pub mod startup;
 pub mod test_settings;

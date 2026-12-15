@@ -18,7 +18,7 @@ Open Compliance never launches scans, modifies assets, edits tags, or writes any
 | `cloud` (default when unset) | `https://cloud.tenable.com` |
 | `fedcloud` | `https://fedcloud.tenable.com` |
 
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Without shared OIDC sign-in, in public demo mode, in approval example mode, or when a Tenable VM setting is refused, only the Tenable VM connector stays off and the startup log names the reason while the server and other connectors keep running.
+- **Public demo:** In public demo mode, in approval example mode, or when a Tenable VM setting is refused, only the Tenable VM connector stays off and the startup log names the reason while the server and other connectors keep running.
 - **Standalone Nessus Professional is not supported:** Standalone Nessus Professional does not expose Tenable's cloud export API; operators can use Open Compliance's CSV vulnerability import instead.
 
 ## Create narrowest read-only API keys

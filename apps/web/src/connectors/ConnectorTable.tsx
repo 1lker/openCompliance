@@ -18,7 +18,7 @@ import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState, connectorRowHealth } from "./connectionState";
-import { providerDisplay } from "./providerDisplay";
+import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -148,10 +148,10 @@ const NO_SECRET_REFERENCE = "No secret reference";
 
 /**
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
- * not enabled, a quiet "Not enabled" (a badge only for a state that needs action).
+ * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
 function RowStatus({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">Not enabled</Text>;
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{NOT_ENABLED}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{NOT_AVAILABLE}</Text>;
@@ -340,6 +340,11 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
   ];
 }
 
+/** The connectors an administrator connects from the app, and so can turn off: every one with its own account. */
+function canTurnOff(provider: ConnectorProvider): boolean {
+  return provider !== "email_domain" && provider !== "people_joins";
+}
+
 /**
  * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
  * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
@@ -352,6 +357,7 @@ export default function ConnectorTable({
   inspectedProvider = null,
   onInspectCoverage,
   onAction,
+  onTurnOff,
   emptyState,
 }: {
   rows: ConnectorRow[];
@@ -360,17 +366,29 @@ export default function ConnectorTable({
   inspectedProvider?: ConnectorProvider | null;
   onInspectCoverage?: (provider: ConnectorProvider) => void;
   onAction: (connector: Connector, action: ConnectorAction) => void;
+  /** Turns a connected connector off, from its row's "⋯"; absent where the viewer cannot. */
+  onTurnOff?: (provider: ConnectorProvider) => void;
   emptyState?: ReactNode;
 }) {
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
-  const anyMenu = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
+  const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
+    const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+    // A row still reading its state offers nothing yet; one the server has not connected is turned off from its page.
+    if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider) || connectorRowHealth(row) === "loading") return own;
+    return [
+      ...own,
+      ...(own.length > 0 ? [{ type: "divider" as const }] : []),
+      { label: "Turn off", onClick: () => onTurnOff(row.provider) },
+    ];
+  };
+  const anyMenu = rows.some((row) => rowItems(row).length > 0);
   const column: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const coverage = coverageByProvider?.get(row.provider);
-      const items = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+      const items = rowItems(row);
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}

@@ -126,11 +126,11 @@ export const connections = {
   googleCloud: {
     path: "**/api/connectors/google-cloud",
     notSetUp: {
-      access: operator, configured: false, tests: googleCloudTests, scopeKind: null, scope: [], serviceAccount: null,
+      access: operator, configured: false, disconnected: false, tests: googleCloudTests, scopeKind: null, scope: [], serviceAccount: null,
       credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
     },
     connected: {
-      access: operator, configured: true, tests: googleCloudTests, scopeKind: "projects", scope: ["northwind-prod-421"],
+      access: operator, configured: true, disconnected: false, tests: googleCloudTests, scopeKind: "projects", scope: ["northwind-prod-421"],
       serviceAccount: "open-compliance-reader@northwind-prod-421.iam.gserviceaccount.com",
       credentialSource: "application_default", schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-05T08:59:00Z" },
       health: "verified",

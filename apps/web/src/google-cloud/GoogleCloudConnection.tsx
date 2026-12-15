@@ -44,7 +44,7 @@ import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
-const CONSEQUENCE = "Google Cloud tests cannot run until the server administrator connects a read-only service account for this workspace.";
+const CONSEQUENCE = "Google Cloud tests cannot run until an administrator connects a read-only service account for this workspace.";
 const SCHEDULE_SUBTITLE = "Each scheduled run reads every project with the read-only service account.";
 
 type ProjectRow = { ruleId: string; title: string; result: GoogleCloudTestResult | undefined };
@@ -120,15 +120,22 @@ function LastRun({ connection }: { connection: Connection }) {
   return <DateText value={run.finishedAt} withTime />;
 }
 
+/** Google service account addresses compare without case, so an impersonated identity equal to the configured one is not shown twice. */
+function sameAddress(identity: string, serviceAccount: string | null) {
+  return serviceAccount !== null && identity.toLowerCase() === serviceAccount.toLowerCase();
+}
+
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
 function PageNotice({
   refreshFailed,
+  disconnected,
   loadedAt,
   verification,
   lastRun,
   onRetry,
 }: {
   refreshFailed: boolean;
+  disconnected: boolean;
   loadedAt: string;
   verification: GoogleCloudVerification | null;
   lastRun: Connection["lastRun"];
@@ -141,6 +148,16 @@ function PageNotice({
         title="Google Cloud could not be refreshed"
         loadedAt={loadedAt}
         onRetry={onRetry}
+      />
+    );
+  }
+  if (disconnected) {
+    return (
+      <Banner
+        status="warning"
+        title="Google Cloud is disconnected"
+        description="Scheduled runs are stopped and earlier results stay. Reconnect Google Cloud on Connectors to run the tests again."
+        endContent={<Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
       />
     );
   }
@@ -394,25 +411,26 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const busy = action !== "idle";
+  const disconnected = connection.disconnected;
   const runLabel = connection.lastRun ? "Run again" : "Run now";
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={busy} onClick={openSchedule} />
+        <Button label="Enable schedule" variant="secondary" isDisabled={busy || disconnected} onClick={openSchedule} />
       )}
       <Button
         label={runLabel}
         variant="secondary"
         isLoading={action === "running"}
-        isDisabled={busy}
+        isDisabled={busy || disconnected}
         onClick={() => void run()}
       />
       <PageHeaderMenu
         label="Google Cloud actions"
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: busy, onClick: openSchedule },
+            { label: "Edit schedule", isDisabled: busy || disconnected, onClick: openSchedule },
             {
               label: "Disable schedule",
               isDisabled: busy,
@@ -443,7 +461,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       <MetadataListItem label="Next run">
         {schedule?.enabled && schedule.nextRunAt
           ? <DateText value={schedule.nextRunAt} withTime />
-          : "Not scheduled"}
+          : disconnected ? "Stopped" : "Not scheduled"}
       </MetadataListItem>
     </Facts>
   );
@@ -466,11 +484,12 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     <Page
       type="connection"
       mark={GCP_MARK}
-      status={<ConnectorHealthText state={connection.health} />}
+      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
       actions={headerActions}
       notice={(
         <PageNotice
           refreshFailed={state.refreshFailed}
+          disconnected={disconnected}
           loadedAt={state.loadedAt}
           verification={verification}
           lastRun={connection.lastRun}
@@ -518,7 +537,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             label="Verify connection"
             variant="secondary"
             isLoading={action === "verifying"}
-            isDisabled={busy}
+            isDisabled={busy || disconnected}
             onClick={() => void verify()}
           />
         )}
@@ -526,7 +545,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         <Facts placement="page">
           <MetadataListItem label="Service account">
             {connection.serviceAccount
-              ? <MachineText>{connection.serviceAccount}</MachineText>
+              ? <Identifier value={connection.serviceAccount} label="service account" isWhole />
               : connection.credentialSource === "host_identity"
                 ? "Host metadata identity"
                 : "Key file on the server"}
@@ -536,7 +555,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
               {CREDENTIAL_LABELS[connection.credentialSource]}
             </MetadataListItem>
           )}
-          {verification?.identity && (
+          {verification?.identity && !sameAddress(verification.identity, connection.serviceAccount) && (
             <MetadataListItem label="Identity used">
               <Identifier value={verification.identity} label="identity" isWhole />
             </MetadataListItem>

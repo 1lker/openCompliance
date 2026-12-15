@@ -17236,7 +17236,7 @@
             }
           },
           "409": {
-            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "The connector is disconnected, or was disconnected while it was verified (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -23363,6 +23363,57 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/server-setup": {
+      "get": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "readConnectorServerSetup",
+        "responses": {
+          "200": {
+            "description": "The origin redirect addresses are built from, and whether the one-step cloud install set this server up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorServerSetup"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/slack": {
       "get": {
         "tags": [
@@ -25063,6 +25114,250 @@
           },
           "500": {
             "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/{provider}/settings": {
+      "get": {
+        "tags": [
+          "connector_settings::routes"
+        ],
+        "operationId": "readConnectorSettings",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "A connector the app can connect, such as datadog",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connector's connection form, where each value comes from, and whether it is turned off; secrets are never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector, or unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "connector_settings::routes"
+        ],
+        "operationId": "saveConnectorSettings",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "A connector the app can connect, such as datadog",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorSettingsSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the server loads its connectors again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is empty, too long or not one line, or the request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector, a setting outside its form, or unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server's environment sets this setting, the server has no encryption secret for a secret, or this server cannot change connectors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/{provider}/switch": {
+      "put": {
+        "tags": [
+          "connector_settings::routes"
+        ],
+        "operationId": "switchConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "A connector the app can connect, such as datadog",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Turned on or off; the server loads its connectors again when this changed anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector, or unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This server cannot change connectors",
             "content": {
               "application/json": {
                 "schema": {
@@ -65833,7 +66128,7 @@
             }
           },
           "409": {
-            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first)",
+            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84131,6 +84426,179 @@
           "setting"
         ]
       },
+      "ConnectorServerSetup": {
+        "type": "object",
+        "description": "What a connector's turn-on steps need to know about this server.",
+        "required": [
+          "access",
+          "origin",
+          "hostInstall"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hostInstall": {
+            "type": "boolean",
+            "description": "Whether the one-step cloud install set this server up (`OC_CONNECTORS` and\n`sudo opencompliance update`); otherwise it runs from hand-written Compose files."
+          },
+          "origin": {
+            "type": "string",
+            "description": "The origin the server builds its redirect addresses from, such as `https://compliance.example.com`."
+          }
+        }
+      },
+      "ConnectorSettingChange": {
+        "type": "object",
+        "description": "One field of a save: a new value, or `null` to forget the saved one.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorSettingField": {
+        "type": "object",
+        "description": "One field of a connector's connection form.",
+        "required": [
+          "key",
+          "label",
+          "hint",
+          "secret",
+          "optional",
+          "source"
+        ],
+        "properties": {
+          "hint": {
+            "type": "string",
+            "description": "One line under the field; empty when there is nothing to add."
+          },
+          "key": {
+            "type": "string",
+            "description": "The server setting it fills."
+          },
+          "label": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "A token, key or password: never sent back, only whether it is set."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ConnectorSettingSource"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current value of a non-secret setting."
+          }
+        }
+      },
+      "ConnectorSettingSource": {
+        "type": "string",
+        "description": "Where a setting's value comes from.",
+        "enum": [
+          "environment",
+          "app",
+          "unset"
+        ]
+      },
+      "ConnectorSettings": {
+        "type": "object",
+        "description": "A connector's connection form and state.",
+        "required": [
+          "access",
+          "provider",
+          "fields",
+          "turnedOff",
+          "canSaveSecrets",
+          "singleSignOn",
+          "unreadable"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canSaveSecrets": {
+            "type": "boolean",
+            "description": "The server can seal secrets (it has an encryption secret)."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorSettingField"
+            }
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the server refused the connector's settings at its last start, when it did. Names the\nsetting and what is wrong, never its value."
+          },
+          "singleSignOn": {
+            "type": "boolean",
+            "description": "The server signs people in with single sign-on, which connectors need."
+          },
+          "turnedOff": {
+            "type": "boolean",
+            "description": "An administrator turned the connector off."
+          },
+          "unreadable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Saved secrets of this connector that the server could not open at its last start."
+          }
+        }
+      },
+      "ConnectorSettingsSave": {
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorSettingChange"
+            },
+            "maxItems": 16
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorSwitch": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConnectorValidation": {
         "type": "object",
         "required": [
@@ -98455,6 +98923,7 @@
           "connector_repository_not_selected",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
+          "connector_setting_set_by_environment",
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",
@@ -104835,6 +105304,7 @@
           "credentialSource",
           "schedule",
           "health",
+          "disconnected",
           "lastRun",
           "projects"
         ],
@@ -104854,6 +105324,10 @@
                 "type": "null"
               }
             ]
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected on the Connectors screen. No scheduled run\nstarts, and Run now and Verify are refused, until it is reconnected."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
@@ -105062,7 +105536,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Null while the schedule is off."
+            "description": "Null while the schedule is off or the connector is disconnected."
           }
         }
       },

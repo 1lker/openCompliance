@@ -1,0 +1,2273 @@
+{
+  "formatVersion": 2,
+  "framework": "pci-dss",
+  "name": "PCI DSS",
+  "edition": "4.0.1",
+  "sourceEdition": "PCI DSS v4.0.1 (June 2024)",
+  "sourceNote": "Identifiers follow PCI DSS v4.0.1 (June 2024): the 12 principal requirements, Appendices A1 to A3 and their defined-approach requirements. Principal requirement and section headings follow the official headings. Each requirement's title and description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Headings longer than 160 characters are shortened. role marks requirements that apply only to service providers, multi-tenant service providers, issuers or designated entities. Consult the official source for the requirement wording, testing procedures and guidance.",
+  "licenceNote": "PCI DSS is copyrighted by the PCI Security Standards Council, LLC (PCI SSC). This pack reproduces none of its requirement text, testing procedures or guidance: requirement titles and descriptions are this project's own words. PCI DSS is a trademark of PCI SSC; this pack is not endorsed by PCI SSC.",
+  "requirements": [
+    {
+      "identifier": "1",
+      "title": "Requirement 1: Install and Maintain Network Security Controls",
+      "description": "Network security controls such as firewalls and cloud security groups that keep the cardholder data environment apart from other networks."
+    },
+    {
+      "identifier": "1.1",
+      "title": "Processes and mechanisms for installing and maintaining network security controls are defined and understood",
+      "parent": "1"
+    },
+    {
+      "identifier": "1.1.1",
+      "title": "Policies and procedures for network security controls",
+      "parent": "1.1",
+      "description": "The security policies and operational procedures for Requirement 1 (network security controls) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "1.1.2",
+      "title": "Roles and responsibilities for network security controls",
+      "parent": "1.1",
+      "description": "Who carries out the activities of Requirement 1 (network security controls) is written down, assigned and understood."
+    },
+    {
+      "identifier": "1.2",
+      "title": "Network security controls (NSCs) are configured and maintained",
+      "parent": "1"
+    },
+    {
+      "identifier": "1.2.1",
+      "title": "Configuration standards for NSC rulesets",
+      "parent": "1.2",
+      "description": "Configuration standards for network security control rulesets are written, applied and kept up to date."
+    },
+    {
+      "identifier": "1.2.2",
+      "title": "Network changes follow change control",
+      "parent": "1.2",
+      "description": "Changes to network connections and to network security control configurations are approved and managed through the change control process."
+    },
+    {
+      "identifier": "1.2.3",
+      "title": "Network diagram",
+      "parent": "1.2",
+      "description": "An accurate network diagram shows every connection between the cardholder data environment and other networks, including wireless."
+    },
+    {
+      "identifier": "1.2.4",
+      "title": "Data-flow diagram",
+      "parent": "1.2",
+      "description": "An accurate data-flow diagram shows how account data moves across systems and networks, and is updated when the environment changes."
+    },
+    {
+      "identifier": "1.2.5",
+      "title": "Allowed services, protocols and ports approved",
+      "parent": "1.2",
+      "description": "Every allowed service, protocol and port is identified, approved and has a recorded business need."
+    },
+    {
+      "identifier": "1.2.6",
+      "title": "Security features for insecure services",
+      "parent": "1.2",
+      "description": "Where an insecure service, protocol or port is allowed, extra security features are defined and in place to reduce its risk."
+    },
+    {
+      "identifier": "1.2.7",
+      "title": "Six-monthly NSC configuration review",
+      "parent": "1.2",
+      "description": "Network security control configurations are reviewed at least every six months to confirm they are still relevant and effective."
+    },
+    {
+      "identifier": "1.2.8",
+      "title": "NSC configuration files protected",
+      "parent": "1.2",
+      "description": "Network security control configuration files are protected from unauthorised access and kept consistent with the running configuration."
+    },
+    {
+      "identifier": "1.3",
+      "title": "Network access to and from the cardholder data environment is restricted",
+      "parent": "1"
+    },
+    {
+      "identifier": "1.3.1",
+      "title": "Inbound traffic to the CDE restricted",
+      "parent": "1.3",
+      "description": "Inbound traffic to the cardholder data environment is limited to what is needed, and all other traffic is denied."
+    },
+    {
+      "identifier": "1.3.2",
+      "title": "Outbound traffic from the CDE restricted",
+      "parent": "1.3",
+      "description": "Outbound traffic from the cardholder data environment is limited to what is needed, and all other traffic is denied."
+    },
+    {
+      "identifier": "1.3.3",
+      "title": "Wireless networks separated from the CDE",
+      "parent": "1.3",
+      "description": "Network security controls sit between every wireless network and the cardholder data environment."
+    },
+    {
+      "identifier": "1.4",
+      "title": "Network connections between trusted and untrusted networks are controlled",
+      "parent": "1"
+    },
+    {
+      "identifier": "1.4.1",
+      "title": "NSCs between trusted and untrusted networks",
+      "parent": "1.4",
+      "description": "Network security controls are in place between trusted and untrusted networks."
+    },
+    {
+      "identifier": "1.4.2",
+      "title": "Inbound traffic from untrusted networks restricted",
+      "parent": "1.4",
+      "description": "Inbound traffic from untrusted networks is limited to authorised, publicly accessible services and responses to traffic started from inside."
+    },
+    {
+      "identifier": "1.4.3",
+      "title": "Anti-spoofing",
+      "parent": "1.4",
+      "description": "Anti-spoofing measures detect and block forged source addresses from entering the trusted network."
+    },
+    {
+      "identifier": "1.4.4",
+      "title": "Card data stores not reachable from untrusted networks",
+      "parent": "1.4",
+      "description": "System components that store cardholder data cannot be reached directly from untrusted networks."
+    },
+    {
+      "identifier": "1.4.5",
+      "title": "Internal addressing kept private",
+      "parent": "1.4",
+      "description": "Internal IP addresses and routing information are disclosed only to authorised parties."
+    },
+    {
+      "identifier": "1.5",
+      "title": "Risks to the CDE from computing devices that are able to connect to both untrusted networks and the CDE are mitigated",
+      "parent": "1"
+    },
+    {
+      "identifier": "1.5.1",
+      "title": "Controls on devices that bridge untrusted networks and the CDE",
+      "parent": "1.5",
+      "description": "Laptops and other devices, company- or employee-owned, that connect both to untrusted networks and to the CDE have security controls people cannot turn off."
+    },
+    {
+      "identifier": "2",
+      "title": "Requirement 2: Apply Secure Configurations to All System Components",
+      "description": "Hardened, documented configurations for every system component, with vendor defaults and unneeded functions removed."
+    },
+    {
+      "identifier": "2.1",
+      "title": "Processes and mechanisms for applying secure configurations to all system components are defined and understood",
+      "parent": "2"
+    },
+    {
+      "identifier": "2.1.1",
+      "title": "Policies and procedures for secure configurations",
+      "parent": "2.1",
+      "description": "The security policies and operational procedures for Requirement 2 (secure configurations) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "2.1.2",
+      "title": "Roles and responsibilities for secure configurations",
+      "parent": "2.1",
+      "description": "Who carries out the activities of Requirement 2 (secure configurations) is written down, assigned and understood."
+    },
+    {
+      "identifier": "2.2",
+      "title": "System components are configured and managed securely",
+      "parent": "2"
+    },
+    {
+      "identifier": "2.2.1",
+      "title": "Configuration standards for system components",
+      "parent": "2.2",
+      "description": "Configuration standards that address known vulnerabilities and follow industry hardening guidance are written, applied and updated for every system component."
+    },
+    {
+      "identifier": "2.2.2",
+      "title": "Vendor default accounts managed",
+      "parent": "2.2",
+      "description": "Vendor default accounts are removed or disabled, or their default passwords are changed, before a system goes live."
+    },
+    {
+      "identifier": "2.2.3",
+      "title": "Functions with different security levels separated",
+      "parent": "2.2",
+      "description": "Primary functions that need different security levels are kept apart, or secured to the level of the most demanding one."
+    },
+    {
+      "identifier": "2.2.4",
+      "title": "Only needed services and functions enabled",
+      "parent": "2.2",
+      "description": "Only the services, protocols, daemons and functions a system needs are enabled; everything else is removed or disabled."
+    },
+    {
+      "identifier": "2.2.5",
+      "title": "Insecure services justified and secured",
+      "parent": "2.2",
+      "description": "Any insecure service, protocol or daemon that remains has a recorded business justification and extra security features."
+    },
+    {
+      "identifier": "2.2.6",
+      "title": "System security parameters set to prevent misuse",
+      "parent": "2.2",
+      "description": "System security parameters are configured to prevent misuse."
+    },
+    {
+      "identifier": "2.2.7",
+      "title": "Administrative access encrypted",
+      "parent": "2.2",
+      "description": "All non-console administrative access is encrypted with strong cryptography."
+    },
+    {
+      "identifier": "2.3",
+      "title": "Wireless environments are configured and managed securely",
+      "parent": "2"
+    },
+    {
+      "identifier": "2.3.1",
+      "title": "Wireless vendor defaults changed",
+      "parent": "2.3",
+      "description": "Wireless vendor defaults, such as keys, passwords and SNMP strings, are changed at installation or confirmed secure."
+    },
+    {
+      "identifier": "2.3.2",
+      "title": "Wireless keys changed when needed",
+      "parent": "2.3",
+      "description": "Wireless encryption keys are changed when someone who knew them leaves or when a key is suspected of compromise."
+    },
+    {
+      "identifier": "3",
+      "title": "Requirement 3: Protect Stored Account Data",
+      "description": "Keeping as little account data as possible, never keeping sensitive authentication data after authorisation, and making stored card numbers unreadable."
+    },
+    {
+      "identifier": "3.1",
+      "title": "Processes and mechanisms for protecting stored account data are defined and understood",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.1.1",
+      "title": "Policies and procedures for protecting stored account data",
+      "parent": "3.1",
+      "description": "The security policies and operational procedures for Requirement 3 (protecting stored account data) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "3.1.2",
+      "title": "Roles and responsibilities for protecting stored account data",
+      "parent": "3.1",
+      "description": "Who carries out the activities of Requirement 3 (protecting stored account data) is written down, assigned and understood."
+    },
+    {
+      "identifier": "3.2",
+      "title": "Storage of account data is kept to a minimum",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.2.1",
+      "title": "Account data retention kept to a minimum",
+      "parent": "3.2",
+      "description": "Retention and disposal rules limit how much account data is kept and for how long, and data past its retention period is securely deleted at least quarterly."
+    },
+    {
+      "identifier": "3.3",
+      "title": "Sensitive authentication data (SAD) is not stored after authorization",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.3.1",
+      "title": "No sensitive authentication data kept after authorisation",
+      "parent": "3.3",
+      "section": false,
+      "description": "Sensitive authentication data is not kept after authorisation, even if encrypted, and is unrecoverable once authorisation completes."
+    },
+    {
+      "identifier": "3.3.1.1",
+      "title": "No full track data kept",
+      "parent": "3.3.1",
+      "description": "The full contents of any magnetic-stripe track are not kept after authorisation."
+    },
+    {
+      "identifier": "3.3.1.2",
+      "title": "No card verification code kept",
+      "parent": "3.3.1",
+      "description": "The card verification code is not kept after authorisation."
+    },
+    {
+      "identifier": "3.3.1.3",
+      "title": "No PIN or PIN block kept",
+      "parent": "3.3.1",
+      "description": "The personal identification number and the PIN block are not kept after authorisation."
+    },
+    {
+      "identifier": "3.3.2",
+      "title": "Pre-authorisation SAD encrypted",
+      "parent": "3.3",
+      "description": "Sensitive authentication data stored electronically before authorisation completes is encrypted with strong cryptography."
+    },
+    {
+      "identifier": "3.3.3",
+      "title": "Issuer storage of SAD limited and protected",
+      "parent": "3.3",
+      "description": "Issuers and companies that support issuing services keep sensitive authentication data only where the business needs it, and protect it.",
+      "role": "issuer"
+    },
+    {
+      "identifier": "3.4",
+      "title": "Access to displays of full PAN and ability to copy PAN is restricted",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.4.1",
+      "title": "PAN masked when displayed",
+      "parent": "3.4",
+      "description": "Card numbers are masked when shown, so only people with a business need see more than the allowed digits."
+    },
+    {
+      "identifier": "3.4.2",
+      "title": "PAN cannot be copied over remote access",
+      "parent": "3.4",
+      "description": "Remote-access technologies stop people from copying or moving card numbers, unless they are explicitly authorised with a business need."
+    },
+    {
+      "identifier": "3.5",
+      "title": "Primary account number (PAN) is secured wherever it is stored",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.5.1",
+      "title": "PAN unreadable wherever stored",
+      "parent": "3.5",
+      "section": false,
+      "description": "Card numbers are made unreadable wherever they are stored, using keyed hashes, truncation, tokens or strong cryptography."
+    },
+    {
+      "identifier": "3.5.1.1",
+      "title": "Hashes of PAN are keyed",
+      "parent": "3.5.1",
+      "description": "Hashes used to make card numbers unreadable are keyed cryptographic hashes of the whole number, with their keys managed."
+    },
+    {
+      "identifier": "3.5.1.2",
+      "title": "Disk-level encryption only for removable media",
+      "parent": "3.5.1",
+      "description": "Disk- or partition-level encryption alone is used to make card numbers unreadable only on removable media, or together with another method."
+    },
+    {
+      "identifier": "3.5.1.3",
+      "title": "Disk-level encryption access managed separately",
+      "parent": "3.5.1",
+      "description": "Where disk-level encryption is used, its logical access is managed apart from the operating system's authentication, and its keys are protected."
+    },
+    {
+      "identifier": "3.6",
+      "title": "Cryptographic keys used to protect stored account data are secured",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.6.1",
+      "title": "Key protection procedures",
+      "parent": "3.6",
+      "section": false,
+      "description": "Procedures protect the keys that protect stored account data against disclosure and misuse."
+    },
+    {
+      "identifier": "3.6.1.1",
+      "title": "Description of the cryptographic architecture",
+      "parent": "3.6.1",
+      "description": "Service providers keep a current description of their cryptographic architecture: algorithms, protocols, keys, their strength and expiry, and where they are used.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "3.6.1.2",
+      "title": "Secret and private keys stored securely",
+      "parent": "3.6.1",
+      "description": "Secret and private keys used to protect stored account data are stored only in approved forms, such as encrypted with a key-encrypting key or inside a secure cryptographic device."
+    },
+    {
+      "identifier": "3.6.1.3",
+      "title": "Few custodians for cleartext key components",
+      "parent": "3.6.1",
+      "description": "Access to cleartext key components is limited to the fewest custodians needed."
+    },
+    {
+      "identifier": "3.6.1.4",
+      "title": "Keys stored in as few places as possible",
+      "parent": "3.6.1",
+      "description": "Keys are stored in the fewest possible locations."
+    },
+    {
+      "identifier": "3.7",
+      "title": "Where cryptography protects stored account data, key management processes and procedures covering the key lifecycle are defined and implemented",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.7.1",
+      "title": "Key generation",
+      "parent": "3.7",
+      "description": "Key management procedures cover the generation of strong keys."
+    },
+    {
+      "identifier": "3.7.2",
+      "title": "Key distribution",
+      "parent": "3.7",
+      "description": "Key management procedures cover the secure distribution of keys."
+    },
+    {
+      "identifier": "3.7.3",
+      "title": "Key storage",
+      "parent": "3.7",
+      "description": "Key management procedures cover the secure storage of keys."
+    },
+    {
+      "identifier": "3.7.4",
+      "title": "Key changes at the end of the cryptoperiod",
+      "parent": "3.7",
+      "description": "Keys are changed when their cryptoperiod ends, as defined by the vendor or key owner."
+    },
+    {
+      "identifier": "3.7.5",
+      "title": "Key retirement and replacement",
+      "parent": "3.7",
+      "description": "Keys are retired, replaced or destroyed when they are weakened, suspected of compromise, or a custodian leaves."
+    },
+    {
+      "identifier": "3.7.6",
+      "title": "Split knowledge and dual control for manual key operations",
+      "parent": "3.7",
+      "description": "Manual cleartext key operations use split knowledge and dual control."
+    },
+    {
+      "identifier": "3.7.7",
+      "title": "No unauthorised key substitution",
+      "parent": "3.7",
+      "description": "Procedures prevent keys from being substituted without authorisation."
+    },
+    {
+      "identifier": "3.7.8",
+      "title": "Key custodians acknowledge their duties",
+      "parent": "3.7",
+      "description": "Key custodians formally acknowledge that they understand and accept their responsibilities."
+    },
+    {
+      "identifier": "3.7.9",
+      "title": "Key guidance for customers",
+      "parent": "3.7",
+      "description": "Service providers that share keys with customers give them guidance on sending, storing and updating those keys securely.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "4",
+      "title": "Requirement 4: Protect Cardholder Data with Strong Cryptography During Transmission Over Open, Public Networks",
+      "description": "Encrypting card numbers whenever they travel over open, public networks or end-user messaging."
+    },
+    {
+      "identifier": "4.1",
+      "title": "Processes and mechanisms for protecting cardholder data with strong cryptography during transmission over open, public networks are defined and documented",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.1.1",
+      "title": "Policies and procedures for protecting card data in transit",
+      "parent": "4.1",
+      "description": "The security policies and operational procedures for Requirement 4 (protecting card data in transit) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "4.1.2",
+      "title": "Roles and responsibilities for protecting card data in transit",
+      "parent": "4.1",
+      "description": "Who carries out the activities of Requirement 4 (protecting card data in transit) is written down, assigned and understood."
+    },
+    {
+      "identifier": "4.2",
+      "title": "PAN is protected with strong cryptography during transmission",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.2.1",
+      "title": "Strong cryptography for PAN over public networks",
+      "parent": "4.2",
+      "section": false,
+      "description": "Strong cryptography and security protocols protect card numbers sent over open, public networks, with only trusted keys and certificates accepted."
+    },
+    {
+      "identifier": "4.2.1.1",
+      "title": "Inventory of trusted keys and certificates",
+      "parent": "4.2.1",
+      "description": "An inventory of the trusted keys and certificates used to protect card numbers in transit is kept."
+    },
+    {
+      "identifier": "4.2.1.2",
+      "title": "Wireless networks use strong cryptography",
+      "parent": "4.2.1",
+      "description": "Wireless networks that carry card numbers or connect to the CDE use industry practice for strong authentication and encryption."
+    },
+    {
+      "identifier": "4.2.2",
+      "title": "PAN protected in end-user messaging",
+      "parent": "4.2",
+      "description": "Card numbers sent through end-user messaging, such as email or chat, are protected with strong cryptography."
+    },
+    {
+      "identifier": "5",
+      "title": "Requirement 5: Protect All Systems and Networks from Malicious Software",
+      "description": "Anti-malware on systems at risk, kept current and monitored, and protection against phishing."
+    },
+    {
+      "identifier": "5.1",
+      "title": "Processes and mechanisms for protecting all systems and networks from malicious software are defined and understood",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.1.1",
+      "title": "Policies and procedures for malware protection",
+      "parent": "5.1",
+      "description": "The security policies and operational procedures for Requirement 5 (malware protection) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "5.1.2",
+      "title": "Roles and responsibilities for malware protection",
+      "parent": "5.1",
+      "description": "Who carries out the activities of Requirement 5 (malware protection) is written down, assigned and understood."
+    },
+    {
+      "identifier": "5.2",
+      "title": "Malicious software (malware) is prevented, or detected and addressed",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.2.1",
+      "title": "Anti-malware on systems at risk",
+      "parent": "5.2",
+      "description": "Anti-malware is deployed on every system component, except those a periodic evaluation finds not at risk."
+    },
+    {
+      "identifier": "5.2.2",
+      "title": "Anti-malware detects and handles all known malware",
+      "parent": "5.2",
+      "description": "The anti-malware solution detects all known types of malware and removes, blocks or contains them."
+    },
+    {
+      "identifier": "5.2.3",
+      "title": "Systems not at risk evaluated periodically",
+      "parent": "5.2",
+      "section": false,
+      "description": "Systems not considered at risk from malware are evaluated periodically to confirm they still are not."
+    },
+    {
+      "identifier": "5.2.3.1",
+      "title": "Frequency of evaluations set by risk analysis",
+      "parent": "5.2.3",
+      "description": "How often systems not at risk are evaluated is set in a targeted risk analysis."
+    },
+    {
+      "identifier": "5.3",
+      "title": "Anti-malware mechanisms and processes are active, maintained, and monitored",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.3.1",
+      "title": "Anti-malware kept current",
+      "parent": "5.3",
+      "description": "The anti-malware solution is kept current through automatic updates."
+    },
+    {
+      "identifier": "5.3.2",
+      "title": "Anti-malware scans or continuous analysis",
+      "parent": "5.3",
+      "section": false,
+      "description": "The anti-malware solution runs periodic and real-time scans, or continuous behavioural analysis of systems and processes."
+    },
+    {
+      "identifier": "5.3.2.1",
+      "title": "Frequency of periodic scans set by risk analysis",
+      "parent": "5.3.2",
+      "description": "Where periodic scans are used, their frequency is set in a targeted risk analysis."
+    },
+    {
+      "identifier": "5.3.3",
+      "title": "Removable media scanned",
+      "parent": "5.3",
+      "description": "Removable electronic media is scanned automatically when inserted, connected or mounted, or continuously analysed."
+    },
+    {
+      "identifier": "5.3.4",
+      "title": "Anti-malware logs kept",
+      "parent": "5.3",
+      "description": "Audit logs of the anti-malware solution are enabled and kept as Requirement 10.5.1 says."
+    },
+    {
+      "identifier": "5.3.5",
+      "title": "Users cannot turn off anti-malware",
+      "parent": "5.3",
+      "description": "Users cannot disable or change anti-malware unless management authorises it case by case for a limited time."
+    },
+    {
+      "identifier": "5.4",
+      "title": "Anti-phishing mechanisms protect users against phishing attacks",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.4.1",
+      "title": "Protection against phishing",
+      "parent": "5.4",
+      "description": "Processes and automated mechanisms detect phishing attacks and protect people against them."
+    },
+    {
+      "identifier": "6",
+      "title": "Requirement 6: Develop and Maintain Secure Systems and Software",
+      "description": "Secure development of bespoke software, timely patching, protection of public web applications and payment pages, and controlled changes."
+    },
+    {
+      "identifier": "6.1",
+      "title": "Processes and mechanisms for developing and maintaining secure systems and software are defined and understood",
+      "parent": "6"
+    },
+    {
+      "identifier": "6.1.1",
+      "title": "Policies and procedures for secure systems and software",
+      "parent": "6.1",
+      "description": "The security policies and operational procedures for Requirement 6 (secure systems and software) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "6.1.2",
+      "title": "Roles and responsibilities for secure systems and software",
+      "parent": "6.1",
+      "description": "Who carries out the activities of Requirement 6 (secure systems and software) is written down, assigned and understood."
+    },
+    {
+      "identifier": "6.2",
+      "title": "Bespoke and custom software are developed securely",
+      "parent": "6"
+    },
+    {
+      "identifier": "6.2.1",
+      "title": "Bespoke software developed securely",
+      "parent": "6.2",
+      "description": "Bespoke and custom software is developed securely, following industry standards, with security considered at every stage of the life cycle."
+    },
+    {
+      "identifier": "6.2.2",
+      "title": "Annual secure development training",
+      "parent": "6.2",
+      "description": "Developers of bespoke and custom software are trained in secure coding at least every 12 months."
+    },
+    {
+      "identifier": "6.2.3",
+      "title": "Code reviewed before release",
+      "parent": "6.2",
+      "section": false,
+      "description": "Bespoke and custom software is reviewed before release to find and fix coding vulnerabilities."
+    },
+    {
+      "identifier": "6.2.3.1",
+      "title": "Manual code reviews by someone other than the author",
+      "parent": "6.2.3",
+      "description": "Manual code reviews are done by someone other than the author who knows secure coding, and approved by management before release."
+    },
+    {
+      "identifier": "6.2.4",
+      "title": "Techniques to prevent common software attacks",
+      "parent": "6.2",
+      "description": "Software engineering techniques prevent or reduce common attacks, such as injection, attacks on data and access control, and business-logic abuse."
+    },
+    {
+      "identifier": "6.3",
+      "title": "Security vulnerabilities are identified and addressed",
+      "parent": "6"
+    },
+    {
+      "identifier": "6.3.1",
+      "title": "Vulnerabilities identified and risk-ranked",
+      "parent": "6.3",
+      "description": "New security vulnerabilities are identified from trusted sources and given a risk ranking."
+    },
+    {
+      "identifier": "6.3.2",
+      "title": "Inventory of bespoke software and components",
+      "parent": "6.3",
+      "description": "An inventory of bespoke and custom software and the third-party components in it is kept, to manage their vulnerabilities and patches."
+    },
+    {
+      "identifier": "6.3.3",
+      "title": "Security patches installed in time",
+      "parent": "6.3",
+      "description": "Security patches are installed in time; critical ones within one month of release."
+    },
+    {
+      "identifier": "6.4",
+      "title": "Public-facing web applications are protected against attacks",
+      "parent": "6"
+    },
+    {
+      "identifier": "6.4.1",
+      "title": "Public web applications protected (earlier option)",
+      "parent": "6.4",
+      "description": "Public-facing web applications are protected by regular vulnerability assessments or an automated attack-prevention solution; superseded by 6.4.2."
+    },
+    {
+      "identifier": "6.4.2",
+      "title": "Automated protection for public web applications",
+      "parent": "6.4",
+      "description": "An automated technical solution in front of public-facing web applications continually detects and prevents web-based attacks."
+    },
+    {
+      "identifier": "6.4.3",
+      "title": "Payment page scripts managed",
+      "parent": "6.4",
+      "description": "Every script on payment pages loaded in the consumer's browser is authorised, its integrity is assured, and an inventory with justifications is kept."
+    },
+    {
+      "identifier": "6.5",
+      "title": "Changes to all system components are managed securely",
+      "parent": "6"
+    },
+    {
+      "identifier": "6.5.1",
+      "title": "Change procedures for system components",
+      "parent": "6.5",
+      "description": "Changes to production systems follow procedures covering the reason, security impact, approval, testing and back-out."
+    },
+    {
+      "identifier": "6.5.2",
+      "title": "PCI DSS requirements confirmed after significant change",
+      "parent": "6.5",
+      "description": "After a significant change, the PCI DSS requirements it affects are confirmed in place and documentation is updated."
+    },
+    {
+      "identifier": "6.5.3",
+      "title": "Pre-production separated from production",
+      "parent": "6.5",
+      "description": "Pre-production environments are separated from production, with access controls that enforce it."
+    },
+    {
+      "identifier": "6.5.4",
+      "title": "Duties separated between production and pre-production",
+      "parent": "6.5",
+      "description": "Roles and functions are separated between production and pre-production, so only reviewed and approved changes reach production."
+    },
+    {
+      "identifier": "6.5.5",
+      "title": "No live card numbers in pre-production",
+      "parent": "6.5",
+      "description": "Live card numbers are not used in pre-production unless that environment is in the CDE and protected accordingly."
+    },
+    {
+      "identifier": "6.5.6",
+      "title": "Test data removed before go-live",
+      "parent": "6.5",
+      "description": "Test data and test accounts are removed before a system goes into production."
+    },
+    {
+      "identifier": "7",
+      "title": "Requirement 7: Restrict Access to System Components and Cardholder Data by Business Need to Know",
+      "description": "Giving people and accounts only the access their job needs, through an access control system that denies by default."
+    },
+    {
+      "identifier": "7.1",
+      "title": "Processes and mechanisms for restricting access to system components and cardholder data by business need to know are defined and understood",
+      "parent": "7"
+    },
+    {
+      "identifier": "7.1.1",
+      "title": "Policies and procedures for access by need to know",
+      "parent": "7.1",
+      "description": "The security policies and operational procedures for Requirement 7 (access by need to know) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "7.1.2",
+      "title": "Roles and responsibilities for access by need to know",
+      "parent": "7.1",
+      "description": "Who carries out the activities of Requirement 7 (access by need to know) is written down, assigned and understood."
+    },
+    {
+      "identifier": "7.2",
+      "title": "Access to system components and data is appropriately defined and assigned",
+      "parent": "7"
+    },
+    {
+      "identifier": "7.2.1",
+      "title": "Access control model defined",
+      "parent": "7.2",
+      "description": "An access control model defines access by business need, covering every system component and data resource."
+    },
+    {
+      "identifier": "7.2.2",
+      "title": "Access by job function and least privilege",
+      "parent": "7.2",
+      "description": "Access, including for privileged users, is assigned by job classification and function, with the least privileges needed."
+    },
+    {
+      "identifier": "7.2.3",
+      "title": "Privileges approved",
+      "parent": "7.2",
+      "description": "Required privileges are approved by authorised personnel."
+    },
+    {
+      "identifier": "7.2.4",
+      "title": "Six-monthly user access review",
+      "parent": "7.2",
+      "description": "All user accounts and their privileges, including third-party and vendor accounts, are reviewed at least every six months."
+    },
+    {
+      "identifier": "7.2.5",
+      "title": "Least privilege for application and system accounts",
+      "parent": "7.2",
+      "section": false,
+      "description": "Application and system accounts get only the access needed for their function."
+    },
+    {
+      "identifier": "7.2.5.1",
+      "title": "Application and system account access reviewed",
+      "parent": "7.2.5",
+      "description": "Access by application and system accounts is reviewed periodically, at a frequency set in a targeted risk analysis."
+    },
+    {
+      "identifier": "7.2.6",
+      "title": "Queries of stored card data restricted",
+      "parent": "7.2",
+      "description": "Only the responsible administrators can query repositories of stored cardholder data directly; others use applications with programmatic controls."
+    },
+    {
+      "identifier": "7.3",
+      "title": "Access to system components and data is managed via an access control system(s)",
+      "parent": "7"
+    },
+    {
+      "identifier": "7.3.1",
+      "title": "Access control system by need to know",
+      "parent": "7.3",
+      "description": "An access control system restricts access by need to know and covers every system component."
+    },
+    {
+      "identifier": "7.3.2",
+      "title": "Access control system enforces permissions",
+      "parent": "7.3",
+      "description": "The access control system enforces the permissions assigned by job classification and function."
+    },
+    {
+      "identifier": "7.3.3",
+      "title": "Deny all by default",
+      "parent": "7.3",
+      "description": "The access control system denies all access by default."
+    },
+    {
+      "identifier": "8",
+      "title": "Requirement 8: Identify Users and Authenticate Access to System Components",
+      "description": "Unique IDs, strong authentication and multi-factor authentication for access to system components and the cardholder data environment."
+    },
+    {
+      "identifier": "8.1",
+      "title": "Processes and mechanisms for identifying users and authenticating access to system components are defined and understood",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.1.1",
+      "title": "Policies and procedures for identification and authentication",
+      "parent": "8.1",
+      "description": "The security policies and operational procedures for Requirement 8 (identification and authentication) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "8.1.2",
+      "title": "Roles and responsibilities for identification and authentication",
+      "parent": "8.1",
+      "description": "Who carries out the activities of Requirement 8 (identification and authentication) is written down, assigned and understood."
+    },
+    {
+      "identifier": "8.2",
+      "title": "User identification and related accounts for users and administrators are strictly managed throughout an account's lifecycle",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.2.1",
+      "title": "Unique ID for every user",
+      "parent": "8.2",
+      "description": "Every user gets a unique ID before being allowed access to system components or cardholder data."
+    },
+    {
+      "identifier": "8.2.2",
+      "title": "Shared accounts only by exception",
+      "parent": "8.2",
+      "description": "Group, shared or generic accounts are used only when necessary, by exception, and tied to an individual whenever used."
+    },
+    {
+      "identifier": "8.2.3",
+      "title": "Unique credentials per customer premises",
+      "parent": "8.2",
+      "description": "Service providers with remote access to customer premises use unique authentication factors for each customer.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "8.2.4",
+      "title": "User ID changes authorised",
+      "parent": "8.2",
+      "description": "Adding, deleting and changing user IDs, credentials and other identifier objects is authorised and limited to what was approved."
+    },
+    {
+      "identifier": "8.2.5",
+      "title": "Leavers' access revoked immediately",
+      "parent": "8.2",
+      "description": "Access for terminated users is revoked immediately."
+    },
+    {
+      "identifier": "8.2.6",
+      "title": "Inactive accounts disabled within 90 days",
+      "parent": "8.2",
+      "description": "User accounts inactive for 90 days are removed or disabled."
+    },
+    {
+      "identifier": "8.2.7",
+      "title": "Third-party remote access accounts managed",
+      "parent": "8.2",
+      "description": "Accounts third parties use for remote access are enabled only when needed, monitored, and disabled when not in use."
+    },
+    {
+      "identifier": "8.2.8",
+      "title": "Re-authentication after 15 minutes idle",
+      "parent": "8.2",
+      "description": "A session idle for more than 15 minutes requires the user to authenticate again."
+    },
+    {
+      "identifier": "8.3",
+      "title": "Strong authentication for users and administrators is established and managed",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.3.1",
+      "title": "Every user access authenticated",
+      "parent": "8.3",
+      "description": "All user and administrator access is authenticated with at least one factor: something known, something held or something the user is."
+    },
+    {
+      "identifier": "8.3.2",
+      "title": "Authentication factors protected in transit and storage",
+      "parent": "8.3",
+      "description": "Strong cryptography makes authentication factors unreadable while they are sent and stored."
+    },
+    {
+      "identifier": "8.3.3",
+      "title": "Identity verified before changing a factor",
+      "parent": "8.3",
+      "description": "A user's identity is verified before their authentication factor is changed."
+    },
+    {
+      "identifier": "8.3.4",
+      "title": "Failed login attempts limited",
+      "parent": "8.3",
+      "description": "Invalid login attempts are limited, with a lockout after no more than 10 tries lasting at least 30 minutes or until identity is confirmed."
+    },
+    {
+      "identifier": "8.3.5",
+      "title": "First-use passwords unique and changed",
+      "parent": "8.3",
+      "description": "Passwords set or reset for first use are unique per user and must be changed right after the first use."
+    },
+    {
+      "identifier": "8.3.6",
+      "title": "Password length and complexity",
+      "parent": "8.3",
+      "description": "Passwords used as an authentication factor are at least 12 characters, or 8 where the system cannot do 12, and contain letters and numbers."
+    },
+    {
+      "identifier": "8.3.7",
+      "title": "No reuse of recent passwords",
+      "parent": "8.3",
+      "description": "A new password cannot be the same as any of the last four."
+    },
+    {
+      "identifier": "8.3.8",
+      "title": "Authentication guidance for users",
+      "parent": "8.3",
+      "description": "Authentication policies and procedures are written and given to all users, with guidance on choosing and protecting factors."
+    },
+    {
+      "identifier": "8.3.9",
+      "title": "Password-only access changed or analysed",
+      "parent": "8.3",
+      "description": "Where a password is the only factor, it is changed at least every 90 days or the account's security posture is analysed dynamically."
+    },
+    {
+      "identifier": "8.3.10",
+      "title": "Password guidance for customer users",
+      "parent": "8.3",
+      "section": false,
+      "description": "Service providers whose customers log in with passwords alone tell them to change passwords periodically.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "8.3.10.1",
+      "title": "Customer passwords changed or analysed",
+      "parent": "8.3.10",
+      "description": "Service providers make customer users' only-factor passwords change at least every 90 days, or analyse account posture dynamically.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "8.3.11",
+      "title": "Physical and logical tokens kept individual",
+      "parent": "8.3",
+      "description": "Physical or logical security tokens, smart cards or certificates are assigned to one user and cannot be used by others."
+    },
+    {
+      "identifier": "8.4",
+      "title": "Multi-factor authentication (MFA) is implemented to secure access into the CDE",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.4.1",
+      "title": "MFA for administrative access into the CDE",
+      "parent": "8.4",
+      "description": "Multi-factor authentication is used for all non-console administrative access into the cardholder data environment."
+    },
+    {
+      "identifier": "8.4.2",
+      "title": "MFA for all access into the CDE",
+      "parent": "8.4",
+      "description": "Multi-factor authentication is used for all access into the cardholder data environment."
+    },
+    {
+      "identifier": "8.4.3",
+      "title": "MFA for remote network access",
+      "parent": "8.4",
+      "description": "Multi-factor authentication is used for all remote network access from outside the entity's network that could reach the CDE."
+    },
+    {
+      "identifier": "8.5",
+      "title": "Multi-factor authentication (MFA) systems are configured to prevent misuse",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.5.1",
+      "title": "MFA systems resist misuse",
+      "parent": "8.5",
+      "description": "MFA systems resist replay, cannot be bypassed without a documented exception, use at least two different factor types and grant access only when all factors succeed."
+    },
+    {
+      "identifier": "8.6",
+      "title": "Use of application and system accounts and associated authentication factors is strictly managed",
+      "parent": "8"
+    },
+    {
+      "identifier": "8.6.1",
+      "title": "Interactive use of system accounts managed",
+      "parent": "8.6",
+      "description": "Interactive login with system or application accounts is prevented unless needed, time-limited, approved and tied to an individual."
+    },
+    {
+      "identifier": "8.6.2",
+      "title": "No hard-coded passwords for system accounts",
+      "parent": "8.6",
+      "description": "Passwords and passphrases of application and system accounts that can be used interactively are not hard-coded in scripts, files or source code."
+    },
+    {
+      "identifier": "8.6.3",
+      "title": "System account passwords protected",
+      "parent": "8.6",
+      "description": "Passwords of application and system accounts are protected against misuse: changed periodically as a risk analysis sets and complex enough for that frequency."
+    },
+    {
+      "identifier": "9",
+      "title": "Requirement 9: Restrict Physical Access to Cardholder Data",
+      "description": "Physical security of facilities, media and payment terminals that hold or handle cardholder data."
+    },
+    {
+      "identifier": "9.1",
+      "title": "Processes and mechanisms for restricting physical access to cardholder data are defined and understood",
+      "parent": "9"
+    },
+    {
+      "identifier": "9.1.1",
+      "title": "Policies and procedures for physical access",
+      "parent": "9.1",
+      "description": "The security policies and operational procedures for Requirement 9 (physical access) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "9.1.2",
+      "title": "Roles and responsibilities for physical access",
+      "parent": "9.1",
+      "description": "Who carries out the activities of Requirement 9 (physical access) is written down, assigned and understood."
+    },
+    {
+      "identifier": "9.2",
+      "title": "Physical access controls manage entry into facilities and systems containing cardholder data",
+      "parent": "9"
+    },
+    {
+      "identifier": "9.2.1",
+      "title": "Facility entry controls",
+      "parent": "9.2",
+      "section": false,
+      "description": "Facility entry controls restrict physical access to systems in the cardholder data environment."
+    },
+    {
+      "identifier": "9.2.1.1",
+      "title": "Entry to sensitive areas monitored",
+      "parent": "9.2.1",
+      "description": "Individual entry to sensitive areas is monitored with cameras or access control mechanisms, reviewed and kept for at least three months."
+    },
+    {
+      "identifier": "9.2.2",
+      "title": "Public network jacks restricted",
+      "parent": "9.2",
+      "description": "Physical or logical controls restrict the use of network jacks in publicly accessible areas."
+    },
+    {
+      "identifier": "9.2.3",
+      "title": "Network hardware physically protected",
+      "parent": "9.2",
+      "description": "Physical access to wireless access points, gateways, networking and communications hardware and telecommunication lines is restricted."
+    },
+    {
+      "identifier": "9.2.4",
+      "title": "Consoles in sensitive areas locked",
+      "parent": "9.2",
+      "description": "Consoles in sensitive areas are locked when not in use."
+    },
+    {
+      "identifier": "9.3",
+      "title": "Physical access for personnel and visitors is authorized and managed",
+      "parent": "9"
+    },
+    {
+      "identifier": "9.3.1",
+      "title": "Personnel physical access authorised",
+      "parent": "9.3",
+      "section": false,
+      "description": "Procedures authorise and manage personnel physical access to the CDE, including how personnel are identified."
+    },
+    {
+      "identifier": "9.3.1.1",
+      "title": "Access to sensitive areas controlled and revoked",
+      "parent": "9.3.1",
+      "description": "Personnel access to sensitive areas is authorised by job function and revoked on termination, with physical keys and badges returned or disabled."
+    },
+    {
+      "identifier": "9.3.2",
+      "title": "Visitor access authorised",
+      "parent": "9.3",
+      "description": "Procedures authorise and manage visitor access to the CDE: visitors are authorised, escorted and wear identifying badges that expire."
+    },
+    {
+      "identifier": "9.3.3",
+      "title": "Visitor badges returned",
+      "parent": "9.3",
+      "description": "Visitor badges or identification are surrendered or deactivated before visitors leave or on expiry."
+    },
+    {
+      "identifier": "9.3.4",
+      "title": "Visitor log",
+      "parent": "9.3",
+      "description": "A visitor log records physical access to the facility and sensitive areas and is kept for at least three months."
+    },
+    {
+      "identifier": "9.4",
+      "title": "Media with cardholder data is securely stored, accessed, distributed, and destroyed",
+      "parent": "9"
+    },
+    {
+      "identifier": "9.4.1",
+      "title": "Media with card data secured",
+      "parent": "9.4",
+      "section": false,
+      "description": "All media with cardholder data is physically secured."
+    },
+    {
+      "identifier": "9.4.1.1",
+      "title": "Offline backups stored securely",
+      "parent": "9.4.1",
+      "description": "Offline media backups with cardholder data are stored in a secure location."
+    },
+    {
+      "identifier": "9.4.1.2",
+      "title": "Backup location reviewed yearly",
+      "parent": "9.4.1",
+      "description": "The security of the offline backup location is reviewed at least every 12 months."
+    },
+    {
+      "identifier": "9.4.2",
+      "title": "Media classified",
+      "parent": "9.4",
+      "description": "All media with cardholder data is classified by the sensitivity of the data."
+    },
+    {
+      "identifier": "9.4.3",
+      "title": "Media sent off site secured",
+      "parent": "9.4",
+      "description": "Media with cardholder data sent outside the facility is secured, logged and sent by secure courier or tracked delivery."
+    },
+    {
+      "identifier": "9.4.4",
+      "title": "Management approves media leaving the facility",
+      "parent": "9.4",
+      "description": "Management approves all media with cardholder data that is moved outside the facility."
+    },
+    {
+      "identifier": "9.4.5",
+      "title": "Inventory of electronic media",
+      "parent": "9.4",
+      "section": false,
+      "description": "Inventory logs are kept of all electronic media with cardholder data."
+    },
+    {
+      "identifier": "9.4.5.1",
+      "title": "Yearly media inventory",
+      "parent": "9.4.5",
+      "description": "Inventories of electronic media with cardholder data are carried out at least every 12 months."
+    },
+    {
+      "identifier": "9.4.6",
+      "title": "Hard-copy media destroyed",
+      "parent": "9.4",
+      "description": "Hard-copy materials with cardholder data are destroyed when no longer needed, so the data cannot be reconstructed."
+    },
+    {
+      "identifier": "9.4.7",
+      "title": "Electronic media destroyed",
+      "parent": "9.4",
+      "description": "Electronic media with cardholder data is destroyed, or the data made unrecoverable, when no longer needed."
+    },
+    {
+      "identifier": "9.5",
+      "title": "Point of interaction (POI) devices are protected from tampering and unauthorized substitution",
+      "parent": "9"
+    },
+    {
+      "identifier": "9.5.1",
+      "title": "POI devices protected",
+      "parent": "9.5",
+      "section": false,
+      "description": "Point-of-interaction devices that capture card data are protected from tampering and unauthorised substitution."
+    },
+    {
+      "identifier": "9.5.1.1",
+      "title": "List of POI devices",
+      "parent": "9.5.1",
+      "description": "An up-to-date list of point-of-interaction devices is kept, with make, model, location and serial number."
+    },
+    {
+      "identifier": "9.5.1.2",
+      "title": "POI devices inspected",
+      "parent": "9.5.1",
+      "section": false,
+      "description": "Point-of-interaction device surfaces are inspected periodically for tampering and substitution."
+    },
+    {
+      "identifier": "9.5.1.2.1",
+      "title": "Inspection frequency set by risk analysis",
+      "parent": "9.5.1.2",
+      "description": "How often point-of-interaction devices are inspected is set in a targeted risk analysis."
+    },
+    {
+      "identifier": "9.5.1.3",
+      "title": "Staff trained to spot tampering",
+      "parent": "9.5.1",
+      "description": "Staff in point-of-interaction environments are trained to spot attempted tampering or replacement of devices."
+    },
+    {
+      "identifier": "10",
+      "title": "Requirement 10: Log and Monitor All Access to System Components and Cardholder Data",
+      "description": "Audit logs on every system component, protected, reviewed, retained and time-synchronised, and alerts when security controls fail."
+    },
+    {
+      "identifier": "10.1",
+      "title": "Processes and mechanisms for logging and monitoring all access to system components and cardholder data are defined and documented",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.1.1",
+      "title": "Policies and procedures for logging and monitoring",
+      "parent": "10.1",
+      "description": "The security policies and operational procedures for Requirement 10 (logging and monitoring) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "10.1.2",
+      "title": "Roles and responsibilities for logging and monitoring",
+      "parent": "10.1",
+      "description": "Who carries out the activities of Requirement 10 (logging and monitoring) is written down, assigned and understood."
+    },
+    {
+      "identifier": "10.2",
+      "title": "Audit logs are implemented to support the detection of anomalies and suspicious activity, and the forensic analysis of events",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.2.1",
+      "title": "Audit logs enabled",
+      "parent": "10.2",
+      "section": false,
+      "description": "Audit logs are enabled and active for all system components and cardholder data."
+    },
+    {
+      "identifier": "10.2.1.1",
+      "title": "Access to card data logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture all individual user access to cardholder data."
+    },
+    {
+      "identifier": "10.2.1.2",
+      "title": "Administrative actions logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture all actions taken by anyone with administrative access."
+    },
+    {
+      "identifier": "10.2.1.3",
+      "title": "Access to audit logs logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture all access to audit logs."
+    },
+    {
+      "identifier": "10.2.1.4",
+      "title": "Failed access attempts logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture invalid logical access attempts."
+    },
+    {
+      "identifier": "10.2.1.5",
+      "title": "Credential changes logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture changes to identification and authentication credentials."
+    },
+    {
+      "identifier": "10.2.1.6",
+      "title": "Audit log start and stop logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture the initialisation, start, stop and pause of audit logs."
+    },
+    {
+      "identifier": "10.2.1.7",
+      "title": "System-level object changes logged",
+      "parent": "10.2.1",
+      "description": "Audit logs capture the creation and deletion of system-level objects."
+    },
+    {
+      "identifier": "10.2.2",
+      "title": "Details recorded for each event",
+      "parent": "10.2",
+      "description": "Each logged event records the user, event type, date and time, success or failure, origin and the affected data or resource."
+    },
+    {
+      "identifier": "10.3",
+      "title": "Audit logs are protected from destruction and unauthorized modifications",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.3.1",
+      "title": "Read access to audit logs limited",
+      "parent": "10.3",
+      "description": "Read access to audit log files is limited to those with a job-related need."
+    },
+    {
+      "identifier": "10.3.2",
+      "title": "Audit logs protected from change",
+      "parent": "10.3",
+      "description": "Audit log files are protected from modification."
+    },
+    {
+      "identifier": "10.3.3",
+      "title": "Audit logs backed up centrally",
+      "parent": "10.3",
+      "description": "Audit log files, including those of external-facing technologies, are promptly backed up to a secure, central, internal log server or other hard-to-modify media."
+    },
+    {
+      "identifier": "10.3.4",
+      "title": "Change detection on audit logs",
+      "parent": "10.3",
+      "description": "File integrity monitoring or change detection on audit logs alerts when existing log data is changed."
+    },
+    {
+      "identifier": "10.4",
+      "title": "Audit logs are reviewed to identify anomalies or suspicious activity",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.4.1",
+      "title": "Daily review of security logs",
+      "parent": "10.4",
+      "section": false,
+      "description": "Security events and the logs of systems that handle cardholder data or perform security functions are reviewed at least daily."
+    },
+    {
+      "identifier": "10.4.1.1",
+      "title": "Automated log review",
+      "parent": "10.4.1",
+      "description": "Automated mechanisms perform the audit log reviews."
+    },
+    {
+      "identifier": "10.4.2",
+      "title": "Periodic review of other logs",
+      "parent": "10.4",
+      "section": false,
+      "description": "Logs of all other system components are reviewed periodically."
+    },
+    {
+      "identifier": "10.4.2.1",
+      "title": "Review frequency set by risk analysis",
+      "parent": "10.4.2",
+      "description": "How often the logs of other system components are reviewed is set in a targeted risk analysis."
+    },
+    {
+      "identifier": "10.4.3",
+      "title": "Exceptions and anomalies addressed",
+      "parent": "10.4",
+      "description": "Exceptions and anomalies found in log reviews are addressed."
+    },
+    {
+      "identifier": "10.5",
+      "title": "Audit log history is retained and available for analysis",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.5.1",
+      "title": "Log history kept for 12 months",
+      "parent": "10.5",
+      "description": "Audit log history is kept for at least 12 months, with the latest three months immediately available."
+    },
+    {
+      "identifier": "10.6",
+      "title": "Time-synchronization mechanisms support consistent time settings across all systems",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.6.1",
+      "title": "Clocks synchronised",
+      "parent": "10.6",
+      "description": "System clocks are synchronised using time-synchronisation technology."
+    },
+    {
+      "identifier": "10.6.2",
+      "title": "Correct and consistent time",
+      "parent": "10.6",
+      "description": "Systems are configured to get correct and consistent time from designated time servers."
+    },
+    {
+      "identifier": "10.6.3",
+      "title": "Time settings protected",
+      "parent": "10.6",
+      "description": "Time-synchronisation settings and data are protected and changes to them are logged."
+    },
+    {
+      "identifier": "10.7",
+      "title": "Failures of critical security control systems are detected, reported, and responded to promptly",
+      "parent": "10"
+    },
+    {
+      "identifier": "10.7.1",
+      "title": "Security control failures detected (service providers)",
+      "parent": "10.7",
+      "description": "Service providers detect, alert on and promptly address failures of critical security control systems.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "10.7.2",
+      "title": "Security control failures detected",
+      "parent": "10.7",
+      "description": "Failures of critical security control systems are detected, alerted on and promptly addressed."
+    },
+    {
+      "identifier": "10.7.3",
+      "title": "Security control failures responded to",
+      "parent": "10.7",
+      "description": "Failures of critical security control systems are responded to promptly: restored, cause identified and fixed, and the period of failure assessed."
+    },
+    {
+      "identifier": "11",
+      "title": "Requirement 11: Test Security of Systems and Networks Regularly",
+      "description": "Wireless checks, vulnerability scans, penetration tests, intrusion and change detection, and payment page tamper detection."
+    },
+    {
+      "identifier": "11.1",
+      "title": "Processes and mechanisms for regularly testing security of systems and networks are defined and understood",
+      "parent": "11"
+    },
+    {
+      "identifier": "11.1.1",
+      "title": "Policies and procedures for security testing",
+      "parent": "11.1",
+      "description": "The security policies and operational procedures for Requirement 11 (security testing) are written down, kept current, in use and known to everyone they affect."
+    },
+    {
+      "identifier": "11.1.2",
+      "title": "Roles and responsibilities for security testing",
+      "parent": "11.1",
+      "description": "Who carries out the activities of Requirement 11 (security testing) is written down, assigned and understood."
+    },
+    {
+      "identifier": "11.2",
+      "title": "Wireless access points are identified and monitored, and unauthorized wireless access points are addressed",
+      "parent": "11"
+    },
+    {
+      "identifier": "11.2.1",
+      "title": "Wireless access points tested",
+      "parent": "11.2",
+      "description": "Authorised and unauthorised wireless access points are managed, with testing at least every three months and alerts on unauthorised ones."
+    },
+    {
+      "identifier": "11.2.2",
+      "title": "Inventory of authorised wireless access points",
+      "parent": "11.2",
+      "description": "An inventory of authorised wireless access points is kept with a business justification."
+    },
+    {
+      "identifier": "11.3",
+      "title": "External and internal vulnerabilities are regularly identified, prioritized, and addressed",
+      "parent": "11"
+    },
+    {
+      "identifier": "11.3.1",
+      "title": "Quarterly internal vulnerability scans",
+      "parent": "11.3",
+      "section": false,
+      "description": "Internal vulnerability scans run at least every three months; high-risk and critical findings are fixed and rescanned."
+    },
+    {
+      "identifier": "11.3.1.1",
+      "title": "Other vulnerabilities managed",
+      "parent": "11.3.1",
+      "description": "Vulnerabilities that are not high-risk or critical are addressed at a frequency set in a targeted risk analysis."
+    },
+    {
+      "identifier": "11.3.1.2",
+      "title": "Authenticated internal scans",
+      "parent": "11.3.1",
+      "description": "Internal vulnerability scans are authenticated, with enough privileges to test the systems properly."
+    },
+    {
+      "identifier": "11.3.1.3",
+      "title": "Internal scans after significant change",
+      "parent": "11.3.1",
+      "description": "Internal vulnerability scans are run after any significant change, and high-risk and critical findings fixed."
+    },
+    {
+      "identifier": "11.3.2",
+      "title": "Quarterly ASV external scans",
+      "parent": "11.3",
+      "section": false,
+      "description": "External vulnerability scans are done at least every three months by a PCI SSC Approved Scanning Vendor, until a passing scan is obtained."
+    },
+    {
+      "identifier": "11.3.2.1",
+      "title": "External scans after significant change",
+      "parent": "11.3.2",
+      "description": "External vulnerability scans are run after any significant change, and findings fixed."
+    },
+    {
+      "identifier": "11.4",
+      "title": "External and internal penetration testing is regularly performed, and exploitable vulnerabilities and security weaknesses are corrected",
+      "parent": "11"
+    },
+    {
+      "identifier": "11.4.1",
+      "title": "Penetration testing methodology",
+      "parent": "11.4",
+      "description": "A penetration testing methodology is defined, documented and followed, covering the CDE perimeter, critical systems and both network and application layers."
+    },
+    {
+      "identifier": "11.4.2",
+      "title": "Yearly internal penetration test",
+      "parent": "11.4",
+      "description": "Internal penetration testing is done at least every 12 months and after significant changes, by a qualified, independent tester."
+    },
+    {
+      "identifier": "11.4.3",
+      "title": "Yearly external penetration test",
+      "parent": "11.4",
+      "description": "External penetration testing is done at least every 12 months and after significant changes, by a qualified, independent tester."
+    },
+    {
+      "identifier": "11.4.4",
+      "title": "Penetration test findings fixed",
+      "parent": "11.4",
+      "description": "Exploitable vulnerabilities and weaknesses found in penetration tests are corrected and the fixes verified by retesting."
+    },
+    {
+      "identifier": "11.4.5",
+      "title": "Segmentation tested yearly",
+      "parent": "11.4",
+      "description": "Where segmentation reduces scope, its controls are tested at least every 12 months and after changes."
+    },
+    {
+      "identifier": "11.4.6",
+      "title": "Segmentation tested every six months (service providers)",
+      "parent": "11.4",
+      "description": "Service providers test segmentation controls at least every six months and after changes.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "11.4.7",
+      "title": "Support for customers' penetration tests",
+      "parent": "11.4",
+      "description": "Multi-tenant service providers support their customers' external penetration testing.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "11.5",
+      "title": "Network intrusions and unexpected file changes are detected and responded to",
+      "parent": "11"
+    },
+    {
+      "identifier": "11.5.1",
+      "title": "Intrusion detection and prevention",
+      "parent": "11.5",
+      "section": false,
+      "description": "Intrusion detection or prevention techniques watch traffic at the CDE perimeter and critical points and alert on suspected compromise."
+    },
+    {
+      "identifier": "11.5.1.1",
+      "title": "Covert malware channels detected",
+      "parent": "11.5.1",
+      "description": "Service providers' intrusion detection detects, alerts on and addresses covert malware communication channels.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "11.5.2",
+      "title": "Change detection on critical files",
+      "parent": "11.5",
+      "description": "A change-detection mechanism alerts on unauthorised changes to critical files, which are compared at least weekly."
+    },
+    {
+      "identifier": "11.6",
+      "title": "Unauthorized changes on payment pages are detected and responded to",
+      "parent": "11"
+    },
+    {
+      "identifier": "11.6.1",
+      "title": "Payment page tamper detection",
+      "parent": "11.6",
+      "description": "A change- and tamper-detection mechanism alerts on unauthorised changes to payment page headers and content as the consumer's browser receives them."
+    },
+    {
+      "identifier": "12",
+      "title": "Requirement 12: Support Information Security with Organizational Policies and Programs",
+      "description": "The security policy, risk analyses, scope, awareness, screening, third-party oversight and incident response that hold the programme together."
+    },
+    {
+      "identifier": "12.1",
+      "title": "A comprehensive information security policy that governs and provides direction for protection of the entity's information assets is known and current",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.1.1",
+      "title": "Information security policy published",
+      "parent": "12.1",
+      "description": "An overall information security policy is established, published, maintained and shared with everyone concerned."
+    },
+    {
+      "identifier": "12.1.2",
+      "title": "Policy reviewed yearly",
+      "parent": "12.1",
+      "description": "The information security policy is reviewed at least every 12 months and updated when the business, risks or environment change."
+    },
+    {
+      "identifier": "12.1.3",
+      "title": "Security roles in the policy",
+      "parent": "12.1",
+      "description": "The policy defines the information security roles and responsibilities of all personnel, who acknowledge them."
+    },
+    {
+      "identifier": "12.1.4",
+      "title": "Executive responsible for security",
+      "parent": "12.1",
+      "description": "Responsibility for information security is formally given to a Chief Information Security Officer or another knowledgeable executive."
+    },
+    {
+      "identifier": "12.2",
+      "title": "Acceptable use policies for end-user technologies are defined and implemented",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.2.1",
+      "title": "Acceptable use of end-user technologies",
+      "parent": "12.2",
+      "description": "Acceptable use policies for end-user technologies are written, approved by management and list approved uses and products."
+    },
+    {
+      "identifier": "12.3",
+      "title": "Risks to the cardholder data environment are formally identified, evaluated, and managed",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.3.1",
+      "title": "Targeted risk analyses for flexible frequencies",
+      "parent": "12.3",
+      "description": "Each requirement that lets the entity choose how often to do something has a written targeted risk analysis, reviewed at least yearly."
+    },
+    {
+      "identifier": "12.3.2",
+      "title": "Targeted risk analyses for the customised approach",
+      "parent": "12.3",
+      "description": "Each requirement met with the customised approach has a targeted risk analysis, approved by senior management and reviewed at least yearly."
+    },
+    {
+      "identifier": "12.3.3",
+      "title": "Cipher suites and protocols reviewed",
+      "parent": "12.3",
+      "description": "The cryptographic cipher suites and protocols in use are listed and reviewed at least every 12 months, with a plan for weakening ones."
+    },
+    {
+      "identifier": "12.3.4",
+      "title": "Hardware and software reviewed yearly",
+      "parent": "12.3",
+      "description": "Hardware and software in use are reviewed at least every 12 months for vendor support and fitness, with plans for end-of-life ones."
+    },
+    {
+      "identifier": "12.4",
+      "title": "PCI DSS compliance is managed",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.4.1",
+      "title": "Executive responsibility for PCI DSS",
+      "parent": "12.4",
+      "description": "Service providers' executive management takes responsibility for protecting cardholder data and sets up a PCI DSS compliance programme.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.4.2",
+      "title": "Quarterly checks that tasks are done",
+      "parent": "12.4",
+      "section": false,
+      "description": "Service providers review at least every three months that personnel follow security policies and procedures.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.4.2.1",
+      "title": "Quarterly checks documented",
+      "parent": "12.4.2",
+      "description": "Service providers document each quarterly review and have it signed off by those responsible for the PCI DSS programme.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.5",
+      "title": "PCI DSS scope is documented and validated",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.5.1",
+      "title": "Inventory of in-scope system components",
+      "parent": "12.5",
+      "description": "An inventory of in-scope system components, with a description of each one's function, is kept current."
+    },
+    {
+      "identifier": "12.5.2",
+      "title": "Scope confirmed yearly",
+      "parent": "12.5",
+      "section": false,
+      "description": "PCI DSS scope is documented and confirmed at least every 12 months and after significant change."
+    },
+    {
+      "identifier": "12.5.2.1",
+      "title": "Scope confirmed every six months (service providers)",
+      "parent": "12.5.2",
+      "description": "Service providers confirm PCI DSS scope at least every six months and after significant change.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.5.3",
+      "title": "Scope reviewed after organisational change",
+      "parent": "12.5",
+      "description": "Service providers review PCI DSS scope and controls after significant changes to their organisational structure.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.6",
+      "title": "Security awareness education is an ongoing activity",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.6.1",
+      "title": "Security awareness programme",
+      "parent": "12.6",
+      "description": "A formal security awareness programme makes all personnel aware of the security policy and their part in protecting cardholder data."
+    },
+    {
+      "identifier": "12.6.2",
+      "title": "Awareness programme reviewed yearly",
+      "parent": "12.6",
+      "description": "The security awareness programme is reviewed at least every 12 months and updated for new threats."
+    },
+    {
+      "identifier": "12.6.3",
+      "title": "Awareness training at hire and yearly",
+      "parent": "12.6",
+      "section": false,
+      "description": "Personnel get security awareness training on hire and at least every 12 months, and acknowledge the policy."
+    },
+    {
+      "identifier": "12.6.3.1",
+      "title": "Training covers phishing and social engineering",
+      "parent": "12.6.3",
+      "description": "Awareness training covers threats such as phishing and social engineering."
+    },
+    {
+      "identifier": "12.6.3.2",
+      "title": "Training covers acceptable use",
+      "parent": "12.6.3",
+      "description": "Awareness training covers the acceptable use of end-user technologies."
+    },
+    {
+      "identifier": "12.7",
+      "title": "Personnel are screened to reduce risks from insider threats",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.7.1",
+      "title": "Personnel screened",
+      "parent": "12.7",
+      "description": "Personnel who will have access to the CDE are screened before hire, within local law."
+    },
+    {
+      "identifier": "12.8",
+      "title": "Risk to information assets associated with third-party service provider (TPSP) relationships is managed",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.8.1",
+      "title": "List of third-party service providers",
+      "parent": "12.8",
+      "description": "A list is kept of all third-party service providers with which account data is shared or that could affect its security."
+    },
+    {
+      "identifier": "12.8.2",
+      "title": "Written agreements with service providers",
+      "parent": "12.8",
+      "description": "Written agreements with third-party service providers include their acknowledgement of responsibility for the account data they handle."
+    },
+    {
+      "identifier": "12.8.3",
+      "title": "Due diligence before engaging providers",
+      "parent": "12.8",
+      "description": "There is an established process, with due diligence, for engaging third-party service providers."
+    },
+    {
+      "identifier": "12.8.4",
+      "title": "Providers' PCI DSS status monitored",
+      "parent": "12.8",
+      "description": "The PCI DSS compliance status of third-party service providers is monitored at least every 12 months."
+    },
+    {
+      "identifier": "12.8.5",
+      "title": "Responsibility split recorded",
+      "parent": "12.8",
+      "description": "Which PCI DSS requirements each third-party service provider manages, which the entity manages and which are shared is recorded."
+    },
+    {
+      "identifier": "12.9",
+      "title": "Third-party service providers (TPSPs) support their customers' PCI DSS compliance",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.9.1",
+      "title": "Providers acknowledge responsibility to customers",
+      "parent": "12.9",
+      "description": "Third-party service providers acknowledge in writing to customers their responsibility for the account data they handle.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.9.2",
+      "title": "Providers support customers' requests",
+      "parent": "12.9",
+      "description": "Third-party service providers give customers the PCI DSS compliance status and responsibility information they ask for.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "12.10",
+      "title": "Suspected and confirmed security incidents that could impact the CDE are responded to immediately",
+      "parent": "12"
+    },
+    {
+      "identifier": "12.10.1",
+      "title": "Incident response plan",
+      "parent": "12.10",
+      "description": "An incident response plan exists and is ready to be activated if a security incident is suspected or confirmed."
+    },
+    {
+      "identifier": "12.10.2",
+      "title": "Plan reviewed and tested yearly",
+      "parent": "12.10",
+      "description": "The incident response plan is reviewed, updated and tested at least every 12 months."
+    },
+    {
+      "identifier": "12.10.3",
+      "title": "Responders available around the clock",
+      "parent": "12.10",
+      "description": "Specific personnel are available 24/7 to respond to suspected or confirmed security incidents."
+    },
+    {
+      "identifier": "12.10.4",
+      "title": "Responders trained",
+      "parent": "12.10",
+      "section": false,
+      "description": "Personnel responsible for incident response are appropriately and periodically trained."
+    },
+    {
+      "identifier": "12.10.4.1",
+      "title": "Training frequency set by risk analysis",
+      "parent": "12.10.4",
+      "description": "How often incident responders are trained is set in a targeted risk analysis."
+    },
+    {
+      "identifier": "12.10.5",
+      "title": "Plan covers security monitoring alerts",
+      "parent": "12.10",
+      "description": "The incident response plan covers monitoring and responding to alerts from security monitoring systems."
+    },
+    {
+      "identifier": "12.10.6",
+      "title": "Plan updated from lessons learned",
+      "parent": "12.10",
+      "description": "The incident response plan is updated with lessons learned and industry developments."
+    },
+    {
+      "identifier": "12.10.7",
+      "title": "Response to card numbers found where unexpected",
+      "parent": "12.10",
+      "description": "Incident response procedures start when stored card numbers are found anywhere they are not expected."
+    },
+    {
+      "identifier": "A1",
+      "title": "Appendix A1: Additional PCI DSS Requirements for Multi-Tenant Service Providers",
+      "description": "Extra duties of hosting and other multi-tenant service providers: separating customers and supporting their logging and incident response."
+    },
+    {
+      "identifier": "A1.1",
+      "title": "Multi-tenant service providers protect and separate all customer environments and data",
+      "parent": "A1"
+    },
+    {
+      "identifier": "A1.1.1",
+      "title": "Provider and customer environments separated",
+      "parent": "A1.1",
+      "description": "Multi-tenant service providers logically separate their own environment from customers' and prevent unauthorised access between them.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A1.1.2",
+      "title": "Customers reach only their own data",
+      "parent": "A1.1",
+      "description": "Multi-tenant service providers ensure each customer can access only its own data and cardholder data environment.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A1.1.3",
+      "title": "Customers use only their own resources",
+      "parent": "A1.1",
+      "description": "Multi-tenant service providers ensure each customer can use only the resources allocated to it.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A1.1.4",
+      "title": "Separation tested every six months",
+      "parent": "A1.1",
+      "description": "Multi-tenant service providers confirm the effectiveness of logical separation with penetration testing at least every six months.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A1.2",
+      "title": "Multi-tenant service providers facilitate logging and incident response for all customers",
+      "parent": "A1"
+    },
+    {
+      "identifier": "A1.2.1",
+      "title": "Logging for each customer environment",
+      "parent": "A1.2",
+      "description": "Multi-tenant service providers enable audit logging for each customer's environment and make the logs available to that customer.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A1.2.2",
+      "title": "Support for forensic investigations",
+      "parent": "A1.2",
+      "description": "Multi-tenant service providers have processes to support prompt forensic investigation of suspected or confirmed incidents for any customer.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A1.2.3",
+      "title": "Reporting incidents and vulnerabilities",
+      "parent": "A1.2",
+      "description": "Multi-tenant service providers have processes for customers to report security incidents and vulnerabilities, and address them.",
+      "role": "multi_tenant_service_provider"
+    },
+    {
+      "identifier": "A2",
+      "title": "Appendix A2: Additional PCI DSS Requirements for Entities Using SSL/Early TLS for Card-Present POS POI Terminal Connections",
+      "description": "Extra duties of entities whose card-present terminals still use SSL or early TLS."
+    },
+    {
+      "identifier": "A2.1",
+      "title": "POI terminals using SSL and/or early TLS are confirmed as not susceptible to known SSL/TLS exploits",
+      "parent": "A2"
+    },
+    {
+      "identifier": "A2.1.1",
+      "title": "SSL/early TLS terminals not susceptible",
+      "parent": "A2.1",
+      "description": "Card-present terminals that use SSL or early TLS are confirmed not susceptible to known exploits of those protocols."
+    },
+    {
+      "identifier": "A2.1.2",
+      "title": "Migration plan for SSL/early TLS",
+      "parent": "A2.1",
+      "description": "Service providers with existing SSL or early TLS connections to card-present terminals have a risk mitigation and migration plan.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "A2.1.3",
+      "title": "Secure service offered",
+      "parent": "A2.1",
+      "description": "Service providers offer a secure service option to customers whose terminals use SSL or early TLS.",
+      "role": "service_provider"
+    },
+    {
+      "identifier": "A3",
+      "title": "Appendix A3: Designated Entities Supplemental Validation (DESV)",
+      "description": "Extra validation that a payment brand or acquirer may require of a designated entity, to show PCI DSS is kept up as business as usual."
+    },
+    {
+      "identifier": "A3.1",
+      "title": "A PCI DSS compliance program is implemented",
+      "parent": "A3"
+    },
+    {
+      "identifier": "A3.1.1",
+      "title": "Executive responsibility for the compliance programme",
+      "parent": "A3.1",
+      "description": "Executive management of the designated entity takes responsibility for protecting cardholder data and for the PCI DSS compliance programme.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.1.2",
+      "title": "Formal PCI DSS compliance programme",
+      "parent": "A3.1",
+      "description": "A formal PCI DSS compliance programme covers maintaining and monitoring compliance, annual assessment and continuous validation.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.1.3",
+      "title": "Compliance roles defined",
+      "parent": "A3.1",
+      "description": "PCI DSS compliance roles and responsibilities are defined and assigned to one or more personnel.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.1.4",
+      "title": "Yearly PCI DSS training for responsible staff",
+      "parent": "A3.1",
+      "description": "Personnel responsible for PCI DSS compliance receive up-to-date PCI DSS or security training at least every 12 months.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2",
+      "title": "PCI DSS scope is documented and validated",
+      "parent": "A3"
+    },
+    {
+      "identifier": "A3.2.1",
+      "title": "Scope confirmed every three months",
+      "parent": "A3.2",
+      "description": "PCI DSS scope is documented and confirmed at least every three months and after significant change.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.2",
+      "title": "Scope impact assessed for every change",
+      "parent": "A3.2",
+      "section": false,
+      "description": "The PCI DSS scope impact of every change to systems or networks is determined.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.2.1",
+      "title": "Requirements confirmed after change",
+      "parent": "A3.2.2",
+      "description": "After a change, all relevant PCI DSS requirements are confirmed in place on the new or changed systems.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.3",
+      "title": "Scope reviewed after organisational change",
+      "parent": "A3.2",
+      "description": "Changes to the organisational structure lead to a formal review of PCI DSS scope and controls.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.4",
+      "title": "Segmentation confirmed every six months",
+      "parent": "A3.2",
+      "description": "Where segmentation is used, PCI DSS scope is confirmed by penetration testing on segmentation controls at least every six months.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.5",
+      "title": "Cleartext card number discovery",
+      "parent": "A3.2",
+      "section": false,
+      "description": "A data-discovery method confirms where cleartext card numbers are, inside and outside the defined CDE, at least every three months.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.5.1",
+      "title": "Discovery methods confirmed effective",
+      "parent": "A3.2.5",
+      "description": "Data-discovery methods are confirmed effective at least every 12 months.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.5.2",
+      "title": "Response to card numbers found outside the CDE",
+      "parent": "A3.2.5",
+      "description": "Response procedures start when cleartext card numbers are found outside the CDE.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.6",
+      "title": "Card numbers prevented from leaving the CDE",
+      "parent": "A3.2",
+      "section": false,
+      "description": "Mechanisms detect and prevent cleartext card numbers from leaving the CDE by unauthorised channels.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.2.6.1",
+      "title": "Response to attempts to move card numbers out",
+      "parent": "A3.2.6",
+      "description": "Response procedures start when an attempt to remove cleartext card numbers from the CDE is detected.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.3",
+      "title": "PCI DSS is incorporated into business-as-usual (BAU) activities",
+      "parent": "A3"
+    },
+    {
+      "identifier": "A3.3.1",
+      "title": "Security control failures detected and reported",
+      "parent": "A3.3",
+      "description": "Failures of critical security control systems are detected, alerted on and reported promptly.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.3.2",
+      "title": "Hardware and software reviewed yearly",
+      "parent": "A3.3",
+      "description": "Hardware and software technologies are reviewed at least every 12 months against PCI DSS needs.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.3.3",
+      "title": "Quarterly business-as-usual reviews",
+      "parent": "A3.3",
+      "description": "Reviews at least every three months confirm that business-as-usual activities are followed.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.4",
+      "title": "Logical access to the cardholder data environment is controlled and managed",
+      "parent": "A3"
+    },
+    {
+      "identifier": "A3.4.1",
+      "title": "Six-monthly access review",
+      "parent": "A3.4",
+      "description": "User accounts and access privileges to in-scope components are reviewed at least every six months.",
+      "role": "designated_entity"
+    },
+    {
+      "identifier": "A3.5",
+      "title": "Suspicious events are identified and responded to",
+      "parent": "A3"
+    },
+    {
+      "identifier": "A3.5.1",
+      "title": "Attack patterns identified",
+      "parent": "A3.5",
+      "description": "A methodology promptly identifies attack patterns and undesirable behaviour across systems, with alerts and response.",
+      "role": "designated_entity"
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "required",
+      "requirements": [
+        "12.1.1"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "required",
+      "requirements": [
+        "7.1.1"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "acceptable-use-policy",
+      "title": "Acceptable use policy",
+      "need": "required",
+      "requirements": [
+        "12.2.1"
+      ],
+      "starterControl": "acceptable-use"
+    },
+    {
+      "policy": "change-management-policy",
+      "title": "Change management policy",
+      "need": "required",
+      "requirements": [
+        "6.1.1",
+        "6.5.1"
+      ],
+      "starterControl": "change-management-policy"
+    },
+    {
+      "policy": "cryptography-and-key-management-policy",
+      "title": "Cryptography and key management policy",
+      "need": "required",
+      "requirements": [
+        "3.1.1",
+        "4.1.1"
+      ],
+      "starterControl": "encryption"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required",
+      "requirements": [
+        "12.10.1"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "need": "required",
+      "requirements": [
+        "10.1.1"
+      ],
+      "starterControl": "logging-and-monitoring-policy"
+    },
+    {
+      "policy": "physical-security-policy",
+      "title": "Physical and environmental security policy",
+      "need": "required",
+      "requirements": [
+        "9.1.1"
+      ],
+      "starterControl": "physical-access"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required",
+      "requirements": [
+        "12.3.1"
+      ],
+      "starterControl": "risk-management-policy"
+    }
+  ]
+}

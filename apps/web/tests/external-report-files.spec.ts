@@ -121,7 +121,7 @@ test("tester attaches the report file with server fingerprint and operator reads
   await expect(history.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const receipts = page.getByRole("region", { name: "Report receipts" });
   await expect(receipts.getByText("470.8 KiB")).toBeVisible();
   await expect(receipts.getByText("Uploaded 15 Oct 2026")).toBeVisible();
@@ -136,7 +136,7 @@ test("tester attaches the report file with server fingerprint and operator reads
     .toHaveAttribute("href", `/api/external-findings/${finding.id}/reports/${recorded.id}/file`);
   await expect(operatorHistory.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("region", { name: "Report receipts" }).getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();
 });
 
@@ -189,7 +189,7 @@ test("without private storage the tester sees why up front and records the custo
   await expect(history.getByText("NORTHWIND-RPT-2026-001.pdf", { exact: true })).toBeVisible();
   await expect(history.getByRole("button", { name: /Copy .*fingerprint/i })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const receipts = page.getByRole("region", { name: "Report receipts" });
   await expect(receipts.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toBeVisible();
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint" })).toBeVisible();

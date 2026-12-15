@@ -24,6 +24,16 @@ use crate::{
     vulnerability_feed,
 };
 
+/// The source-control connectors refused for this workspace, as the receipt records them (their
+/// provider ids, which the checks name and replay reads).
+pub(crate) fn refused_scms(active_scm: &ActiveScmConfig) -> Vec<String> {
+    active_scm
+        .refused
+        .iter()
+        .map(|provider| provider.as_str().to_owned())
+        .collect()
+}
+
 /// When a run that is about to take the lease must stop reading: its budget is the lease.
 pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
@@ -82,11 +92,7 @@ pub async fn run(
             deadline,
         )
         .await;
-        observed.inputs.refused_scms = active_scm
-            .refused
-            .iter()
-            .map(|provider| provider.as_str().to_owned())
-            .collect();
+        observed.inputs.refused_scms = refused_scms(active_scm);
 
         let mut tx = pool.begin().await?;
         if !connector_inventory::lock_connected_since(

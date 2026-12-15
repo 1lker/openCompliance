@@ -5,7 +5,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ConnectorPeek from "../connector-coverage/ConnectorPeek";
@@ -23,6 +23,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { connectorRowHealth } from "./connectionState";
+import { CONNECTOR_RELOAD_WAIT_MS, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import ConnectorTable, { hasSecretReference, NextRun, SecretReference, type ConnectorAction } from "./ConnectorTable";
@@ -178,6 +179,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   // Read while rendering, so that the page renders again when the read fails; Retry then sees the failure.
   const coverageFailed = coverageQuery.isError;
   const toast = useActionToast();
+  const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
@@ -259,6 +261,20 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     if (action === "validate") void validate(connector);
     else if (action === "reconnect") void reconnect(connector);
     else setTask({ kind: action, connector, error: "" });
+  }
+
+  async function turnOff(provider: ConnectorProvider) {
+    setError("");
+    const label = providerDisplay[provider].label;
+    try {
+      await switchConnector(access, provider, false);
+    } catch {
+      toast.failed(`${label} could not be turned off.`);
+      return;
+    }
+    toast.done(`${label} turned off. Its tests stop running.`);
+    // The server loads every connector again after the change, so this page reads them again once it has.
+    window.setTimeout(() => void queryClient.invalidateQueries(), CONNECTOR_RELOAD_WAIT_MS);
   }
 
   async function reconnect(connector: Connector) {
@@ -445,6 +461,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             inspectedProvider={inspectedProvider}
             onInspectCoverage={coverageConnectorByProvider.size > 0 ? setInspectedProvider : undefined}
             onAction={act}
+            onTurnOff={(provider) => void turnOff(provider)}
             emptyState={(
               <EmptyState
                 title="No connectors match"

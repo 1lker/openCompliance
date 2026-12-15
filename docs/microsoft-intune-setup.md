@@ -5,7 +5,7 @@ The Microsoft Intune connector reads managed device inventory, compliance policy
 ## Requirements
 
 - **Standalone Microsoft Intune licence:** Every Microsoft Graph Intune API requires an active Microsoft Intune licence in the tenant. Standalone Intune only is supported; Configuration Manager (hybrid / SCCM) managed devices are not supported by Microsoft Graph Intune MDM APIs and are marked out of scope.
-- **Shared sign-in:** Configure shared OIDC sign-in with MFA first. Because the connector holds provider credentials, the server refuses to start it without shared OIDC sign-in or in public demo mode.
+- **Public demo:** Because the connector holds provider credentials, the server refuses to start it in public demo mode.
 
 ## Create a read-only Microsoft Entra app registration
 

@@ -179,6 +179,39 @@ async function mockCatalog(
   }
 }
 
+test("a requirement code in the peek's Supports line moves to the next line whole instead of splitting at a hyphen", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+  const dora = { framework: "eu-dora", frameworkName: "DORA and Level 2 technical standards", edition: "2022-2554-l2-2024-2025" };
+  const codes = [
+    "DORA-ART-5", "DORA-ART-6", "DORA-ART-6(1)-(3)", "RTS-1774-ART-11", "DORA-ART-7", "DORA-ART-8(1)-(2)", "DORA-ART-9",
+    "RTS-1774-ART-12", "DORA-ART-10", "DORA-ART-11(3)-(5)", "DORA-ART-12", "RTS-1774-ART-13", "DORA-ART-13", "DORA-ART-14",
+    "DORA-ART-16(1)", "DORA-ART-17", "RTS-1774-ART-35", "DORA-ART-28", "DORA-ART-6(4)", "DORA-ART-18", "DORA-ART-30(2)",
+  ];
+  const entry: Entry = { ...awsRootMfa, requirements: codes.map((identifier) => ({ ...dora, identifier, title: identifier })) };
+  await mockCatalog(page, operator, [entry]);
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: {
+      access: operator,
+      packs: [{
+        origin: "shipped", ...dora, name: dora.frameworkName, requirementCount: 195, mappedRequirementCount: 0, active: true,
+        activation: null, recorded: null, licenceNote: "", sourceNote: "",
+      }],
+    },
+  }));
+  await page.goto("/tests?peek=test%3Aaws.root-mfa");
+  const supports = page.getByRole("dialog", { name: "Root user MFA" }).getByText("DORA and Level 2 technical standards");
+  await expect(supports).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe("loaded");
+
+  const lines = await supports.evaluate((element) => [...element.parentElement!.querySelectorAll("bdi")].map((code) => ({
+    code: code.textContent,
+    tops: [...new Set([...code.getClientRects()].map((rect) => Math.round(rect.top)))],
+  })));
+  expect(lines.map(({ code }) => code)).toEqual(codes);
+  // The line wraps, and no code is split across two lines.
+  expect(new Set(lines.flatMap(({ tops }) => tops)).size).toBeGreaterThan(1);
+  expect(lines.filter(({ tops }) => tops.length > 1)).toEqual([]);
+});
+
 test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", async ({ page }) => {
   await mockCatalog(page, operator);
   await page.goto("/?view=tests&show=all");
@@ -1112,6 +1145,17 @@ test(
     await expect(page).toHaveURL(/tab=versions/);
     await expectSelectedTabPanel(page, "Test sections", /^Versions\b/);
     await expect(page.getByRole("tabpanel").getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+
+    // On a phone the strip scrolls rather than folding sections into a More menu, and the chosen section is in view,
+    // also when the page opens on it (0.95: a subpixel of the last tab may sit past the strip's edge).
+    await expect(tablist.locator("..").getByRole("button", { name: /^More\b/ })).toHaveCount(0);
+    const last = tablist.getByRole("tab").last();
+    await last.click();
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await expect(last).toBeInViewport({ ratio: 0.95 });
+    await page.reload();
+    await expect(tablist.getByRole("tab").last()).toHaveAttribute("aria-selected", "true");
+    await expect(tablist.getByRole("tab").last()).toBeInViewport({ ratio: 0.95 });
   },
 );
 

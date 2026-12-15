@@ -32,7 +32,7 @@ const LOCK_KEY: &str = "google_cloud_runs:";
 pub(crate) struct Schedule {
     pub(crate) enabled: bool,
     pub(crate) interval_hours: i32,
-    /// Null while the schedule is off.
+    /// Null while the schedule is off or the connector is disconnected.
     #[schema(required = true)]
     pub(crate) next_run_at: Option<DateTime<Utc>>,
 }

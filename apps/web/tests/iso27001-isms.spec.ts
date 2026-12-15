@@ -1294,16 +1294,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
       ? route.fulfill({ json: { access: operator, snapshot: snap } })
       : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-  const snapshotExports: string[] = [];
-  await page.route(/\/api\/program\/risks\/snapshots\/(\d+)\/export$/, (route) => {
-    const id = /\/api\/program\/risks\/snapshots\/(\d+)\/export$/.exec(route.request().url())?.[1] ?? "";
-    snapshotExports.push(id);
-    return route.fulfill({
-      headers: { "Content-Disposition": `attachment; filename="risk-assessment-snapshot-${id}.json"` },
-      json: snapshots.get(id) ?? {},
-    });
-  });
-
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, risks: [liveRisk], nextBefore: null } }));
   await page.route("**/api/program/risks/1", (route) =>
@@ -1572,7 +1562,7 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(secondSnapRow).toBeVisible();
   const snapLink = frozenRow.getByRole("link", { name: "Q4 2026 ISO Risk Freeze", exact: true });
   const secondSnapLink = secondSnapRow.getByRole("link", { name: "Q1 2027 Post-Reassessment Freeze", exact: true });
-  // The row's menu inspects a snapshot and exports it; the row's own link inspects it too.
+  // The row's menu inspects a snapshot; the row's own link inspects it too.
   await frozenRow.getByRole("button", { name: "Actions for Q4 2026 ISO Risk Freeze" }).click();
   await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
 
@@ -1586,12 +1576,6 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await page.keyboard.press("Escape");
   await expect(reopenedSnapDrawer).toHaveCount(0);
   await expect.poll(() => frozenRow.evaluate((row) => row.contains(document.activeElement))).toBe(true);
-
-  const snapshotDownload = page.waitForEvent("download");
-  await secondSnapRow.getByRole("button", { name: "Actions for Q1 2027 Post-Reassessment Freeze" }).click();
-  await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
-  expect((await snapshotDownload).suggestedFilename()).toBe("risk-assessment-snapshot-11.json");
-  expect(snapshotExports).toEqual(["11"]);
 
   await snapLink.click();
   await expect(reopenedSnapDrawer).toBeVisible();
@@ -1638,6 +1622,62 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await notFoundCloseBtn.click();
   await expect(missingSnapDrawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=999999/);
+});
+
+test("a snapshot's Export JSON in its row menu says it is busy, then downloads the file", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  const title = "Q1 2027 Post-Reassessment Freeze";
+  const snapshot = sampleRiskSnapshot("11", title, digestSnap2);
+  const { method: _method, risks: _risks, ...header } = snapshot;
+  const exports: string[] = [];
+  let releaseExport = () => {};
+  const exportHeld = new Promise<void>((resolve) => { releaseExport = resolve; });
+
+  await page.route(/\/api\/iso-27001\/readiness(?:\?|$)/, (route) => route.fulfill({
+    json: baseReadinessResponse(operator, {
+      riskSummary: {
+        methodDocumented: false,
+        methodUpdatedAt: null,
+        totalRisks: 1,
+        untreatedCount: 0,
+        acceptedWithoutApprovalCount: 0,
+        overdueTreatmentItemCount: 0,
+        latestSnapshot: header,
+        snapshotCount: 1,
+      },
+    }),
+  }));
+  await page.route("**/api/program/risks/method", (route) => route.fulfill({ json: { access: operator, method: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, snapshots: [header], nextBefore: null } }));
+  await page.route(/\/api\/program\/risks\/snapshots\/(\d+)\/export$/, async (route) => {
+    exports.push(/\/snapshots\/(\d+)\/export$/.exec(route.request().url())?.[1] ?? "");
+    await exportHeld;
+    return route.fulfill({
+      headers: { "Content-Disposition": 'attachment; filename="risk-assessment-snapshot-11.json"' },
+      json: snapshot,
+    });
+  });
+
+  await page.goto("/iso-27001?section=risks");
+  const row = page.getByRole("table", { name: "Frozen risk assessment snapshots" }).getByRole("row").filter({ hasText: title });
+  const rowMenu = row.getByRole("button", { name: `Actions for ${title}` });
+  const download = page.waitForEvent("download");
+  await rowMenu.click();
+  await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
+  await expect.poll(() => exports).toEqual(["11"]);
+
+  // Until the file is made, the row says so and offers no second export.
+  await rowMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Exporting…", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  releaseExport();
+  expect((await download).suggestedFilename()).toBe("risk-assessment-snapshot-11.json");
+  await expect(notifications(page)).toContainText("Risk assessment snapshot exported.");
+  await rowMenu.click();
+  await expect(page.getByRole("menuitem", { name: "Export JSON", exact: true })).toBeEnabled();
+  expect(exports).toEqual(["11"]);
 });
 
 test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and separate reviewer dispositions", async ({ page }) => {
@@ -3018,13 +3058,13 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // Narrow overflowing tab strip (/controls/101): roving focus, clipped-tab alignment, manual scroll, and resize reset.
   await page.goto("/controls/101");
-  const controlNav = page.getByRole("navigation", { name: "Control sections" });
-  const evidenceTab = controlNav.getByRole("button", { name: "Evidence", exact: true });
-  const historyTab = controlNav.getByRole("button", { name: "History", exact: true });
-  const activityTab = controlNav.getByRole("button", { name: "Activity", exact: true });
+  const controlNav = page.getByRole("tablist", { name: "Control sections" }).locator("..");
+  const evidenceTab = controlNav.getByRole("tab", { name: "Evidence", exact: true });
+  const historyTab = controlNav.getByRole("tab", { name: "History", exact: true });
+  const activityTab = controlNav.getByRole("tab", { name: "Activity", exact: true });
 
   // 1. Roving focus right after mount stays where the user put it (355-54).
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expect(evidenceTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "start");
   await evidenceTab.focus();
   for (let i = 0; i < 3; i += 1) {
@@ -3040,11 +3080,11 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   // 2. Activating a clipped tab aligns it clear of visible arrows (355-55),
   // and roving focus right after a tab switch stays where the user put it (355-54).
   await page.keyboard.press("Enter");
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
 
   await evidenceTab.click();
-  await expect(evidenceTab).toHaveAttribute("aria-current", "true");
+  await expect(evidenceTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "start");
   await evidenceTab.focus();
   for (let i = 0; i < 3; i += 1) {
@@ -3059,7 +3099,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // 3. Switching to the clipped end tab aligns it clear of the start arrow; Home moves focus back to start.
   await activityTab.click();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
 
   await activityTab.focus();
@@ -3087,7 +3127,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   // 5. ResizeObserver guards while overflowing: realigns active end tab on resize when untouched,
   //    leaves strip alone while focus sits on a sibling tab, and leaves a user-scrolled strip alone.
   await activityTab.click();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
   const at360 = await readTabGeometry(controlNav);
 
@@ -3139,7 +3179,7 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
 
   // 6. Switching active tab and Browser Back/Forward align the active tab clear of arrows.
   await historyTab.click();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
   await page.evaluate(() => {
     const link = document.createElement("a");
@@ -3150,15 +3190,15 @@ test("355-39: Narrow page tab strip aligns active tab clear of arrows, keeps rov
   });
   await page.locator('a[data-test-tab-link="1"]').click();
   await page.evaluate(() => document.querySelector('a[data-test-tab-link="1"]')?.remove());
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
   await scrollTabsToStart(controlNav);
   await page.goBack();
-  await expect(historyTab).toHaveAttribute("aria-current", "true");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav);
   await scrollTabsToStart(controlNav);
   await page.goForward();
-  await expect(activityTab).toHaveAttribute("aria-current", "true");
+  await expect(activityTab).toHaveAttribute("aria-selected", "true");
   await expectActiveTabAligned(controlNav, "end");
 
   // 7. Narrow -> wide (no overflow) -> narrow resize realigns the end tab.

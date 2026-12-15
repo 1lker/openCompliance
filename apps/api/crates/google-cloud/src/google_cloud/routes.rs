@@ -112,6 +112,9 @@ pub struct Connection {
     #[schema(required = true)]
     schedule: Option<schedule::Schedule>,
     health: HealthState,
+    /// True when the connector was disconnected on the Connectors screen. No scheduled run
+    /// starts, and Run now and Verify are refused, until it is reconnected.
+    disconnected: bool,
     #[schema(required = true)]
     last_run: Option<RunView>,
     /// In projects scope only the configured projects; in organization scope the projects the
@@ -197,6 +200,7 @@ async fn read_connection(
             credential_source: None,
             schedule: None,
             health: HealthState::NotConfigured,
+            disconnected: false,
             last_run: None,
             projects: Vec::new(),
         });
@@ -210,7 +214,15 @@ async fn read_connection(
     .bind(workspace)
     .fetch_optional(&mut *tx)
     .await?;
-    let saved = schedule::read(&mut *tx, workspace).await?;
+    let disconnected =
+        connector_inventory::disconnected_held(&mut *tx, workspace, Provider::GoogleCloud).await?;
+    // While disconnected no scheduled run starts, so the page shows no next run.
+    let saved = schedule::read(&mut *tx, workspace)
+        .await?
+        .map(|saved| schedule::Schedule {
+            next_run_at: saved.next_run_at.filter(|_| !disconnected),
+            ..saved
+        });
     let health = health::current(&mut *tx, workspace, Provider::GoogleCloud).await?;
     let in_scope = match &config.scope {
         Scope::Projects(ids) => Some(ids.clone()),
@@ -299,6 +311,7 @@ async fn read_connection(
         credential_source: Some(config.credentials.source()),
         schedule: saved,
         health,
+        disconnected,
         last_run: last_run.map(|run| RunView {
             started_at: run.started_at,
             finished_at: run.finished_at,
@@ -488,7 +501,8 @@ pub fn verified_health(projects: &[ProjectAccess], complete: bool) -> HealthChan
         (status = 200, description = "Whether the service account can be used and which permissions each project lacks", body = Verification),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Cross-origin request refused", body = ApiError),
-        (status = 404, description = "The connector is not configured for this workspace", body = ApiError)
+        (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected, or was disconnected while it was verified (connector_disconnected)", body = ApiError)
     )
 )]
 pub async fn verify(
@@ -519,15 +533,29 @@ async fn verify_inner(
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
-    let e8_settings = {
+    // A disconnected connector is not read. The inventory row's change time fences the health
+    // write against a disconnect, or a disconnect and reconnect, during the reads.
+    let (e8_settings, fence) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(errors::database_unavailable)?;
-        EssentialEightSettings::resolve_cloud_logging(&mut conn, &member.workspace_id)
-            .await
-            .map_err(errors::database_unavailable)?
+        connector_inventory::require_connected(
+            &mut conn,
+            &member.workspace_id,
+            Provider::GoogleCloud,
+        )
+        .await?;
+        let fence =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::GoogleCloud)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let settings =
+            EssentialEightSettings::resolve_cloud_logging(&mut conn, &member.workspace_id)
+                .await
+                .map_err(errors::database_unavailable)?;
+        (settings, fence)
     };
     let client =
         schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
@@ -577,13 +605,22 @@ async fn verify_inner(
             reason: Some(CoverageReason::MissingPermission),
         },
     };
-    // The reads ran with no transaction open; the write checks the same member is still signed in.
+    // The reads ran with no transaction open; the write rechecks the member and the connector.
     let mut tx = state
         .pool
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, &member).await?;
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::GoogleCloud)
+        .await?;
+    if connector_inventory::changed_at(&mut tx, &member.workspace_id, Provider::GoogleCloud)
+        .await
+        .map_err(errors::database_unavailable)?
+        != fence
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
     health::record_change(&mut tx, &member.workspace_id, Provider::GoogleCloud, change)
         .await
         .map_err(errors::database_unavailable)?;

@@ -1402,7 +1402,7 @@ fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets()
         (exit, serde_json::from_str::<Value>(&stdout).unwrap())
     };
 
-    // Without shared OIDC sign-in, both fail offline and live with shared_sign_in_required.
+    // Without shared OIDC sign-in, both still check their own settings: connectors no longer need it.
     let (exit, stdout, stderr) = run(
         &["check-deployment", "--live"],
         None,
@@ -1418,11 +1418,11 @@ fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets()
     assert_eq!(no_oidc["jamfPro"], "invalid");
     assert_eq!(
         probe(&no_oidc, "intune_connection")["code"],
-        "shared_sign_in_required"
+        "tenant_id_missing"
     );
     assert_eq!(
         probe(&no_oidc, "jamf_pro_connection")["code"],
-        "shared_sign_in_required"
+        "server_url_missing"
     );
 
     // Missing named settings fail offline and name the missing variable in live probes.

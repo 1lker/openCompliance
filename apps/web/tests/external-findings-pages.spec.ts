@@ -260,7 +260,7 @@ test("report history page 2 keeps header status, anchors retest checks to page 1
   await expect(headerFacts).toContainText("Resolved");
 
   // When additional report pages exist, neither the Reports tab nor Report history meta presents the 1-row slice as total.
-  const reportsTab = page.getByRole("button", { name: /^Reports\b/ });
+  const reportsTab = page.getByRole("tab", { name: /^Reports\b/ });
   await expect(reportsTab).toHaveAccessibleName("Reports");
   const reportHistory = page.getByRole("region", { name: "Report history", exact: true });
   await expect(reportHistory.getByText("1 revision", { exact: true })).toHaveCount(0);
@@ -516,7 +516,7 @@ test("remediation tab keeps finding A task hidden while finding B loads and orde
   const peek = page.getByRole("dialog", { name: findingBeta.title });
   await expect(peek).toBeVisible();
   await peek.getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Remediation", exact: true }).click();
+  await page.getByRole("tab", { name: "Remediation", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: findingBeta.title, level: 1, exact: true })).toBeVisible();
   await expect.poll(() => betaRemediationRequested).toBe(true);

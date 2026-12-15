@@ -52,8 +52,9 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
 }
 
 /**
- * The readiness figure as words, never a percentage without its count: `77% ready · 24 of 31 requirements met · 5 due
- * soon` on the framework page, `77% · 24 of 31` where space is short (the framework list and Home).
+ * The readiness figure as words, never a percentage without its count: `77% · 24 of 31` where a bar does not fit (a
+ * stacked framework row, the audit's peek), and `77% ready · 24 of 31 requirements met · 5 due soon` as the accessible
+ * name of a tile that draws the bar (Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
   if (figure.percent === null || figure.percent === undefined) return "No requirement applies";

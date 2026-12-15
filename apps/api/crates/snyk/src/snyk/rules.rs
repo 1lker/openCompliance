@@ -1332,10 +1332,23 @@ fn refused_scms_missing_from(inputs: &Inputs, scope_source: ScopeSource) -> &[St
     }
 }
 
+/// How a person names a source-control connector in a reason; an id this release does not know
+/// stays as it is.
+fn scm_name(provider: &str) -> &str {
+    match provider {
+        "github" => "GitHub",
+        "azure_devops" => "Azure DevOps",
+        "bitbucket" => "Bitbucket Cloud",
+        "gitlab" => "GitLab",
+        other => other,
+    }
+}
+
 fn refused_scms_reason(refused_scms: &[String]) -> String {
+    let names: Vec<&str> = refused_scms.iter().map(|id| scm_name(id)).collect();
     format!(
         "The settings of the source-control connector(s) {} were refused at startup, so their repositories are not in scope. Fix the setting and restart the server, or list the in-scope repositories in the test's settings.",
-        refused_scms.join(", ")
+        names.join(", ")
     )
 }
 

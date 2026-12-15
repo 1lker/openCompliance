@@ -456,7 +456,6 @@ export function Page({
     <WayfindingBreadcrumbs
       areaBreadcrumbs={activeHost?.areaBreadcrumbs}
       screenBreadcrumbs={breadcrumbs}
-      breadcrumbSuffix={activeHost?.breadcrumbSuffix}
       hasAreaTabs={Boolean(resolvedAreaTabs)}
       title={resolvedTitle}
     />

@@ -47,13 +47,32 @@ export function MachineText({
   );
 }
 
+/** A hyphen with the character after it: the one place a line would otherwise break inside `DORA-ART-6`. */
+const HYPHEN_WITH_NEXT_CHARACTER = /(-\S)/u;
+
 /**
- * A requirement code people read aloud (`CC6.1`, `ART-5`, `A.5.1`): the face, size, ink and wrapping of the line it
- * sits in, so a custom pack's long code breaks at the line's end instead of running past it. Machine values (IDs,
- * digests, rule IDs) stay `MachineText`.
+ * Wraps each hyphen and the character after it in a no-wrap span, so a code that fits its line never splits at a
+ * hyphen. The text, and so what is copied, searched and read aloud, stays the code as written; a code longer than the
+ * line still breaks wherever the line breaks.
+ */
+function keepHyphensWithNextCharacter(code: string): ReactNode {
+  const parts = code.split(HYPHEN_WITH_NEXT_CHARACTER);
+  if (parts.length === 1) return code;
+  return parts.map((part, index) => (
+    index % 2 === 1
+      ? <span key={index} className="oc-code-hyphen">{part}</span>
+      : <Fragment key={index}>{part}</Fragment>
+  ));
+}
+
+/**
+ * A requirement code people read aloud (`CC6.1`, `DORA-ART-6`, `A.5.1`): the face, size, ink and wrapping of the line
+ * it sits in. A code that fits its line moves to the next one whole instead of splitting at a hyphen; a custom pack's
+ * code longer than the line breaks at the line's end instead of running past it. Machine values (IDs, digests, rule
+ * IDs) stay `MachineText`.
  */
 export function RequirementCode({ title, children }: { title?: string; children?: ReactNode }) {
-  return <bdi title={title}>{children}</bdi>;
+  return <bdi title={title}>{typeof children === "string" ? keepHyphensWithNextCharacter(children) : children}</bdi>;
 }
 
 /** Middle-truncated supporting monospace value with a full-value tooltip when truncated. */

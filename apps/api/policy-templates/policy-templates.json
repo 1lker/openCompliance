@@ -208,6 +208,16 @@
           "requirements": [
             "314.3(a)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.1.1)",
+          "requirements": [
+            "12.1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -489,6 +499,16 @@
             "314.4(b)(1)(ii)",
             "314.4(b)(1)(iii)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.3.1)",
+          "requirements": [
+            "12.3.1"
+          ]
         }
       ],
       "placeholders": [
@@ -737,6 +757,16 @@
             "500.7(a)(2)",
             "500.7(a)(3)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (7.1.1)",
+          "requirements": [
+            "7.1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -934,6 +964,17 @@
           "requirements": [
             "314.4(c)(7)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (6.1.1, 6.5.1)",
+          "requirements": [
+            "6.1.1",
+            "6.5.1"
+          ]
         }
       ],
       "placeholders": [
@@ -1121,6 +1162,16 @@
           "basis": "Shipped requiredPolicies entry (314.4(c)(8))",
           "requirements": [
             "314.4(c)(8)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (10.1.1)",
+          "requirements": [
+            "10.1.1"
           ]
         }
       ],
@@ -1340,6 +1391,17 @@
           "basis": "Shipped requiredPolicies entry (500.16(a)(2))",
           "requirements": [
             "500.16(a)(2)"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "need": "expected_by_auditors",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (A1.1, A1.3)",
+          "requirements": [
+            "A1.1",
+            "A1.3"
           ]
         }
       ],
@@ -1629,6 +1691,16 @@
             "314.4(h)(5)",
             "314.4(h)(6)",
             "314.4(h)(7)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.10.1)",
+          "requirements": [
+            "12.10.1"
           ]
         }
       ],
@@ -2087,6 +2159,16 @@
           "requirements": [
             "164.310(b)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.2.1)",
+          "requirements": [
+            "12.2.1"
+          ]
         }
       ],
       "placeholders": [
@@ -2256,6 +2338,16 @@
           "requirements": [
             "500.16(a)(2)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "need": "expected_by_auditors",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (A1.2)",
+          "requirements": [
+            "A1.2"
+          ]
         }
       ],
       "placeholders": [
@@ -2373,7 +2465,9 @@
         "ai-law-enforcement-biometric-safeguards",
         "research-archiving-and-statistics-safeguards",
         "special-category-data-security",
-        "verbis-registry-and-representative"
+        "verbis-registry-and-representative",
+        "personal-data-disclosure-log",
+        "personal-data-accuracy"
       ],
       "frameworkMappings": [
         {
@@ -2451,6 +2545,18 @@
           "basis": "Shipped requiredPolicies entry (ART-24)",
           "requirements": [
             "ART-24"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "need": "expected_by_auditors",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (P4.1, P4.2, P4.3)",
+          "requirements": [
+            "P4.1",
+            "P4.2",
+            "P4.3"
           ]
         }
       ],
@@ -3094,6 +3200,16 @@
           "requirements": [
             "3.1.7.1"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "need": "expected_by_auditors",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (C1.1)",
+          "requirements": [
+            "C1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -3237,6 +3353,17 @@
           "basis": "Shipped requiredPolicies entry (500.15(a))",
           "requirements": [
             "500.15(a)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.1, 4.1.1)",
+          "requirements": [
+            "3.1.1",
+            "4.1.1"
           ]
         }
       ],
@@ -3473,7 +3600,9 @@
         "product-technical-documentation",
         "software-supply-chain-integrity",
         "tenant-isolation",
-        "web-application-and-server-hardening"
+        "web-application-and-server-hardening",
+        "processing-specifications",
+        "processing-integrity-checks"
       ],
       "frameworkMappings": [
         {
@@ -4114,6 +4243,16 @@
           "requirements": [
             "164.310(a)(1)",
             "164.310(a)(2)(ii)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (9.1.1)",
+          "requirements": [
+            "9.1.1"
           ]
         }
       ],

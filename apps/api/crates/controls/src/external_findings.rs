@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
+    checks::{REMEDIATION_OWNERS, TASK_OPEN},
     errors::{
         conflict, database_input, database_unavailable, forbidden, invalid, invalid_code, not_found,
     },
@@ -23,7 +24,6 @@ use crate::{
     evidence_store::validate_digest,
     limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_sql},
-    route_guard::ASSIGNED_WORK,
     valid_id,
     validation::{positive_id, text},
 };
@@ -925,11 +925,14 @@ pub async fn record_report(
     Ok((StatusCode::CREATED, Json(report)))
 }
 
-/// Moves the finding's open remediation task from its previous remediation owner to the new one, as a
-/// reassignment does, and records the assignment in the task's history. A task given to another member stays with
-/// them, and a reassignment's rules hold: a task whose fix is recorded waits for verification with the member who
-/// recorded it, a closed task keeps its owner, and a member who may not own a remediation task (only members the
-/// fix route admits may) is never given one.
+/// Moves the finding's open remediation task to its new remediation owner, as a reassignment does, and records the
+/// assignment in the task's history. The task follows the finding when it is still with the previous remediation
+/// owner, when it has no owner, or when an earlier change of the finding's owner left it behind (the finding moved
+/// away from the task's owner after the task was given to them, and the task did not follow, for example because
+/// that new owner could not own a task). A task given directly to another member since stays with them, and a
+/// reassignment's rules hold: a task whose fix is recorded waits for verification with the member who recorded it, a
+/// closed task keeps its owner, and a member who may not own a remediation task ([`REMEDIATION_OWNERS`]) is never
+/// given one.
 async fn move_open_task(
     connection: &mut PgConnection,
     member: &Member,
@@ -942,7 +945,19 @@ async fn move_open_task(
              UPDATE remediation_tasks task
              SET owner_member_id = $5, assigned_by = $3, assigned_at = statement_timestamp()
              WHERE (task.workspace_id, task.source_kind, task.source_id) = ($1, 'external_finding', $2)
-               AND task.owner_member_id = $4 AND task.fixed_at IS NULL AND task.verified_at IS NULL
+               AND task.fixed_at IS NULL AND {TASK_OPEN}
+               AND task.owner_member_id IS DISTINCT FROM $5
+               AND (
+                   task.owner_member_id IS NULL
+                   OR task.owner_member_id = $4
+                   OR EXISTS (
+                       SELECT 1 FROM external_finding_edits edit
+                       WHERE (edit.workspace_id, edit.finding_id) = ($1, $2)
+                         AND edit.remediation_owner_before = task.owner_member_id
+                         AND edit.remediation_owner_after <> task.owner_member_id
+                         AND edit.edited_at > task.assigned_at
+                   )
+               )
                AND EXISTS (
                    SELECT 1 FROM workspace_members new_owner
                    WHERE (new_owner.workspace_id, new_owner.member_id) = ($1, $5) AND {admitted}
@@ -951,7 +966,7 @@ async fn move_open_task(
          )
          INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
          SELECT workspace_id, id, 'assigned', $3, $5 FROM moved",
-        admitted = ASSIGNED_WORK.member_sql("new_owner"),
+        admitted = REMEDIATION_OWNERS.member_sql("new_owner"),
     )))
     .bind(&member.workspace_id)
     .bind(finding)

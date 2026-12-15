@@ -669,8 +669,15 @@
         "file": "tests-aws.json",
         "test": "aws-backup-plan-coverage-and-jobs"
       },
-      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that active AWS Backup plans meet the operator's minimum retention, cover protected resources, and complete recent backup jobs within the configured age window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -781,8 +788,15 @@
         "file": "tests-aws.json",
         "test": "aws-backup-restore-testing"
       },
-      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that AWS Backup completed and validated restore jobs for every protected resource type within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.3"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -833,8 +847,15 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-access-controls"
       },
-      "review": "Evidences from AWS Backup vault access policies, Vault Lock state, and IAM authorization details that no unprivileged or non-backup privileged principal outside the approved backup administrators can read, restore, modify, or delete backups. Restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences from AWS Backup vault access policies, Vault Lock state, and IAM authorization details that no unprivileged or non-backup privileged principal outside the approved backup administrators can read, restore, modify, or delete backups. Restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -893,8 +914,15 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-lock-immutability"
       },
-      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every AWS Backup vault is either a logically air-gapped vault or locked in irreversible Compliance mode past its cooling-off grace period so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -945,8 +973,15 @@
         "file": "tests-aws.json",
         "test": "aws-backup-vault-security-and-resilience"
       },
-      "review": "Evidences that AWS Backup vaults and recovery points are encrypted and that active backup plans satisfy the operator's cross-Region, cross-account, or air-gapped resilience policy. Encrypted backup vaults and recovery points with cross-location or air-gapped resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35).",
+      "review": "Evidences that AWS Backup vaults and recovery points are encrypted and that active backup plans satisfy the operator's cross-Region, cross-account, or air-gapped resilience policy. Encrypted backup vaults and recovery points with cross-location or air-gapped resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -4339,8 +4374,15 @@
         "file": "tests-aws.json",
         "test": "aws-s3-object-lock-compliance"
       },
-      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that operator-designated backup S3 buckets enforce S3 Object Lock with default retention in COMPLIANCE mode so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -4931,8 +4973,15 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_coverage_and_jobs"
       },
-      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810). Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every in-scope Azure VM has active Recovery Services or Data Protection backup protection with policy retention meeting the operator minimum and a recent successful backup within the maximum age; it does not check common-point-in-time synchronisation (ISM-1810). Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -4983,8 +5032,15 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_restore_jobs"
       },
-      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every active Recovery Services and Data Protection backup vault has at least one completed Restore job within the operator's restore-testing interval. Periodic completed restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.3"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -5035,8 +5091,15 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_immutability_lock"
       },
-      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention. Irreversible retention locks and permanent soft delete preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every Recovery Services and Data Protection backup vault enforces irreversible Locked immutability and permanent Always-On soft delete so backup administrators cannot modify or delete backups during retention. Irreversible retention locks and permanent soft delete preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -5087,8 +5150,15 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_rbac_controls"
       },
-      "review": "Evidences that direct and inherited Azure RBAC assignments on Recovery Services and Data Protection backup vaults grant backup access, restore, modify or delete privileges only to approved backup administrator principals, blocking both non-backup privileged accounts and unprivileged accounts. Restricting backup vault read, restore, modify and delete privileges to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that direct and inherited Azure RBAC assignments on Recovery Services and Data Protection backup vaults grant backup access, restore, modify or delete privileges only to approved backup administrator principals, blocking both non-backup privileged accounts and unprivileged accounts. Restricting backup vault read, restore, modify and delete privileges to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -5147,8 +5217,15 @@
         "file": "tests-essential-eight.json",
         "test": "azure_backup_vault_security_and_resilience"
       },
-      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability. Backup vault storage redundancy, Cross-Region Restore, soft delete retention and enabled immutability directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup resilience, protection and deletion recovery), NIS2 backup copy separation and resilience (CIR-4.2.2) and DORA segregated secure backups (DORA-ART-12(1)-(3)); unlike the AWS and Google Cloud siblings, this check does not inspect vault encryption, so it does not carry NIS2 CIR-9.2 or DORA RTS-1774-ART-6 or RTS-1774-ART-35.",
+      "review": "Evidences that every Recovery Services and Data Protection backup vault retains backups with the required storage redundancy, Cross-Region Restore where geo-redundant, soft delete meeting the minimum retention days, and enabled immutability. Backup vault storage redundancy, Cross-Region Restore, soft delete retention and enabled immutability directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup resilience, protection and deletion recovery), NIS2 backup copy separation and resilience (CIR-4.2.2) and DORA segregated secure backups (DORA-ART-12(1)-(3)); unlike the AWS and Google Cloud siblings, this check does not inspect vault encryption, so it does not carry NIS2 CIR-9.2 or DORA RTS-1774-ART-6 or RTS-1774-ART-35. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -8078,8 +8155,15 @@
         "file": "tests-digitalocean.json",
         "test": "digitalocean-database-backups-present"
       },
-      "review": "Evidences directly: Lists Managed Database clusters (GET /v2/databases) and calls GET /v2/databases/{database_cluster_uuid}/backups for PostgreSQL, MySQL, MongoDB, and OpenSearch (off-cluster daily backups with 7-day PITR). Does not call /backups for valkey, redis (Caching), or kafka: Managed Kafka does not support automated backups (insufficientEvidence), and Valkey/Caching inspects /config (valkey_persistence / redis_persistence), failing when persistence is 'off' and accepting in-cluster RDB crash-recovery persistence (persistence: 'rdb') alongside verified off-cluster backups on PostgreSQL/MySQL/MongoDB/OpenSearch. Requires at least one off-cluster backup-capable cluster to pass, returning insufficientEvidence for Valkey/Caching-only workspaces so in-cluster RDB persistence alone never evidences off-cluster backup controls.",
+      "review": "Evidences directly: Lists Managed Database clusters (GET /v2/databases) and calls GET /v2/databases/{database_cluster_uuid}/backups for PostgreSQL, MySQL, MongoDB, and OpenSearch (off-cluster daily backups with 7-day PITR). Does not call /backups for valkey, redis (Caching), or kafka: Managed Kafka does not support automated backups (insufficientEvidence), and Valkey/Caching inspects /config (valkey_persistence / redis_persistence), failing when persistence is 'off' and accepting in-cluster RDB crash-recovery persistence (persistence: 'rdb') alongside verified off-cluster backups on PostgreSQL/MySQL/MongoDB/OpenSearch. Requires at least one off-cluster backup-capable cluster to pass, returning insufficientEvidence for Valkey/Caching-only workspaces so in-cluster RDB persistence alone never evidences off-cluster backup controls. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -8614,8 +8698,15 @@
         "file": "tests-digitalocean.json",
         "test": "digitalocean-droplet-backups-enabled"
       },
-      "review": "Evidences directly: Lists all standard and GPU Droplets (GET /v2/droplets, GET /v2/droplets?type=gpus) and Droplet backup policies (GET /v2/droplets/backups/policies), plus recent automated backup timestamps from GET /v2/droplets/{droplet_id}/backups (filtering to type == 'backup' or omitted under @2 so manual snapshots never mask missing automated backups). Automatically excludes ephemeral DOKS worker Droplets (tagged 'k8s-worker') and operator-excluded Droplets. Note: Droplet backups do NOT include attached Block Storage Volumes (covered separately by digitalocean-volume-snapshots-recent).",
+      "review": "Evidences directly: Lists all standard and GPU Droplets (GET /v2/droplets, GET /v2/droplets?type=gpus) and Droplet backup policies (GET /v2/droplets/backups/policies), plus recent automated backup timestamps from GET /v2/droplets/{droplet_id}/backups (filtering to type == 'backup' or omitted under @2 so manual snapshots never mask missing automated backups). Automatically excludes ephemeral DOKS worker Droplets (tagged 'k8s-worker') and operator-excluded Droplets. Note: Droplet backups do NOT include attached Block Storage Volumes (covered separately by digitalocean-volume-snapshots-recent). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -9290,8 +9381,15 @@
         "file": "tests-digitalocean.json",
         "test": "digitalocean-volume-snapshots-recent"
       },
-      "review": "Evidences directly: Because DigitalOcean's automated Droplet backups explicitly exclude attached Block Storage Volumes, this test lists all Volumes (GET /v2/volumes) and all volume snapshots (GET /v2/snapshots?resource_type=volume) and verifies that every non-exempt in-scope Block Storage Volume has at least one snapshot whose created_at is within {maxVolumeSnapshotAgeDays} days.",
+      "review": "Evidences directly: Because DigitalOcean's automated Droplet backups explicitly exclude attached Block Storage Volumes, this test lists all Volumes (GET /v2/volumes) and all volume snapshots (GET /v2/snapshots?resource_type=volume) and verifies that every non-exempt in-scope Block Storage Volume has at least one snapshot whose created_at is within {maxVolumeSnapshotAgeDays} days. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -11144,8 +11242,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-plan-coverage-and-jobs"
       },
-      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that Backup and DR plans and associations are active, enforce the operator's minimum backup retention, and complete successful backups within the operator's freshness window. Active backup coverage with enforced retention and recent successful jobs directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -11196,8 +11301,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-restore-operations"
       },
-      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that Backup and DR completed at least one successful restore operation without error within the operator's disaster recovery restore-testing interval. Periodic validated restore testing directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.3"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -11248,8 +11360,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-iam-controls"
       },
-      "review": "Evidences that Backup and DR vaults restrict access and that no unprivileged or non-backup privileged principal outside the approved backup administrators holds backup read, restore, modify, delete, or broad project roles on the vault host project. Restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that Backup and DR vaults restrict access and that no unprivileged or non-backup privileged principal outside the approved backup administrators holds backup read, restore, modify, delete, or broad project roles on the vault host project. Restricting backup vault read, restore, modify and delete permissions to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -11308,8 +11427,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-immutability-lock"
       },
-      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that active Backup and DR vaults enforce an active irreversible effectiveTime lock with non-zero enforced retention so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -11360,8 +11486,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-backupdr-vault-security-and-resilience"
       },
-      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements. Encrypted backup vaults with access restriction, retention and approved location resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and access protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35).",
+      "review": "Evidences that active Backup and DR vaults restrict access, enforce non-zero retention, and satisfy operator encryption (CMEK) and approved location resilience requirements. Encrypted backup vaults with access restriction, retention and approved location resilience directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup data-at-rest encryption and access protection), NIS2 backup separation and encryption (CIR-4.2.2, CIR-9.2) and DORA segregated secure backups and data-at-rest encryption (DORA-ART-12(1)-(3), RTS-1774-ART-6, RTS-1774-ART-35). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -12393,8 +12526,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-sql-automated-backups"
       },
-      "review": "Evidences that every primary Cloud SQL instance has automated backups enabled in settings.backupConfiguration (and meets any optional operator minimum retained-backup count) via cloudsql.instances.list. Directly evidences ISO/IEC 27001 backups (A.8.13), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 backup copy protection and retention (CIR-4.2.2), and DORA backup policies (DORA-ART-12(1)-(3)). Omits SOC 2 CC7.5 because enabling automated backups does not evidence recovering from identified security incidents (consistent with all peer backup checks), and omits Essential Eight ISM-1511 because this check inspects instance backup configuration rather than completed backup jobs or mandatory retention (unlike aws-backup-plan-coverage-and-jobs and google-cloud.backupdr-plan-coverage-and-jobs, which verify recent successful backup runs and enforced retention).",
+      "review": "Evidences that every primary Cloud SQL instance has automated backups enabled in settings.backupConfiguration (and meets any optional operator minimum retained-backup count) via cloudsql.instances.list. Directly evidences ISO/IEC 27001 backups (A.8.13), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 backup copy protection and retention (CIR-4.2.2), and DORA backup policies (DORA-ART-12(1)-(3)). Omits SOC 2 CC7.5 because enabling automated backups does not evidence recovering from identified security incidents (consistent with all peer backup checks), and omits Essential Eight ISM-1511 because this check inspects instance backup configuration rather than completed backup jobs or mandatory retention (unlike aws-backup-plan-coverage-and-jobs and google-cloud.backupdr-plan-coverage-and-jobs, which verify recent successful backup runs and enforced retention). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -12583,8 +12723,15 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-storage-bucket-lock-immutability"
       },
-      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that operator-designated backup Cloud Storage buckets enforce an irreversible locked retention policy so backup administrators cannot modify or delete backups during retention. Irreversible retention locks preventing modification or deletion of backups directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup immutability and deletion protection), NIS2 backup copy protection and retention (CIR-4.2.2) and DORA secure backup protection (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -14051,8 +14198,15 @@
         "file": "tests-heroku.json",
         "test": "heroku-postgres-production-tier-rollback-capable"
       },
-      "review": "Evidences directly: Lists add-ons attached to in-scope production apps and inspects plan.name on every heroku-postgresql add-on. Per Heroku Postgres documentation (October 2026), Essential-tier databases (essential-0, essential-1, essential-2) do NOT offer customer Rollback (point-in-time recovery), Forks, or Followers, whereas Standard-tier plans provide 4-day Rollback and Premium, Private, Shield, and Advanced tiers provide 1-week (7-day) Rollback backed by continuous WAL archiving and immutable snapshots in encrypted same-region S3. Note: PGBackups schedules and backup run logs are NOT available on the documented Platform API v3 (only via undocumented internal api.data.heroku.com) and remain manual evidence.",
+      "review": "Evidences directly: Lists add-ons attached to in-scope production apps and inspects plan.name on every heroku-postgresql add-on. Per Heroku Postgres documentation (October 2026), Essential-tier databases (essential-0, essential-1, essential-2) do NOT offer customer Rollback (point-in-time recovery), Forks, or Followers, whereas Standard-tier plans provide 4-day Rollback and Premium, Private, Shield, and Advanced tiers provide 1-week (7-day) Rollback backed by continuous WAL archiving and immutable snapshots in encrypted same-region S3. Note: PGBackups schedules and backup run logs are NOT available on the documented Platform API v3 (only via undocumented internal api.data.heroku.com) and remain manual evidence. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -15551,8 +15705,15 @@
         "file": "tests-essential-eight.json",
         "test": "entra_backup_role_assignment_controls"
       },
-      "review": "Evidences that active, PIM-eligible, and group-inherited Microsoft Entra directory roles capable of accessing, restoring, modifying, or deleting Microsoft 365 or Entra backups are held only by approved backup administrator principals, excluding non-backup privileged and unprivileged accounts. Restricting Entra directory roles capable of accessing, restoring, modifying or deleting backups to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33).",
+      "review": "Evidences that active, PIM-eligible, and group-inherited Microsoft Entra directory roles capable of accessing, restoring, modifying, or deleting Microsoft 365 or Entra backups are held only by approved backup administrator principals, excluding non-backup privileged and unprivileged accounts. Restricting Entra directory roles capable of accessing, restoring, modifying or deleting backups to approved backup administrators directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup access protection), NIS2 backup and least-privilege access controls (CIR-4.2.2, CIR-11.2.2) and DORA backup protection and logical access control (DORA-ART-12(1)-(3), RTS-1774-ART-21, RTS-1774-ART-33). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -15712,8 +15873,15 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_policies"
       },
-      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period. Active Microsoft 365 Backup protection policies with enforced minimum retention across required workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that Microsoft 365 Backup Storage is enabled and every required Exchange, SharePoint, and OneDrive workload has an active protection policy meeting the operator's minimum retention period. Active Microsoft 365 Backup protection policies with enforced minimum retention across required workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -15764,8 +15932,15 @@
         "file": "tests-essential-eight.json",
         "test": "entra_m365_backup_restore_sessions"
       },
-      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that each required Microsoft 365 Backup workload has at least one completed restore session with zero failed artifacts within the operator's restore-testing interval. Periodic validated restore sessions across required Microsoft 365 workloads directly evidence EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (restore testing and deletion recovery), NIS2 backup recovery testing (CIR-4.2.6) and DORA periodic restoration testing (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.3"
+          ]
+        },
         {
           "framework": "eu-gdpr",
           "edition": "2016-679",
@@ -16119,8 +16294,15 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-backup-pitr-and-retention"
       },
-      "review": "Evidences directly: For every non-paused M10+ dedicated cluster (including Atlas Infinite), reads pitEnabled, backupEnabled, effectiveDatabaseEdition, and replicationSpecs[].regionConfigs[] (regionName, priority, electableSpecs) from GET /api/atlas/v2/groups/{groupId}/clusters and the schedule from GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule (Accept: application/vnd.atlas.2024-08-05+json). Verifies Continuous Cloud Backup (PITR) is active (pitEnabled == true on Atlas Core, or always-on 24-hour continuous PITR on Atlas Infinite where backupEnabled == false only disables Additional Backup Retention and is evaluated against a 1-day included window when no editable schedule extends it), restoreWindowDays meets {minRestoreWindowDays}, scheduled policy items meet {minSnapshotRetentionDays}, and (if {requireCrossRegionCopy} is true) copySettings includes at least one off-primary regionName distinct from the cluster's highest-priority electable primary region(s) (allowing primary-to-secondary copies on multi-region clusters) with shouldCopyOplogs == true (failing closed to insufficientEvidence when primary region metadata or shouldCopyOplogs are omitted or ambiguous, and recording out_of_licence on Atlas Infinite where cross-region snapshot copy is unsupported during public preview).",
+      "review": "Evidences directly: For every non-paused M10+ dedicated cluster (including Atlas Infinite), reads pitEnabled, backupEnabled, effectiveDatabaseEdition, and replicationSpecs[].regionConfigs[] (regionName, priority, electableSpecs) from GET /api/atlas/v2/groups/{groupId}/clusters and the schedule from GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/schedule (Accept: application/vnd.atlas.2024-08-05+json). Verifies Continuous Cloud Backup (PITR) is active (pitEnabled == true on Atlas Core, or always-on 24-hour continuous PITR on Atlas Infinite where backupEnabled == false only disables Additional Backup Retention and is evaluated against a 1-day included window when no editable schedule extends it), restoreWindowDays meets {minRestoreWindowDays}, scheduled policy items meet {minSnapshotRetentionDays}, and (if {requireCrossRegionCopy} is true) copySettings includes at least one off-primary regionName distinct from the cluster's highest-priority electable primary region(s) (allowing primary-to-secondary copies on multi-region clusters) with shouldCopyOplogs == true (failing closed to insufficientEvidence when primary region metadata or shouldCopyOplogs are omitted or ambiguous, and recording out_of_licence on Atlas Infinite where cross-region snapshot copy is unsupported during public preview). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -16178,8 +16360,15 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-backup-restore-tested"
       },
-      "review": "Evidences directly: Reads restore job history for Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters/{name}/backup/restoreJobs, requires Project Read Only) and—when the connector is granted Project Backup Manager—for M10+ dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/restoreJobs). Checks whether at least one non-cancelled, non-failed restore job (deliveryType in ['automated', 'pointInTime'] for dedicated or deliveryType == 'RESTORE' with status == 'COMPLETED' for Flex) finished within {maxRestoreTestAgeDays}.",
+      "review": "Evidences directly: Reads restore job history for Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters/{name}/backup/restoreJobs, requires Project Read Only) and—when the connector is granted Project Backup Manager—for M10+ dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters/{clusterName}/backup/restoreJobs). Checks whether at least one non-cancelled, non-failed restore job (deliveryType in ['automated', 'pointInTime'] for dedicated or deliveryType == 'RESTORE' with status == 'COMPLETED' for Flex) finished within {maxRestoreTestAgeDays}. Under SOC 2 Availability it carries A1.3, by the same rule as NIS2 CIR-4.2.6: restore testing directly evidences the recovery plan testing A1.3 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.3"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -16244,8 +16433,15 @@
         "file": "tests-mongodb-atlas.json",
         "test": "mongodb-atlas-cloud-backups-enabled"
       },
-      "review": "Evidences directly: Enumerates dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters) and Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters). For dedicated M10+ Atlas Core clusters, checks backupEnabled == true and reads recent snapshots via the replica-set endpoint (backup/snapshots) or sharded-cluster endpoint (backup/snapshots/shardedClusters) depending on clusterType, verifying at least one snapshot has status == 'completed' within {maxSnapshotAgeHours}. For Atlas Infinite clusters (effectiveDatabaseEdition == 'INFINITE'), backupEnabled controls Additional Backup Retention rather than whether backups run (continuous cloud backups always run with an included 24-hour window); snapshots are fetched when present and an Atlas Infinite cluster with backupEnabled == false and pitEnabled != false passes on the always-on 24-hour continuous backup window rather than false-failing. For Flex clusters older than 24 hours, checks backupSettings.enabled == true and verifies at least one Flex snapshot (flexClusters/{name}/backup/snapshots) has status == 'COMPLETED' within {maxSnapshotAgeHours}.",
+      "review": "Evidences directly: Enumerates dedicated clusters (GET /api/atlas/v2/groups/{groupId}/clusters) and Flex clusters (GET /api/atlas/v2/groups/{groupId}/flexClusters). For dedicated M10+ Atlas Core clusters, checks backupEnabled == true and reads recent snapshots via the replica-set endpoint (backup/snapshots) or sharded-cluster endpoint (backup/snapshots/shardedClusters) depending on clusterType, verifying at least one snapshot has status == 'completed' within {maxSnapshotAgeHours}. For Atlas Infinite clusters (effectiveDatabaseEdition == 'INFINITE'), backupEnabled controls Additional Backup Retention rather than whether backups run (continuous cloud backups always run with an included 24-hour window); snapshots are fetched when present and an Atlas Infinite cluster with backupEnabled == false and pitEnabled != false passes on the always-on 24-hour continuous backup window rather than false-failing. For Flex clusters older than 24 hours, checks backupSettings.enabled == true and verifies at least one Flex snapshot (flexClusters/{name}/backup/snapshots) has status == 'COMPLETED' within {maxSnapshotAgeHours}. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -17485,8 +17681,15 @@
         "file": "tests-netlify.json",
         "test": "netlify-database-backups-current"
       },
-      "review": "Evidences that every site with a provisioned Netlify Database on a Credit-based plan has recent completed unexpired production snapshots meeting configured age and plan-supported retention requirements. Active database backup coverage directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every site with a provisioned Netlify Database on a Credit-based plan has recent completed unexpired production snapshots meeting configured age and plan-supported retention requirements. Active database backup coverage directly evidences EU GDPR Article 32, KVKK MADDE-12-1 and UK GDPR Article 32 (backup coverage and recovery), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -18773,8 +18976,15 @@
         "file": "tests-render.json",
         "test": "render-disks-snapshots-recent"
       },
-      "review": "Evidences directly: Lists all persistent disks via GET /v1/disks and lists snapshots for each disk via GET /v1/disks/{diskId}/snapshots (returning diskSnapshot objects with createdAt, snapshotKey, and instanceId). Render automatically creates encrypted snapshots of every persistent disk once every 24 hours and retains them for 7 days. Note: Render's OpenAPI spec documents HTTP 201 (rather than 200) for GET /v1/disks/{diskId}/snapshots; connectors should accept both 200 and 201.",
+      "review": "Evidences directly: Lists all persistent disks via GET /v1/disks and lists snapshots for each disk via GET /v1/disks/{diskId}/snapshots (returning diskSnapshot objects with createdAt, snapshotKey, and instanceId). Render automatically creates encrypted snapshots of every persistent disk once every 24 hours and retains them for 7 days. Note: Render's OpenAPI spec documents HTTP 201 (rather than 200) for GET /v1/disks/{diskId}/snapshots; connectors should accept both 200 and 201. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -19456,8 +19666,15 @@
         "file": "tests-render.json",
         "test": "render-postgres-pitr-available"
       },
-      "review": "Evidences directly: Lists all active primary Render Postgres instances (role: primary, suspended: not_suspended) via GET /v1/postgres and checks each paid instance's PITR status via GET /v1/postgres/{postgresId}/recovery (returning recoveryStatus in AVAILABLE | BACKUP_NOT_READY | NOT_AVAILABLE and startsAt timestamp). Paid Render Postgres databases continuously back up for PITR with a 3-day window on Hobby workspaces and a 7-day window on Pro/Scale/Enterprise workspaces. Free compute plan databases (plan: free) do not support PITR or logical exports and expire after 30 days. Because PITR requires a paid Postgres compute plan (and a 7-day recovery window requires a Pro+ workspace plan), databases on plan: free evaluate to insufficientEvidence rather than fail.",
+      "review": "Evidences directly: Lists all active primary Render Postgres instances (role: primary, suspended: not_suspended) via GET /v1/postgres and checks each paid instance's PITR status via GET /v1/postgres/{postgresId}/recovery (returning recoveryStatus in AVAILABLE | BACKUP_NOT_READY | NOT_AVAILABLE and startsAt timestamp). Paid Render Postgres databases continuously back up for PITR with a 3-day window on Hobby workspaces and a 7-day window on Pro/Scale/Enterprise workspaces. Free compute plan databases (plan: free) do not support PITR or logical exports and expire after 30 days. Because PITR requires a paid Postgres compute plan (and a 7-day recovery window requires a Pro+ workspace plan), databases on plan: free evaluate to insufficientEvidence rather than fail. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -20450,8 +20667,15 @@
         "file": "tests-supabase.json",
         "test": "supabase-database-backups-enabled"
       },
-      "review": "Evidences that every active non-branch Supabase project on a paid plan has healthy PITR physical backups or completed automated daily database backups without a failed latest backup. Active automated database backup coverage directly evidences ISO/IEC 27001 A.8.13, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight ISM-1511 (for Postgres database backups; Storage objects remain manual), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every active non-branch Supabase project on a paid plan has healthy PITR physical backups or completed automated daily database backups without a failed latest backup. Active automated database backup coverage directly evidences ISO/IEC 27001 A.8.13, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight ISM-1511 (for Postgres database backups; Storage objects remain manual), NIS2 backup plans (CIR-4.2.2) and DORA backup policies and systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",
@@ -20509,8 +20733,15 @@
         "file": "tests-supabase.json",
         "test": "supabase-database-pitr-enabled"
       },
-      "review": "Evidences that every active non-branch Supabase project with the Point-in-Time Recovery add-on provisioned has PITR and WAL-G continuous physical archiving active with valid backup timestamps. Continuous PITR backup availability directly evidences ISO/IEC 27001 A.8.13, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight ISM-1511 (for Postgres PITR backups; Storage objects remain manual), NIS2 backup plans (CIR-4.2.2) and DORA backup systems (DORA-ART-12(1)-(3)).",
+      "review": "Evidences that every active non-branch Supabase project with the Point-in-Time Recovery add-on provisioned has PITR and WAL-G continuous physical archiving active with valid backup timestamps. Continuous PITR backup availability directly evidences ISO/IEC 27001 A.8.13, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight ISM-1511 (for Postgres PITR backups; Storage objects remain manual), NIS2 backup plans (CIR-4.2.2) and DORA backup systems (DORA-ART-12(1)-(3)). Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
       "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
         {
           "framework": "iso-iec-27001",
           "edition": "2022",

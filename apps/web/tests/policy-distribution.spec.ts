@@ -2074,7 +2074,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   expect(createGroupRequestIds[1]).not.toBe(createGroupRequestIds[0]);
 
   // People tab pages via cursor and queries the server with ?q= without losing input focus.
-  await dirDrawer.getByRole("button", { name: "People", exact: true }).click();
+  await dirDrawer.getByRole("tab", { name: "People", exact: true }).click();
   await expect(dirDrawer).toContainText("Marco Alvarez");
   await expect(dirDrawer).not.toContainText("Omar Farooq");
   await dirDrawer
@@ -2098,7 +2098,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   expect(dirOmarQueries.every((entry) => entry.before === null)).toBe(true);
 
   // Exclusions tab pages via cursor and rotates requestId on 409 request_id_reused for End exclusion.
-  await dirDrawer.getByRole("button", { name: "Exclusions", exact: true }).click();
+  await dirDrawer.getByRole("tab", { name: "Exclusions", exact: true }).click();
   await expect(dirDrawer).toContainText("External finance advisor");
   await expect(dirDrawer).not.toContainText("On parental leave");
   await dirDrawer
@@ -2336,7 +2336,7 @@ test("directory sync surfaces skipped multi-HR conflicts and clears them on a cl
 
   const dirDrawer = page.getByRole("dialog", { name: "Audience directory & exclusions" });
   await expect(dirDrawer).toBeVisible();
-  await dirDrawer.getByRole("button", { name: /^People\b/ }).click();
+  await dirDrawer.getByRole("tab", { name: /^People\b/ }).click();
   await dirDrawer.getByRole("button", { name: "Sync members & HR", exact: true }).click();
 
   await expect(

@@ -539,7 +539,7 @@ export default function BambooHRConnection({ access }: {
           provider="bamboohr"
           labelledBy={headingId}
           access={access}
-          consequence="The BambooHR people roster check and downstream offboarding checks cannot read employees from BambooHR until the server administrator connects a BambooHR company with an API key or OAuth access token file."
+          consequence="The BambooHR people roster check and downstream offboarding checks cannot read employees from BambooHR until an administrator connects a BambooHR company with an API key or OAuth access token file."
           permissions={(
             <BambooHRAccessRegion
               scopes={connection.scopes}

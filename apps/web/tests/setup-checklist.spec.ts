@@ -689,6 +689,8 @@ test("a completed workspace whose refresh fails shows no warning about a checkli
   });
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Needs attention", exact: true })).toBeVisible();
+  // Home shows no checklist once its first read says the workspace is complete; a return to the tab before then joins that read.
+  await expect(region(page)).toHaveCount(0);
   fail = true;
   await returnToTab(page);
   const banner = page.getByRole("status").filter({ hasText: /could not be refreshed/ });
