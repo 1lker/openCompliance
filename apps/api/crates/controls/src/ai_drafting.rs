@@ -43,7 +43,6 @@ pub struct DraftingSettings {
     model: String,
     has_key: bool,
     version: i64,
-    sources: Vec<DraftingSource>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -114,7 +113,6 @@ impl Settings {
             model: self.model,
             has_key: self.sealed_key.is_some(),
             version: self.version,
-            sources: vec![],
         })
     }
 

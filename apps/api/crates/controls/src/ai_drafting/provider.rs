@@ -174,6 +174,40 @@ fn extract(bytes: &[u8], key: Option<&WipedString>) -> Result<String, AppError> 
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn refuses_oversized_replies_even_when_the_completion_is_short() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let settings = Settings {
+            base_url: format!("http://{}", listener.local_addr().unwrap()),
+            allow_local: true,
+            ..Default::default()
+        };
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = [0; 4096];
+            assert!(stream.read(&mut request).unwrap() > 0);
+            let reply =
+                json!({"choices":[{"message":{"content":"OK"}}],"padding":"x".repeat(256*1024)})
+                    .to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{reply}"
+            );
+        });
+        let provider = ChatCompletions {
+            settings: &settings,
+            key: None,
+        };
+        assert!(provider.complete("Check", json!({})).await.is_err());
+        server.join().unwrap();
+    }
+
     #[test]
     fn rejects_embedded_credentials_and_provider_echo() {
         for base in [
