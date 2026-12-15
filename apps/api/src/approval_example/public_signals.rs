@@ -5,6 +5,7 @@
 use std::error::Error;
 
 use open_compliance_email_domain::public_signals::{DomainSignals, READER_VERSION};
+use open_compliance_audit::vendors::public_signals::review_snapshot_sql;
 use sqlx::PgPool;
 
 use super::{WORKSPACE, roster};
@@ -34,7 +35,8 @@ fn snapshot() -> Result<std::collections::HashMap<String, DomainSignals>, serde_
     serde_json::from_str(SNAPSHOT)
 }
 
-/// Lists each example vendor's domain with its snapshot read. A vendor the workspace no longer
+/// Lists each example vendor's domain with its snapshot read, and keeps what the signals show
+/// with the vendor's latest review, as recording one would. A vendor the workspace no longer
 /// holds is skipped. One transaction, so a restart finds the part either done or not begun.
 pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     let mut reads = snapshot()?;
@@ -58,6 +60,21 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         .bind(roster::OPERATOR)
         .bind(sqlx::types::Json(&signals))
         .bind(READER_VERSION)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE vendor_reviews r SET public_signals = {signals}
+             FROM vendor_current v
+             WHERE (v.workspace_id, v.vendor_id) = (r.workspace_id, r.vendor_id)
+               AND r.id = (
+                   SELECT latest.id FROM vendor_reviews latest
+                   JOIN vendors vendor ON (vendor.workspace_id, vendor.id) = (latest.workspace_id, latest.vendor_id)
+                   WHERE vendor.workspace_id = $1 AND vendor.request_id = $2
+                   ORDER BY latest.reviewed_on DESC, latest.id DESC LIMIT 1)",
+            signals = review_snapshot_sql("v"),
+        )))
+        .bind(WORKSPACE)
+        .bind(request_id)
         .execute(&mut *tx)
         .await?;
     }

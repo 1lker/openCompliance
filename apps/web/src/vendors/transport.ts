@@ -40,6 +40,7 @@ export type DataDisposition = components["schemas"]["DataDisposition"];
 export type ReviewDecision = components["schemas"]["VendorReviewDecision"];
 export type VendorFields = components["schemas"]["VendorFields"];
 export type VendorSignalSummary = components["schemas"]["VendorSignalSummary"];
+export type ReviewSignals = components["schemas"]["ReviewSignals"];
 export type VendorView = "all" | "subprocessors";
 export type VendorCatalog = components["schemas"]["VendorCatalogResponse"];
 export type CatalogVendor = components["schemas"]["CatalogVendor"];
@@ -460,6 +461,19 @@ function decodeVendorReview(value: unknown): VendorReview {
   ) {
     throw new ApiError(500);
   }
+  const publicSignals = value.publicSignals ?? null;
+  if (
+    publicSignals !== null
+    && (
+      !isRecord(publicSignals)
+      || !isNonNegativeSafeInteger(publicSignals.met)
+      || !isNonNegativeSafeInteger(publicSignals.total)
+      || publicSignals.met > publicSignals.total
+      || (publicSignals.readAt !== null && !isTimestamp(publicSignals.readAt))
+    )
+  ) {
+    throw new ApiError(500);
+  }
   return {
     id: value.id,
     vendorId: value.vendorId,
@@ -470,6 +484,7 @@ function decodeVendorReview(value: unknown): VendorReview {
     reviewer: decodePersonRef(value.reviewer),
     decision: value.decision,
     decisionNotes: value.decisionNotes,
+    publicSignals: publicSignals && { met: publicSignals.met, total: publicSignals.total, readAt: publicSignals.readAt },
     documentsNotShared: value.documentsNotShared,
     report: value.report === null ? null : decodeExaminedDocument(value.report),
     questionnaire: value.questionnaire === null ? null : decodeExaminedDocument(value.questionnaire),
