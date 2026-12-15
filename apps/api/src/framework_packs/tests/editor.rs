@@ -126,11 +126,19 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     let (_, second) = call(&app, &FIRST.replace("/v1/", "/v2/"), Some(&operator), None).await;
     assert_eq!(second["counts"]["mapped"], 0);
     assert_eq!(requirement(&second, "A.1")["title"], "Weekly check");
-    let (status,error)=call(&app,"/api/framework-packs/custom/sample/v1/mappings",Some(&operator),Some(json!({
+    let mappings = "/api/framework-packs/custom/sample/v1/mappings";
+    let (status, error) = call(&app, mappings, Some(&operator), Some(json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"late-map","requirementIdentifier":"A.1","controlId":control
     }))).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(error["error"], "pack_superseded");
+    let unmap = format!("{mappings}/A.1/{}", control.as_str().unwrap());
+    assert_eq!(
+        delete_call(&app, &unmap, Some(&operator)).await,
+        (status, error)
+    );
+    assert_eq!(delete_call(&app, &unmap, Some(&foreign)).await, missing);
+    assert_eq!(first["pack"]["superseded"], true);
     let (_, linked) = call(
         &app,
         &format!(
@@ -176,7 +184,10 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         .await,
         missing
     );
-    let events = sqlx::query_scalar::<_,String>("SELECT kind FROM access_events WHERE workspace_id=$1 AND kind IN ('framework_draft_saved','framework_draft_discarded','framework_edition_published') ORDER BY id")
+    let events = sqlx::query_scalar::<_, String>(
+        "SELECT kind FROM access_events WHERE workspace_id = $1 AND kind IN
+         ('framework_draft_saved', 'framework_draft_discarded', 'framework_edition_published') ORDER BY id",
+    )
         .bind(&workspace).fetch_all(&pool).await.unwrap();
     assert_eq!(
         events,
