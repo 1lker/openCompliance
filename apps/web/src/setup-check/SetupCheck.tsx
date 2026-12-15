@@ -99,6 +99,8 @@ const probeLabels: Record<ProbeId, string> = {
   tenable_vm_workspace: "Tenable VM connector workspace",
   qualys_vmdr_connection: "Qualys VMDR connection",
   qualys_vmdr_workspace: "Qualys VMDR connector workspace",
+  fleet_connection: "Fleet connection",
+  fleet_workspace: "Fleet connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Document storage",
   clock_skew: "Database clock",
@@ -125,6 +127,7 @@ const connectorIds: readonly ProbeId[] = [
   "snowflake_connection", "snowflake_workspace",
   "tenable_vm_connection", "tenable_vm_workspace",
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
+  "fleet_connection", "fleet_workspace",
   "prowler_workspace",
 ];
 
@@ -204,6 +207,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   tenable_vm_workspace: "tenable_vm",
   qualys_vmdr_connection: "qualys_vmdr",
   qualys_vmdr_workspace: "qualys_vmdr",
+  fleet_connection: "fleet",
+  fleet_workspace: "fleet",
   prowler_workspace: "prowler",
 };
 

@@ -2408,6 +2408,23 @@ The Kandji (Iru Endpoint Management) connector reads managed device inventory (`
 
 With Docker Compose, `compose.yaml` forwards all three variables and `deploy/compose/kandji.yaml` mounts the token file read-only at `/run/secrets/kandji_api_token`. Create the token under a dedicated service admin account (deleting the creator deletes their tokens), grant only read-only `Device information` and `FileVault` (Prism read-only `GET`) permissions — **never** `Device FileVault recovery key`, `Device bypass code`, `Device recovery password`, or any write permission — and confirm API / Prism enablement with your Customer Success Manager if Prism endpoints return HTTP `404`. Kandji (Iru) enforces 10,000 requests/hour per tenant shared across all tokens. Configure `max_days_since_last_checkin` and optional `excluded_blueprint_ids` under **Tests** > **Settings**; operators run checks on demand (`POST /api/connectors/kandji/runs`), configure the 1–168 hour schedule (`POST /api/connectors/kandji/schedule`), inspect recorded runs (`GET /api/connectors/kandji`), and disconnect or reconnect via **Connectors**.
 
+## Fleet setup
+
+The Fleet connector reads every host from one Fleet server (`GET /api/v1/fleet/hosts`, self-hosted or Fleet-hosted) through the Bearer API token of a read-only API-only user, records the shared managed device roster for endpoint EDR checks, and evaluates **Disk encryption enabled on computers in Fleet** (`fleet.disk-encryption-enabled@1`): FileVault on Macs, BitLocker on Windows, and LUKS on Linux, as Fleet reports them in `disk_encryption_enabled`. It issues strictly HTTP `GET` requests with redirects disabled, writes nothing to Fleet, and never requests disk encryption keys or recovery lock passwords. Like the other enterprise connectors it refuses to start in public demo mode.
+
+An administrator can connect it from **Connectors** > **Fleet** > **Connect** in the app, or with the settings below.
+
+### Fleet settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_FLEET_WORKSPACE` | The private workspace ID that owns the connector (never `demo`) |
+| `OPEN_COMPLIANCE_FLEET_URL` | The `https://` address of the Fleet server, such as `https://fleet.example.com`, with no path |
+| `OPEN_COMPLIANCE_FLEET_TEAM_ID` | Optional. A Fleet team ID; the check then reads only that team's hosts. Unset reads every host |
+| `OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE` | Path to the regular file holding the API-only user's token (<= 64 KiB) |
+
+With Docker Compose, `compose.yaml` forwards all four variables and `deploy/compose/fleet.yaml` mounts the token file read-only at `/run/secrets/fleet_api_token`. Create a dedicated API-only user with the **Observer** role, globally or on the one team the connection reads (in Fleet under **Settings** > **Users**, or `fleetctl user create --api-only --global-role observer`); its token does not expire. Under **Tests** > **Settings**, set **Last seen window** (`max_days_since_last_seen`): until it is set the check records insufficient evidence. **Excluded platforms** (`macos`, `windows`, `linux`) leaves a whole platform out, for example Linux servers whose disks a cloud provider encrypts. Phones, tablets, and Chromebooks are out of scope because Fleet reports no disk encryption for them. When a computer is enrolled twice, only its most recently seen host record counts. Operators run checks on demand (`POST /api/connectors/fleet/runs`), configure the 1–168 hour schedule (`POST /api/connectors/fleet/schedule`), inspect recorded runs (`GET /api/connectors/fleet`), and disconnect or reconnect via **Connectors**.
+
 ## CrowdStrike Falcon setup
 
 The CrowdStrike Falcon connector connects to one Falcon tenant through a read-only OAuth2 API client and runs six read-only checks:

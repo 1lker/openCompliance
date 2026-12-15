@@ -384,6 +384,7 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         .chain(crate::qualys_vmdr::SETTINGS.iter())
         .chain(crate::snyk::SETTINGS.iter())
         .chain(crate::sophos_central::SETTINGS.iter())
+        .chain(crate::fleet::SETTINGS.iter())
     {
         assert_self_passthrough("compose.yaml", &entries, setting);
     }
@@ -635,6 +636,14 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
                 "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
                 "snowflake_private_key",
                 "/run/secrets/snowflake_private_key",
+            )],
+        ),
+        (
+            "deploy/compose/fleet.yaml",
+            &[(
+                "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE",
+                "fleet_api_token",
+                "/run/secrets/fleet_api_token",
             )],
         ),
         (

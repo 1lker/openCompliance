@@ -216,6 +216,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Intune,
             Provider::JamfPro,
             Provider::Kandji,
+            Provider::Fleet,
             Provider::AzureDevops,
             Provider::Bitbucket,
             Provider::Gitlab,

@@ -52,6 +52,7 @@ pub(crate) struct Report {
     intune: OptionalConfiguration,
     jamf_pro: OptionalConfiguration,
     kandji: OptionalConfiguration,
+    fleet: OptionalConfiguration,
     encryption_secret: OptionalConfiguration,
     azure_devops: OptionalConfiguration,
     bitbucket: OptionalConfiguration,
@@ -105,6 +106,7 @@ impl Report {
             && self.intune.valid()
             && self.jamf_pro.valid()
             && self.kandji.valid()
+            && self.fleet.valid()
             && self.encryption_secret.valid()
             && self.azure_devops.valid()
             && self.bitbucket.valid()
@@ -258,6 +260,7 @@ pub(crate) async fn inspect() -> Report {
         intune,
         jamf_pro,
         kandji,
+        fleet,
         crowdstrike_falcon,
         microsoft_defender_endpoint,
         datadog,
@@ -391,6 +394,7 @@ pub(crate) async fn inspect() -> Report {
         intune,
         jamf_pro,
         kandji,
+        fleet,
         encryption_secret,
         azure_devops,
         bitbucket,

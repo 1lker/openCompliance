@@ -246,6 +246,7 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::JamfPro => "Jamf Pro",
         Provider::Kandji => "Kandji (Iru)",
         Provider::Jumpcloud => "JumpCloud",
+        Provider::Fleet => "Fleet",
         other => other.as_str(),
     }
 }
@@ -259,6 +260,7 @@ pub fn is_provider(provider: Provider) -> bool {
             | Provider::JamfPro
             | Provider::Kandji
             | Provider::Jumpcloud
+            | Provider::Fleet
     )
 }
 

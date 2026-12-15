@@ -570,6 +570,16 @@ async fn answers(
     member: &Member,
     request: i64,
 ) -> Result<Vec<AuditRequestAnswer>, AppError> {
+    answers_as(connection, &member.workspace_id, member.role, request).await
+}
+
+/// A request's answers as a reader in `role` sees them: the audit team only sent ones.
+async fn answers_as(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    role: Role,
+    request: i64,
+) -> Result<Vec<AuditRequestAnswer>, AppError> {
     let prepared_by = person_sql!("a.workspace_id", "a.prepared_by_member_id");
     let sent_by = person_sql!("a.workspace_id", "a.sent_by_member_id");
     let decided_by = person_sql!("a.workspace_id", "a.decided_by_member_id");
@@ -593,19 +603,29 @@ async fn answers(
          ORDER BY a.id"
     );
     let mut answers = sqlx::query_as::<_, AuditRequestAnswer>(sqlx::AssertSqlSafe(query))
-        .bind(&member.workspace_id)
+        .bind(workspace_id)
         .bind(request)
-        .bind(member.is_operator())
+        .bind(role == Role::Operator)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    people::as_seen_by(member.role, &mut answers);
+    people::as_seen_by(role, &mut answers);
     Ok(answers)
 }
 
 async fn messages(
     connection: &mut PgConnection,
     member: &Member,
+    request: i64,
+) -> Result<Vec<AuditRequestMessage>, AppError> {
+    messages_as(connection, &member.workspace_id, member.role, request).await
+}
+
+/// A request's messages as a reader in `role` sees them: the audit team only the shared thread.
+async fn messages_as(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    role: Role,
     request: i64,
 ) -> Result<Vec<AuditRequestMessage>, AppError> {
     let author = person_sql!("m.workspace_id", "m.author_member_id");
@@ -616,14 +636,55 @@ async fn messages(
          ORDER BY m.id"
     );
     let mut messages = sqlx::query_as::<_, AuditRequestMessage>(sqlx::AssertSqlSafe(query))
-        .bind(&member.workspace_id)
+        .bind(workspace_id)
         .bind(request)
-        .bind(member.is_operator())
+        .bind(role == Role::Operator)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    people::as_seen_by(member.role, &mut messages);
+    people::as_seen_by(role, &mut messages);
     Ok(messages)
+}
+
+/// One request as the audit team sees it, for the handoff package: its sent answers with their
+/// decisions, and the shared thread. Owners, internal dates, unsent answers and the internal
+/// thread stay out.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffAuditRequest {
+    #[serde(flatten)]
+    request: AuditRequest,
+    answers: Vec<AuditRequestAnswer>,
+    messages: Vec<AuditRequestMessage>,
+}
+
+/// The engagement's request list as the audit team sees it, in request order.
+pub(super) async fn for_handoff(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Vec<HandoffAuditRequest>, AppError> {
+    let query = request_sql("r.engagement_id = $3 ORDER BY r.number");
+    let mut requests = sqlx::query_as::<_, AuditRequest>(sqlx::AssertSqlSafe(query))
+        .bind(&engagement.workspace_id)
+        .bind(false)
+        .bind(&engagement.id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    people::as_seen_by(Role::Reviewer, &mut requests);
+    let mut listed = Vec::with_capacity(requests.len());
+    for request in requests {
+        let id = positive_id(&request.id)?;
+        let answers = answers_as(connection, &engagement.workspace_id, Role::Reviewer, id).await?;
+        let messages =
+            messages_as(connection, &engagement.workspace_id, Role::Reviewer, id).await?;
+        listed.push(HandoffAuditRequest {
+            request,
+            answers,
+            messages,
+        });
+    }
+    Ok(listed)
 }
 
 async fn load_detail(
