@@ -1411,6 +1411,17 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
   await expect(listed.first()).toContainText("Part version_and_license.yml");
   expect(previews[0]).toMatchObject({ format: "publisher", publisher: "bsi_c5", content: archive.toString("base64") });
 
+  await drawer.getByRole("radio", { name: "ISO/IEC 42001 EPUB" }).check();
+  await expect(drawer.getByText(/licensed English ISO/)).toBeVisible();
+  const epub = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+  const input = drawer.locator('input[type="file"]');
+  await expect(input).toHaveAttribute("accept", /\.epub/);
+  await input.setInputFiles({ name: "sample.epub", mimeType: "application/epub+zip", buffer: epub });
+  problems = [{ code: "unreadable_publisher_file", line: null, identifier: null, field: "EPUB container" }];
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  await expect(listed.first()).toContainText("Part EPUB container");
+  expect(previews[1]).toMatchObject({ format: "publisher", publisher: "iso_iec_42001", content: epub.toString("base64") });
+
   // A readable ISA workbook previews and imports as is.
   problems = [];
   await drawer.getByRole("radio", { name: "VDA ISA workbook" }).check();

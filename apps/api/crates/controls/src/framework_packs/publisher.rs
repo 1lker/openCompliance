@@ -1,4 +1,5 @@
 //! Publisher files are parsed at import time. Licensed content stays in the importing workspace.
+//! Ship only readers and synthetic examples because the publishers restrict redistribution.
 
 mod archive;
 mod bsi_c5;
