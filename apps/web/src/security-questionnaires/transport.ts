@@ -1,0 +1,188 @@
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
+import { parseContentDispositionFilename } from "../policies/transport";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+
+type Schemas = components["schemas"];
+export type SecurityQuestionnaire = Schemas["SecurityQuestionnaire"];
+export type SecurityQuestion = Schemas["SecurityQuestion"];
+export type SecurityQuestionnaireStatus = Schemas["SecurityQuestionnaireStatus"];
+export type SecurityQuestionState = Schemas["SecurityQuestionState"];
+export type QuestionnaireAnswer = Schemas["QuestionnaireAnswer"];
+export type NewQuestionnaire = Omit<Schemas["CreateSecurityQuestionnaire"], "workspaceId" | "memberId" | "requestId">;
+export type QuestionAnswerInput = Omit<Schemas["AnswerSecurityQuestion"], "workspaceId" | "memberId">;
+
+export type QuestionnaireDetail = { questionnaire: SecurityQuestionnaire; questions: SecurityQuestion[] };
+export type QuestionnairePage = { items: SecurityQuestionnaire[]; nextBefore: string | null };
+export type AnswerPage = { items: QuestionnaireAnswer[]; nextBefore: string | null };
+
+const questionnairesPath = "/api/security-questionnaires";
+const answersPath = "/api/questionnaire-answers";
+const STATUSES = ["open", "completed"] as const satisfies readonly SecurityQuestionnaireStatus[];
+const STATES = ["open", "suggested", "drafted", "approved"] as const satisfies readonly SecurityQuestionState[];
+const SOURCES = ["library", "policy"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
+}
+
+function isPerson(value: unknown) {
+  return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
+function isAbsent(value: unknown): value is null | undefined {
+  return value === undefined || value === null;
+}
+
+function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.title) && isNonBlankString(value.requester)
+    && (isAbsent(value.dueOn) || isControlDate(value.dueOn))
+    && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isOneOf(STATUSES, value.status)
+    && (isAbsent(value.completedBy) || isPerson(value.completedBy))
+    && (value.status === "completed") === isTimestamp(value.completedAt)
+    && isNonNegativeSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.approvedCount)
+    && isNonNegativeSafeInteger(value.suggestedCount)
+    && value.approvedCount + value.suggestedCount <= value.questionCount
+    && typeof value.overdue === "boolean";
+}
+
+function isQuestion(value: unknown): value is SecurityQuestion {
+  return isRecord(value) && isPositiveSafeInteger(value.position)
+    && (isAbsent(value.section) || isNonBlankString(value.section)) && isNonBlankString(value.question)
+    && (isAbsent(value.answer) || isNonBlankString(value.answer)) && isOneOf(STATES, value.state)
+    && (value.state === "open") === isAbsent(value.answer)
+    && (isAbsent(value.source) || isOneOf(SOURCES, value.source))
+    && (isAbsent(value.sourceAnswerId) || isId(value.sourceAnswerId))
+    && (isAbsent(value.sourcePolicyId) || isId(value.sourcePolicyId))
+    && (isAbsent(value.sourcePolicyRevision) || isPositiveSafeInteger(value.sourcePolicyRevision))
+    && (isAbsent(value.sourceTitle) || isNonBlankString(value.sourceTitle))
+    && isNonNegativeSafeInteger(value.revision)
+    && (isAbsent(value.updatedBy) || isPerson(value.updatedBy))
+    && (isAbsent(value.updatedAt) || isTimestamp(value.updatedAt));
+}
+
+function isAnswer(value: unknown): value is QuestionnaireAnswer {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.question) && isNonBlankString(value.answer)
+    && isNonNegativeSafeInteger(value.revision) && isPerson(value.updatedBy) && isTimestamp(value.updatedAt);
+}
+
+function decodeDetail(payload: Record<string, unknown>): QuestionnaireDetail {
+  const { questionnaire, questions } = payload;
+  if (!isQuestionnaire(questionnaire) || !Array.isArray(questions) || !questions.every(isQuestion)) {
+    throw new Error("Invalid security questionnaire");
+  }
+  return { questionnaire, questions };
+}
+
+function body(access: WorkspaceAccess, method: "POST" | "PUT", input: object, signal: AbortSignal): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...input }),
+    signal,
+  };
+}
+
+export async function listQuestionnaires(access: WorkspaceAccess, status: SecurityQuestionnaireStatus,
+  before: string | null, signal: AbortSignal): Promise<QuestionnairePage> {
+  const query = new URLSearchParams({ status });
+  if (before) query.set("before", before);
+  const { questionnaires, nextBefore } = await requestControlPayload(`${questionnairesPath}?${query}`, access, { signal });
+  if (!Array.isArray(questionnaires) || !questionnaires.every(isQuestionnaire) || (nextBefore != null && !isId(nextBefore))) {
+    throw new Error("Invalid security questionnaire page");
+  }
+  return { items: questionnaires, nextBefore: nextBefore ?? null };
+}
+
+export async function readQuestionnaire(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<QuestionnaireDetail> {
+  return decodeDetail(await requestControlPayload(`${questionnairesPath}/${encodeURIComponent(id)}`, access, { signal }));
+}
+
+export async function createQuestionnaire(access: WorkspaceAccess, input: NewQuestionnaire, requestId: string,
+  signal: AbortSignal): Promise<QuestionnaireDetail> {
+  return decodeDetail(await requestControlPayload(questionnairesPath, access, body(access, "POST", { ...input, requestId }, signal)));
+}
+
+export async function answerQuestion(access: WorkspaceAccess, id: string, position: number, input: QuestionAnswerInput,
+  signal: AbortSignal): Promise<QuestionnaireDetail> {
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/questions/${position}`;
+  return decodeDetail(await requestControlPayload(path, access, body(access, "PUT", input, signal)));
+}
+
+/** Fills every unanswered question it can from the answer library or an in-force policy; returns how many it filled. */
+export async function suggestAnswers(access: WorkspaceAccess, id: string,
+  signal: AbortSignal): Promise<QuestionnaireDetail & { filled: number }> {
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/suggestions`;
+  const payload = await requestControlPayload(path, access, body(access, "POST", {}, signal));
+  if (!isNonNegativeSafeInteger(payload.filled)) throw new Error("Invalid suggestions");
+  return { ...decodeDetail(payload), filled: payload.filled };
+}
+
+export async function completeQuestionnaire(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<QuestionnaireDetail> {
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/complete`;
+  return decodeDetail(await requestControlPayload(path, access, body(access, "POST", {}, signal)));
+}
+
+export async function exportQuestionnaire(access: WorkspaceAccess, id: string,
+  signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const response = await fetch(`${questionnairesPath}/${encodeURIComponent(id)}/export`, { cache: "no-store", signal });
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  }
+  const blob = await response.blob();
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), `questionnaire-${id}.csv`) };
+}
+
+export async function listAnswers(access: WorkspaceAccess, q: string, before: string | null,
+  signal: AbortSignal): Promise<AnswerPage> {
+  const query = new URLSearchParams();
+  if (q) query.set("q", q);
+  if (before) query.set("before", before);
+  const suffix = query.toString() ? `?${query}` : "";
+  const { answers, nextBefore } = await requestControlPayload(`${answersPath}${suffix}`, access, { signal });
+  if (!Array.isArray(answers) || !answers.every(isAnswer) || (nextBefore != null && !isId(nextBefore))) {
+    throw new Error("Invalid answer library page");
+  }
+  return { items: answers, nextBefore: nextBefore ?? null };
+}
+
+function decodeAnswer(payload: Record<string, unknown>): QuestionnaireAnswer {
+  if (!isAnswer(payload.answer)) throw new Error("Invalid library answer");
+  return payload.answer;
+}
+
+export async function createAnswer(access: WorkspaceAccess, input: { question: string; answer: string }, requestId: string,
+  signal: AbortSignal): Promise<QuestionnaireAnswer> {
+  return decodeAnswer(await requestControlPayload(answersPath, access, body(access, "POST", { ...input, requestId }, signal)));
+}
+
+export async function reviseAnswer(access: WorkspaceAccess, id: string,
+  input: { revision: number; question: string; answer: string }, signal: AbortSignal): Promise<QuestionnaireAnswer> {
+  const path = `${answersPath}/${encodeURIComponent(id)}`;
+  return decodeAnswer(await requestControlPayload(path, access, body(access, "PUT", input, signal)));
+}
+
+export async function archiveAnswer(access: WorkspaceAccess, id: string, revision: number, signal: AbortSignal): Promise<void> {
+  const path = `${answersPath}/${encodeURIComponent(id)}/archive`;
+  if (access.role !== "operator") throw new ControlScopeError();
+  const response = await fetch(path, { ...body(access, "POST", { revision }, signal), cache: "no-store" });
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  }
+}
+
+/** Base64 of a file's bytes, in chunks small enough for String.fromCharCode. */
+export async function base64Of(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
+}

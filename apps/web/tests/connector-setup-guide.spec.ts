@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { connectionEffort } from "../src/connectors/connectionEffort";
 import { providerDisplay } from "../src/connectors/providerDisplay";
 
 const guide = readFileSync(new URL("../../../docs/connector-setup.md", import.meta.url), "utf8");
@@ -28,4 +29,17 @@ test("every connector's setup guide anchor is a heading of the guide", () => {
     if (anchor === null) continue;
     expect(anchors.has(anchor), `${provider} points at #${anchor}, which is not a heading of docs/connector-setup.md`).toBe(true);
   }
+});
+
+test("catalogue credentials match the fields accepted by each Connect form", () => {
+  const registry = readFileSync(new URL("../../api/crates/connectors/src/saved_settings/registry.rs", import.meta.url), "utf8");
+  const labels: Record<string, string> = {};
+  for (const form of registry.split("connection!(").slice(1)) {
+    const provider = form.trim().split(",")[0]!.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+    labels[provider] = [...form.matchAll(/(optional_)?secret\(\s*"[^"]+",\s*"([^"]+)"/g)]
+      .map(([, optional, label]) => optional ? `${label} (optional)` : label).join(", ");
+  }
+  const { email_domain, people_joins, ...forms } = connectionEffort;
+  expect(email_domain).toBe(people_joins);
+  expect(forms).toEqual(labels);
 });

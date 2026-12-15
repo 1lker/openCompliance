@@ -19,7 +19,7 @@ const marcus = person(actor.memberId, "Marcus Lee");
 const soc2 = (identifier: string): Requirement =>
   ({ framework: "aicpa-soc2-security", edition: "2017", packName: "SOC 2", identifier, title: "" });
 
-const incidentText = "Incident Response Policy\n\nOwner: [Policy Owner]\nEffective: [Effective Date]\n\nReport every incident to [Security Contact].";
+const incidentText = "Incident Response Policy\n\nOwner: [Policy Owner]\nEffective: [Effective Date]\n\nReport every incident to [Security Contact].\n\nDeny wildcard *:* policies.\n\nFirst steps:\n1. Contain the incident\n2. Tell the security lead\n\n3. Lessons learned\n\nReview each incident within a week.";
 const template = (id: string, title: string, purpose: string, starterControls: string[], placeholders: string[], content: string): Template => ({
   id, title, version: 1, purpose, content, placeholders, starterControls, shippedPrimaryStarterControl: starterControls[0] ?? null,
   guidance: [`Adapt the ${title} to how your team works.`, "Name real roles, not job titles you do not have."],
@@ -675,4 +675,45 @@ test("a policy started from an older template version offers the newer text as a
   await page.getByRole("button", { name: "Hide comparison" }).click();
   await expect(changes).toHaveCount(0);
   expect(writes).toEqual([]);
+});
+
+test("the policy text editor finds each placeholder left, marks them in the preview and keeps the text as typed", { tag: ["@webkit"] }, async ({ page }) => {
+  await fixture(page);
+  await startIncidentDraft(page);
+  // The record shows the draft as it reads, with the placeholders still in it marked.
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision.locator("mark")).toHaveText(["[Policy Owner]", "[Effective Date]", "[Security Contact]"]);
+  // Characters that are not deliberate Markdown show as typed.
+  await expect(revision.getByText("Deny wildcard *:* policies.", { exact: true })).toBeVisible();
+  // A numbered section title right after a numbered list is still a title, not one more list item.
+  await expect(revision.getByRole("heading", { name: "3. Lessons learned" })).toBeVisible();
+  await expect(revision.getByRole("listitem")).toHaveText(["Contain the incident", "Tell the security lead"]);
+
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit draft" }).click();
+  const form = page.getByRole("dialog", { name: "Edit draft" });
+  const text = form.getByRole("textbox", { name: "Policy text", exact: true });
+  const selected = () => text.evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd));
+  const next = form.getByRole("button", { name: "3 placeholders left", exact: true });
+  await next.click();
+  await expect(text).toBeFocused();
+  await expect.poll(selected).toBe("[Policy Owner]");
+  await next.click();
+  await expect.poll(selected).toBe("[Effective Date]");
+  await page.keyboard.type("6 Dec 2026");
+  const two = form.getByRole("button", { name: "2 placeholders left", exact: true });
+  await expect(two).toBeVisible();
+  await two.click();
+  await expect.poll(selected).toBe("[Security Contact]");
+
+  await form.getByRole("radio", { name: "Preview", exact: true }).click();
+  await expect(text).toHaveCount(0);
+  const preview = form.getByRole("region", { name: "Preview", exact: true });
+  await expect(preview.locator("mark")).toHaveText(["[Policy Owner]", "[Security Contact]"]);
+  await expect(preview).toContainText("Effective: 6 Dec 2026");
+  // Next placeholder from the preview goes back to the text with the first one selected.
+  await form.getByRole("button", { name: "2 placeholders left", exact: true }).click();
+  await expect(text).toBeFocused();
+  await expect.poll(selected).toBe("[Policy Owner]");
+  await expect(text).toHaveValue(incidentText.replace("[Effective Date]", "6 Dec 2026"));
 });

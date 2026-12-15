@@ -5,6 +5,7 @@ import { useCallback, useEffect } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
 import { ActionLink, ContentStack, DividerRow, DividerRows, FoldedRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
@@ -391,6 +392,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
             hasValueLabel
             formatValueLabel={() => `${doneStages.length} of ${stages.length} stages done`}
           />
+          <ProfilePromptRow access={access} />
           {openStages.length > 0 && stageRows(openStages, data)}
           {doneStages.length > 0 && (
             <FoldedRows label={`${doneStages.length} ${doneStages.length === 1 ? "stage" : "stages"} done`}>

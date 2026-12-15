@@ -4,6 +4,7 @@
 - Use Astryx and the rules in [DESIGN.md](DESIGN.md). Verify affected screens in Chromium and WebKit at 360, 768, and 1440 CSS px. Review appearance, keyboard focus, wrapping, empty and failure states.
 - Require workspace and object access checks before reading, changing, or exporting real evidence. Treat connector inputs and imports as untrusted. Scope external access to the resources and read permissions a check needs. Keep secrets out of browser payloads, evidence, logs, and test fixtures.
 - Track connector health, source coverage, check result, and reviewer disposition separately. Incomplete evidence must never pass a check by default. See the [connector and check plan](docs/connector-and-check-plan.md).
+- Never present a verdict of compliance, certification or audit readiness, and never one workspace-wide readiness score: the audit opinion belongs to the independent auditor or certification body (DESIGN.md, "Page header and wording"). `pnpm --dir apps/web lint` runs `scripts/verdict-wording-check.mjs`, which refuses such wording in interface text and exports.
 - Every pull request needs an independent review of its current head before merge.
 - Name the [DESIGN.md](DESIGN.md) pattern you used in the pull request description.
 - In `apps/web`, show people, identifiers, dates and statuses only through the components in `apps/web/src/ui` (`Person`, `Identifier`, `DateText`, `CheckResultBadge`, `LifecycleText`, `DueText`): never a member ID as a label, a full digest, or a raw ISO date.

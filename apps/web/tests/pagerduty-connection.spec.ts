@@ -1050,7 +1050,7 @@ test("disconnects after confirmation and reconnects through the header actions m
   const menu = page.getByRole("button", { name: "PagerDuty connection actions", exact: true });
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Refresh" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
 
   const dialog = page.getByRole("alertdialog", { name: "Disconnect PagerDuty?" });

@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useRef } from "react";
-import { InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
+import { EmptyState, InlineFacts, PageFailure, RegisterTable, RowSummary } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -241,8 +240,14 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   }
   if (listed.length === 0) {
     return (
-      <EmptyState title="No required policies yet" headingLevel={2} isCompact
-        description="Policies appear here once a framework that lists policies is active." />
+      <EmptyState
+        headingLevel={2}
+        variant="first-use"
+        placement="region"
+        hint="Policies appear here once a framework that lists policies is active."
+      >
+        No required policies yet
+      </EmptyState>
     );
   }
   return (

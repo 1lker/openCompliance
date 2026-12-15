@@ -20,6 +20,8 @@ export function useFrameworkResource<T>(
   const [data, setData] = useState<{ value: T; loadedAt: Date }>();
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [failureCode, setFailureCode] = useState<string>();
+  /** The last read answered 404: the resource does not exist here, as opposed to a refused scope. */
+  const [notFound, setNotFound] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
 
   const withdraw = useCallback(() => {
@@ -31,6 +33,7 @@ export function useFrameworkResource<T>(
   /** For a save: a refused save in an open drawer, such as Map control, holds the refusal and what was chosen; the page stays. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
+    setNotFound(failure instanceof ApiError && failure.status === 404);
     if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, withdraw);
     else withdraw();
     return true;
@@ -40,6 +43,7 @@ export function useFrameworkResource<T>(
   const rejectRead = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
     if (isAuthError(failure)) onAccessChange(failure);
+    setNotFound(failure instanceof ApiError && failure.status === 404);
     withdraw();
     return true;
   }, [onAccessChange, withdraw]);
@@ -53,6 +57,7 @@ export function useFrameworkResource<T>(
       if (signal.aborted) return;
       setData({ value, loadedAt: new Date() });
       setFailureCode(undefined);
+      setNotFound(false);
       setStatus("ready");
     } catch (failure) {
       if (signal.aborted || rejectRead(failure)) return;
@@ -68,5 +73,5 @@ export function useFrameworkResource<T>(
     return () => controller.abort();
   }, [load]);
 
-  return { data, status, failureCode, load, rejectScope, signal: () => lifetime.current?.signal };
+  return { data, status, failureCode, notFound: status === "unavailable" && notFound, load, rejectScope, signal: () => lifetime.current?.signal };
 }

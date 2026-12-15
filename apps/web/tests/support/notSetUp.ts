@@ -36,7 +36,7 @@ export async function expectNotSetUp(
     await expect(setupGuide).toHaveAttribute("href", /\/docs\/[a-z0-9-]+\.md(#[a-z0-9-]+)?$/);
     await expect(setupCheck).toHaveCount(0);
   } else if (isOperator && !onSetupCheck && probedInSetupCheck) {
-    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace");
+    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace?section=server-health");
   } else {
     await expect(setupCheck).toHaveCount(0);
     if (!isOperator) {

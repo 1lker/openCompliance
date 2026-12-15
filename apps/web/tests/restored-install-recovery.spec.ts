@@ -280,8 +280,8 @@ test("administrator confirms a restored database as a drill, collection stays pa
   await expect(main.getByRole("button", { name: "Confirm production" })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Confirm drill" })).toHaveCount(0);
 
-  // Settings › Workspace shows the single shell paused banner and lists restore drills that open and attach.
-  await page.goto("/settings/workspace");
+  // Settings › Server health shows the single shell paused banner and lists restore drills that open and attach.
+  await page.goto("/settings/workspace?section=server-health");
   const settingsAlerts = page.getByRole("main").getByRole("alert");
   await expect(settingsAlerts).toHaveCount(1);
   await expect(settingsAlerts.locator(`time[datetime="${BACKUP_TAKEN_AT}"]`)).toBeVisible();
@@ -406,8 +406,8 @@ test("pure administrator sees restored-install banner on My work, keeps banner o
     { workspaceId: pureAdmin.workspaceId, memberId: pureAdmin.memberId, mode: "production" },
   ]);
 
-  // Pure Administrator can inspect restore drills on Settings › Workspace, without an Attach action.
-  await page.goto("/settings/workspace");
+  // Pure Administrator can inspect restore drills on Settings › Server health, without an Attach action.
+  await page.goto("/settings/workspace?section=server-health");
   const drillsRegion = page.getByRole("region", { name: "Restore drills" });
   await expect(drillsRegion).toBeVisible();
   await drillsRegion.getByRole("link").first().click();
@@ -484,21 +484,21 @@ test("non-administrator sees paused state with no action and non-administrators 
   await expect(main.getByRole("button", { name: /Confirm/i })).toHaveCount(0);
   expect(identityRequests).toBe(0);
 
-  // ControlOwner without workspace administration is refused Settings › Workspace with zero recovery calls.
-  await page.goto("/settings/workspace");
+  // ControlOwner without workspace administration is refused Settings › Server health with zero recovery calls.
+  await page.goto("/settings/workspace?section=server-health");
   await expect(page.getByRole("region", { name: "Restore drills" })).toHaveCount(0);
   expect(identityRequests).toBe(0);
   expect(drillRequests).toBe(0);
 
-  // Reviewer attempting to open Settings › Workspace is also refused without calling recovery routes.
+  // Reviewer attempting to open Settings › Server health is also refused without calling recovery routes.
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
-  await page.goto("/settings/workspace");
+  await page.goto("/settings/workspace?section=server-health");
   await expect(page.getByRole("region", { name: "Restore drills" })).toHaveCount(0);
   expect(identityRequests).toBe(0);
   expect(drillRequests).toBe(0);
 });
 
-test("attach picker limits controls to those the administrator can change and stale-ownership 403 stays inline without refusing Settings › Workspace", async ({ page }) => {
+test("attach picker limits controls to those the administrator can change and stale-ownership 403 stays inline without refusing Settings › Server health", async ({ page }) => {
   let currentSession: WorkspaceAccess = adminControlOwner;
   let nextAttachSession: WorkspaceAccess | undefined;
   let sessionReads = 0;
@@ -574,7 +574,7 @@ test("attach picker limits controls to those the administrator can change and st
     });
   });
 
-  await page.goto("/settings/workspace");
+  await page.goto("/settings/workspace?section=server-health");
   const drillsRegion = page.getByRole("region", { name: "Restore drills" });
   await expect(drillsRegion).toBeVisible();
   await drillsRegion.getByRole("link").first().click();
@@ -599,7 +599,7 @@ test("attach picker limits controls to those the administrator can change and st
   await expect(drawer.getByRole("alert")).toBeVisible();
   expect(sessionReads).toBeGreaterThan(readsBeforeSubmit);
 
-  // Dismissing the drawer leaves Settings › Workspace open and restores the peek (never kicked to ViewUnavailable).
+  // Dismissing the drawer leaves Settings › Server health open and restores the peek (never kicked to ViewUnavailable).
   await drawer.getByRole("button", { name: "Cancel" }).click();
   const discardDialog = page.getByRole("alertdialog");
   await expect(discardDialog).toBeVisible();
@@ -609,7 +609,7 @@ test("attach picker limits controls to those the administrator can change and st
   await expect(peek).toBeVisible();
 
   // If the administrator loses contribution:own_controls (demoted to pure Administrator), 403 role_not_allowed
-  // closes the drawer and refreshes session access while keeping Settings › Workspace accessible without Attach.
+  // closes the drawer and refreshes session access while keeping Settings › Server health accessible without Attach.
   await peek.getByRole("button", { name: "Attach as evidence" }).click();
   await expect(drawer).toBeVisible();
   await drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) }).click();
@@ -624,7 +624,7 @@ test("attach picker limits controls to those the administrator can change and st
   // If the session itself has lost workspace administration, the refused attach keeps the drawer with the chosen
   // control; closing it applies the new access, which no longer reads restore drills.
   currentSession = adminControlOwner;
-  await page.goto("/settings/workspace");
+  await page.goto("/settings/workspace?section=server-health");
   await expect(drillsRegion).toBeVisible();
   await drillsRegion.getByRole("link").first().click();
   await expect(peek).toBeVisible();
@@ -685,7 +685,7 @@ test("restore drill detail deep link retries transient failure once and shows op
   await expect(encryptionTerm.locator("+ dd")).not.toBeEmpty();
 
   // Opening a drill whose report omits encryptionSecret does not render an Encryption check row.
-  await peek.getByRole("button", { name: "Back to Workspace", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Server health", exact: true }).click();
   await expect(peek).toBeHidden();
   await page.getByRole("region", { name: "Restore drills" }).getByRole("link").first().click();
   await expect(peek).toBeVisible();
@@ -729,7 +729,7 @@ test("a refused attach keeps the drawer with the chosen control, and the retry a
     },
   })));
 
-  await page.goto("/settings/workspace");
+  await page.goto("/settings/workspace?section=server-health");
   await page.getByRole("region", { name: "Restore drills" }).getByRole("link").first().click();
   const peek = page.getByRole("dialog", { name: "Restore drill" });
   await peek.getByRole("button", { name: "Attach as evidence" }).click();

@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 74,
+  "version": 75,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -9458,6 +9458,14 @@
           "requirements": [
             "P6.3",
             "P6.6"
+          ]
+        },
+        {
+          "framework": "ca-pipeda",
+          "edition": "2025-03-04",
+          "requirements": [
+            "10.1(1)",
+            "10.1(3)"
           ]
         }
       ]

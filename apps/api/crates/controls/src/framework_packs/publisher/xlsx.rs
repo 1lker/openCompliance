@@ -3,20 +3,21 @@
 
 use std::collections::BTreeMap;
 
-use quick_xml::events::{BytesRef, BytesStart, Event};
-use quick_xml::{Reader, XmlVersion};
+use super::xml::{attribute, reference};
+use quick_xml::Reader;
+use quick_xml::events::Event;
 
 use super::archive::Archive;
 
 /// Most rows read from one sheet.
-const ROWS_MAX: u32 = 20_000;
+pub(crate) const ROWS_MAX: u32 = 20_000;
 /// Most columns read from one row (A to CV).
 const COLUMNS_MAX: u32 = 100;
 
 /// Cells by row number, then by 0-based column index.
-pub(super) type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
+pub(crate) type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
 
-pub(super) struct Workbook {
+pub(crate) struct Workbook {
     archive: Archive,
     /// Sheet names with their part paths, in workbook order.
     sheets: Vec<(String, String)>,
@@ -24,7 +25,7 @@ pub(super) struct Workbook {
 }
 
 impl Workbook {
-    pub(super) fn open(bytes: Vec<u8>) -> Option<Self> {
+    pub(crate) fn open(bytes: Vec<u8>) -> Option<Self> {
         let mut archive = Archive::open(bytes)?;
         let workbook = archive.text("xl/workbook.xml")?;
         let relations = archive.text("xl/_rels/workbook.xml.rels")?;
@@ -51,13 +52,13 @@ impl Workbook {
         })
     }
 
-    pub(super) fn sheet_names(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn sheet_names(&self) -> impl Iterator<Item = &str> {
         self.sheets.iter().map(|(name, _)| name.as_str())
     }
 
     /// The cells of the sheet named `name` (case-insensitive), or `None` when it is missing or
     /// unreadable.
-    pub(super) fn cells(&mut self, name: &str) -> Option<Cells> {
+    pub(crate) fn cells(&mut self, name: &str) -> Option<Cells> {
         let path = self
             .sheets
             .iter()
@@ -66,29 +67,6 @@ impl Workbook {
             .clone();
         let text = self.archive.text(&path)?;
         sheet_cells(&text, &self.shared)
-    }
-}
-
-fn attribute(element: &BytesStart, local: &str) -> Option<String> {
-    element
-        .attributes()
-        .flatten()
-        .find(|attribute| attribute.key.local_name().as_ref() == local)
-        .and_then(|attribute| attribute.normalized_value(XmlVersion::Implicit1_0).ok())
-        .map(|value| value.into_owned())
-}
-
-fn reference(reference: &BytesRef) -> Option<char> {
-    if let Ok(Some(character)) = reference.resolve_char_ref() {
-        return Some(character);
-    }
-    match reference.xml10_content().as_ref() {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "apos" => Some('\''),
-        "quot" => Some('"'),
-        _ => None,
     }
 }
 
