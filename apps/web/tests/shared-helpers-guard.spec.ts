@@ -859,6 +859,8 @@ test.describe("shared web helpers structural and contract guards", () => {
       [sharedLimits.DOMAIN_MAX, "apps/api/crates/email-domain/src/email_domain/records.rs", "DOMAIN_MAX"],
       [sharedLimits.REGISTER_PAGE_SIZE, "apps/api/crates/controls/src/evidence_documents.rs", "PAGE_SIZE"],
       [sharedLimits.RETENTION_RECORD_ID_MAX, "apps/api/crates/audit/src/evidence_retention/types.rs", "MAX_RECORD_ID_LEN"],
+      [sharedLimits.TRAINING_URL_MAX, "apps/api/crates/controls/src/training.rs", "URL_MAX"],
+      [sharedLimits.TRAINING_REFERENCE_MAX, "apps/api/crates/controls/src/training.rs", "REFERENCE_MAX"],
     ];
     for (const [expected, relativePath, constName, aliases] of rustLimits) {
       expect(expected, `${relativePath}:${constName}`).toBe(parseRustUsizeConst(repoRoot, relativePath, constName, aliases));

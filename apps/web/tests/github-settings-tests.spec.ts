@@ -177,6 +177,9 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
           metadata: "read", pull_requests: "read", administration: "read", contents: "read", security_events: "read",
           organization_administration: "read", members: "read",
         },
+        // The browser drops any webhook the server's manifest carries: GitHub refuses a loopback or private
+        // webhook address even when the hook is inactive.
+        hook_attributes: { url: "http://127.0.0.1:3000/api/github/webhook", active: false },
       },
     },
   }));

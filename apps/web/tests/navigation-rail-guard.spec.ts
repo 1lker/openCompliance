@@ -12,6 +12,7 @@ import {
 } from "../src/workspace-nav";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
+import { rail, railFrames, railItem, recordRailFrames, routeRailWorkspace } from "./support/railLoad";
 import { mockReadiness } from "./support/readiness";
 
 type PackSummary = components["schemas"]["PackSummary"];
@@ -1371,4 +1372,32 @@ test("privacy-records check enforces workspace scope on DSR responses and preser
   await nav.getByRole("link", { name: "Policies", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+});
+
+test("a full load at 1440 draws the rail this device remembers before the packs and the roster answer, and it holds still in every frame", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reads = await routeRailWorkspace(page);
+  await recordRailFrames(page);
+
+  // The first visit on this device learns which rail the member settles on.
+  await page.goto("/my-work");
+  await expect(railItem(page, "Privacy")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
+
+  // A full load draws that rail before the packs and the roster answer, and nothing moves once they do.
+  reads.hold();
+  await page.reload();
+  await expect(railItem(page, "My work")).toBeVisible();
+  const answered = Promise.all([
+    page.waitForResponse(/\/api\/framework-packs(?:\?|$)/),
+    page.waitForResponse("**/api/example/roster"),
+  ]);
+  reads.release();
+  await answered;
+  await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
+  await expect(railItem(page, "Privacy")).toBeVisible();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const frames = await railFrames(page);
+  expect(frames, "the rail in every frame from the first paint to the settled page").toEqual([frames[0]]);
+  await expect(rail(page).getByRole("link", { name: "Trust Center", exact: true })).toBeVisible();
 });
