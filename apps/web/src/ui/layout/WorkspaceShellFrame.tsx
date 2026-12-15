@@ -19,6 +19,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
@@ -41,7 +42,40 @@ export type ShellNavItem = {
   href: string;
   icon: NavIcon;
   isSelected: boolean;
+  /** Unread items behind this place (the inbox), shown as a small count on its icon while above zero. */
+  count?: number;
 };
+
+/** The inbox's name with its unread count, as a screen reader hears the trigger. */
+function inboxLabel(count: number | undefined): string {
+  return count !== undefined && count > 0 ? `Inbox, ${count} unread` : "Inbox";
+}
+
+/**
+ * The inbox beside Search in the rail's heading row (and in the compact top bar), so the rail keeps its height. A
+ * small count sits on the icon while anything is unread.
+ */
+function InboxTrigger({ item, onNavigate }: { item: ShellNavItem; onNavigate?: (event: MouseEvent) => void }) {
+  const count = item.count ?? 0;
+  return (
+    <span className="oc-inbox-trigger" data-selected={item.isSelected ? "true" : undefined}>
+      <Button
+        label={inboxLabel(item.count)}
+        variant="ghost"
+        size="sm"
+        isIconOnly
+        icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
+        tooltip="Inbox"
+        href={item.href}
+        className="oc-command-trigger-icon"
+        onClick={onNavigate}
+      />
+      {count > 0 && (
+        <span className="oc-inbox-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>
+      )}
+    </span>
+  );
+}
 
 export type ShellNavGroup = {
   id: string;
@@ -169,10 +203,14 @@ function RailTopContent({
   isCompact,
   onExpandActivate,
   onOpenCommandMenu,
+  inbox,
+  onNavigate,
 }: {
   isCompact: boolean;
   onExpandActivate: () => void;
   onOpenCommandMenu?: () => void;
+  inbox?: ShellNavItem;
+  onNavigate?: (event: MouseEvent) => void;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -187,6 +225,7 @@ function RailTopContent({
           </SideNavCollapseButton>
         </Tooltip>
         {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
+        {inbox && <InboxTrigger item={inbox} onNavigate={onNavigate} />}
       </VStack>
     );
   }
@@ -212,11 +251,15 @@ function WorkspaceRailHeader({
   headingHref,
   expandFocusPendingRef,
   onOpenCommandMenu,
+  inbox,
+  onNavigate,
 }: {
   isCompact: boolean;
   headingHref: string;
   expandFocusPendingRef: RefObject<boolean>;
   onOpenCommandMenu?: () => void;
+  inbox?: ShellNavItem;
+  onNavigate?: (event: MouseEvent) => void;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -238,6 +281,7 @@ function WorkspaceRailHeader({
       headerEndContent={
         showInlineCollapse ? (
           <HStack gap={0} vAlign="center" className="oc-rail-heading-actions">
+            {inbox && <InboxTrigger item={inbox} onNavigate={onNavigate} />}
             {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
             <Tooltip content="Collapse sidebar" placement="below">
               <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
@@ -555,7 +599,7 @@ function RailSelectedItemAligner({
 }
 
 /** The rail items that stay one tap away in the bottom bar below 640 px, in bar order. */
-const TAB_BAR_KEYS: readonly string[] = ["overview", "my-work"];
+const TAB_BAR_KEYS: readonly string[] = ["inbox", "overview", "my-work"];
 
 /**
  * Below 640 px the rail's everyday places sit in a bottom bar, and "More" opens the whole rail in a sheet.
@@ -587,8 +631,16 @@ function WorkspaceTabBar({
           aria-current={item.isSelected ? "page" : undefined}
           onClick={onNavigate}
         >
-          <RailItemIcon icon={item.icon} isSelected={item.isSelected} />
+          <span className="oc-inbox-trigger">
+            <RailItemIcon icon={item.icon} isSelected={item.isSelected} />
+            {item.count !== undefined && item.count > 0 && (
+              <span className="oc-inbox-count" aria-hidden="true">{item.count > 99 ? "99+" : item.count}</span>
+            )}
+          </span>
           <Text as="span">{item.label}</Text>
+          {item.count !== undefined && item.count > 0 && (
+            <VisuallyHidden>{`, ${item.count} unread`}</VisuallyHidden>
+          )}
         </a>
       ))}
       <button
@@ -648,6 +700,7 @@ export function WorkspaceShellFrame({
   publicLinks,
   navGroups,
   pinnedFooterNav,
+  inbox,
   footer,
   railPending = false,
   onNavigate,
@@ -660,6 +713,8 @@ export function WorkspaceShellFrame({
   publicLinks?: readonly ShellNavItem[];
   navGroups: readonly ShellNavGroup[];
   pinnedFooterNav?: ShellNavItem;
+  /** The member's inbox, shown beside Search (and first in the narrow bottom bar) rather than as a rail item. */
+  inbox?: ShellNavItem;
   footer: ReactNode;
   /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
   railPending?: boolean;
@@ -731,6 +786,7 @@ export function WorkspaceShellFrame({
     if (!commands) return [];
     const pages: ShellCommand[] = [
       ...(publicLinks ?? []).map((item) => ({ item, area: "" })),
+      ...(inbox ? [{ item: inbox, area: "" }] : []),
       ...navGroups.flatMap((group) => group.items.map((item) => ({ item, area: group.isHeaderHidden ? "" : group.title }))),
       ...(pinnedFooterNav ? [{ item: pinnedFooterNav, area: "" }] : []),
     ].map(({ item, area }) => ({
@@ -761,9 +817,9 @@ export function WorkspaceShellFrame({
       },
     }];
     return [...pages, ...commands, ...layout];
-  }, [commands, publicLinks, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+  }, [commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
 
-  const allNavItems = [...(publicLinks ?? []), ...navGroups.flatMap((group) => group.items)];
+  const allNavItems = [...(publicLinks ?? []), ...(inbox ? [inbox] : []), ...navGroups.flatMap((group) => group.items)];
   const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
   const isMoreSelected = selectedKey !== undefined && !tabBarItems.some((item) => item.key === selectedKey);
 
@@ -791,6 +847,8 @@ export function WorkspaceShellFrame({
             headingHref={headingHref}
             expandFocusPendingRef={expandFocusPendingRef}
             onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
+            inbox={inbox}
+            onNavigate={onNavigate}
           />
         </RailNavScope>
       )}
@@ -801,6 +859,8 @@ export function WorkspaceShellFrame({
             expandFocusPendingRef.current = true;
           }}
           onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
+          inbox={inbox}
+          onNavigate={onNavigate}
         />
       )}
       footer={(
@@ -906,6 +966,7 @@ export function WorkspaceShellFrame({
       )}
       endContent={isNarrow ? undefined : (
         <HStack gap={1} wrap="wrap" justify="end" vAlign="center" className="workspace-top-actions">
+          {inbox && <InboxTrigger item={inbox} onNavigate={onNavigate} />}
           <Tooltip content="Open navigation" placement="below">
             <MobileNavToggle
               ref={mobileToggleRef}

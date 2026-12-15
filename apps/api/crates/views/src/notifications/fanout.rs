@@ -11,7 +11,7 @@ use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 use super::{
     choices,
     config::Config,
-    destinations,
+    destinations, inbox,
     message::Message,
     store::{self, NewDelivery},
     transport::Failure,
@@ -96,6 +96,7 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Err
     if handled > 0 {
         let mut connection = pool.acquire().await?;
         store::prune_digest_items(&mut connection).await?;
+        inbox::prune(&mut connection).await?;
     }
     Ok(handled)
 }
@@ -192,19 +193,19 @@ async fn deliver(
     let key = format!("event:{}", first.id);
     let workspace = first.workspace_id.as_str();
 
-    if config.has_channel() {
-        for member in recipients(connection, first, category).await? {
-            let _ = worker::queue_for(
-                connection,
-                config,
-                workspace,
-                &member,
-                &key,
-                &message,
-                BeforeSetup::default(),
-            )
-            .await?;
-        }
+    // Every recipient is queued even when the server sends no email: the event still goes to
+    // their in-app inbox when they keep it there.
+    for member in recipients(connection, first, category).await? {
+        let _ = worker::queue_for(
+            connection,
+            config,
+            workspace,
+            &member,
+            &key,
+            &message,
+            BeforeSetup::default(),
+        )
+        .await?;
     }
 
     for destination in

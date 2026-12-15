@@ -317,6 +317,17 @@ test.describe("account menu (IAN-332)", () => {
     await expect(trigger).toBeFocused();
   });
 
+  test("Notifications in the account menu opens the member's notification choices", async ({ page }) => {
+    await routeSignedInWorkspace(page, regularOperator, { roster: null });
+    await page.goto("/");
+
+    const area = await openAccountArea(page);
+    const trigger = area.getByRole("button", { name: "Operator" });
+    await trigger.click();
+    await page.getByRole("menuitem", { name: "Notifications", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/notifications$/);
+  });
+
   test("keeps Appearance and About without identity or Sign out in the read-only shell", async ({ page }) => {
     await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));

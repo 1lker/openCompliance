@@ -32,6 +32,7 @@ import {
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
   publicTrustCenterAccessPath,
+  unsubscribePath,
   publicTrustCenterPath,
   viewPaths,
   viewSearchForLocation,
@@ -346,6 +347,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.github,
     validateSearch: searchParams("code", "state", "tests"),
     ...screenOptions("github", () => import("./screens/GitHubScreen")),
+  });
+  const inboxRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.inbox,
+    ...screenOptions("inbox", () => import("./screens/InboxScreen")),
   });
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -816,6 +822,21 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     errorComponent: PublicTrustCenterRouteError,
   });
+  const unsubscribeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: unsubscribePath,
+    validateSearch: searchParams("token"),
+    component: lazyRouteComponent(() => import("./screens/UnsubscribeScreen").catch((cause: unknown) => {
+      throw new Error("The unsubscribe page could not be loaded", { cause });
+    })),
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -834,6 +855,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     routeTree: rootRoute.addChildren([
       homeRoute,
       overviewRoute,
+      inboxRoute,
       settingsRoute,
       privacyRoute,
       auditsRoute,
@@ -935,6 +957,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyExternalFindingsRoute,
       publicTrustCenterRoute,
       publicTrustCenterAccessRoute,
+      unsubscribeRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

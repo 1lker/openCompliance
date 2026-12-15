@@ -26,7 +26,7 @@ import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
-import { isPublicTrustCenterPath } from "./routes/paths";
+import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
@@ -399,7 +399,7 @@ function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
   const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
   const isPublicTrustCenter = useRouterState({
-    select: (state) => isPublicTrustCenterPath(state.location.pathname),
+    select: (state) => isPublicPagePath(state.location.pathname),
   });
   if (isPublicTrustCenter) {
     return (

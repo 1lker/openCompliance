@@ -1448,6 +1448,8 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok("/api/session", operator);
   // A workspace that is not an example has no roster.
   replies.set("/api/example/roster", { status: 404, json: { error: "not_found" } });
+  // The inbox's unread count beside Search.
+  ok("/api/me/inbox/unread", { access: operator, unread: 0 });
   ok("/api/overview", overview);
   ok("/api/my-work", {
     access: operator, asOf: "2026-12-03T09:00:00Z", dueSoonDays: 7,

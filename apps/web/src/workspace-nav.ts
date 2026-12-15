@@ -8,6 +8,7 @@ import {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  InboxIcon,
   PoliciesIcon,
   PrivacyIcon,
   SettingsIcon,
@@ -37,6 +38,7 @@ export const PRIVACY_FRAMEWORK_IDS: ReadonlySet<string> = new Set([
 
 export const views = {
   "my-work": { label: "My work", href: workspaceHref("my-work") },
+  inbox: { label: "Inbox", href: workspaceHref("inbox") },
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: workspaceHref("evidence") },
   "evidence-retention": { label: "Evidence retention", href: workspaceHref("evidence-retention") },
@@ -148,6 +150,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
   "ai-assistants": "Connect Claude, ChatGPT or Cursor to read this workspace with your own access. They cannot change anything.",
+  inbox: "Events you chose to see in the app, newest first.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
   responsibilities: "Who is accountable for each part of the security program.",
@@ -209,6 +212,7 @@ export const publicViewKeys: readonly RailView[] = ["overview", "evidence"];
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
     "my-work",
+    "inbox",
     "overview",
     "evidence",
     "evidence-retention",
@@ -285,6 +289,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
   ],
   reviewer: [
     "my-work",
+    "inbox",
     "evidence",
     "audits",
     "engagements",
@@ -300,8 +305,8 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "notifications",
     "ai-assistants",
   ],
-  tester: ["my-work", "audits", "findings", "settings", "notifications", "ai-assistants"],
-  participant: ["my-work", "assigned-policies", "changes", "settings", "notifications", "ai-assistants"],
+  tester: ["my-work", "inbox", "audits", "findings", "settings", "notifications", "ai-assistants"],
+  participant: ["my-work", "inbox", "assigned-policies", "changes", "settings", "notifications", "ai-assistants"],
 };
 
 /**
@@ -359,10 +364,14 @@ export const workflowNavGroups = [
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
 export type RailView = (typeof workflowNavGroups)[number]["items"][number];
-export type RailNavKey = RailView | typeof pinnedFooterItem;
+/** The member's inbox: beside Search in the rail's heading row, not a rail item, so the rail keeps its height. */
+export const inboxItem = "inbox" as const satisfies ViewKey;
 
-/** One icon per rail item (scrollable groups + foot-pinned Settings). */
+export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
+
+/** One icon per rail item (scrollable groups + foot-pinned Settings), and the inbox beside Search. */
 export const viewIcons: Record<RailNavKey, NavIcon> = {
+  inbox: InboxIcon,
   "my-work": "success",
   overview: "viewColumns",
   evidence: "copy",
@@ -385,6 +394,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
 
 const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "my-work": "my-work",
+  inbox: "inbox",
   overview: "overview",
   evidence: "evidence",
   tests: "tests",
