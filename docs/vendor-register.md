@@ -1,6 +1,16 @@
 # Vendor register
 
-Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab.
+Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contacts, inherent and residual risk, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab.
+
+## Contacts and risk in the API
+
+Create and edit requests accept an ordered `contacts` array of up to 50 entries. Each needs a name and at least one of email or phone. Name and optional role each allow 160 characters on one line. Email allows 254 characters. Phone allows 40 characters with at least three digits, an optional leading plus, spaces, parentheses, dots and hyphens. Blank role, email and phone values become null. At most one entry may have `primary: true`. It defaults to false.
+
+Omit `contacts` or send null to keep the list on edit. An array replaces it, and `[]` clears the current list. Only internal operators in an interactive session receive contact details. External reviewers and MCP reads receive an empty array.
+
+A revision stores only ordered references. Each distinct normalized contact for that vendor is a separate `people_records` record. Reusing an identical entry preserves its ID and retention date. Removing an entry from the current list leaves earlier references in history. To erase a person's details, include each applicable `recordId` from current and historical contacts in the erasure request, including entries with changed details or at other vendors. The ID has the form `vendor_contact:<id>`. A legal hold can protect that record. Erasure or expiry under the workspace retention rule removes the referenced contact from every revision, even after offboarding, without reopening the vendor. Other contacts and the revision history remain.
+
+The optional `risk` object records the operator's assessment before and after controls. For example, `{"risk":{"inherent":"high","residual":"medium"}}` uses the risk register's ordered levels `low`, `medium`, `high`. A residual level requires an inherent level and cannot exceed it. Neither level changes the computed vendor tier, public signals or review dates. Omitted levels preserve the saved values on edit. Send null for an individual level to clear it, or clear both together. New vendors start with no contacts and both levels null unless supplied. When present, the response risk object contains both keys.
 
 ## Lifecycle
 
