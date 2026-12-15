@@ -1707,10 +1707,11 @@ a:has(.oc-break-at-separators) {
 
 /*
  * DESIGN.md 1.6: a wide form drawer keeps its width for tables, pickers and long text, but a field stops at the
- * 40rem field width, so a name or email box never stretches across a 760 px drawer.
+ * 40rem field width, so a name or email box never stretches across a 760 px drawer. The theme's `field` style in
+ * `appearance.tsx` reads the variable.
  */
-.oc-form-drawer-content .astryx-field {
-  max-inline-size: 40rem;
+.oc-form-drawer-content {
+  --oc-field-max: 40rem;
 }
 
 .oc-peek-header-stacked {
