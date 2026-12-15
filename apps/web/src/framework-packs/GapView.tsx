@@ -65,12 +65,14 @@ import {
   SplitView,
   TightStack,
 } from "../ui/layout";
+import { RecordNotFound } from "../ui/states";
 import { Person, PersonFact, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { useActionToast } from "../ui/feedback";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { findWorkspaceScrollContainers } from "../routes/scrollRestoration";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -621,9 +623,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
   if (gaps.status === "unavailable" || readinessUnavailable) {
     return (
       <Page type="register">
-        <EmptyState title="Framework unavailable" headingLevel={2}
-          description="This framework is not available in the current workspace."
-          actions={<Button label="All frameworks" variant="secondary" href={workspaceHref("frameworks")} />} />
+        {gaps.notFound || (readinessUnavailable && readinessFailure instanceof ApiError && readinessFailure.status === 404)
+          ? <RecordNotFound title="Framework not found" back={{ href: workspaceHref("frameworks"), label: "Back to frameworks" }} />
+          : <PageUnavailable back={{ href: workspaceHref("frameworks"), label: "Back to frameworks" }} />}
       </Page>
     );
   }
