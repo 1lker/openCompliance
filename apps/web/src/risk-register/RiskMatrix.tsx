@@ -7,7 +7,7 @@ import { ContentStack, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { TileGrid } from "../ui/layout/Grids";
 import { SeverityCell } from "../ui/layout/SeverityCell";
 import { useIsNarrow } from "../ui/breakpoints";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   impactScores, likelihoodScores, riskLevels, riskScoresOf, RISK_SCORES, scoreLevel, type Risk, type RiskLevel, type RiskScore,
 } from "./transport";
@@ -54,12 +54,13 @@ function cellLevel(likelihood: RiskScore, impact: RiskScore): RiskLevel {
   return order.indexOf(a) > order.indexOf(b) ? a : b;
 }
 
-function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
+function Matrix({ assessment, counts, selected, onChange, isNarrow, tools }: {
   assessment: Assessment;
   counts: Map<MatrixCell, number>;
   selected: MatrixCell | null;
   onChange: (cell: MatrixCell | null) => void;
   isNarrow: boolean;
+  tools?: ReactNode;
 }) {
   const name = assessment === "inherent" ? "Inherent" : "Residual";
   const columns: TableColumn<MatrixRow>[] = [
@@ -73,17 +74,16 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
     },
     ...RISK_SCORES.map((impact): TableColumn<MatrixRow> => ({
       key: String(impact),
-      header: isNarrow ? <Text as="span" hasTabularNumbers>{impact}</Text> : (
-        <TightStack><Text as="span" hasTabularNumbers>{impact}</Text><Text as="span" type="supporting" color="secondary">{impactScores[impact]}</Text></TightStack>
-      ),
+      // The column says its impact score; the words are in each cell's name, as a narrow column cannot hold them.
+      header: <Text as="span" hasTabularNumbers>{impact}</Text>,
       align: "center",
       width: proportional(1, { minWidth: 0 }),
-      // Every cell carries its band's fill; only a cell that holds risks is a button that filters the list.
+      // Only a cell that holds risks takes its band's colour and is a button that filters the list.
       renderCell: ({ likelihood }) => {
         const cell = `${assessment}-${likelihood}-${impact}` as const;
         const count = counts.get(cell) ?? 0;
         return (
-          <SeverityCell severity={cellLevel(likelihood, impact)}>
+          <SeverityCell severity={count > 0 ? cellLevel(likelihood, impact) : undefined}>
             {(count > 0 || selected === cell) && (
               <ToggleButton
                 label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${count} ${count === 1 ? "risk" : "risks"}`}
@@ -100,7 +100,7 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   ];
   return (
     <TightStack>
-      {!isNarrow && <Text weight="medium">{name}</Text>}
+      {!isNarrow && <InlineRow justify="between"><Text weight="medium">{name}</Text>{tools}</InlineRow>}
       <Table aria-label={`${name} risk matrix, likelihood by impact`} data={rows} idKey="likelihood" columns={columns} dividers="none" />
     </TightStack>
   );
@@ -125,6 +125,11 @@ export default function RiskMatrix({ risks, selected, onChange }: {
   const [isOpen, setIsOpen] = useState(selected !== null);
   const [shown, setShown] = useState<Assessment>(selected?.startsWith("residual") ? "residual" : "inherent");
   const unassessed = counts.get("unassessed") ?? 0;
+  const unassessedToggle = (
+    <ToggleButton label={`Unassessed ${unassessed}`}
+      isPressed={selected === "unassessed"}
+      onPressedChange={(pressed) => onChange(pressed ? "unassessed" : null)} />
+  );
   const trigger = (
     <InlineRow>
       <Text weight="medium">Risk matrix</Text>
@@ -139,23 +144,23 @@ export default function RiskMatrix({ risks, selected, onChange }: {
     <Collapsible trigger={trigger} isOpen={isOpen || selected !== null}
       onOpenChange={(open) => { setIsOpen(open); if (!open && selected) onChange(null); }}>
       <ContentStack>
-        <InlineRow justify={isNarrow ? "between" : "end"}>
-          {isNarrow && (
+        {isNarrow && (
+          <InlineRow justify="between">
             <SegmentedControl label="Assessment shown in the risk matrix" size="sm" value={shown}
               onChange={(value) => setShown(value as Assessment)}>
               <SegmentedControlItem value="inherent" label="Inherent" />
               <SegmentedControlItem value="residual" label="Residual" />
             </SegmentedControl>
-          )}
-          <ToggleButton label={`Unassessed ${unassessed}`}
-            isPressed={selected === "unassessed"}
-            onPressedChange={(pressed) => onChange(pressed ? "unassessed" : null)} />
-        </InlineRow>
+            {unassessedToggle}
+          </InlineRow>
+        )}
         {isNarrow
           ? <Matrix assessment={shown} counts={counts} selected={selected} onChange={onChange} isNarrow />
           : (
             <TileGrid maxColumns={2} aria-label="Risk matrices">
-              <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
+              {/* A risk without an inherent assessment is in neither grid: its count sits with the inherent one. */}
+              <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false}
+                tools={unassessedToggle} />
               <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
             </TileGrid>
           )}

@@ -7,9 +7,10 @@ export type Severity = "low" | "medium" | "high";
 /**
  * One cell of a severity grid (the risk matrix): a fill from the severity ramp, the one place outside notices where
  * severity takes colour (DESIGN.md, "Severity colour"). The ramp is Astryx's translucent muted fills, so body ink keeps
- * its contrast on every step in light and dark: low is the neutral muted fill, medium the warning fill, high the error
- * fill. The cell holds its content (a count button) or nothing, and keeps one height either way.
+ * its contrast on every step in light and dark: an empty cell and a low one take the neutral muted fill, medium the
+ * warning fill, high the error fill. Only a cell that holds something is coloured, so the colour points at what needs
+ * attention instead of painting the grid. The cell keeps one height whether it holds content or not.
  */
-export function SeverityCell({ severity, children }: { severity: Severity; children?: ReactNode }) {
+export function SeverityCell({ severity, children }: { severity?: Severity; children?: ReactNode }) {
   return <div className="oc-severity-cell" data-severity={severity}>{children}</div>;
 }
