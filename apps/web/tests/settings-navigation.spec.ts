@@ -35,6 +35,9 @@ async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = opera
   await page.route("**/api/retention/overview", (route) =>
     route.fulfill({ json: { ...emptyRetention, access } }),
   );
+  await page.route("**/api/program/responsibilities", (route) =>
+    route.fulfill({ json: { access, responsibilities: [], history: [] } }),
+  );
   await page.route("**/api/program/scope*", (route) =>
     route.fulfill({ json: { access, entries: [], nextBefore: null } }),
   );
@@ -48,6 +51,7 @@ const DIALOG_SECTIONS = [
   { label: "Workspace", path: "/settings/workspace", heading: "Workspace" },
   { label: "Members", path: "/settings/members", heading: "Members" },
   { label: "Program scope", path: "/settings/program-scope", heading: "Program scope" },
+  { label: "Responsibilities", path: "/settings/responsibilities", heading: "Responsibilities" },
   { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Evidence retention", path: "/settings/evidence-retention", heading: "Evidence retention" },
   { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
@@ -84,7 +88,7 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("seven Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
+test("eight Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");

@@ -94,7 +94,7 @@ async function chooseHolder(page: Page, row: string, current: string, person: st
   await page.getByRole("option", { name: new RegExp(`^${person}`) }).click();
 }
 
-test("naming a holder, handing over, moving open items and the dated history", async ({ page }) => {
+test("naming a holder, handing over, moving open items and the dated history", { tag: "@narrow" }, async ({ page }) => {
   const writes = await mockResponsibilities(page);
   await page.goto("/settings/responsibilities");
   const register = page.getByRole("table", { name: "Program responsibilities" });
