@@ -476,7 +476,7 @@ mod tests {
     fn shipped_templates_pass_require_valid_and_cover_required_policies_and_controls() {
         let templates = require_valid().unwrap();
         assert_eq!(Ok(templates), loaded().as_ref());
-        assert_eq!(templates.templates.len(), 29);
+        assert_eq!(templates.templates.len(), 32);
 
         let by_id: HashMap<&str, &PolicyTemplate> = templates
             .templates
@@ -535,7 +535,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(required_slugs.len(), 15);
+        assert_eq!(required_slugs.len(), 18);
         // A mapping says it is in a shipped pack only where that pack lists the policy.
         for template in &templates.templates {
             for mapping in template

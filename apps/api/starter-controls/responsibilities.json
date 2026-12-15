@@ -172,6 +172,10 @@
     "tempest-electromagnetic-security": "information_security",
     "national-sovereignty-and-localisation": "infrastructure",
     "energy-sector-ot-security": "infrastructure",
-    "telecom-sector-infrastructure-security": "infrastructure"
+    "telecom-sector-infrastructure-security": "infrastructure",
+    "processing-specifications": "infrastructure",
+    "processing-integrity-checks": "infrastructure",
+    "personal-data-disclosure-log": "privacy",
+    "personal-data-accuracy": "privacy"
   }
 }

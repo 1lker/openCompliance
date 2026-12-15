@@ -212,6 +212,8 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     );
   };
 
+  const hasMenus = listed.some((item) => templateIdOf(item) !== undefined);
+
   const columns: TableColumn<ListedRow>[] = [{
     key: "policy",
     header: "Required policy",
@@ -227,6 +229,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
           menu={templateId !== undefined
             ? <RowMenu item={item} canAct={canAct} templateId={templateId} onUseTemplate={onUseTemplate} />
             : undefined}
+          keepsMenuSlot={hasMenus}
         />
       );
     },

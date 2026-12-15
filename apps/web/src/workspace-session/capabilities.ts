@@ -89,7 +89,9 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   "ai-assistants": { route: "GET /api/ai-assistant", requires: "any_internal_member | reviewer | tester | participant" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
-  notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  notifications: {
+    route: "GET /api/me/notifications/preferences", requires: "any_internal_member | reviewer | tester | participant",
+  },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
   "processing-activities": { route: "GET /api/processing-activities", requires: "program_management:workspace" },
@@ -145,6 +147,8 @@ export const sectionRequirements = {
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
+  notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  notificationDefaults: { route: "GET /api/notifications/defaults", requires: "workspace_administration:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",

@@ -297,10 +297,11 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "data-subject-requests",
     "vulnerabilities",
     "settings",
+    "notifications",
     "ai-assistants",
   ],
-  tester: ["my-work", "audits", "findings", "settings", "ai-assistants"],
-  participant: ["my-work", "assigned-policies", "changes", "settings", "ai-assistants"],
+  tester: ["my-work", "audits", "findings", "settings", "notifications", "ai-assistants"],
+  participant: ["my-work", "assigned-policies", "changes", "settings", "notifications", "ai-assistants"],
 };
 
 /**

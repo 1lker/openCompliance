@@ -1,7 +1,7 @@
 {
   "formatVersion": 2,
-  "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, GDPR, Bilgi ve İletişim Güvenliği Rehberi, NIS2, DORA, the EU AI Act, the Cyber Resilience Act, UK GDPR, NIST CSF 2.0, NIST SP 800-53 Rev. 5, NIST SP 800-171 Rev. 3, CMMC 2.0, FedRAMP, NIST AI RMF, HIPAA Security Rule, NYDFS Part 500, and FTC Safeguards Rule; the KVKK, Essential Eight, UK Cyber Essentials, and CCPA and CPRA packs list no required policy) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
-  "licenceNote": "All 29 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
+  "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, GDPR, Bilgi ve İletişim Güvenliği Rehberi, KVKK, NIS2, DORA, the EU AI Act, the Cyber Resilience Act, UK GDPR, NIST CSF 2.0, NIST SP 800-53 Rev. 5, NIST SP 800-171 Rev. 3, CMMC 2.0, FedRAMP, NIST AI RMF, HIPAA Security Rule, NYDFS Part 500, and FTC Safeguards Rule; the Essential Eight, UK Cyber Essentials, and CCPA and CPRA packs list no required policy) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
+  "licenceNote": "All 32 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
   "templates": [
     {
       "id": "information-security-policy",
@@ -5268,6 +5268,296 @@
         }
       ],
       "content": "External Security Communication and Vulnerability Disclosure Policy\n\nDocument Control\n- Policy ID: external-security-communication-and-vdp-policy\n- Organization: [Organization Name]\n- Policy Owner: [Policy Owner Role - e.g., Chief Information Security Officer / Head of Security]\n- Executive Approver: [Approver Role - e.g., Chief Executive Officer / General Counsel]\n- Effective Date: [Effective Date]\n- Review Cadence: [Review Interval - set by the operator] and upon significant changes to customer-facing services, trust portals, or external contact channels\n- Lifecycle Note: Version history, independent approval, effective date, review schedule, and acknowledgement records are managed in [Organization Name]'s compliance workspace.\n\n1. Purpose\n\nThis External Security Communication and Vulnerability Disclosure Policy establishes how [Organization Name] communicates security commitments, material security-relevant service changes, and assurance documentation to customers and external parties, maintains authoritative contacts with regulators and specialist security groups, and receives, triages, and resolves good-faith vulnerability reports from external security researchers and customers.\n\n2. Scope and Applicability\n\nThis policy applies to:\n- All external security communications published or shared by [Organization Name], including trust pages, security documentation, customer security questionnaires, subprocessor notices, service status updates, and vulnerability advisories.\n- All public-facing systems, websites, APIs, and products in scope for external vulnerability reporting ([VDP In-Scope Domains / Systems]).\n- All Personnel responsible for customer security assurance, vulnerability triage, legal/regulatory liaison, or external communications.\n\nActive security incident communications and statutory personal data breach notices are governed alongside this policy by the Incident Response Policy and Personal Data Breach Response and Notification Policy.\n\n3. Roles and Responsibilities\n\n- Policy Owner ([Policy Owner Role]): Owns this policy, public security contact channels, vulnerability disclosure intake, and external assurance publication standards.\n- Security Team ([Security Role]): Monitors [External Security Contact Email] and /.well-known/security.txt, triages external reports, coordinates remediation with engineering, and maintains memberships in relevant security communities and CERT/CSIRT contacts.\n- Legal and Privacy Lead ([Legal / Privacy Role]): Reviews external security commitments, safe-harbor terms, customer security addenda, and communications with supervisory authorities and law enforcement.\n- Customer Success / Support / Product Leads: Route customer security concerns immediately to [Security Role] and coordinate advance notices of security-relevant product or subprocessor changes.\n\n4. Communicating Security Commitments and Changes to Customers\n\n- Accurate Commitments: Public security pages, trust centers, marketing collateral, and customer questionnaire responses must accurately reflect [Organization Name]'s actual implemented controls and active certifications. Exaggerated or unverified security claims are prohibited.\n- Controlled Assurance Sharing: Sensitive assurance documents (such as SOC 2 reports, penetration test summaries, or architecture diagrams) are shared externally only through approved, access-controlled channels ([Trust Center / Controlled Export Channel]) with appropriate confidentiality terms and time-limited access grants.\n- Material Change Notices: Customers are notified in advance of material changes that affect security responsibilities, authentication requirements, subprocessor rosters, or system boundaries in accordance with contractual notice terms ([Customer Change Notice Lead Time - set by the operator]).\n- System Status and Operational Transparency: Planned maintenance and service disruptions are communicated accurately via [Status Page URL / Customer Notification Channel].\n\n5. Vulnerability Disclosure Policy (External Security Reporting)\n\nTo encourage responsible reporting of potential security weaknesses before malicious exploitation occurs (informed by CISA BOD 20-01 vulnerability disclosure principles):\n- Published Reporting Channel: [Organization Name] publishes clear instructions for reporting security concerns at [Public Security / VDP Page URL] and in /.well-known/security.txt (RFC 9116), directing reports to [External Security Contact Email] (with optional PGP encryption key).\n- Good-Faith Safe Harbor: [Organization Name] will not initiate legal action against security researchers who discover and report vulnerabilities in good faith while complying with published scope and testing rules - specifically:\n  - Avoiding privacy violations, destruction or modification of data, social engineering/phishing of Personnel, physical testing, or service degradation/denial-of-service attacks.\n  - Accessing only data strictly necessary to demonstrate a vulnerability and refraining from exfiltrating, storing, or sharing customer or personal data.\n  - Giving [Organization Name] a reasonable opportunity to remediate the issue before public disclosure.\n- Triage and Response Handling:\n  - Receipt acknowledgement to the reporter: [VDP Acknowledgement Target - set by the operator].\n  - Validation and severity assessment: logged in [Vulnerability Tracking System] and prioritized under the Vulnerability and Patch Management Policy.\n  - Status updates and coordinated disclosure: [Security Role] keeps the reporter informed of remediation milestones and coordinates any public advisory or credit once a verified fix is deployed.\n\n6. Contacts with Authorities and Specialist Security Groups\n\n- Regulatory and Law Enforcement Contacts: [Policy Owner Role] and [Legal / Privacy Role] maintain an up-to-date directory of relevant supervisory authorities (including the lead data protection authority under GDPR), national cyber security centers (e.g., NCSC/CISA/national CSIRT), and law enforcement cybercrime contacts, detailing when and by whom contact is initiated.\n- Cooperation with Authorities: [Organization Name] cooperates transparently and lawfully with competent supervisory authorities upon official request (including GDPR Article 31), coordinated through [Legal / Privacy Role].\n- Specialist Security Groups: [Security Role] maintains appropriate contacts with relevant industry ISACs, open-source security advisories, vendor security response teams, and threat-sharing forums to stay informed of emerging vulnerabilities, attacks, and best practices.\n\n7. Exceptions, Compliance, and Review\n\nUnauthorized public disclosure of internal security posture, unpatched vulnerabilities, or non-public assurance documents without approval from [Policy Owner Role] and [Legal / Privacy Role] is prohibited.\n\nCompliance is verified through periodic checks of /.well-known/security.txt, public security page accuracy, authority contact directory currency, and vulnerability disclosure intake logs.\n\n[Policy Owner Role] reviews this policy at [Review Interval - set by the operator] and whenever external contact points, trust portals, or customer communication commitments change.\n\n8. Related Policies and References\n\nRelated Policies:\n- Information Security Policy\n- Vulnerability and Patch Management Policy\n- Incident Response Policy\n- Personal Data Breach Response and Notification Policy\n- Privacy Notice and Transparency Policy\n\nFramework Identifiers Supported:\n- AICPA 2017 Trust Services Criteria (Security): CC2.3\n- ISO/IEC 27001:2022: Annex A.5.5, A.5.6, A.6.8, A.8.8\n- EU GDPR (Regulation (EU) 2016/679): Article 31\n\nPrimary Guidance References (consult official publishers for full text):\n- CISA Vulnerability Disclosure Policy Template (US Federal Public Domain, BOD 20-01): https://www.cisa.gov/vulnerability-disclosure-policy-template\n- CISA Binding Operational Directive 20-01: https://www.cisa.gov/news-events/directives/bod-20-01-develop-and-publish-vulnerability-disclosure-policy\n- NIST SP 800-53 Rev. 5, PM-15 / RA-5 / SI-5: https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final\n- UK NCSC Vulnerability Management Guidance: https://www.ncsc.gov.uk/collection/vulnerability-management/guidance\n- EUR-Lex Regulation (EU) 2016/679 (Art. 31): https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng"
+    },
+    {
+      "id": "kvkk-personal-data-breach-response-plan",
+      "title": "KVKK Personal Data Breach Response Plan",
+      "version": 1,
+      "purpose": "Defines how personal data breaches are detected, contained, assessed, recorded and notified to the Personal Data Protection Board within 72 hours and to data subjects under KVKK Article 12(5) and Board Decisions 2019/10 and 2019/271.",
+      "scope": "All personnel, contractors and data processors handling personal data subject to KVKK, for every breach in electronic or paper form, including breaches that start at a data processor.",
+      "ownerRole": "KVKK Contact Person or Privacy Lead",
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "breach-notification",
+      "sectionOutline": [
+        "1. Purpose",
+        "2. Scope and Applicability",
+        "3. Roles and Responsibilities",
+        "4. Recognising a Breach and Starting the Clock",
+        "5. Containment and Investigation",
+        "6. Notifying the Personal Data Protection Board",
+        "7. Communicating with Affected Data Subjects",
+        "8. Breaches Involving Data Processors",
+        "9. Breach Register and Records",
+        "10. Post-Breach Review and Testing",
+        "11. Exceptions, Compliance, and Review",
+        "12. Related Policies and References"
+      ],
+      "starterControls": [
+        "breach-notification",
+        "incident-response",
+        "incident-review",
+        "external-contacts"
+      ],
+      "frameworkMappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "need": "expected_by_auditors",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (MADDE-12-5, KK-2019-10-LOG, KK-2019-271)",
+          "requirements": [
+            "MADDE-12-5",
+            "KK-2019-10-LOG",
+            "KK-2019-271"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "need": "supporting_operational",
+          "inShippedPack": false,
+          "basis": "Supports incident management (A.5.24, A.5.26) and privacy protection (A.5.34)",
+          "requirements": [
+            "A.5.24",
+            "A.5.26",
+            "A.5.34"
+          ]
+        }
+      ],
+      "placeholders": [
+        "[Organization Name]",
+        "[Policy Owner Role - e.g., KVKK Contact Person / Privacy Lead / Legal Counsel]",
+        "[Approver Role - e.g., General Manager / Board of Directors]",
+        "[Effective Date]",
+        "[Review Interval - set by the operator]",
+        "[Additional Applicable Breach Laws - set by the operator]",
+        "[Policy Owner Role]",
+        "[Security Role]",
+        "[Legal Role]",
+        "[Approver Role]",
+        "[Breach / Incident Reporting Channel]",
+        "[Initial Triage Target - set by the operator]",
+        "[KVKK Contact Channel]",
+        "[Contractual Processor Notice Target - set by the operator]",
+        "[Post-Breach Review Target - set by the operator]",
+        "[Breach Exercise Cadence - set by the operator]"
+      ],
+      "guidance": [
+        "Use the same reporting channel and response team as your incident response policy; this plan adds the KVKK decisions and deadlines.",
+        "The Board reads 'the shortest time' in Article 12(5) as 72 hours from when you learn of the breach. File what you know within that time and add the rest later.",
+        "Record every breach and the reasons for your notification decision, including breaches you decide not to notify.",
+        "The data subject notice must contain the minimum elements of Board Decision 2019/271. Prepare a notice template in advance."
+      ],
+      "sources": [
+        {
+          "title": "Law No. 6698 on the Protection of Personal Data",
+          "url": "https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        },
+        {
+          "title": "Board Decision No. 2019/10 on the procedures and principles of personal data breach notification",
+          "url": "https://www.kvkk.gov.tr/Icerik/6647/The-Board-Decision-No-2019-10-of-24-01-2019-about-Procedures-and-Principles-of-Personal-Data-Breach-Notification-",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        },
+        {
+          "title": "Board Decision No. 2019/271 on the minimum elements of the breach communication to data subjects",
+          "url": "https://www.kvkk.gov.tr/Icerik/6599/Board-Decision-on-Minimum-Elements-that-Should-be-Included-in-the-Communication-of-the-breach-by-the-Data-Controller-to-the-Data-Subject",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        }
+      ],
+      "content": "KVKK Personal Data Breach Response Plan\n\nDocument Control\n- Policy ID: kvkk-personal-data-breach-response-plan\n- Organization: [Organization Name]\n- Policy Owner: [Policy Owner Role - e.g., KVKK Contact Person / Privacy Lead / Legal Counsel]\n- Executive Approver: [Approver Role - e.g., General Manager / Board of Directors]\n- Effective Date: [Effective Date]\n- Review Cadence: [Review Interval - set by the operator] and after every personal data breach, Board decision or guidance update\n- Lifecycle Note: Version history, independent approval, effective date, review schedule, and acknowledgement records are managed in [Organization Name]'s compliance workspace.\n\n1. Purpose\n\nThis plan sets out how [Organization Name] detects, contains, assesses, records and notifies personal data breaches as a data controller or data processor under Turkish Law No. 6698 on the Protection of Personal Data (KVKK). It turns the duty in Article 12(5) of the Law, and the procedures in the Personal Data Protection Board's Decision No. 2019/10 and Decision No. 2019/271, into named roles, deadlines and records. It works together with the Incident Response Policy, which governs the technical handling of every security incident.\n\n2. Scope and Applicability\n\nThis plan applies to:\n- All employees, managers, interns, contractors and data processors who process personal data on behalf of [Organization Name].\n- Every event in which personal data processed by [Organization Name] is obtained, disclosed, altered, lost or destroyed by unlawful means or by mistake, in electronic or paper form, including events that start at a data processor or supplier.\n- Data subjects in all countries whose personal data falls under KVKK, and breaches that also fall under other laws ([Additional Applicable Breach Laws - set by the operator]).\n\n3. Roles and Responsibilities\n\n- Breach Response Team: The standing team that decides on notification, made up of [Policy Owner Role], [Security Role], [Legal Role] and a representative of the affected business unit. The team is named in the compliance workspace with deputies for each member.\n- Policy Owner ([Policy Owner Role]): Leads the breach assessment, decides together with the Breach Response Team whether the Board and data subjects must be notified, files notifications, keeps the breach register, and reports to [Approver Role].\n- Security Lead ([Security Role]): Contains the breach, preserves evidence and establishes the facts: what happened, when it started and was found, which systems, which data categories and how many people and records are affected.\n- Legal Counsel ([Legal Role]): Advises on the Law, contracts with data processors and customers, law enforcement contact and the wording of notifications.\n- Executive Approver ([Approver Role]): Provides resources, approves external statements for serious breaches and receives the post-breach report.\n- All Personnel: Report any suspected breach at once through [Breach / Incident Reporting Channel], including lost devices, misdirected e-mail or paper, unauthorised access and ransomware. Personnel do not investigate on their own or contact data subjects or the Authority directly.\n\n4. Recognising a Breach and Starting the Clock\n\nA personal data breach exists when personal data is obtained by others unlawfully, or when its confidentiality, integrity or availability is lost through an unlawful act or a mistake. Examples include unauthorised access to a database, an e-mail with personal data sent to the wrong recipient, a lost unencrypted laptop or USB drive, theft of paper files, and data made unavailable by ransomware.\n\n[Organization Name] counts the notification period from the moment it learns of the breach. When a report arrives, the Security Lead confirms within [Initial Triage Target - set by the operator] whether personal data is affected. The time of the first report, the time of confirmation and the names of the people involved are written in the breach register.\n\n5. Containment and Investigation\n\nThe Security Lead follows the Incident Response Policy to:\n- stop the breach and prevent it from spreading, for example by revoking credentials, isolating systems or recalling messages;\n- preserve logs and other evidence without altering them;\n- identify the categories of personal data affected, and in particular whether special categories of personal data (Article 6 of the Law) are involved;\n- estimate the number of data subjects and records affected;\n- identify the likely consequences for data subjects and the measures that reduce them.\n\nWhere facts are not yet complete, the team does not wait: it records what is known, what is assumed and what is still being checked.\n\n6. Notifying the Personal Data Protection Board\n\nArticle 12(5) of the Law requires the data controller to notify the Board of a breach in the shortest time. Under Board Decision No. 2019/10, this is understood as no later than 72 hours after the data controller learns of the breach. [Organization Name] therefore:\n- submits the notification through the Board's personal data breach notification form, using the channel the Authority publishes at the time of the breach;\n- where some information is not yet available, files what is known within 72 hours and sends the rest as soon as it is established;\n- where the notification is made after 72 hours, states the reasons for the delay in the notification;\n- keeps a copy of every notification and of all correspondence with the Authority in the breach register.\n\nThe decision whether to notify, and the reasons, are recorded for every breach, including breaches the team decides not to notify.\n\n7. Communicating with Affected Data Subjects\n\nData subjects affected by the breach are informed within a reasonable time once they have been identified, directly where their contact details are available, and otherwise by appropriate means such as a notice on [Organization Name]'s website. In line with Board Decision No. 2019/271, the communication is written in clear and plain language and includes at least:\n- when the breach happened;\n- which personal data was affected, separating personal data from special categories of personal data;\n- the possible consequences of the breach;\n- the measures taken or proposed to reduce its adverse effects;\n- the names and contact details of the people data subjects can contact to learn more, or the full contact details of [Organization Name], such as a website address, call centre or [KVKK Contact Channel].\n\n8. Breaches Involving Data Processors\n\nWhen [Organization Name] acts as a data processor, it informs the data controller without delay after learning of a breach, gives all known facts, and supports the controller's own notifications. It does not notify the Board or data subjects on the controller's behalf unless the contract or the law requires it.\n\nWhen a supplier acting as [Organization Name]'s data processor reports a breach, the Policy Owner starts this plan at once. Contracts with data processors require them to report breaches to [Organization Name] without delay, and within [Contractual Processor Notice Target - set by the operator].\n\n9. Breach Register and Records\n\n[Organization Name] keeps a breach register in the compliance workspace for every breach, whether notified or not. Each entry records the facts of the breach, its effects, the measures taken, the notification decision and its reasons, the times of notification to the Board and data subjects, and copies of notifications. Records are kept so that they can be presented to the Board on request.\n\n10. Post-Breach Review and Testing\n\nWithin [Post-Breach Review Target - set by the operator] after a breach is closed, the Breach Response Team reviews what happened, why it happened and what will change, and records the corrective actions with owners and due dates. This plan is exercised at least [Breach Exercise Cadence - set by the operator] with a realistic scenario, and the results are recorded.\n\n11. Exceptions, Compliance, and Review\n\nExceptions to this plan require documented approval by [Approver Role] and cannot remove a legal notification duty. Failure to report a known breach is a disciplinary matter. [Policy Owner Role] reviews this plan [Review Interval - set by the operator] and after every breach or relevant Board decision.\n\n12. Related Policies and References\n\nRelated policies: Information Security Policy; Incident Response Policy; Data Protection Policy; Supplier Security Policy; KVKK Personal Data Storage and Disposal Policy.\nExternal references: Law No. 6698 on the Protection of Personal Data, Article 12; Board Decision No. 2019/10 on the procedures and principles of personal data breach notification; Board Decision No. 2019/271 on the minimum elements of the communication to data subjects."
+    },
+    {
+      "id": "kvkk-personal-data-storage-and-disposal-policy",
+      "title": "KVKK Personal Data Storage and Disposal Policy",
+      "version": 1,
+      "purpose": "Sets how long personal data is kept and why, the recording media covered, and how it is erased, destroyed or anonymised, with periodic disposal at most every six months, as the KVKK Regulation on erasure, destruction or anonymisation requires.",
+      "scope": "All personal data processed by the organisation as a data controller in electronic and physical recording media, including data held by data processors, and all personnel who store or dispose of it.",
+      "ownerRole": "KVKK Contact Person or Privacy Lead",
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "data-storage-and-disposal-governance",
+      "sectionOutline": [
+        "1. Purpose",
+        "2. Scope and Applicability",
+        "3. Definitions",
+        "4. Roles and Responsibilities",
+        "5. Reasons for Storage and Disposal",
+        "6. Technical and Administrative Measures",
+        "7. Retention and Disposal Table",
+        "8. Disposal Methods",
+        "9. Periodic Disposal",
+        "10. Requests from Data Subjects",
+        "11. Records of Disposal",
+        "12. Changes to the Policy, Exceptions and Review",
+        "13. Related Policies and References"
+      ],
+      "starterControls": [
+        "data-storage-and-disposal-governance",
+        "deletion-and-disposal",
+        "records-protection",
+        "processing-records"
+      ],
+      "frameworkMappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "need": "required_when_applicable",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (SYA-5, MADDE-7, SYA-7, SYA-8 and 4 more)",
+          "requirements": [
+            "SYA-5",
+            "MADDE-7",
+            "SYA-7",
+            "SYA-8",
+            "SYA-9",
+            "SYA-10",
+            "SYA-11",
+            "SYA-12"
+          ]
+        }
+      ],
+      "placeholders": [
+        "[Organization Name]",
+        "[Policy Owner Role - e.g., KVKK Contact Person / Privacy Lead / Legal Counsel]",
+        "[Approver Role - e.g., General Manager / Board of Directors]",
+        "[Effective Date]",
+        "[Review Interval - set by the operator]",
+        "[In-Scope Systems - set by the operator]",
+        "[Policy Owner Role]",
+        "[Business Unit Owner Role]",
+        "[IT / Infrastructure Role]",
+        "[Legal Role]",
+        "[Retention Table Location - e.g., the compliance workspace Privacy section]",
+        "[Periodic Disposal Interval - set by the operator, at most six months]",
+        "[Policy Publication Channel - e.g., the company intranet or website]",
+        "[Approver Role]"
+      ],
+      "guidance": [
+        "The Regulation requires this policy from data controllers that must register with VERBIS. Others still have to dispose of data on time, so the policy is useful for them too.",
+        "Build the retention table from your personal data processing inventory, one row per processing activity, so the two never disagree.",
+        "Choose a periodic disposal interval you can keep; the Regulation allows at most six months.",
+        "Keep disposal records for at least three years and make sure backups expire on a schedule you can explain."
+      ],
+      "sources": [
+        {
+          "title": "Law No. 6698 on the Protection of Personal Data",
+          "url": "https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        },
+        {
+          "title": "Regulation on the Erasure, Destruction or Anonymisation of Personal Data",
+          "url": "https://www.kvkk.gov.tr/Icerik/6636/By-Law-on-Erasure-Destruction-or-Anonymization-of-Personal-Data",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        },
+        {
+          "title": "Regulation on the Data Controllers' Registry",
+          "url": "https://www.kvkk.gov.tr/Icerik/6635/By-Law-On-Data-Controllers-Registry",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        }
+      ],
+      "content": "KVKK Personal Data Storage and Disposal Policy\n\nDocument Control\n- Policy ID: kvkk-personal-data-storage-and-disposal-policy\n- Organization: [Organization Name]\n- Policy Owner: [Policy Owner Role - e.g., KVKK Contact Person / Privacy Lead / Legal Counsel]\n- Executive Approver: [Approver Role - e.g., General Manager / Board of Directors]\n- Effective Date: [Effective Date]\n- Review Cadence: [Review Interval - set by the operator] and whenever a retention period, recording medium or legal basis changes\n- Lifecycle Note: Version history, independent approval, effective date, review schedule, and acknowledgement records are managed in [Organization Name]'s compliance workspace.\n\n1. Purpose\n\nThis policy sets out how long [Organization Name] keeps personal data, why, where it is kept, and how it is erased, destroyed or anonymised when the reason for keeping it ends. It is written to meet Article 7 of Law No. 6698 on the Protection of Personal Data (KVKK) and the Regulation on the Erasure, Destruction or Anonymisation of Personal Data, which requires data controllers that must register with the Data Controllers' Registry (VERBIS) to adopt a personal data storage and disposal policy and to act in line with their personal data processing inventory.\n\n2. Scope and Applicability\n\nThis policy covers all personal data processed by [Organization Name] as a data controller, whether wholly or partly by automated means or as part of a filing system, and all recording media that hold it, including:\n- electronic media: production databases, application servers, backups, logs, e-mail, file shares, cloud services and software-as-a-service tools ([In-Scope Systems - set by the operator]);\n- physical media: paper files, printed documents, archives and removable media;\n- personal data held for [Organization Name] by data processors.\n\nIt applies to all employees, managers, interns and contractors, and to data processors through their contracts.\n\n3. Definitions\n\n- Erasure: making personal data inaccessible and unusable for the relevant users in any way.\n- Destruction: making personal data inaccessible, irretrievable and unusable by anyone in any way.\n- Anonymisation: making personal data impossible to associate with an identified or identifiable natural person, even by matching it with other data.\n- Disposal: erasure, destruction or anonymisation.\n- Periodic disposal: the disposal, repeated at set intervals, of personal data whose reasons for processing have all ended.\n- Retention period: the period during which personal data is kept for the purpose for which it is processed or because a law requires it.\n\n4. Roles and Responsibilities\n\n- Policy Owner ([Policy Owner Role]): Maintains this policy and the retention and disposal table, coordinates periodic disposal, answers data subject erasure requests, and keeps disposal records.\n- Unit Managers ([Business Unit Owner Role]): Confirm the retention periods and recording media for the processing activities of their units and carry out disposal in their systems.\n- IT and Infrastructure ([IT / Infrastructure Role]): Carries out technical erasure and destruction, including in backups, and provides evidence of disposal.\n- Legal Counsel ([Legal Role]): Confirms the legal retention periods and handles legal holds.\n- The titles and job descriptions of the people involved in storage and disposal are kept in the compliance workspace with this policy.\n\n5. Reasons for Storage and Disposal\n\nPersonal data is stored only while at least one of the following applies: a law requires it to be kept; it is needed to perform a contract with the data subject; it is needed to establish, exercise or defend a legal claim; [Organization Name] has a legitimate interest that does not override the data subject's rights; or the data subject has given explicit consent where consent is the legal basis.\n\nPersonal data is disposed of when all of these reasons have ended, including when a law that required storage is amended or repealed, the contract ends, explicit consent is withdrawn, a data subject's erasure request is accepted, the Board orders disposal, or the longest retention period in the table below has passed.\n\n6. Technical and Administrative Measures\n\n[Organization Name] protects stored personal data with the measures in its Information Security Policy and related policies, including access limited to people who need it, logging of access, encryption of data in transit and at rest where appropriate, secure backups, supplier contracts with data protection terms, confidentiality undertakings from staff, and regular training. Disposal is carried out so that the data cannot be recovered, and each disposal is recorded.\n\n7. Retention and Disposal Table\n\nThe retention and disposal table lists, for each processing activity in the personal data processing inventory: the data categories, the recording media, the retention period, the legal or business reason for that period, and the disposal method. The table is maintained in [Retention Table Location - e.g., the compliance workspace Privacy section] and is part of this policy. Where a law sets a minimum period, that period applies; where no law sets a period, [Organization Name] keeps the data no longer than the purpose requires.\n\n8. Disposal Methods\n\n- Erasure in electronic media: deleting records and revoking all user access so that the data cannot be reached, including in reports and exports.\n- Destruction in electronic media: secure overwriting, cryptographic erasure by destroying the keys, or physical destruction of storage devices, with a certificate from the provider where a third party does it.\n- Paper and physical media: shredding or destruction by a contracted provider, with a record of what was destroyed.\n- Anonymisation: removing or generalising identifiers so that the data can no longer be linked to a person, verified against re-identification before use.\n- Backups: personal data in backups is disposed of when the backup expires under the backup schedule; it is not restored for any purpose other than recovery in the meantime.\n\n9. Periodic Disposal\n\n[Organization Name] carries out periodic disposal every [Periodic Disposal Interval - set by the operator, at most six months]. Under the Regulation, this interval cannot be longer than six months. If [Organization Name] is not obliged to register with VERBIS and therefore runs no periodic disposal, it disposes of personal data within three months after the duty to dispose of it arises. Each periodic disposal is recorded with the date, the data categories and records disposed of, the method used and the people involved.\n\n10. Requests from Data Subjects\n\nWhen a data subject asks for their personal data to be erased or destroyed under Article 11 of the Law, [Organization Name] checks whether all reasons for processing have ended. If they have, the data is disposed of; if not, the request is refused with the reasons. The request is concluded and the data subject informed within 30 days of receipt, as the Regulation requires. Where the data has been shared with third parties, they are told about the disposal.\n\n11. Records of Disposal\n\nAll erasure, destruction and anonymisation operations are recorded and the records are kept for at least three years, unless another law requires a longer period. The records are available to the Board on request.\n\n12. Changes to the Policy, Exceptions and Review\n\nThis policy is published in [Policy Publication Channel - e.g., the company intranet or website] and changes are recorded in its version history. Legal holds suspend disposal for the data they cover and must be approved by [Legal Role]. Other exceptions require documented approval by [Approver Role]. [Policy Owner Role] reviews this policy [Review Interval - set by the operator] and whenever the processing inventory changes.\n\n13. Related Policies and References\n\nRelated policies: Data Protection Policy; Data Retention and Disposal Policy; Backup Policy; Information Classification and Handling Policy; KVKK Personal Data Breach Response Plan.\nExternal references: Law No. 6698 on the Protection of Personal Data, Articles 7 and 11; Regulation on the Erasure, Destruction or Anonymisation of Personal Data; Regulation on the Data Controllers' Registry (VERBIS)."
+    },
+    {
+      "id": "kvkk-special-category-data-security-policy",
+      "title": "KVKK Special Categories of Personal Data Security Policy",
+      "version": 1,
+      "purpose": "Sets the separate security policy for special categories of personal data that KVKK Article 6 and Board Decision 2018/10 call for: staff measures, electronic and physical media protection, and secure transfers.",
+      "scope": "Every process in which special categories of personal data, such as health, biometric or criminal record data, are collected, stored, used, transferred or disposed of, including by data processors.",
+      "ownerRole": "KVKK Contact Person or Chief Information Security Officer",
+      "inShippedRequiredPolicies": true,
+      "shippedPrimaryStarterControl": "special-category-data-security",
+      "sectionOutline": [
+        "1. Purpose",
+        "2. Scope and Applicability",
+        "3. Roles and Responsibilities",
+        "4. Measures for Employees",
+        "5. Electronic Media",
+        "6. Physical Media",
+        "7. Transfers",
+        "8. Data Processors and Suppliers",
+        "9. Breaches and Disposal",
+        "10. Exceptions, Compliance, and Review",
+        "11. Related Policies and References"
+      ],
+      "starterControls": [
+        "special-category-data-security",
+        "encryption",
+        "access-review",
+        "confidentiality-terms",
+        "awareness-training",
+        "physical-access",
+        "information-transfer",
+        "logging-and-monitoring"
+      ],
+      "frameworkMappings": [
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (MADDE-6-4, KK-2018-10-1, MADDE-6, KK-2018-10-2 and 3 more)",
+          "requirements": [
+            "MADDE-6-4",
+            "KK-2018-10-1",
+            "MADDE-6",
+            "KK-2018-10-2",
+            "KK-2018-10-3",
+            "KK-2018-10-4",
+            "KK-2018-10-5"
+          ]
+        }
+      ],
+      "placeholders": [
+        "[Organization Name]",
+        "[Policy Owner Role - e.g., KVKK Contact Person / Chief Information Security Officer]",
+        "[Approver Role - e.g., General Manager / Board of Directors]",
+        "[Effective Date]",
+        "[Review Interval - set by the operator]",
+        "[Special Category Processing Register - e.g., the compliance workspace Privacy section]",
+        "[Policy Owner Role]",
+        "[Approver Role]",
+        "[Security Role]",
+        "[HR Role]",
+        "[Training Cadence - set by the operator]",
+        "[Access Review Cadence - set by the operator]",
+        "[Supplier Review Cadence - set by the operator]",
+        "[Breach / Incident Reporting Channel]"
+      ],
+      "guidance": [
+        "List every process that touches special categories of personal data first; many teams find health reports in HR and biometric data in door access.",
+        "The Board's measures are specific: encrypted storage with keys kept apart, two-factor remote access, logged actions and encrypted transfers. Check each one against your systems.",
+        "Keep the number of people with access small and review it on a schedule.",
+        "Check the legal basis for each process under Article 6 as amended in 2024 before relying on explicit consent."
+      ],
+      "sources": [
+        {
+          "title": "Law No. 6698 on the Protection of Personal Data",
+          "url": "https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        },
+        {
+          "title": "Board Decision No. 2018/10 on adequate measures for special categories of personal data",
+          "url": "https://www.kvkk.gov.tr/Icerik/4110/2018-10",
+          "publisher": "Personal Data Protection Authority (KVKK)",
+          "licence": "Turkish legislation and Board decisions (no copyright under Law No. 5846, Article 31; referenced, not reproduced)",
+          "dateRead": "2026-12-15"
+        }
+      ],
+      "content": "KVKK Special Categories of Personal Data Security Policy\n\nDocument Control\n- Policy ID: kvkk-special-category-data-security-policy\n- Organization: [Organization Name]\n- Policy Owner: [Policy Owner Role - e.g., KVKK Contact Person / Chief Information Security Officer]\n- Executive Approver: [Approver Role - e.g., General Manager / Board of Directors]\n- Effective Date: [Effective Date]\n- Review Cadence: [Review Interval - set by the operator] and whenever special categories of personal data are processed in a new system or for a new purpose\n- Lifecycle Note: Version history, independent approval, effective date, review schedule, and acknowledgement records are managed in [Organization Name]'s compliance workspace.\n\n1. Purpose\n\nThis policy sets out the separate, systematic and maintainable security rules that [Organization Name] applies to special categories of personal data. Article 6 of Law No. 6698 on the Protection of Personal Data (KVKK) requires adequate measures determined by the Personal Data Protection Board for this data, and Board Decision No. 2018/10 asks data controllers to have a dedicated policy and procedures for it. This policy is that dedicated policy.\n\n2. Scope and Applicability\n\nSpecial categories of personal data are data about race, ethnic origin, political opinion, philosophical belief, religion, sect or other beliefs, appearance and dress, membership of associations, foundations or trade unions, health, sexual life, criminal convictions and security measures, and biometric and genetic data.\n\nThis policy applies to every process in which [Organization Name] collects, stores, uses, transfers or disposes of such data, in electronic or physical form, including data held for it by data processors. The processes in scope are listed in [Special Category Processing Register - e.g., the compliance workspace Privacy section]. Typical examples are employee health reports, sick-leave records, criminal record certificates collected for hiring, and biometric data used for access control.\n\n3. Roles and Responsibilities\n\n- Policy Owner ([Policy Owner Role]): Maintains this policy and the list of processes in scope, checks that each process has a legal basis under Article 6 of the Law, and reports on compliance to [Approver Role].\n- Security Lead ([Security Role]): Implements and monitors the technical measures in Sections 5 to 7.\n- People and HR Lead ([HR Role]): Ensures confidentiality undertakings, training and timely removal of access for employees who handle such data.\n- Process Owners: Keep the number of people with access to the minimum and ask the Policy Owner before starting any new use of special categories of personal data.\n\n4. Measures for Employees\n\n- Employees who take part in processing special categories of personal data receive regular training on the Law, its regulations and the security of such data, at least [Training Cadence - set by the operator].\n- They sign confidentiality undertakings that continue after employment ends.\n- The scope and duration of each person's access are defined clearly and recorded.\n- Access rights are reviewed at least [Access Review Cadence - set by the operator].\n- Access is removed at once when a person changes role or leaves, and any equipment holding such data is returned.\n\n5. Electronic Media\n\nWhere special categories of personal data are processed, stored or accessed electronically:\n- the data is stored using cryptographic methods;\n- cryptographic keys are kept secure and in a different environment from the data;\n- all actions on the data are logged securely;\n- security updates for the systems holding the data are applied promptly and the systems are tested for vulnerabilities, and the results are recorded;\n- where the data is reached through software, user permissions are set for each user and the software's security is tested regularly;\n- remote access to the data requires at least two-factor authentication.\n\n6. Physical Media\n\nWhere special categories of personal data are kept in physical form:\n- the places where the data is kept are protected against risks such as electricity failure, fire, flood and theft, according to the nature of the place;\n- physical security of these places is maintained so that unauthorised people cannot enter, and entries are controlled;\n- paper documents are kept in locked cabinets and the keys are held by named people only.\n\n7. Transfers\n\nWhen special categories of personal data are transferred:\n- by e-mail, the transfer uses encrypted corporate e-mail or a registered electronic mail (KEP) account;\n- by portable media such as USB drives or discs, the media is encrypted and the key is sent through a different channel;\n- between servers in different physical locations, the transfer uses a VPN or sFTP;\n- on paper, the documents are protected against theft, loss and viewing by unauthorised people, and are sent marked as confidential.\n\nTransfers within Türkiye and abroad also meet the conditions in Articles 8 and 9 of the Law.\n\n8. Data Processors and Suppliers\n\nData processors that handle special categories of personal data for [Organization Name] are bound by contract to apply measures at least equal to this policy, to allow audits, and to report breaches without delay. Their compliance is reviewed before engagement and at least [Supplier Review Cadence - set by the operator].\n\n9. Breaches and Disposal\n\nAny suspected breach involving special categories of personal data is reported through [Breach / Incident Reporting Channel] and handled under the KVKK Personal Data Breach Response Plan. Special categories of personal data are disposed of under the KVKK Personal Data Storage and Disposal Policy as soon as the reasons for keeping them end.\n\n10. Exceptions, Compliance, and Review\n\nExceptions require a documented risk assessment and approval by [Approver Role], and are recorded in the compliance workspace with an expiry date. Breaches of this policy are a disciplinary matter. [Policy Owner Role] reviews this policy [Review Interval - set by the operator] and after any relevant Board decision.\n\n11. Related Policies and References\n\nRelated policies: Data Protection Policy; Access Control Policy; Cryptography and Key Management Policy; Physical and Environmental Security Policy; KVKK Personal Data Breach Response Plan; KVKK Personal Data Storage and Disposal Policy.\nExternal references: Law No. 6698 on the Protection of Personal Data, Article 6; Board Decision No. 2018/10 on the adequate measures to be taken by data controllers for processing special categories of personal data."
     }
   ]
 }

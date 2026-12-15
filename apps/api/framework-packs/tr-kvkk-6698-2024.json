@@ -405,5 +405,49 @@
       "parent": "S8",
       "description": "(1) The provisions of this Law shall not be applied in the following cases where: a) personal data are processed by natural persons within the scope of purely personal activities of the data subject or of family members living together with him/her in the same dwelling provided that it is not to be disclosed to third parties and the obligations about data security is to be complied with. b) personal data are processed for official statistics and provided that they are being anonymized for the purposes for such as research, planning and statistics. (c) personal data are processed with artistic, historical, literary or scientific purposes, or within the scope of freedom of expression provided that national defence, national security, public security, public order, economic security, right to privacy or personal rights are not violated or the process doesn’t constitute a crime. (ç) personal data are processed within the scope of preventive, protective and intelligence activities carried out by public institutions and organizations duly authorised and assigned by law to maintain national defence, national security, public security, public order or economic security. (d) personal data are processed by judicial authorities or execution authorities with regard to investigation, prosecution, judicial or execution proceedings. (2) Provided that it is in compliance with and proportionate to the purpose and fundamental principles of this Law, Article 10 regarding the data controller's obligation to inform, Article 11 regarding the rights of the data subject, excluding the right to claim compensation, and Article 16 regarding the obligation to register with the Data Controllers’ Registry shall not be applied in the following cases where personal data processing: a) is necessary for the prevention of committing a crime or for crime investigation. b) is carried out on the data which are made public by the data subject himself/herself. […]"
     }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "kvkk-personal-data-breach-response-plan",
+      "title": "Personal data breach response plan",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "MADDE-12-5",
+        "KK-2019-10-LOG",
+        "KK-2019-271"
+      ],
+      "starterControl": "breach-notification"
+    },
+    {
+      "policy": "kvkk-personal-data-storage-and-disposal-policy",
+      "title": "Personal data storage and disposal policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "SYA-5",
+        "MADDE-7",
+        "SYA-7",
+        "SYA-8",
+        "SYA-9",
+        "SYA-10",
+        "SYA-11",
+        "SYA-12"
+      ],
+      "starterControl": "data-storage-and-disposal-governance"
+    },
+    {
+      "policy": "kvkk-special-category-data-security-policy",
+      "title": "Special categories of personal data security policy",
+      "need": "required",
+      "requirements": [
+        "MADDE-6-4",
+        "KK-2018-10-1",
+        "MADDE-6",
+        "KK-2018-10-2",
+        "KK-2018-10-3",
+        "KK-2018-10-4",
+        "KK-2018-10-5"
+      ],
+      "starterControl": "special-category-data-security"
+    }
   ]
 }

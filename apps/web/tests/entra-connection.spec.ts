@@ -325,6 +325,14 @@ test("shows each selected account by name with its roles, capability and enforce
   const { reads } = await openConnection(page, configured);
   const table = accountsTable(page);
   await expect(table.getByRole("row")).toHaveCount(6);
+  // On a phone each account's facts are label and value pairs on one line, not labels over values.
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    const priya = rowOf(table, "Priya Shah");
+    const label = await priya.getByText("MFA registered", { exact: true }).boundingBox();
+    const value = await priya.getByText("Registered", { exact: true }).boundingBox();
+    expect(Math.abs((label?.y ?? 0) - (value?.y ?? 99))).toBeLessThanOrEqual(4);
+    expect(value?.x ?? 0).toBeGreaterThan((label?.x ?? 0) + (label?.width ?? 0));
+  }
 
   // Capable and enforced: passed, with the Conditional Access policy that enforces it.
   const passed = rowOf(table, "Priya Shah");

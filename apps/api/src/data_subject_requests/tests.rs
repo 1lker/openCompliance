@@ -3048,7 +3048,8 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         NaiveDate::from_ymd_opt(2026, 2, 28).unwrap()
     );
     assert!(cara_due.items[0].overdue);
-    let digest = Message::digest(cara_due).expect("expected digest for overdue DSR task");
+    let digest =
+        Message::digest(cara_due, Vec::new(), 0).expect("expected digest for overdue DSR task");
     let (email_subject, email_body) = digest.email(ORIGIN);
     assert!(
         email_body.contains("DSR-2026-TASKS-1 · Customer CRM"),
