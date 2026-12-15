@@ -141,7 +141,7 @@ export default function PeopleView({
       ) : route.tab === "org-chart" ? (
         <OrgChart access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
       ) : (
-        <PeopleList access={access} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
+        <PeopleList access={access} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
       )}
     </Page>
   );
