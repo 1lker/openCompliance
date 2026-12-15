@@ -287,3 +287,77 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
     assert_eq!(refused["error"], "vendor_ended");
     assert_eq!(s.reader.reads.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signals_showed() {
+    let s = signals_fixture().await;
+    let vendor =
+        s.fx.create("signals-review", "Litware Mail", "internal", "none")
+            .await;
+    let vendor = s.fx.tier(&vendor, "no", "no").await;
+    let (status, approved) = s.fx.approve(&vendor, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let vendor = approved["vendor"].clone();
+    for domain in ["fresh.example", "stale.example"] {
+        let (status, body) = s.add(&vendor, domain).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    sqlx::query(
+        "UPDATE vendor_signal_domains
+         SET read_at = read_at - interval '2 minutes',
+             signals = jsonb_set(signals, '{readAt}', to_jsonb(to_char((read_at - interval '2 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')))
+         WHERE workspace_id = $1 AND domain = 'stale.example'",
+    )
+    .bind(&s.fx.workspace)
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+    s.reader.domains.lock().unwrap().clear();
+
+    let review = |request: &str| {
+        json!({
+            "workspaceId":s.fx.workspace,"memberId":"priya","requestId":request,
+            "expectedRevision":vendor["revision"],"reviewedOn":s.fx.today.to_string(),
+            "decision":"continue"
+        })
+    };
+    let path = format!("{VENDORS}/{}/reviews", vendor["id"].as_str().unwrap());
+    let (status, recorded) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(*s.reader.domains.lock().unwrap(), ["stale.example"]);
+    let kept = &recorded["review"]["publicSignals"];
+    assert_eq!((kept["met"].clone(), kept["total"].clone()), (json!(2), json!(4)), "{kept}");
+    let (status, signals) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{signals}");
+    let oldest = signals["domains"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|domain| domain["signals"]["readAt"].as_str().unwrap().to_owned())
+        .min()
+        .unwrap();
+    assert_eq!(
+        kept["readAt"].as_str().unwrap().parse::<chrono::DateTime<Utc>>().unwrap(),
+        oldest.parse::<chrono::DateTime<Utc>>().unwrap(),
+        "the stale domain was read again, so the oldest read is fresh"
+    );
+    assert!(Utc::now() - oldest.parse::<chrono::DateTime<Utc>>().unwrap() < chrono::TimeDelta::seconds(60));
+
+    // The same request again is the same review: nothing is read, nothing changes.
+    let (status, replayed) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review"))).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["review"]["publicSignals"], *kept);
+    assert_eq!(s.reader.domains.lock().unwrap().len(), 1);
+
+    // A vendor that lists no domain keeps no signals with its review.
+    let bare =
+        s.fx.create("signals-review-bare", "Litware Files", "internal", "none")
+            .await;
+    let bare = s.fx.tier(&bare, "no", "no").await;
+    let (status, approved) = s.fx.approve(&bare, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let (status, recorded) = s.fx.review(&approved["vendor"], "signals-review-bare", json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(recorded["review"]["publicSignals"], Value::Null);
+}
