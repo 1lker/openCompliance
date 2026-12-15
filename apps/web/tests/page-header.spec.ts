@@ -1,7 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
+import { Button, type ButtonProps } from "@astryxdesign/core/Button";
+import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { viewPaths } from "../src/routes/paths";
+import { arrangeActions, PageHeaderMenu, type ActionNode } from "../src/ui/pageHeaderActions";
 import { connector, routeInventory } from "./support/connectorInventory";
 import {
   connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, peopleJoins, routeOpenedCheck,
@@ -439,7 +443,7 @@ for (let start = 0; start < operatorViews.length; start += VIEW_BATCH_SIZE) {
   });
 }
 
-test("the Frameworks header places Import custom pack and Add starter controls like every other page", { tag: "@narrow" }, async ({ page }) => {
+test("the Frameworks header places Import custom pack and Add starter controls like every other page", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
   const width = page.viewportSize()?.width ?? 1440;
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.frameworks);
@@ -474,7 +478,7 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   await expect(menu).toBeFocused();
 });
 
-test("at the default text size a header's primary sits on a line one title line tall, level with the title beside it", { tag: "@narrow" }, async ({ page }) => {
+test("at the default text size a header's primary sits on a line one title line tall, level with the title beside it", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
   const width = page.viewportSize()?.width ?? 1440;
   await mockOperatorWorkspace(page);
   // Audits: "New engagement" fits beside the title. Frameworks below 640 px: the "..." and the primary take the line under it.
@@ -536,3 +540,85 @@ test("each navigation label is the title of the page it opens", async ({ page })
     await expect(page.getByRole("heading", { level: 1 }), `${href} (< 1024 px)`).toHaveText(expectedTitle);
   }
 });
+
+/** A header button a menu can carry: a label and a handler, nothing else. */
+const action = (label: string, props: Partial<ButtonProps> = {}) => createElement(Button, { label, variant: "secondary", onClick: () => undefined, ...props });
+const primary = (label: string) => action(label, { variant: "primary" });
+const headerMenu = (label: string, items: string[]) => createElement(PageHeaderMenu, {
+  label, items: items.map((item) => ({ label: item, onClick: () => undefined })),
+});
+
+/** The header's arrangement in words: what each place shows, in order. Nodes come as the header reads them: primary first. */
+function arranged(narrow: boolean, title: string, nodes: Array<[ReactNode, ActionNode["slot"]]>) {
+  const result = arrangeActions(nodes.map(([node, slot]) => ({ node, slot })), narrow, title, { current: null });
+  const label = (node: ReactNode) => {
+    const element = node as ReactElement<{ label?: string; href?: string; id?: string; width?: string }>;
+    return element.props.label ?? element.props.href ?? "";
+  };
+  const placed = (node: ReactNode) => ((node as ReactElement<{ width?: string }>).props.width ? `${label(node)} (full width)` : label(node));
+  const items = (result.menu?.props.items ?? []) as DropdownMenuOption[];
+  return {
+    lead: result.lead.map(placed),
+    secondaries: result.secondaries.map(placed),
+    menu: result.menu ? { label: result.menu.props.label, items: items.map((item) => ("label" in item ? item.label : "divider")) } : null,
+    primary: result.primary.map(placed),
+    besideTitle: result.titlePrimary ? label(result.titlePrimary) : null,
+  };
+}
+
+test("the header folds two or more secondaries into a new \"More actions for\" menu, keeping the one nearest the primary when three wait", () => {
+  expect(arranged(false, "Policies", [[primary("New policy"), "primary"], [action("Export"), "secondary"], [action("Import"), "secondary"]])).toEqual({
+    lead: [], secondaries: [], menu: { label: "More actions for Policies", items: ["Export", "Import"] }, primary: ["New policy"], besideTitle: null,
+  });
+  expect(arranged(false, "Policies", [
+    [primary("New policy"), "primary"], [action("Export"), "secondary"], [action("Import"), "secondary"], [action("Start from template"), "secondary"],
+  ])).toEqual({
+    lead: [],
+    secondaries: ["Start from template"],
+    menu: { label: "More actions for Policies", items: ["Export", "Import"] },
+    primary: ["New policy"],
+    besideTitle: null,
+  });
+});
+
+test("the header merges two menus into the first one, the second's items after a divider, with any folded button first", () => {
+  expect(arranged(false, "Incidents", [
+    [primary("Record incident"), "primary"],
+    [action("Export"), "secondary"],
+    [action("Import"), "secondary"],
+    [headerMenu("More incident actions", ["Archive"]), "secondary"],
+    [headerMenu("Area actions", ["Settings"]), "actions"],
+  ])).toEqual({
+    lead: [],
+    secondaries: ["Import"],
+    menu: { label: "More incident actions", items: ["Export", "divider", "Archive", "divider", "Settings"] },
+    primary: ["Record incident"],
+    besideTitle: null,
+  });
+});
+
+test("a second primary button goes into the menu, and the page keeps one primary", () => {
+  expect(arranged(false, "Controls", [[primary("New control"), "primary"], [primary("Import controls"), "secondary"]])).toEqual({
+    lead: [], secondaries: [], menu: { label: "More actions for Controls", items: ["Import controls"] }, primary: ["New control"], besideTitle: null,
+  });
+});
+
+test("at 360 px actions the header cannot fold stay where the view put them, full width, and the primary leaves the title line", () => {
+  const anchored = action("Download report", { id: "report-download" });
+  const link = createElement("a", { href: "/evidence/export" });
+  const nodes: Array<[ReactNode, ActionNode["slot"]]> = [
+    [primary("Upload document"), "primary"], [anchored, "secondary"], [link, "secondary"], [action("Refresh"), "secondary"], [action("Export"), "secondary"],
+  ];
+  expect(arranged(true, "Evidence", nodes)).toEqual({
+    lead: ["Download report (full width)", "/evidence/export"],
+    secondaries: [],
+    menu: { label: "More actions for Evidence", items: ["Refresh", "Export"] },
+    primary: ["Upload document (full width)"],
+    besideTitle: null,
+  });
+  // The same primary alone sits beside the title.
+  expect(arranged(true, "Evidence", [[primary("Upload document"), "primary"]])).toEqual({
+    lead: [], secondaries: [], menu: null, primary: [], besideTitle: "Upload document",
+  });
+});
+
