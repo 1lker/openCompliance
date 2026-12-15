@@ -339,6 +339,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             access={access}
             ariaLabelledBy="connector-remediation-history-heading"
             kind="log"
+            openedAutomatically={task?.openedAutomatically ?? false}
           />
         </ContentStack>
       )}

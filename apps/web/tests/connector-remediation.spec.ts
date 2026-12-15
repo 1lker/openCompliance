@@ -663,3 +663,19 @@ test("a connector task closed without proof decodes cleanly, reads as Closed wit
   await expect(updated.getByText("Verified", { exact: true })).toBeVisible();
   await expect(updated.getByRole("link", { name: "Later complete run passed", exact: true })).toBeVisible();
 });
+
+test("a task opened for a failing test's owner says so, and names no person as the one who opened it", async ({ page }) => {
+  const automatic: RemediationTask = {
+    ...task, severity: "medium", dueOn: "2027-03-02", defaultDueOn: "2027-03-02", dueReason: null, openedAutomatically: true,
+    history: [{ kind: "assigned", actor: owner, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "medium",
+      defaultDueOn: "2027-03-02", dueOn: "2027-03-02" }],
+  };
+  await workspace(page, operator, () => automatic);
+  await page.goto(route);
+  const history = section(page).getByRole("list", { name: "Task history" });
+  const items = history.getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(items.nth(0)).toContainText("Opened when the test failed");
+  await expect(items.nth(0)).toContainText("Assigned to the test's owner, Priya Shah");
+  await expect(items.nth(0)).not.toContainText("Task assigned");
+});

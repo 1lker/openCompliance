@@ -162,6 +162,7 @@ pub(super) fn task_select() -> String {
                 COALESCE({task_fix_document}, 'null'::jsonb) AS fix_document,
                 task.fixed_at, COALESCE({fixer}, 'null'::jsonb) AS fixed_by,
                 COALESCE(task.verified_at IS NOT NULL AND task.verified_by = task.fixed_by, false) AS self_verified,
+                task.opened_automatically,
                 COALESCE(task.fixed_by IS NOT NULL AND NOT {another_verifier}, false) AS fixer_may_verify,
                 CASE WHEN subject.id IS NOT NULL THEN jsonb_build_object(
                     'result', subject.status, 'description', subject.description,

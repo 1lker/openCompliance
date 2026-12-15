@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+mod automatic;
 mod close;
 mod dsr;
 mod fix;
@@ -13,6 +14,7 @@ mod types;
 
 pub use crate::checks::{TASK_OPEN, follows_check};
 
+pub use automatic::{AUTOMATIC_SEVERITY, open_for_failed_check};
 pub use dsr::{
     ReassignDsrTaskResult, open_dsr_system_task, reassign_dsr_system_task, sync_dsr_task_due_dates,
 };
