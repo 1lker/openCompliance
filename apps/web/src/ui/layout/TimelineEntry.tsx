@@ -37,7 +37,7 @@ export type TimelineEntryProps = {
 };
 
 /**
- * DESIGN.md 5.1 `record/TimelineEntry` and pattern 1 History: one entry of a record's history. The title (with its
+ * DESIGN.md 5.1 `layout/TimelineEntry` and pattern 1 History: one entry of a record's history. The title (with its
  * status mark), one supporting line, the fields that changed with their old and new values, the entry's body, and
  * the rest of the revision behind a closed `Show full revision`. Every revision history draws its entries with it,
  * so the same kind of entry reads the same on every record.
