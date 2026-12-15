@@ -606,7 +606,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [isSplitCollapsed, selectedId, detailShown]);
 
   const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
-  useRecordTitle(view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, view.pack.name]
+  useRecordTitle(gaps.notFound ? "Framework not found" : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, view.pack.name]
     .filter(Boolean).join(" · "));
 
   const readinessFailure = readiness.error;
