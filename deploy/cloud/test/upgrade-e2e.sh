@@ -10,7 +10,8 @@
 #      After each step the app must be ready and no table may have lost rows.
 #   4. Takes a last backup, deletes the server with its data, installs a new one with the same
 #      encryption secret, restores the backup, runs verify-recovery and starts it.
-#   5. Starts the previous version against the upgraded database, which must refuse to run.
+#   5. Starts the newest older version with other migrations on the upgraded database, which must
+#      refuse to run.
 #
 # Needs root, git, Docker with Compose, curl, openssl and python3; pulls the images. It never touches
 # a Compose project of its own name that it did not create, and removes everything it made.
@@ -263,21 +264,29 @@ check "the new server holds every row of the last backup" compare_counts "$root/
 identity=$(host exec -T app open-compliance-api instance-identity 2>&1 || true)
 check "the restored server keeps collection paused until someone confirms it" grep -q unconfirmed <<<"$identity"
 
-# --- 5. Going back is refused: the previous version must not start on the upgraded database.
-before_last=${versions[${#versions[@]}-2]}
-log "5. start $before_last on $last's database"
-host stop app >/dev/null
-if (cd "$OC_SRC" && OPEN_COMPLIANCE_VERSION=$before_last timeout 120 docker compose run --rm --no-deps -T app >"$root/downgrade.log" 2>&1); then
-    downgrade=started
+# --- 5. Going back is refused: an older version must not start on a database a newer one migrated.
+# The newest older version whose migrations differ; releases without a migration share a schema.
+migrations_of() { git -C "$root/origin.git" rev-parse "$(revision_of "$1"):apps/api/migrations"; }
+older=""
+for ((index = ${#versions[@]} - 2; index >= 0; index--)); do
+    if [ "$(migrations_of "${versions[$index]}")" != "$(migrations_of "$last")" ]; then
+        older=${versions[$index]}
+        break
+    fi
+done
+if [ -z "$older" ]; then
+    printf 'skip no older version has other migrations than %s\n' "$last"
 else
-    downgrade=$?
-fi
-tail -n 3 "$root/downgrade.log" | sed 's/^/     /'
-if [ "$(revision_of "$before_last")" = "$(revision_of "$last")" ]; then
-    printf 'skip %s and %s are the same build\n' "$before_last" "$last"
-else
-    # 124 is timeout's: the old version kept serving.
-    check "$before_last refuses $last's database" sh -c "[ '$downgrade' != started ] && [ '$downgrade' != 124 ]"
+    log "5. start $older on $last's database"
+    host stop app >/dev/null
+    if (cd "$OC_SRC" && OPEN_COMPLIANCE_VERSION=$older timeout 120 docker compose run --rm --no-deps -T app >"$root/downgrade.log" 2>&1); then
+        downgrade=0
+    else
+        downgrade=$?
+    fi
+    grep -m 3 -iE 'error|migrat' "$root/downgrade.log" | sed 's/^/     /' || tail -n 3 "$root/downgrade.log" | sed 's/^/     /'
+    # 0 or 124 (timeout's): the old version served the newer database.
+    check "$older refuses $last's database" sh -c "[ '$downgrade' != 0 ] && [ '$downgrade' != 124 ]"
 fi
 
 [ "$failures" = 0 ] || { printf '\n%s check(s) failed\n' "$failures"; host logs --tail 50 || true; exit 1; }
