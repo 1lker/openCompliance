@@ -3,19 +3,19 @@ import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { riskLevels, treatmentStrategies, type Risk } from "./transport";
+import { impactScores, likelihoodScores, riskLevels, riskScoresOf, treatmentStrategies, type Risk } from "./transport";
 
 /**
- * Formats a likelihood × impact rating pair for record facts, naming each side so "Low × Medium" never leaves the
- * reader guessing which is which, or null when neither level is set.
+ * Formats one likelihood × impact assessment for record facts, naming each side and its score so "Likely (4) ×
+ * Minor (2)" never leaves the reader guessing which is which, or null when neither side is scored.
  */
-export function formatRatingPair(
-  likelihood: Risk["likelihood"] | undefined,
-  impact: Risk["impact"] | undefined,
-): string | null {
+export function formatRatingPair(risk: Partial<Risk>, assessment: "inherent" | "residual" = "inherent"): string | null {
+  const scores = riskScoresOf(risk);
+  const likelihood = assessment === "inherent" ? scores.likelihood : scores.residualLikelihood;
+  const impact = assessment === "inherent" ? scores.impact : scores.residualImpact;
   if (!likelihood && !impact) return null;
-  const left = likelihood ? `${riskLevels[likelihood]} likelihood` : "Likelihood not assessed";
-  const right = impact ? `${riskLevels[impact]} impact` : "impact not assessed";
+  const left = likelihood ? `${likelihoodScores[likelihood]} (${likelihood})` : "Likelihood not assessed";
+  const right = impact ? `${impactScores[impact]} (${impact})` : "impact not assessed";
   return `${left} × ${right}`;
 }
 

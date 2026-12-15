@@ -63,7 +63,9 @@ import {
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
-import { CertificateText, NO_DOCUMENT, ReviewDue, VendorStatusText } from "./VendorFacts";
+import {
+  CertificateText, NO_DOCUMENT, ReviewDue, VendorRiskText, VendorStatusText, VendorTreatmentText,
+} from "./VendorFacts";
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
 import { VendorSignals } from "./VendorSignals";
@@ -128,6 +130,7 @@ export function vendorMenuItems(
   return [
     { label: "Edit details", onClick: () => run("edit") },
     ...(primary !== "tier" ? [{ label: primaryLabels.tier, onClick: () => run("tier") }] : []),
+    { label: "Assess risk", onClick: () => run("risk") },
     ...(recordsReview ? [{ label: "Record review", onClick: () => run("review") }] : []),
     ...(vendor.tier && vendor.status === "proposed" && canApprove && primary !== "approve"
       ? [{ label: primaryLabels.approve, onClick: () => run("approve") }]
@@ -262,6 +265,7 @@ export function VendorRecord({
               </Text>
             ),
           },
+          { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
           { label: "Next review", value: <ReviewDue vendor={vendor} /> },
           { label: "Certificate", value: <CertificateText vendor={vendor} showDocument={false} /> },
         ]}
@@ -574,7 +578,7 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
       : []),
   ];
   // Grouped the way a reviewer reads a vendor: what it does with our data, what is agreed with it, how its tier was
-  // answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
+  // answered and its risk assessed, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
     <ContentStack>
       <DetailRegion title="Service">
@@ -589,6 +593,13 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
           <Facts placement="stack" aria-label="Tier answers" items={answers} />
         </Region>
       )}
+      <Region title="Risk">
+        <Facts placement="pane" aria-label="Risk" items={[
+          { label: "Inherent risk", value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
+          { label: "Residual risk", value: <VendorRiskText vendor={vendor} assessment="residual" /> },
+          { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
+        ]} />
+      </Region>
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
     </ContentStack>

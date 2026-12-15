@@ -153,7 +153,7 @@ async function routeVendorDetail(page: Page, access: WorkspaceAccess, getDetail:
   await page.route(/\/api\/vendors\/[^/?]+$/, (route) => route.fulfill({ json: getDetail() }));
 }
 
-test("vendor detail uses a summary region with five facts, H1->H2->H3 headings with no H4, and ARIA tabs", async ({ page }) => {
+test("vendor detail uses a summary region with six facts, H1->H2->H3 headings with no H4, and ARIA tabs", async ({ page }) => {
   const rev4: Vendor = { ...activeVendor, revision: 4, change: "in_use", status: "in_use", lastReviewedOn: null, certificateName: null, certificateExpiresOn: null, certificateState: "no_certificate" };
   const rev3: Vendor = { ...rev4, revision: 3, change: "approved", status: "approved", dpaReference: null, dpaSignedOn: null, dpaExemptionReason: "Covered by SCCs." };
   await routeVendorDetail(page, operator, () => makeDetail(operator, activeVendor, [fullReview], [activeVendor, rev4, rev3]));
@@ -161,10 +161,10 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
   await expect(page.getByRole("heading", { level: 1, name: activeVendor.name })).toBeVisible();
 
-  // Summary strip lives in a named region with 5 facts (Status, Owner, Tier, Next review, Certificate), never a Card.
+  // Summary strip lives in a named region with 6 facts (Status, Owner, Tier, Treatment, Next review, Certificate), never a Card.
   const summary = page.getByRole("region", { name: "Vendor summary" });
   await expect(summary).toBeVisible();
-  await expect(summary.getByRole("term")).toHaveCount(5);
+  await expect(summary.getByRole("term")).toHaveCount(6);
   await expect(summary.getByText("Valid until 30 Sep 2027")).toBeVisible();
 
   // Heading hierarchy on Reviews: calm H3 visual scale with aria-level=2 for Review headings, label for Findings, no H4.
@@ -564,6 +564,80 @@ test("start-use drawer surfaces write errors, retries with the same requestId, a
 
   await expect(factValue(summary, "Status")).toHaveText("In use");
   await expect(page.locator("header").getByRole("button", { name: "Record review", exact: true })).toBeVisible();
+});
+
+test("assessing a vendor's risk records inherent and residual scores and the treatment, and keeps every other field", async ({ page }) => {
+  let current: Vendor = {
+    ...activeVendor,
+    id: "21",
+    name: "Scored Cloud",
+    revision: 2,
+    // A server from before scores sends only the band: high reads as 5 × 5.
+    risk: { inherent: "high", residual: null },
+  };
+  const writes: Array<Record<string, unknown>> = [];
+  await routeVendorDetail(page, operator, () => makeDetail(operator, current, [], [current]));
+  await page.route("**/api/vendors/21/revisions", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push(body);
+    current = {
+      ...current,
+      revision: 3,
+      risk: {
+        inherent: "high", residual: "low",
+        inherentScores: { likelihood: 4, impact: 3 }, residualScores: { likelihood: 2, impact: 2 }, treatment: "mitigate",
+      },
+    };
+    return route.fulfill({ status: 201, json: { access: operator, vendor: current } });
+  });
+
+  await page.goto("/?view=vendors&vendor=21&tab=details");
+  await expect(page.getByRole("heading", { level: 1, name: "Scored Cloud" })).toBeVisible();
+  const summary = page.getByRole("region", { name: "Vendor summary" });
+  await expect(factValue(summary, "Treatment")).toHaveText("No treatment");
+  const risk = page.getByRole("list", { name: "Risk" }).or(page.getByRole("region", { name: "Risk" })).first();
+  await expect(risk).toContainText("Almost certain (5) × Severe (5)");
+
+  await page.getByRole("button", { name: "More actions for Scored Cloud", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Assess risk", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assess risk", exact: true });
+  await expect(drawer.getByRole("combobox", { name: /^Inherent likelihood/ })).toContainText("5 Almost certain");
+
+  async function choose(field: RegExp, option: string) {
+    await drawer.getByRole("combobox", { name: field }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  }
+  await choose(/^Inherent likelihood/, "4 Likely");
+  await choose(/^Inherent impact/, "3 Moderate");
+  // 5 × 3 is above the inherent 4 × 3: nothing is sent.
+  await choose(/^Residual likelihood/, "5 Almost certain");
+  await choose(/^Residual impact/, "3 Moderate");
+  const save = drawer.getByRole("button", { name: "Save assessment", exact: true });
+  await save.click();
+  expect(writes).toHaveLength(0);
+  await choose(/^Residual likelihood/, "2 Unlikely");
+  await choose(/^Residual impact/, "2 Minor");
+  await choose(/^Treatment/, "Mitigate");
+  await save.click();
+  await expect(drawer).toBeHidden();
+
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    expectedRevision: 2,
+    name: "Scored Cloud",
+    service: activeVendor.service,
+    country: activeVendor.country,
+    dataShared: activeVendor.dataShared,
+    dpaReference: activeVendor.dpaReference,
+    risk: {
+      inherentScores: { likelihood: 4, impact: 3 },
+      residualScores: { likelihood: 2, impact: 2 },
+      treatment: "mitigate",
+    },
+  });
+  await expect(factValue(summary, "Treatment")).toHaveText("Mitigate");
+  await expect(risk).toContainText("Likely (4) × Moderate (3)");
+  await expect(risk).toContainText("Unlikely (2) × Minor (2)");
 });
 
 test("details tab for a minimal untiered unapproved vendor shows unanswered tier questions, no stale values, and zero links", async ({ page }) => {

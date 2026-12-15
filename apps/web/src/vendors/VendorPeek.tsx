@@ -21,7 +21,7 @@ import {
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
-import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
+import { CertificateText, ReviewDue, VendorStatusText, VendorTreatmentText } from "./VendorFacts";
 import { awaitsFirstReview, primaryLabel, primaryTask, vendorMenuItems } from "./VendorRecord";
 
 /**
@@ -176,6 +176,7 @@ export function VendorPeek({
                     </Text>
                   ),
                 },
+                { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
                 // What the vendor receives sets its tier's floor, so a reviewer reads it beside the tier.
                 { label: "Data shared", value: <Text>{dataSharedLabels[vendor.dataShared]}</Text> },
                 { label: "Next review", value: <ReviewDue vendor={vendor} /> },

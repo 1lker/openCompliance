@@ -3,11 +3,32 @@ import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import type { Vendor, VendorStatus } from "./transport";
+import { impactScores, likelihoodScores, treatmentStrategies, type RiskScore } from "../risk-register/transport";
+import type { Vendor, VendorRiskScores, VendorStatus } from "./transport";
 
 /** The `Person` input for a record that carries a member ID and, when known, a name. */
 export function person(id: string, name: string | null) {
   return { id, displayName: name ?? "", active: true };
+}
+
+/** One likelihood × impact assessment in words with its scores, as the risk register writes it. */
+export function riskScoresText(scores: VendorRiskScores | null | undefined): string | null {
+  if (!scores) return null;
+  const likelihood = scores.likelihood as RiskScore;
+  const impact = scores.impact as RiskScore;
+  return `${likelihoodScores[likelihood]} (${likelihood}) × ${impactScores[impact]} (${impact})`;
+}
+
+/** The vendor's inherent or residual risk, or a muted "Not assessed". */
+export function VendorRiskText({ vendor, assessment }: { vendor: Vendor; assessment: "inherent" | "residual" }) {
+  const text = riskScoresText(assessment === "inherent" ? vendor.risk?.inherentScores : vendor.risk?.residualScores);
+  return <Text color={text ? undefined : "secondary"}>{text ?? "Not assessed"}</Text>;
+}
+
+/** How the vendor's risk is treated, read beside its tier, or a muted "No treatment". */
+export function VendorTreatmentText({ vendor }: { vendor: Vendor }) {
+  const treatment = vendor.risk?.treatment;
+  return <Text color={treatment ? undefined : "secondary"}>{treatment ? treatmentStrategies[treatment] : "No treatment"}</Text>;
 }
 
 export function VendorStatusText({ status }: { status: VendorStatus }) {

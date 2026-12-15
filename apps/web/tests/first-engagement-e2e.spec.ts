@@ -669,8 +669,8 @@ test(
       await riskDrawer.getByRole("textbox", { name: /^Title/ }).fill(riskTitle);
       await riskDrawer.getByRole("textbox", { name: /^Risk statement/ }).fill("Unreviewed release disrupts production service.");
       await expectSignedInOwner(riskDrawer, "Risk owner");
-      await selectOption(page, riskDrawer, /^Likelihood/, /^Medium$/i);
-      await selectOption(page, riskDrawer, /^Impact/, /^High$/i);
+      await selectOption(page, riskDrawer, /^Likelihood/, "3 Possible");
+      await selectOption(page, riskDrawer, /^Impact/, "5 Severe");
       await selectOption(page, riskDrawer, /^Treatment strategy/, /^Mitigate$/i);
       await riskDrawer.getByRole("textbox", { name: /^Treatment rationale/ }).fill("Automated pre-release approval checks.");
       await riskDrawer.getByRole("button", { name: "Save risk", exact: true }).click();

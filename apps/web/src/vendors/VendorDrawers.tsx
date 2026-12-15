@@ -16,7 +16,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
-import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, FormRow, TightStack } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -40,6 +40,7 @@ import {
   type ReviewFindingDraft,
 } from "./questionnaireRules";
 import {
+  assessVendorRisk,
   changeVendor,
   createVendor,
   dataSharedLabels,
@@ -61,8 +62,11 @@ import {
   type Vendor,
   type VendorAction,
   type VendorFields,
+  type VendorRiskInput,
+  type VendorRiskScores,
   type VendorTier,
 } from "./transport";
+import { impactScores, likelihoodScores, RISK_SCORES, treatmentStrategies } from "../risk-register/transport";
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
 import { VendorRiskPicker } from "./VendorRiskPicker";
@@ -81,12 +85,13 @@ function dateValue(value: string | null | undefined): DateInputProps["value"] {
   return value && isoDate.test(value) ? value as DateInputProps["value"] : undefined;
 }
 
-export type VendorTask = "add" | "edit" | "tier" | "approve" | "use" | "review" | "offboard" | "reopen";
+export type VendorTask = "add" | "edit" | "tier" | "risk" | "approve" | "use" | "review" | "offboard" | "reopen";
 
 const titles: Record<VendorTask, string> = {
   add: "Add vendor",
   edit: "Edit vendor",
   tier: "Answer tier questions",
+  risk: "Assess risk",
   approve: "Approve vendor",
   use: "Mark in use",
   review: "Record review",
@@ -98,6 +103,7 @@ const submitLabels: Record<VendorTask, string> = {
   add: "Add vendor",
   edit: "Save changes",
   tier: "Set tier",
+  risk: "Save assessment",
   approve: "Approve",
   use: "Mark in use",
   review: "Record review",
@@ -460,6 +466,85 @@ function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
   return tiering.questions.filter((question) =>
     question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
+  );
+}
+
+const likelihoodOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${likelihoodScores[score]}` }));
+const impactOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${impactScores[score]}` }));
+const treatmentOptions = options(treatmentStrategies);
+
+type ScoreDraft = { likelihood: string | null; impact: string | null };
+
+function scoreDraft(scores: VendorRiskScores | null | undefined): ScoreDraft {
+  return { likelihood: scores ? String(scores.likelihood) : null, impact: scores ? String(scores.impact) : null };
+}
+
+/** The higher band of a pair, ranked 0 low, 1 medium, 2 high (scores 1-2, 3, 4-5). */
+function peakBand(scores: VendorRiskScores): number {
+  const band = (score: number) => (score <= 2 ? 0 : score === 3 ? 1 : 2);
+  return Math.max(band(scores.likelihood), band(scores.impact));
+}
+
+function draftScores(draft: ScoreDraft): VendorRiskScores | null {
+  return draft.likelihood && draft.impact ? { likelihood: Number(draft.likelihood), impact: Number(draft.impact) } : null;
+}
+
+/**
+ * Inherent and residual likelihood and impact on the risk register's five-point scale, and the chosen treatment.
+ * The residual score may not exceed the inherent one, and a treatment needs an inherent assessment.
+ */
+export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor; onClose: () => void; onSaved: (message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [opened] = useState(() => ({
+    inherent: scoreDraft(vendor.risk?.inherentScores),
+    residual: scoreDraft(vendor.risk?.residualScores),
+    treatment: vendor.risk?.treatment ?? null,
+  }));
+  const [inherent, setInherent] = useState(opened.inherent);
+  const [residual, setResidual] = useState(opened.residual);
+  const [treatment, setTreatment] = useState<string | null>(opened.treatment);
+  const write = useWrite(onAccessChange);
+  const inherentScores = draftScores(inherent);
+  const residualScores = draftScores(residual);
+  const half = (draft: ScoreDraft) => Boolean(draft.likelihood) !== Boolean(draft.impact);
+  const missing = half(inherent) ? "Give the inherent likelihood with its impact."
+    : half(residual) ? "Give the residual likelihood with its impact."
+      : residualScores && !inherentScores ? "Assess the inherent risk before the residual risk."
+        : residualScores && inherentScores && (
+          residualScores.likelihood * residualScores.impact > inherentScores.likelihood * inherentScores.impact
+          || peakBand(residualScores) > peakBand(inherentScores))
+          ? "The residual risk cannot be higher than the inherent risk."
+          : treatment && !inherentScores ? "Assess the inherent risk before choosing a treatment."
+            : null;
+  const isDirty = JSON.stringify([inherent, residual, treatment]) !== JSON.stringify([opened.inherent, opened.residual, opened.treatment]);
+  function save() {
+    if (missing) return;
+    void write.run((requestId, signal) => assessVendorRisk(access, vendor, requestId, {
+      inherentScores, residualScores, treatment: treatment as VendorRiskInput["treatment"],
+    }, signal), () => onSaved(`Risk assessed for ${vendor.name}.`));
+  }
+  const scoreFields = (
+    name: "Inherent" | "Residual", draft: ScoreDraft, set: (next: ScoreDraft) => void, description?: string,
+  ) => (
+    <FormRow>
+      <Selector label={`${name} likelihood`} description={description} placeholder="Choose likelihood"
+        options={likelihoodOptions} value={draft.likelihood} hasClear isOptional isDisabled={write.busy}
+        onChange={(value) => set({ ...draft, likelihood: value })} />
+      <Selector label={`${name} impact`} placeholder="Choose impact"
+        options={impactOptions} value={draft.impact} hasClear isOptional isDisabled={write.busy}
+        onChange={(value) => set({ ...draft, impact: value })} />
+    </FormRow>
+  );
+  return (
+    <Shell task="risk" subtitle={vendor.name} busy={write.busy} error={write.error}
+      missing={missing ?? (!isDirty ? "Make a change to save." : null)} isDirty={isDirty} onClose={onClose} onSubmit={save}>
+      {scoreFields("Inherent", inherent, setInherent, "Before the vendor's controls and yours.")}
+      {scoreFields("Residual", residual, setResidual, "After the controls in place.")}
+      <Selector label="Treatment" placeholder="Choose treatment" options={treatmentOptions} value={treatment}
+        hasClear isOptional isDisabled={write.busy} onChange={setTreatment} />
+    </Shell>
   );
 }
 
