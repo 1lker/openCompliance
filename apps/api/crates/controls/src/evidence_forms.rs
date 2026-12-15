@@ -60,7 +60,13 @@ pub async fn submit(
     payload: Result<Json<SubmitEvidenceForm>, JsonRejection>,
 ) -> Result<(StatusCode, Json<EvidenceFormReceipt>), AppError> {
     let (mut tx, member) = documents::documents_operator(&state, &headers, None).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            AppError::payload_too_large(ErrorCode::DocumentTooLarge)
+        } else {
+            invalid()
+        }
+    })?;
     documents::bind_request(
         &member,
         &input.workspace_id,
