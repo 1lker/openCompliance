@@ -403,7 +403,7 @@ test("a policy search survives opening a policy, going Back and a reload", async
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies?q=incident");
 });
 
-test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
+test("a member who may approve but not manage policies selects policies to approve or put in force, never to reassign owners", async ({ page }) => {
   const approver: WorkspaceAccess = {
     workspaceId: "northwind",
     memberId: "elena-rossi",
@@ -418,7 +418,10 @@ test("a member without policy management rights sees no bulk selection or owner 
   await page.goto("/?view=policies");
   const table = policiesTable(page);
   await expect(table).toContainText(inForcePolicy.title);
-  await expect(table.getByRole("checkbox")).toHaveCount(0);
+  await table.getByRole("checkbox", { name: draftPolicy.title }).check();
+  const bulk = page.getByRole("region", { name: "Bulk policy actions", exact: true });
+  await expect(bulk.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(bulk.getByRole("button", { name: "Put in force", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
 });
 
