@@ -91,7 +91,7 @@ export function PageHostProvider({
       fallbackMark,
       description,
       areaBreadcrumbs,
-          areaTabs,
+      areaTabs,
       isNarrowPane,
       arrivalBack,
       titleSize,
