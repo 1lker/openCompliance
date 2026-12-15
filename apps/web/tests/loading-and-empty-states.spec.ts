@@ -380,6 +380,10 @@ const ALLOWED_ACTION_SPINNERS: Readonly<Record<string, GuardException>> = {
     count: 1,
     reason: "Busy-action click indicator inside ListItem endContent (DESIGN.md §4.5), not a page or region load.",
   },
+  "src/iso27001-isms/RisksSection.tsx": {
+    count: 1,
+    reason: "Busy-action indicator on a snapshot row's actions menu while its JSON export runs, not a page or region load.",
+  },
 };
 
 // Remaining screen files not yet migrated to PageFailure (tracked under IAN-611).
@@ -422,6 +426,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/cloudflare-connection/CloudflareConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
   "src/connector-return/ConnectorRefusedBanner.tsx": { count: 1, reason: "Connector OAuth return role-refusal notice." },
   "src/connectors/CollectionNotice.tsx": { count: 2, reason: "Connector disconnected and unselected-repository collection warnings." },
+  "src/connectors/ConnectorConnect.tsx": { count: 2, reason: "Server refused to start the connector, and a saved key the server can no longer read." },
   "src/connectors/ConnectorInventory.tsx": { count: 1, reason: "Inventory selection save action error." },
   "src/controls/CheckLinkDrawer.tsx": { count: 2, reason: "Check-changed and control-revision conflict warnings." },
   "src/controls/ControlEvidenceRequests.tsx": { count: 1, reason: "Control revision conflict warning." },
@@ -446,7 +451,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },
   "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
   "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
-  "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },
+  "src/google-cloud/GoogleCloudConnection.tsx": { count: 4, reason: "Connector disconnected, credential, missing-permission, and partial-run notices." },
   "src/google-workspace/GoogleDirectoryRunSection.tsx": { count: 1, reason: "Directory run export action error." },
   "src/google-workspace/GoogleWorkspaceConnector.tsx": { count: 2, reason: "Connector revoked access and missing-scope notices." },
   "src/handoff-package/HandoffExportPanel.tsx": { count: 3, reason: "Handoff export action error, maximum export size refusal, and blocking-export redaction warning." },
