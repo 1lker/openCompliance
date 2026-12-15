@@ -1627,7 +1627,7 @@ test("a test's owner shows on its row and narrows the list, and an operator chan
     owner: { person: samPerson, source: "chosen", control: null, chosenBy: priyaPerson, chosenAt: "2026-12-10T09:00:00Z" },
   };
   await mockCatalog(page, operator, [owned, google, chosenAws]);
-  await page.route("**/api/workspace/assignment-members*", (route) => route.fulfill({
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: memberPage(operator, [[priyaPerson.id, priyaPerson.displayName], [samPerson.id, samPerson.displayName]]),
   }));
   const writes: unknown[] = [];
@@ -1673,7 +1673,7 @@ test("a test's owner shows on its row and narrows the list, and an operator chan
 
 test("a test nobody owns says so on its page, and a reviewer reads no owner", async ({ page }) => {
   await mockCatalog(page, operator, [github]);
-  await page.route("**/api/workspace/assignment-members*", (route) => route.fulfill({
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: memberPage(operator, [[priyaPerson.id, priyaPerson.displayName]]),
   }));
   await page.goto("/tests?rule=github.change-approval");

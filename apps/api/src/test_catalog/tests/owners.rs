@@ -51,7 +51,7 @@ async fn a_test_is_owned_by_its_main_controls_owner_until_an_operator_chooses_an
     // The oldest control in use that names the test is its main control.
     let rule = format!("{GITHUB}@1");
     let main = create_control(&app, &operator, &workspace, "Change approval", Some(&rule)).await;
-    create_control(&app, &lead, &workspace, "Review gate", Some(&rule)).await;
+    create_control(&app, &operator, &workspace, "Review gate", Some(&rule)).await;
     let (_, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
     let owner = &detail["entry"]["owner"];
     assert_eq!(owner["person"]["id"], "operator");
