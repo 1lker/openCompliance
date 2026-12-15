@@ -363,7 +363,7 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
-/** A control's box once it is on screen: the header may still render again while the page settles. */
+/** A control's box once it is on screen. Call `waitForPageSettled` first: a page still loading shows its skeleton. */
 async function settledBox(locator: Locator) {
   let box = null as Awaited<ReturnType<Locator["boundingBox"]>>;
   await expect.poll(async () => (box = await locator.boundingBox()) !== null, { message: "box on screen" }).toBe(true);
@@ -448,6 +448,8 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   const primary = header.getByRole("button", { name: "Add starter controls", exact: true });
   const menu = header.getByRole("button", { name: "More framework actions", exact: true });
   await expect(primary).toBeVisible();
+  // Measure once the framework list has loaded: before that the page shows its loading skeleton.
+  await waitForPageSettled(page);
   const [headerBox, titleBox, primaryBox] = await Promise.all([settledBox(header), settledBox(title), settledBox(primary)]);
   if (width >= 640) {
     await expect(menu, "no menu from 640 px up").toHaveCount(0);
