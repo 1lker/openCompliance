@@ -367,7 +367,7 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
         <Fragment key={identifier}>
           {index > 0 && ", "}
           <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
-            <RequirementCode>{identifier}</RequirementCode>
+            <Text as="span" type={supporting ? "supporting" : undefined}><RequirementCode>{identifier}</RequirementCode></Text>
           </Link>
         </Fragment>
       ))}
