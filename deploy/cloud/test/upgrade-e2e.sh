@@ -120,17 +120,20 @@ OC_IMAGE='$image'
 OC_VERSION='$version'
 CFG
     printf 'OPEN_COMPLIANCE_HTTPS_BIND=127.0.0.1\nOPEN_COMPLIANCE_HTTPS_PORT=%s\n' "$port" >"$dir/data/settings.env"
-    (umask 077 && git clone --quiet "$root/origin.git" "$dir/src")
+    git clone --quiet "$root/origin.git" "$dir/src"
     git -C "$dir/src" -c advice.detachedHead=false checkout --quiet --detach "$(revision_of "$version")"
 }
 
 use_server() { export OC_CONFIG="$1/etc/deploy.env" OC_SRC="$1/src" OC_DATA="$1/data"; }
 
+# Versions before readable_checkout relied on the clone's own modes.
+readable() { if declare -F readable_checkout >/dev/null; then readable_checkout; fi; }
+
 # What install.sh's main does after the system packages, with the host script in the checkout now.
 host_steps() {
     # shellcheck source=deploy/cloud/host/install.sh
     (. "$OC_SRC/deploy/cloud/host/install.sh" && load_config && ensure_secrets \
-        && ensure_placeholder_certificate app "$OC_DOMAIN" && readable_checkout && write_compose_env && "$@")
+        && ensure_placeholder_certificate app "$OC_DOMAIN" && readable && write_compose_env && "$@")
 }
 
 compose_args() {
