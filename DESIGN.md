@@ -535,7 +535,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
 
   | Region | Above 1024 | 640–1024 | Below 640 | Mechanism |
   | --- | --- | --- | --- | --- |
-  | Navigation | Rail | Mobile drawer | Bottom bar: Home and My work (each only when the member's rail holds it), then More, which opens the whole rail (Settings and the account row included) in a bottom sheet | `AppShell mobileNav.breakpoint` (1024 px); below 640 px `useIsNarrow` in `WorkspaceShellFrame` |
+  | Navigation | Rail | Mobile drawer | Bottom bar: Inbox, Home and My work (each only when the member has it), then More, which opens the whole rail (Settings and the account row included) in a bottom sheet | `AppShell mobileNav.breakpoint` (1024 px); below 640 px `useIsNarrow` in `WorkspaceShellFrame` |
   | Page header actions | On the title row: the secondary, the `MoreMenu`, the primary last | On the title row, same order | The title and the `MoreMenu` share the first line; the primary fills the line under it; secondaries are items of the menu (one secondary alone stays beside the primary rather than leave a one-item menu) | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
   | Region heading row | Title with its count beside it, the action at the end | Same | The action (a button, several, a `SegmentedControl`) stays at the end of the title's row when it fits and takes its own line under the title, start-aligned, when it does not; the count goes under the title and no label is cut | `Region` wrapping flex in `ui.css` |
   | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
@@ -609,13 +609,12 @@ The Search control is an icon button beside `Collapse sidebar` in the open rail'
 
 ## Navigation map
 
-Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 17 items in the example workspace (16 scrollable + `Settings` pinned at the foot above the account row), or 18 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
+Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
 
 ### Outer rail (canonical order)
 
 | Group | Header | Item | Label | Canonical URL | Active while viewing |
 | --- | --- | --- | --- | --- | --- |
-| Primary (`Workspace`) | hidden | `inbox` | `Inbox`, with the unread count beside it while above zero (`3`, read out as `3 unread`; `99+` past 99) | `/inbox` | `inbox` |
 | Primary (`Workspace`) | hidden | `my-work` | `My work` | `/my-work` | `my-work` |
 | Primary (`Workspace`) | hidden | `overview` | `Home` (operator) / `Overview` (public demo) | `/` | `overview` |
 | `Evidence` | visible | `evidence` | `Evidence` | `/evidence` | `evidence` |
@@ -637,12 +636,12 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 
 - **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
-- **`Inbox` (added 15 Dec 2026, product owner's call):** every signed-in member outside the demo workspace has it; it lists the events each member chose to see in the app (pattern 16). The count is read every minute and when the window regains focus.
+- **`Inbox` (added 15 Dec 2026, product owner's call) is not a rail item:** it sits in the open rail's heading row before Search (an icon button, `/inbox`), under Search in the collapsed rail, before `Open navigation` in the 640–1023 px top bar, and first in the bottom bar below 640 px, so the rail keeps its height and its items still fit at 1440 × 900. Every signed-in member outside the demo workspace has it. While anything is unread a small accent count sits on the icon (`99+` past 99; the button reads `Inbox, 3 unread`). The count is read every minute and when the window regains focus. The command menu lists it under Go to.
 - **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `Notifications` (their own choices) and `AI assistants`, the two sections of an external member's Settings).
 - **Non-operator rails (same groups and order):**
-  - **Reviewer (non-demo):** `Inbox`, `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
-  - **Tester (non-demo):** `Inbox`, `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
-  - **Participant (non-demo):** `Inbox`, `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`Notifications`, `AI assistants`).
   - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).
 
 ### Settings sections (`/settings`)
@@ -1211,10 +1210,10 @@ Use for which events reach each member and how, the workspace's defaults for mem
       [Email as it happens (default) v]
 ```
 
-- Inbox (`/inbox`, rail item): a `register` page of `ListRow`s, newest first: the event's line as the title (bold and marked `New` while unread), its kind as the meta line, the time in the end slot. Opening a row marks it read and goes to its record. `Mark all as read` is the page's one action while anything is unread; `Show older` loads the next 30. Empty: `Nothing here yet. Events you chose to see in the app will show here.`, with a link to this page. Items are kept 180 days.
+- Inbox (`/inbox`, beside Search in the rail's heading row): a `register` page of `ListRow`s, newest first: the event's line as the title (bold and marked `New` while unread), its kind as the meta line, the time in the end slot. Opening a row marks it read and goes to its record. `Mark all as read` is the page's one action while anything is unread; `Show older` loads the next 30. Empty: `Nothing here yet. Events you chose to see in the app will show here.`, with a link to this page. Items are kept 180 days.
 - States: skeleton line per region while loading; a region that fails to load shows its own failure with Retry and leaves the rest of the page working; denied hides the administrator's regions for everyone else.
 - Focus: each control is labelled with its event and channel (`Failed checks: in the app`, `Failed checks: email`; the defaults add `by default` / `default email for members`); focus stays where it was after a save.
-- Reference: Linear's notification settings (one row per event, a control per channel, an inbox in the rail).
+- Reference: Linear's notification settings (one row per event, a control per channel) and inbox (kept beside Search rather than as a rail row, so the rail still fits at 1440 × 900).
 
 ### 17. Activity log
 

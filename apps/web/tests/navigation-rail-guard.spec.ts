@@ -94,7 +94,7 @@ const participant: WorkspaceAccess = {
 };
 
 const CANONICAL_NAV_MAP = [
-  { id: "primary", title: "Workspace", isHeaderHidden: true, items: ["inbox", "my-work", "overview"] },
+  { id: "primary", title: "Workspace", isHeaderHidden: true, items: ["my-work", "overview"] },
   { id: "evidence", title: "Evidence", isHeaderHidden: false, items: ["evidence", "tests", "connectors", "vulnerabilities"] },
   {
     id: "program",
@@ -107,7 +107,6 @@ const CANONICAL_NAV_MAP = [
 ] as const;
 
 const EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY = [
-  "Inbox",
   "My work",
   "Home",
   "Evidence",
@@ -126,7 +125,6 @@ const EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY = [
 ];
 
 const EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY = [
-  "Inbox",
   "My work",
   "Home",
   "Evidence",
@@ -232,7 +230,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
       items: group.items.map((item) => item.label),
     })),
   ).toEqual([
-    { id: "primary", items: ["Inbox", "My work"] },
+    { id: "primary", items: ["My work"] },
     { id: "evidence", items: ["Evidence", "Tests", "Vulnerabilities"] },
     { id: "program", items: ["Vendors", "Incidents", "Changes"] },
     { id: "privacy", items: ["Privacy"] },
@@ -246,7 +244,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
       items: group.items.map((item) => item.label),
     })),
   ).toEqual([
-    { id: "primary", items: ["Inbox", "My work"] },
+    { id: "primary", items: ["My work"] },
     { id: "audits", items: ["Audits"] },
   ]);
   expect(resolvePinnedSettingsItem(tester, "my-work")?.label).toBe("Settings");
@@ -257,7 +255,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
       items: group.items.map((item) => item.label),
     })),
   ).toEqual([
-    { id: "primary", items: ["Inbox", "My work"] },
+    { id: "primary", items: ["My work"] },
     { id: "program", items: ["Assigned policies", "Changes"] },
   ]);
   expect(resolvePinnedSettingsItem(participant, "my-work")?.label).toBe("Settings");

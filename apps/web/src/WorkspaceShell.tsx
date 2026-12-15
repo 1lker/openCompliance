@@ -380,13 +380,17 @@ export default function WorkspaceShell({
     ),
   );
   const inboxUnread = useInboxUnread(access, Boolean(access) && !isRoleRestricted(access!, "inbox"));
-  const resolvedNavGroups = access
+  const navGroups = access
     ? resolveWorkflowNavGroups(access, view, { privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
     : [];
-  const navGroups = inboxUnread === undefined ? resolvedNavGroups : resolvedNavGroups.map((group) => ({
-    ...group,
-    items: group.items.map((item) => (item.key === "inbox" ? { ...item, count: inboxUnread } : item)),
-  }));
+  const inbox = access && !isRoleRestricted(access, "inbox") ? {
+    key: "inbox",
+    label: views.inbox.label,
+    href: views.inbox.href,
+    icon: viewIcons.inbox,
+    isSelected: view === "inbox",
+    count: inboxUnread,
+  } : undefined;
   const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,
@@ -448,6 +452,7 @@ export default function WorkspaceShell({
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
+      inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}

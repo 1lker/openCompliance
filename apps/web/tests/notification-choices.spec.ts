@@ -40,7 +40,7 @@ test("a reviewer changes email and inbox per event and keeps them with Save chan
   await expect(save).toBeDisabled();
 
   await choose(page, "Auditor follow-ups: email", "No email");
-  await page.getByRole("switch", { name: "Audit access: in the app" }).click();
+  await page.getByRole("switch", { name: "Audit access: in the app", exact: true }).click();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   expect(mock.saved).toHaveLength(0);
 
@@ -58,7 +58,7 @@ test("a reviewer changes email and inbox per event and keeps them with Save chan
 
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Auditor follow-ups: email" })).toContainText("No email");
-  await expect(page.getByRole("switch", { name: "Audit access: in the app" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Audit access: in the app", exact: true })).not.toBeChecked();
   await expect(page.getByRole("heading", { name: "Defaults for members", exact: true })).toHaveCount(0);
   expect(adminReads).toEqual([]);
 });
@@ -69,21 +69,21 @@ test("leaving with unsaved choices asks first, and Discard puts them back", { ta
   await page.goto("/notifications");
   await choose(page, "Reminders: email", "Email in the digest");
 
-  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Reminders: email" })).toContainText("Email as it happens");
   await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
   await choose(page, "Reminders: email", "No email");
-  await page.getByRole("link", { name: "My work" }).first().click();
-  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await page.getByRole("button", { name: "Close settings" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Discard changes?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Keep editing" }).click();
-  await expect(page).toHaveURL(/\/settings\/notifications|\/notifications/);
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Reminders: email" })).toContainText("No email");
 
-  await page.getByRole("link", { name: "My work" }).first().click();
+  await page.getByRole("button", { name: "Close settings" }).click();
   await dialog.getByRole("button", { name: "Discard changes" }).click();
-  await expect(page).toHaveURL(/\/my-work/);
+  await expect(page.getByRole("combobox", { name: "Reminders: email" })).toHaveCount(0);
   expect(mock.saved).toHaveLength(0);
 });
 
@@ -120,11 +120,11 @@ test("an administrator sets a workspace default and their own choice follows it"
   await expect(page.getByRole("combobox", { name: "Failed checks: email" })).toContainText("Email in the digest");
 
   await choose(page, "Failed checks: default email for members", "Email as it happens");
-  await page.getByRole("switch", { name: "Connector health: in the app by default" }).click();
+  await page.getByRole("switch", { name: "Connector health: in the app by default", exact: true }).click();
   await page.getByRole("button", { name: "Save changes" }).last().click();
   await expect(notifications(page)).toContainText("Defaults saved");
   await expect(page.getByRole("combobox", { name: "Failed checks: email" })).toContainText("Email as it happens");
-  await expect(page.getByRole("switch", { name: "Connector health: in the app" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Connector health: in the app", exact: true })).not.toBeChecked();
   expect(mock.saved.at(-1)).toMatchObject({
     path: "/api/notifications/defaults",
     body: {

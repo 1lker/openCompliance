@@ -38,7 +38,7 @@ async function clearanceAboveBar(page: Page): Promise<number> {
 }
 
 test(
-  "below 640 px the bottom bar keeps Home and My work one tap away and More opens every rail destination in a sheet",
+  "below 640 px the bottom bar keeps Inbox, Home and My work one tap away and More opens every rail destination in a sheet",
   { tag: "@matrix" },
   async ({ page, browserName }) => {
     await mockOperatorWorkspace(page);
@@ -59,7 +59,7 @@ test(
 
     await expect(page.getByRole("button", { name: "Open navigation", exact: true })).toHaveCount(0);
     const bar = tabBar(page);
-    await expect(bar.getByRole("link")).toHaveText(["Home", "My work"]);
+    await expect(bar.getByRole("link")).toHaveText(["Inbox", "Home", "My work"]);
     await expect(bar.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
     const more = bar.getByRole("button", { name: "More", exact: true });
     await expect(more).toHaveAttribute("aria-expanded", "false");

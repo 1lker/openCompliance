@@ -315,7 +315,7 @@ export const workflowNavGroups = [
     id: "primary",
     title: "Workspace",
     isHeaderHidden: true,
-    items: ["inbox", "my-work", "overview"],
+    items: ["my-work", "overview"],
   },
   {
     id: "evidence",
@@ -361,9 +361,12 @@ export const workflowNavGroups = [
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
 export type RailView = (typeof workflowNavGroups)[number]["items"][number];
-export type RailNavKey = RailView | typeof pinnedFooterItem;
+/** The member's inbox: beside Search in the rail's heading row, not a rail item, so the rail keeps its height. */
+export const inboxItem = "inbox" as const satisfies ViewKey;
 
-/** One icon per rail item (scrollable groups + foot-pinned Settings). */
+export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
+
+/** One icon per rail item (scrollable groups + foot-pinned Settings), and the inbox beside Search. */
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",

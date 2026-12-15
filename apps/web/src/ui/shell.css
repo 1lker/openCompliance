@@ -114,6 +114,42 @@
   color: var(--color-icon-secondary);
 }
 
+/* The inbox beside Search: its unread count sits on the icon's top end corner, as a small tinted pill. */
+.oc-inbox-trigger {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.oc-inbox-trigger[data-selected="true"] > a,
+.oc-inbox-trigger[data-selected="true"] > button {
+  background-color: var(--color-overlay-pressed);
+}
+
+.oc-inbox-count {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--spacing-1));
+  inset-inline-end: calc(-1 * var(--spacing-1));
+  min-inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  padding-inline: var(--spacing-1);
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: var(--spacing-4);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .oc-inbox-count {
+    border: var(--border-width) solid CanvasText;
+  }
+}
+
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
 dialog.oc-command-menu {
   margin-block: min(14vh, calc(var(--spacing-12) * 2)) auto;
