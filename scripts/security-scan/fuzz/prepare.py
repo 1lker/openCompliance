@@ -8,9 +8,10 @@ checkout's crates) and fuzz_targets/. Cargo.lock is left to the caller.
 
 The parsers live in crates that link every connector. cargo-fuzz builds everything optimized, in
 one codegen unit, with coverage instrumentation and AddressSanitizer, and so built, aws-sdk-ec2
-alone needs more memory than a standard 16 GB CI runner has. The fuzz targets never run
-connector code, so every AWS SDK crate in the checkout's Cargo.lock is built unoptimized and
-without debug info instead. The parsers themselves keep the full fuzzing build.
+alone needs about 29 GB. The fuzz targets never run connector code, so every AWS SDK crate in the
+checkout's Cargo.lock is built unoptimized and without debug info. That alone is not enough,
+because cargo-fuzz's RUSTFLAGS apply to every crate: build with `--codegen-units 16` too, which
+brings aws-sdk-ec2 to about 10.6 GB (.github/workflows/fuzz.yml).
 """
 
 import glob

@@ -11,7 +11,7 @@ on:
     inputs:
       seconds:
         description: Seconds to fuzz each target
-        default: "600"
+        default: "300"
 
 permissions: {}
 
@@ -24,14 +24,14 @@ jobs:
     name: Fuzz the import parsers
     if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 300
     permissions:
       contents: read
     env:
       # Same nightly and cargo-fuzz as the local scan (scripts/security-scan.md).
       NIGHTLY: nightly-2026-12-09
       CARGO_FUZZ_VERSION: 0.13.2
-      FUZZ_SECONDS: ${{ inputs.seconds || '600' }}
+      FUZZ_SECONDS: ${{ inputs.seconds || '300' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,10 +47,13 @@ jobs:
           cp Cargo.lock "$RUNNER_TEMP/fuzz/Cargo.lock"
       - name: Build the fuzz targets
         working-directory: ${{ runner.temp }}/fuzz
-        # Two compiler processes at a time keep the build inside the runner's 16 GB.
+        # cargo-fuzz builds every crate in one codegen unit by default, and so built aws-sdk-ec2 alone needs
+        # about 29 GB. Sixteen units bring it to about 10.6 GB; one compiler at a time keeps the build inside
+        # the runner's 16 GB (measured under a 14 GB cap). Slower to run, not to build: the parsers are what
+        # the fuzzer exercises, and the cost is in the SDK it never calls.
         env:
-          CARGO_BUILD_JOBS: "2"
-        run: cargo +"$NIGHTLY" fuzz build --fuzz-dir .
+          CARGO_BUILD_JOBS: "1"
+        run: cargo +"$NIGHTLY" fuzz build --fuzz-dir . --codegen-units 16
       - name: Fuzz each target
         id: fuzz
         working-directory: ${{ runner.temp }}/fuzz

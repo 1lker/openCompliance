@@ -1064,7 +1064,7 @@ run_area6() {
     RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
     CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
     PATH="$TOOLS_DIR/fuzz-cargo/bin:$HOME/.cargo/bin:$PATH" \
-      cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_work"
+      cargo +nightly --offline fuzz build --fuzz-dir "$fuzz_work" --codegen-units 16
   ) > "$dir/logs/build.log" 2>&1
 
   local targets=(prowler_json uploaded_evidence csv_redaction csv_change_records_public migration_archives)
