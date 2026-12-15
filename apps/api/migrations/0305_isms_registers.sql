@@ -27,7 +27,7 @@ ALTER SEQUENCE isms_register_record_ids OWNED BY isms_register_revisions.record_
 CREATE INDEX isms_register_latest ON isms_register_revisions
     (workspace_id, kind, record_id, revision DESC);
 
--- Keep all event kinds through 0275 and identify register changes by record ID.
+-- Keep all event kinds through 0303 and identify register changes by record ID.
 ALTER TABLE access_events ADD CONSTRAINT isms_register_target_check CHECK (
     kind <> 'isms_register_recorded' OR
     (audit_engagement_id IS NULL AND audit_item_id IS NOT NULL AND audit_item_id ~ '^[1-9][0-9]*$')
