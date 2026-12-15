@@ -2,6 +2,9 @@
 //! tables, code and rules, each with its runs of plain, bold and italic text. A link keeps its text
 //! and, when the address says more than the text, the address after it in brackets, so a printed
 //! copy loses nothing. Raw HTML stays as the text it is.
+//!
+//! The text reads as the policy screens show it: a single line break stays a line break, and a
+//! numbered section title on a line of its own (`1. Purpose`, `4.2 Access reviews`) is a heading.
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
@@ -99,9 +102,150 @@ struct Builder {
     code: Option<String>,
 }
 
+/// Most characters a numbered section title may have, as the policy screens count them.
+const NUMBERED_TITLE_MAX: usize = 80;
+
+fn blank(line: Option<&&str>) -> bool {
+    line.is_none_or(|line| line.trim().is_empty())
+}
+
+/// A line that opens or closes a fenced code block: up to three spaces, then three or more
+/// backticks or tildes.
+fn fence(line: &str) -> Option<(char, usize)> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    let rest = &line[indent..];
+    let mark = rest
+        .chars()
+        .next()
+        .filter(|mark| matches!(mark, '`' | '~'))?;
+    let run = rest
+        .chars()
+        .take_while(|character| *character == mark)
+        .count();
+    (indent <= 3 && run >= 3).then_some((mark, run))
+}
+
+fn fenced_lines(lines: &[&str]) -> Vec<bool> {
+    let mut open: Option<(char, usize)> = None;
+    lines
+        .iter()
+        .map(|line| {
+            let found = fence(line);
+            match (open, found) {
+                (Some((mark, run)), Some((closing, length)))
+                    if closing == mark && length >= run =>
+                {
+                    open = None;
+                }
+                (Some(_), _) => {}
+                (None, Some(found)) => open = Some(found),
+                (None, None) => return false,
+            }
+            true
+        })
+        .collect()
+}
+
+/// The section number at the start of `line` (`1`, `2.3`, up to five parts of one or two
+/// digits), whether a dot follows it, and the rest of the line after the blanks that end it.
+fn section_number(line: &str) -> Option<(usize, bool, &str)> {
+    let bytes = line.as_bytes();
+    let mut at = 0;
+    let mut parts = 0;
+    loop {
+        let digits = bytes[at..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        if !(1..=2).contains(&digits) {
+            return None;
+        }
+        at += digits;
+        parts += 1;
+        let more = parts < 5
+            && bytes.get(at) == Some(&b'.')
+            && bytes.get(at + 1).is_some_and(u8::is_ascii_digit);
+        if !more {
+            break;
+        }
+        at += 1;
+    }
+    let dot = bytes.get(at) == Some(&b'.');
+    if dot {
+        at += 1;
+    }
+    let rest = &line[at..];
+    let after = rest.trim_start_matches([' ', '\t']);
+    (after.len() < rest.len()).then_some((parts, dot, after))
+}
+
+/// A numbered line that stands alone between empty lines with a dot after its first number: one
+/// item of a loosely written numbered list.
+fn loose_item(lines: &[&str], at: usize) -> bool {
+    let line = lines[at].trim_start();
+    let dotted_first = line
+        .find(|character: char| !character.is_ascii_digit())
+        .is_some_and(|end| (1..=2).contains(&end) && line[end..].starts_with('.'));
+    section_number(line).is_some()
+        && dotted_first
+        && blank(at.checked_sub(1).and_then(|before| lines.get(before)))
+        && blank(lines.get(at + 1))
+}
+
+/// The heading level of a numbered section title: a line between empty lines that starts with a
+/// section number with a dot in it, is short, does not end like a sentence and is not one item of
+/// a loosely written numbered list.
+fn numbered_title(lines: &[&str], index: usize) -> Option<usize> {
+    let line = lines[index].trim();
+    if !blank(index.checked_sub(1).and_then(|before| lines.get(before)))
+        || !blank(lines.get(index + 1))
+        || line.chars().count() > NUMBERED_TITLE_MAX
+        || line.ends_with(['.', ';', ':', ','])
+    {
+        return None;
+    }
+    let (parts, dot, rest) = section_number(line)?;
+    if rest.is_empty() || (parts == 1 && !dot) {
+        return None;
+    }
+    let nearest = |forward: bool| {
+        let mut at = index;
+        loop {
+            at = if forward { at + 1 } else { at.checked_sub(1)? };
+            if !blank(lines.get(at)) {
+                return Some(at);
+            }
+            if at >= lines.len() {
+                return None;
+            }
+        }
+    };
+    let loose = |at: Option<usize>| at.is_some_and(|at| loose_item(lines, at));
+    if loose(nearest(false)) || loose(nearest(true)) {
+        return None;
+    }
+    Some(parts.min(6))
+}
+
+/// `markdown` with every numbered section title written as a heading of its depth.
+fn with_numbered_titles(markdown: &str) -> String {
+    let lines: Vec<&str> = markdown.split('\n').collect();
+    let fenced = fenced_lines(&lines);
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| match numbered_title(&lines, index) {
+            Some(level) if !fenced[index] => format!("{} {}", "#".repeat(level), line.trim()),
+            _ => (*line).to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub(super) fn blocks(markdown: &str) -> Vec<Block> {
     let mut builder = Builder::default();
-    for event in Parser::new_ext(markdown, Options::ENABLE_TABLES) {
+    let markdown = with_numbered_titles(markdown);
+    for event in Parser::new_ext(&markdown, Options::ENABLE_TABLES) {
         builder.event(event);
     }
     builder.flush();
@@ -158,8 +302,7 @@ impl Builder {
             | Event::InlineMath(text)
             | Event::DisplayMath(text) => self.text(&text),
             Event::FootnoteReference(label) => self.text(&format!("[^{label}]")),
-            Event::SoftBreak => self.text(" "),
-            Event::HardBreak => self.text("\n"),
+            Event::SoftBreak | Event::HardBreak => self.text("\n"),
             Event::Rule => {
                 self.flush();
                 self.blocks.push(Block::Rule);
@@ -319,6 +462,37 @@ mod tests {
 
     fn plain(spans: &[Span]) -> String {
         spans.iter().map(|span| span.text.as_str()).collect()
+    }
+
+    #[test]
+    fn line_breaks_stay_and_numbered_section_titles_read_as_headings() {
+        let text = "Access Control Policy\n\n1. Purpose\n\nThis policy sets rules.\nIt applies to staff.\n\n4.2 Access reviews\n\nReview accounts.\n\n7 years\n\n3. Keep records.\n\n```\n\n1. Fenced\n\n```\n\n5. Loose\n\n6. Items\n";
+        let summary: Vec<String> = blocks(text)
+            .iter()
+            .map(|block| match block {
+                Block::Heading { level, spans } => format!("h{level} {}", plain(spans)),
+                Block::Paragraph { marker, spans, .. } => {
+                    format!("{}{}", marker.as_deref().unwrap_or_default(), plain(spans))
+                }
+                Block::Code { text, .. } => format!("code {}", text.trim()),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                "Access Control Policy",
+                "h1 1. Purpose",
+                "This policy sets rules.\nIt applies to staff.",
+                "h2 4.2 Access reviews",
+                "Review accounts.",
+                "7 years",
+                "3.Keep records.",
+                "code 1. Fenced",
+                "5.Loose",
+                "6.Items",
+            ]
+        );
     }
 
     #[test]
