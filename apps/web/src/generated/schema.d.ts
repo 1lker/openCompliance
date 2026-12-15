@@ -5893,6 +5893,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gdpr/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateGdprProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gdpr/readiness": {
         parameters: {
             query?: never;
@@ -6549,6 +6565,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyNotificationPreferences"];
+        put: operations["putMyNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -6915,6 +6947,22 @@ export interface paths {
         };
         get: operations["listNotificationDeliveries"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceNotificationDefaults"];
+        put: operations["putWorkspaceNotificationDefaults"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8342,6 +8390,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["markPolicyAudiencePersonLeft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/responsibilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramResponsibilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/responsibilities/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateProgramResponsibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/responsibilities/{key}/open-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramResponsibilityOpenItems"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13947,6 +14043,16 @@ export interface components {
             label: string;
         };
         /**
+         * @description How events of one kind reach a member.
+         * @enum {string}
+         */
+        Choice: "immediate" | "digest" | "off";
+        /**
+         * @description Whose choice applied to a message.
+         * @enum {string}
+         */
+        ChoiceSource: "member" | "workspace" | "role";
+        /**
          * @description Whether every citation points to a source the model was given.
          * @enum {string}
          */
@@ -16808,6 +16914,16 @@ export interface components {
             attempts: number;
             /** @description `email`, `webhook`, `slack` or `teams`. */
             channel: string;
+            /**
+             * @description The recipient's choice that caused this message: `immediate`, `digest` or `off` (a
+             *     suppressed message the member turned off). Null for workspace alerts and tests.
+             */
+            choice?: string | null;
+            /**
+             * @description Whose choice it was: `member`, `workspace` (the workspace default) or `role` (the
+             *     product's default for the member's role).
+             */
+            choiceSource?: string | null;
             /** Format: date-time */
             createdAt: string;
             /**
@@ -16851,6 +16967,11 @@ export interface components {
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /**
+         * @description How often a member's digest is sent.
+         * @enum {string}
+         */
+        DigestCadence: "daily" | "weekly" | "off";
         DigitaloceanAppDomain: {
             /** Format: date-time */
             certificateExpiresAt: string | null;
@@ -19976,15 +20097,37 @@ export interface components {
              */
             withoutAgreement: number;
         };
+        GdprProfile: {
+            /** @description The data protection officer's name and contact, when one is designated (Article 37). */
+            dpoContact: string | null;
+            /** @description The lead supervisory authority (Article 56), when known. */
+            leadSupervisoryAuthority: string | null;
+            /** @description The representative in the Union, when one is designated (Article 27). */
+            representativeContact: string | null;
+            role: components["schemas"]["GdprWorkspaceRole"];
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        GdprProfileResponse: {
+            access: components["schemas"]["Member"];
+            profile: components["schemas"]["GdprProfile"];
+        };
         GdprReadinessResponse: {
             access: components["schemas"]["Member"];
             breaches: components["schemas"]["GdprBreachSummary"];
+            /**
+             * @description False only for a processor-only workspace: the overview then hides the obligations only a
+             *     controller has (the lawful basis of processing and answering data subject requests).
+             */
+            controllerObligationsApply: boolean;
             edition: string;
             /** @description The pack this overview is for, as `framework` and `edition` of a shipped pack. */
             framework: string;
             packActivated: boolean;
             processing: components["schemas"]["ProcessingRegisterSummary"];
             processors: components["schemas"]["GdprProcessorSummary"];
+            profile: components["schemas"]["GdprProfile"] | null;
             readiness: components["schemas"]["GdprPackReadiness"] | null;
             /**
              * @description Records of processing (Article 30) count as kept only when at least one activity is active
@@ -19997,6 +20140,7 @@ export interface components {
              */
             requestRetentionDays: number | null;
             requests: components["schemas"]["GdprRequestSummary"];
+            reviews: components["schemas"]["GdprReviewSummary"];
         };
         /** @description Data subject requests by deadline, from the register's own queue counts. */
         GdprRequestSummary: {
@@ -20014,6 +20158,26 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        GdprReviewRef: {
+            id: string;
+            title: string;
+        };
+        /** @description GDPR review engagements, where a reviewer or data protection officer inspects selected records. */
+        GdprReviewSummary: {
+            /** Format: int64 */
+            closed: number;
+            latestOpen: components["schemas"]["GdprReviewRef"] | null;
+            /**
+             * Format: int64
+             * @description Reviews in every state but completed and access ended.
+             */
+            open: number;
+        };
+        /**
+         * @description Whether the organisation acts as a controller, a processor, or both (GDPR Articles 4(7), 4(8)).
+         * @enum {string}
+         */
+        GdprWorkspaceRole: "controller" | "processor" | "controller_and_processor";
         GenerateCheckDraft: components["schemas"]["DraftBinding"] & {
             /** @description The check revision the operator is reading. */
             evidenceRevisionDigest: string;
@@ -25385,6 +25549,36 @@ export interface components {
             notAfter?: string | null;
             subject?: string | null;
         };
+        /** @description How one kind of event reaches the member. */
+        MyNotificationChoice: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+            /** @description What applies when the member has no choice of their own. */
+            defaultChoice: components["schemas"]["Choice"];
+            /** @description `member` when the member chose it; otherwise whose default applies. */
+            source: components["schemas"]["ChoiceSource"];
+        };
+        /** @description The member's notification choices: only the kinds of events that can reach their role. */
+        MyNotificationPreferences: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["MyNotificationChoice"][];
+            /** @description How often the member's digest of due work and chosen updates is sent. */
+            digest: components["schemas"]["DigestCadence"];
+            /**
+             * Format: int32
+             * @description UTC hour from which digests are sent.
+             */
+            digestHourUtc: number;
+            /** @description True when the server can send email. */
+            emailConfigured: boolean;
+            /** @description True when the member has a contact email on file. */
+            hasContactEmail: boolean;
+            /**
+             * Format: int32
+             * @description ISO weekday (`1` = Monday) of the weekly digest.
+             */
+            weeklyDigestDay: number;
+        };
         /** @description A training assigned to the signed-in member. */
         MyTraining: {
             /** Format: date */
@@ -25680,6 +25874,10 @@ export interface components {
          * @enum {string}
          */
         NotificationCategory: "auditor_follow_ups" | "assignments" | "approvals" | "due_reminders" | "failed_checks" | "connector_health" | "engagement_access" | "work_digest";
+        NotificationChoiceInput: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+        };
         /** @enum {string} */
         NotificationDecision: "pending" | "notify" | "not_required";
         NotificationDeliveryDetail: {
@@ -25986,6 +26184,7 @@ export interface components {
             controlId: string | null;
             /** @description How a control adopted from this entry is evidenced. */
             evidence: components["schemas"]["EvidenceSchedule"];
+            responsibility?: components["schemas"]["ResponsibilityKey"] | null;
             status: components["schemas"]["EntryStatus"];
         };
         OfferedRisk: {
@@ -28780,6 +28979,41 @@ export interface components {
         ProcessingReviewState: "not_scheduled" | "upcoming" | "due_soon" | "overdue";
         /** @enum {string} */
         ProcessingRole: "none" | "processor" | "subprocessor";
+        ProgramResponsibilities: {
+            access: components["schemas"]["Member"];
+            /** @description Every change, newest first (at most 500). */
+            history: components["schemas"]["ResponsibilityChange"][];
+            responsibilities: components["schemas"]["ProgramResponsibility"][];
+        };
+        /** @description One responsibility as it stands. */
+        ProgramResponsibility: {
+            /**
+             * Format: int64
+             * @description Controls in the workspace adopted from starter entries that carry this responsibility.
+             */
+            controls: number;
+            description: string;
+            /**
+             * Format: date-time
+             * @description When the current holder took it.
+             */
+            heldSince: string | null;
+            holder: components["schemas"]["PersonRef"] | null;
+            holderMemberId: string | null;
+            key: components["schemas"]["ResponsibilityKey"];
+            name: string;
+            /**
+             * Format: int32
+             * @description The number of changes; 0 while it was never changed.
+             */
+            revision: number;
+        };
+        ProgramResponsibilityResponse: {
+            access: components["schemas"]["Member"];
+            /** @description This responsibility's changes, newest first. */
+            history: components["schemas"]["ResponsibilityChange"][];
+            responsibility: components["schemas"]["ProgramResponsibility"];
+        };
         ProgramRisk: {
             acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes?: string[];
@@ -31346,6 +31580,47 @@ export interface components {
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
+        /** @description One change of a responsibility: a new holder, a new name or description, or both. */
+        ResponsibilityChange: {
+            /** Format: date-time */
+            changedAt: string;
+            changedBy: components["schemas"]["PersonRef"];
+            changedByMemberId: string;
+            holder: components["schemas"]["PersonRef"] | null;
+            /** @description The holder changed in this revision. */
+            holderChanged: boolean;
+            holderMemberId: string | null;
+            key: components["schemas"]["ResponsibilityKey"];
+            name: string;
+            previousHolder: components["schemas"]["PersonRef"] | null;
+            previousHolderMemberId: string | null;
+            /** Format: int32 */
+            revision: number;
+        };
+        /**
+         * @description A standing part of the security program someone is accountable for.
+         * @enum {string}
+         */
+        ResponsibilityKey: "program" | "information_security" | "infrastructure" | "people_operations" | "privacy";
+        /** @description An open item a member holds in a responsibility, named the way the member handover names it. */
+        ResponsibilityOpenItem: {
+            id: string;
+            /** @description `control` or `evidence_request`, the handover's kinds. */
+            kind: string;
+            /** @description The control an evidence request belongs to. */
+            parentId: string | null;
+            title: string;
+        };
+        /**
+         * @description The open items a member holds in a responsibility: the controls they own that carry it, and
+         *     the evidence requests of those controls waiting for their submission.
+         */
+        ResponsibilityOpenItems: {
+            access: components["schemas"]["Member"];
+            items: components["schemas"]["ResponsibilityOpenItem"][];
+            key: components["schemas"]["ResponsibilityKey"];
+            memberId: string;
+        };
         /** @description A recorded workspace restore drill. */
         RestoreDrill: {
             /** Format: int32 */
@@ -33128,7 +33403,7 @@ export interface components {
          * @description One step of a stage.
          * @enum {string}
          */
-        SetupChecklistStepKey: "frameworks_active" | "scope_recorded" | "applicability_recorded" | "requirements_mapped" | "owners_assigned" | "reviews_scheduled" | "policies_in_force" | "evidence_collected" | "policies_acknowledged" | "training_completed" | "connectors_working" | "vendors_tiered" | "risks_assessed" | "risks_approved" | "auditor_invited" | "auditor_request_list_ready";
+        SetupChecklistStepKey: "frameworks_active" | "scope_recorded" | "applicability_recorded" | "requirements_mapped" | "responsibilities_assigned" | "owners_assigned" | "reviews_scheduled" | "policies_in_force" | "evidence_collected" | "policies_acknowledged" | "training_completed" | "connectors_working" | "vendors_tiered" | "risks_assessed" | "risks_approved" | "auditor_invited" | "auditor_request_list_ready";
         /**
          * @description Where a step stands. It comes from the records, never from a tick.
          * @enum {string}
@@ -35513,6 +35788,14 @@ export interface components {
             testerMemberId?: string;
             title?: string;
         };
+        UpdateGdprProfile: {
+            dpoContact?: string | null;
+            leadSupervisoryAuthority?: string | null;
+            memberId: string;
+            representativeContact?: string | null;
+            role: components["schemas"]["GdprWorkspaceRole"];
+            workspaceId: string;
+        };
         UpdateGovernanceCadence: {
             /** Format: int32 */
             effectivenessCheckDays?: number | null;
@@ -35579,6 +35862,11 @@ export interface components {
             title?: string | null;
             workspaceId: string;
         };
+        UpdateMyNotificationPreferencesRequest: {
+            /** @description Choices for some or all of the member's categories; a category left out keeps its choice. */
+            categories: components["schemas"]["NotificationChoiceInput"][];
+            digest: components["schemas"]["DigestCadence"];
+        };
         UpdateNotificationDestinationRequest: {
             enabled?: boolean | null;
             events?: components["schemas"]["NotificationCategory"][] | null;
@@ -35626,6 +35914,21 @@ export interface components {
              *     review date for an in-force revision.
              */
             reviewIntervalMonths?: number | null;
+            workspaceId: string;
+        };
+        /** @description Changes a responsibility's holder, name or description. */
+        UpdateProgramResponsibility: {
+            description: string;
+            /**
+             * Format: int32
+             * @description The revision the change was made on; 0 for a responsibility never changed.
+             */
+            expectedRevision: number;
+            /** @description The member who holds it from now on; null leaves it without a holder. */
+            holderMemberId: string | null;
+            memberId: string;
+            name: string;
+            requestId: string;
             workspaceId: string;
         };
         /** @description Request body for `PUT /api/prowler-imports/settings`. */
@@ -35764,6 +36067,9 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        UpdateWorkspaceNotificationDefaultsRequest: {
+            categories: components["schemas"]["NotificationChoiceInput"][];
         };
         UpdateWorkspaceNotificationSettingsRequest: {
             /**
@@ -36777,6 +37083,18 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The name saved, as stored. */
             displayName: string;
+        };
+        /** @description The workspace default for one kind of event. */
+        WorkspaceNotificationDefault: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+            /** @description The product's default, which applies when the workspace sets none. */
+            productDefault: components["schemas"]["Choice"];
+        };
+        /** @description What members get for each kind of event until they choose for themselves. */
+        WorkspaceNotificationDefaults: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["WorkspaceNotificationDefault"][];
         };
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
@@ -66662,6 +66980,75 @@ export interface operations {
             };
         };
     };
+    updateGdprProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGdprProfile"];
+            };
+        };
+        responses: {
+            /** @description The workspace's GDPR role was recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GdprProfileResponse"];
+                };
+            };
+            /** @description Invalid role or text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GDPR role could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readGdprReadiness: {
         parameters: {
             query?: {
@@ -70702,6 +71089,131 @@ export interface operations {
             };
         };
     };
+    getMyNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's notification choices for the kinds of events that can reach them, and their digest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNotificationPreferences"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Notification choices could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putMyNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMyNotificationPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Notification choices saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNotificationPreferences"];
+                };
+            };
+            /** @description Unknown, repeated or out-of-role category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Notification choices could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listWorkspaceMembers: {
         parameters: {
             query?: {
@@ -72861,6 +73373,131 @@ export interface operations {
                 };
             };
             /** @description The delivery log could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getWorkspaceNotificationDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What members get for each kind of event until they choose for themselves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotificationDefaults"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace notification defaults could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putWorkspaceNotificationDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceNotificationDefaultsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace notification defaults saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotificationDefaults"];
+                };
+            };
+            /** @description Unknown or repeated category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace notification defaults could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -80701,6 +81338,205 @@ export interface operations {
                 };
             };
             /** @description Leaver update could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramResponsibilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The program responsibilities, each with its holder, and every change newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramResponsibilities"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The responsibilities could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateProgramResponsibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The responsibility */
+                key: components["schemas"]["ResponsibilityKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProgramResponsibility"];
+            };
+        };
+        responses: {
+            /** @description The responsibility after the change, or the change already recorded for this request ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramResponsibilityResponse"];
+                };
+            };
+            /** @description Invalid name, description, holder or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Responsibility or holder unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The responsibility changed since it was read, or the request ID was reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramResponsibilityOpenItems: {
+        parameters: {
+            query: {
+                /** @description The member whose open items to list */
+                member: string;
+            };
+            header?: never;
+            path: {
+                /** @description The responsibility */
+                key: components["schemas"]["ResponsibilityKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The controls the member owns that carry this responsibility, and those controls' evidence requests waiting for the member's submission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponsibilityOpenItems"];
+                };
+            };
+            /** @description Invalid member ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Responsibility unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The open items could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

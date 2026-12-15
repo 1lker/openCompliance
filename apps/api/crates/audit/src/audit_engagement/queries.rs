@@ -613,3 +613,45 @@ pub async fn read(
         review_summary,
     }))
 }
+
+/// One workspace's GDPR review engagements as the GDPR overview counts them: open ones (every
+/// state but completed and access ended), closed ones, and the most recent open one.
+pub struct GdprReviewCounts {
+    pub open: i64,
+    pub closed: i64,
+    /// `(id, title)` of the open review created last.
+    pub latest_open: Option<(String, String)>,
+}
+
+pub async fn gdpr_review_counts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<GdprReviewCounts, sqlx::Error> {
+    let engagement_list = engagement_list_sql();
+    let query = format!(
+        "WITH reviews AS (
+             SELECT e.id, e.title, e.created_at, ({engagement_list}) AS list
+             FROM audit_engagements e
+             WHERE e.workspace_id = $1 AND e.assurance_type = 'gdpr_review'
+         )
+         SELECT
+             (SELECT count(*) FROM reviews WHERE list = 'open') AS open,
+             (SELECT count(*) FROM reviews WHERE list = 'closed') AS closed,
+             latest.id AS latest_id,
+             latest.title AS latest_title
+         FROM (SELECT 1) one
+         LEFT JOIN LATERAL (
+             SELECT id, title FROM reviews WHERE list = 'open' ORDER BY created_at DESC, id DESC LIMIT 1
+         ) latest ON true"
+    );
+    let (open, closed, latest_id, latest_title): (i64, i64, Option<String>, Option<String>) =
+        sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
+            .bind(workspace_id)
+            .fetch_one(connection)
+            .await?;
+    Ok(GdprReviewCounts {
+        open,
+        closed,
+        latest_open: latest_id.zip(latest_title),
+    })
+}

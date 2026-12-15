@@ -4,8 +4,10 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
+    choices::{Choice, ChoiceSource},
+    config::DEFAULT_WEEKLY_DIGEST_DAY,
     destinations::{EVENT_DELIVERY_RETRIED, EVENT_SETTINGS_UPDATED},
-    message::Message,
+    message::{Message, UpdateLine},
     transport::{AttemptOutcome, Failure},
 };
 use crate::{
@@ -36,7 +38,9 @@ pub(crate) struct Candidate {
 
 /// Active members whose digest for today has not been prepared, once today's digest hour has
 /// passed (honoring `workspace_notification_settings.digest_hour_utc` when configured, else the
-/// server default). Deactivated members are not members any more and are never listed.
+/// server default). Deactivated members are not members any more and are never listed. A member
+/// who turned their digest off is never listed, and one who chose a weekly digest only on the
+/// workspace's weekly digest day.
 pub(crate) async fn digest_candidates(
     connection: &mut PgConnection,
     digest_hour_utc: u8,
@@ -49,9 +53,15 @@ pub(crate) async fn digest_candidates(
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          LEFT JOIN workspace_notification_settings ws ON ws.workspace_id = m.workspace_id
+         LEFT JOIN member_notification_settings s
+             ON s.workspace_id = m.workspace_id AND s.member_id = m.member_id
          WHERE m.workspace_id <> $1 AND p.deactivated_at IS NULL
            AND extract(hour FROM statement_timestamp() AT TIME ZONE 'UTC')
                >= COALESCE(ws.digest_hour_utc, $2)
+           AND COALESCE(s.digest_cadence, 'daily') <> 'off'
+           AND (COALESCE(s.digest_cadence, 'daily') = 'daily'
+                OR extract(isodow FROM statement_timestamp() AT TIME ZONE 'UTC')
+                   = COALESCE(ws.weekly_digest_day, $4))
            AND NOT EXISTS (
                SELECT 1 FROM notification_digests d
                WHERE d.workspace_id = m.workspace_id AND d.member_id = m.member_id
@@ -62,8 +72,78 @@ pub(crate) async fn digest_candidates(
     .bind(DEMO_WORKSPACE)
     .bind(i16::from(digest_hour_utc))
     .bind(limit)
+    .bind(i16::from(DEFAULT_WEEKLY_DIGEST_DAY))
     .fetch_all(connection)
     .await
+}
+
+/// Keeps an event a member chose to get in their digest until the next one. The same key for
+/// the same member is kept once.
+pub(crate) async fn add_digest_item(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    category: &str,
+    key: &str,
+    text: &str,
+    link_path: &str,
+) -> Result<bool, sqlx::Error> {
+    let inserted: Option<i64> = sqlx::query_scalar(
+        "INSERT INTO notification_digest_items
+             (workspace_id, member_id, category, dedupe_key, title, link_path)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (workspace_id, member_id, dedupe_key) DO NOTHING
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(category)
+    .bind(key)
+    .bind(text)
+    .bind(link_path)
+    .fetch_optional(connection)
+    .await?;
+    Ok(inserted.is_some())
+}
+
+/// Takes every update waiting for a member's digest, oldest first: up to `limit` lines and the
+/// count of the rest. All of them are marked as digested, the ones only counted included.
+pub(crate) async fn take_digest_items(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    limit: usize,
+) -> Result<(Vec<UpdateLine>, i64), sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "WITH taken AS (
+             UPDATE notification_digest_items
+             SET digested_at = statement_timestamp()
+             WHERE workspace_id = $1 AND member_id = $2 AND digested_at IS NULL
+             RETURNING id, title, link_path)
+         SELECT title, link_path FROM taken ORDER BY id",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_all(&mut *connection)
+    .await?;
+    let more = rows.len().saturating_sub(limit) as i64;
+    let lines = rows
+        .into_iter()
+        .take(limit)
+        .map(|(text, link_path)| UpdateLine { text, link_path })
+        .collect();
+    Ok((lines, more))
+}
+
+/// Removes digested updates older than the delivery log keeps.
+pub(crate) async fn prune_digest_items(connection: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM notification_digest_items
+         WHERE digested_at < statement_timestamp() - interval '90 days'",
+    )
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// Claims today's digest for a member. Exactly one caller per member and UTC day gets the date
@@ -96,6 +176,8 @@ pub(crate) struct NewDelivery<'a> {
     pub(crate) message: &'a Message,
     /// A delivery known to be impossible is recorded as suppressed straight away.
     pub(crate) suppressed: Option<Failure>,
+    /// The member's choice that caused this delivery, for a message sent to a member.
+    pub(crate) choice: Option<(Choice, ChoiceSource)>,
 }
 
 /// Queues one delivery. The same key in the same workspace is queued once.
@@ -107,10 +189,11 @@ pub(crate) async fn enqueue(
         "INSERT INTO notification_deliveries
              (workspace_id, event, channel, recipient_member_id, destination_id,
               destination_name_snapshot, retried_from_delivery_id, dedupe_key, message,
-              status, failure, finished_at)
+              status, failure, finished_at, choice, choice_source)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                  CASE WHEN $10::text IS NULL THEN 'pending' ELSE 'suppressed' END, $10,
-                 CASE WHEN $10::text IS NULL THEN NULL ELSE statement_timestamp() END)
+                 CASE WHEN $10::text IS NULL THEN NULL ELSE statement_timestamp() END,
+                 $11, $12)
          ON CONFLICT (workspace_id, dedupe_key) DO NOTHING
          RETURNING id",
     )
@@ -124,6 +207,8 @@ pub(crate) async fn enqueue(
     .bind(&delivery.dedupe_key)
     .bind(DbJson(delivery.message))
     .bind(delivery.suppressed.map(Failure::as_str))
+    .bind(delivery.choice.map(|(choice, _)| choice.as_str()))
+    .bind(delivery.choice.map(|(_, source)| source.as_str()))
     .fetch_optional(connection)
     .await
 }
@@ -343,6 +428,14 @@ pub(crate) struct Delivery {
     /// Original failed delivery ID when this row was queued by a manual retry.
     #[schema(required = false)]
     pub(crate) retried_from_delivery_id: Option<i64>,
+    /// The recipient's choice that caused this message: `immediate`, `digest` or `off` (a
+    /// suppressed message the member turned off). Null for workspace alerts and tests.
+    #[schema(required = false)]
+    pub(crate) choice: Option<String>,
+    /// Whose choice it was: `member`, `workspace` (the workspace default) or `role` (the
+    /// product's default for the member's role).
+    #[schema(required = false)]
+    pub(crate) choice_source: Option<String>,
 }
 
 /// One page of the workspace's delivery log, newest first, optionally filtered by status and
@@ -364,7 +457,7 @@ pub(crate) async fn log(
                 d.finished_at,
                 d.destination_id::text AS destination_id,
                 COALESCE(nd.name, d.destination_name_snapshot) AS destination_name,
-                d.http_status, d.retried_from_delivery_id
+                d.http_status, d.retried_from_delivery_id, d.choice, d.choice_source
          FROM notification_deliveries d
          LEFT JOIN workspace_member_profiles p
              ON p.workspace_id = d.workspace_id AND p.member_id = d.recipient_member_id
@@ -438,7 +531,7 @@ pub(crate) async fn get_delivery(
                 d.finished_at,
                 d.destination_id::text AS destination_id,
                 COALESCE(nd.name, d.destination_name_snapshot) AS destination_name,
-                d.http_status, d.retried_from_delivery_id
+                d.http_status, d.retried_from_delivery_id, d.choice, d.choice_source
          FROM notification_deliveries d
          LEFT JOIN workspace_member_profiles p
              ON p.workspace_id = d.workspace_id AND p.member_id = d.recipient_member_id
@@ -507,6 +600,7 @@ pub(crate) async fn record_manual_retry(
             dedupe_key: format!("retry:{}:{token}", source.id),
             message: &source.message.0,
             suppressed: None,
+            choice: None,
         },
     )
     .await?

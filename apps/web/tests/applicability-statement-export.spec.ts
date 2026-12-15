@@ -131,7 +131,7 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
   ] as const;
   let attempt = 0;
   await page.route(exportPath, (route) => route.fulfill({ status: 200, ...badReplies[attempt] }));
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   for (const [index] of badReplies.entries()) {
     attempt = index;
     await expect(page.getByRole("heading", { name: statement.title, level: 1 })).toBeVisible();
@@ -167,7 +167,7 @@ test("aborts a held export after switching statements and clears detail on a per
       finish();
     }
   });
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   await openStatementRecord(page, statement);
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Export statement" });

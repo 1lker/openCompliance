@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -12,6 +11,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   Page,
@@ -282,8 +282,7 @@ export function VendorList({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={(pastFirstPage || hasMore) ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Vendor pages"
                 page={pageNumber}
                 hasMore={hasMore}

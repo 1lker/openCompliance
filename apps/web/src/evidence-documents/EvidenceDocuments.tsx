@@ -231,6 +231,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         type="search"
         value={vm.searchDraft}
         onChange={vm.setSearchInput}
+        onKeyDown={vm.onSearchKeyDown}
       />
       <Selector
         label="Classification"

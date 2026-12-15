@@ -8,10 +8,15 @@ use open_compliance_core::route_guard::{
     self, ApiRoutes, MANAGE_PROGRAM, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
 };
 
-use crate::{control_register, data_subject_requests, processing_activities};
+use crate::{control_register, data_subject_requests, gdpr_profile, processing_activities};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/gdpr/profile",
+            route_guard::put(Members(MANAGE_PROGRAM), gdpr_profile::update)
+                .layer(DefaultBodyLimit::max(gdpr_profile::PROFILE_BODY_LIMIT)),
+        )
         .route(
             "/processing-activities",
             route_guard::get(Members(MANAGE_PROGRAM), processing_activities::routes::list)

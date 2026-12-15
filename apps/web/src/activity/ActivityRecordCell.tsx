@@ -2,7 +2,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { riskAcceptanceReasons } from "../risk-register/acceptance";
@@ -205,11 +205,20 @@ function InlinePersonSummary({
   );
 }
 
+/**
+ * True inside the event's peek, where a record the server could not name shows its identifier with a copy button
+ * (DESIGN.md "Identifiers": a details view). A register row shows the same identifier as plain monospace text.
+ */
+export const ActivityIdsCopyable = createContext(false);
+
 function ActivityId({ label, value, missingRecord = false }: { label: string; value: string; missingRecord?: boolean }) {
+  const copyable = useContext(ActivityIdsCopyable);
   return (
     <InlineRow>
       <Text type="supporting" color="secondary">{label}</Text>
-      <Identifier value={value} label={label.toLowerCase()} />
+      {copyable
+        ? <Identifier value={value} label={label.toLowerCase()} />
+        : <MachineText type="supporting" title={value}>{truncateMiddle(value)}</MachineText>}
       {missingRecord && (
         <Text type="supporting" color="secondary">{"· "}{MISSING_RECORD_TEXT}</Text>
       )}

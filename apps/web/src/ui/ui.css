@@ -1078,7 +1078,14 @@ textarea::placeholder {
   overflow-wrap: anywhere;
 }
 
-.oc-register-table[data-oc-whole-words="true"] .oc-status-fact {
+/*
+ * While a stackable register shows columns, no text in it breaks inside a word: a box that may break anywhere also lets
+ * its column shrink to one letter, so the register would cut a word in two where it should stack instead. The cells
+ * themselves say so (`RegisterTable`); this keeps facts, names, links and written text inside them from taking it back.
+ * Only a machine value shown whole still breaks, at the separators `BreakAtSeparators` marks.
+ */
+.oc-register-table[data-oc-whole-words="true"] :is(th, td) :not(.oc-break-at-separators, .oc-break-at-separators *, :has(.oc-break-at-separators)) {
+  --_astryx-text-overflow-wrap: normal;
   overflow-wrap: normal;
 }
 

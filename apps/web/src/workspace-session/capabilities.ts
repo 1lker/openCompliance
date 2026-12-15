@@ -75,6 +75,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
+  responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
   people: { route: "GET /api/program/people", requires: "program_management:workspace" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
@@ -88,7 +89,9 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   "ai-assistants": { route: "GET /api/ai-assistant", requires: "any_internal_member | reviewer | tester | participant" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
-  notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  notifications: {
+    route: "GET /api/me/notifications/preferences", requires: "any_internal_member | reviewer | tester | participant",
+  },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
   "processing-activities": { route: "GET /api/processing-activities", requires: "program_management:workspace" },
@@ -144,6 +147,8 @@ export const sectionRequirements = {
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
+  notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  notificationDefaults: { route: "GET /api/notifications/defaults", requires: "workspace_administration:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",

@@ -13,7 +13,8 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, connectors, program, program_content as text, public_signals, roster, samples,
+    WORKSPACE, connectors, privacy, program, program_content as text, public_signals, roster,
+    samples, templates,
 };
 use crate::{AppState, access, limits};
 
@@ -42,6 +43,8 @@ pub(super) struct Pending {
     pub(super) document: bool,
     pub(super) connectors: bool,
     pub(super) samples: bool,
+    pub(super) privacy: bool,
+    pub(super) templates: bool,
     pub(super) signals: bool,
 }
 
@@ -54,6 +57,8 @@ impl Pending {
                 && !program::document_seeded(&state.pool).await?,
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
+            privacy: !privacy::seeded(&state.pool).await?,
+            templates: !templates::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
         })
     }
@@ -64,6 +69,8 @@ impl Pending {
             || self.document
             || self.connectors
             || self.samples
+            || self.privacy
+            || self.templates
             || self.signals)
     }
 }
@@ -101,6 +108,13 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the connector results, so the pull request population reads the schedule's run.
         if pending.samples {
             samples::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the program, so the policies link to the adopted starter controls.
+        if pending.templates {
+            templates::seed(&app, &operator).await?;
+        }
+        if pending.privacy {
+            privacy::seed(&app, &operator).await?;
         }
         // After the program, which creates the vendors the domains belong to.
         if pending.signals {
