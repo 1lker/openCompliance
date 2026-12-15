@@ -284,6 +284,8 @@ pub(super) enum AuditTarget<'a> {
     TeamRecord(&'a str, &'a str),
     /// A population of the engagement, by its ID.
     Population(&'a str, &'a str),
+    /// A request of the audit team, by its ID.
+    Request(&'a str, &'a str),
 }
 
 pub(super) async fn event(
@@ -313,7 +315,8 @@ pub(super) async fn event_returning_id(
         AuditTarget::Feedback(id, feedback) => (Some(id), None, None, Some(feedback), None),
         AuditTarget::ManualEvidence(id, evidence)
         | AuditTarget::TeamRecord(id, evidence)
-        | AuditTarget::Population(id, evidence) => (Some(id), None, None, Some(evidence), None),
+        | AuditTarget::Population(id, evidence)
+        | AuditTarget::Request(id, evidence) => (Some(id), None, None, Some(evidence), None),
         AuditTarget::ApplicabilityStatement(id, statement) => {
             (Some(id), None, None, None, Some(statement))
         }
