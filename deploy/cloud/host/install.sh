@@ -431,7 +431,9 @@ verify_image() {
     install_gh
     digest=$(image_digest "$version") || fail "the image $OC_IMAGE:$version has no registry digest to verify"
     log "checking the build provenance of $digest"
-    if ! gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
+    # The attestation comes from the registry, so no GitHub account is needed; gh still refuses to run
+    # without a token, and reads none with --bundle-from-oci.
+    if ! GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
         --signer-workflow "$OC_VERIFY_REPOSITORY/.github/workflows/image.yml" >/dev/null; then
         fail "$OC_IMAGE:$version was not built by $OC_VERIFY_REPOSITORY's image workflow; nothing was changed"
     fi
