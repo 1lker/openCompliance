@@ -7,7 +7,7 @@
   "packageManager": "pnpm@11.25.0+sha512.5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/bundle-licenses.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/bundle-licenses.mjs && node scripts/precompress-assets.mjs",
     "astryx": "astryx",
     "astryx:doctor": "astryx doctor",
     "astryx:doctor:built": "astryx doctor --built dist",
@@ -21,17 +21,17 @@
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
     "@stylexjs/stylex": "0.19.2",
-    "@tanstack/react-query": "5.108.4",
-    "@tanstack/react-router": "1.170.46",
-    "lucide-react": "1.84.0",
+    "@tanstack/react-query": "5.108.6",
+    "@tanstack/react-router": "1.171.0",
+    "lucide-react": "1.88.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.17",
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.59.1",
-    "@types/node": "22.20.7",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/parser": "8.74.0",
@@ -39,6 +39,6 @@
     "eslint": "10.16.0",
     "openapi-typescript": "7.13.0",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "8.4.1"
   }
 }

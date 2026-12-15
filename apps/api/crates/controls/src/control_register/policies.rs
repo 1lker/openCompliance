@@ -522,7 +522,7 @@ pub(crate) async fn summaries(
     search: Option<&str>,
     filters: &PolicyListFilters,
 ) -> Result<PolicySummaries, AppError> {
-    let mut policies = sqlx::query_as::<_, PolicySummary>(&format!(
+    let mut policies = sqlx::query_as::<_, PolicySummary>(sqlx::AssertSqlSafe(format!(
         "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2)
          AND (NOT $4 OR COALESCE(schedule.review_due,false))
          AND ($5::text IS NULL OR strpos(lower(head.title), lower($5)) > 0)
@@ -539,7 +539,7 @@ pub(crate) async fn summaries(
              OR (schedule.next_review_on IS NULL AND 'none' = ANY($8::text[]))
          )
          ORDER BY policy.id DESC LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -551,22 +551,23 @@ pub(crate) async fn summaries(
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let owners = sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(&format!(
-        "SELECT {owner} FROM (
+    let owners =
+        sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(sqlx::AssertSqlSafe(format!(
+            "SELECT {owner} FROM (
             SELECT DISTINCT policy.workspace_id, policy.owner_member_id
             FROM program_policies policy
             WHERE policy.workspace_id = $1
         ) held
         ORDER BY held.owner_member_id",
-        owner = person_json("held.workspace_id", "held.owner_member_id"),
-    ))
-    .bind(&member.workspace_id)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .into_iter()
-    .map(|sqlx::types::Json(person)| person)
-    .collect();
+            owner = person_json("held.workspace_id", "held.owner_member_id"),
+        )))
+        .bind(&member.workspace_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .map(|sqlx::types::Json(person)| person)
+        .collect();
     let next_before = if policies.len() > PAGE_SIZE {
         policies.truncate(PAGE_SIZE);
         policies.last().map(|policy| policy.id.clone())
@@ -641,9 +642,9 @@ pub async fn history(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(revision_number).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
-    let mut revisions = sqlx::query_as::<_, PolicyRevision>(&format!(
+    let mut revisions = sqlx::query_as::<_, PolicyRevision>(sqlx::AssertSqlSafe(format!(
         "SELECT {REVISION_SELECT_BODY} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -1042,9 +1043,9 @@ async fn policy_retired(
     write: bool,
 ) -> Result<bool, AppError> {
     let lock = if write { "FOR UPDATE" } else { "FOR SHARE" };
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT retired_at IS NOT NULL FROM program_policies WHERE workspace_id=$1 AND id=$2 {lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -1166,13 +1167,15 @@ async fn summary(
     member: &Member,
     id: i64,
 ) -> Result<PolicySummary, AppError> {
-    sqlx::query_as(&format!("{SUMMARY_SELECT} AND policy.id=$2"))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SUMMARY_SELECT} AND policy.id=$2"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
 }
 
 #[derive(FromRow)]
@@ -1188,9 +1191,9 @@ async fn revision(
     id: i64,
     number: i32,
 ) -> Result<PolicyRevision, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REVISION_SELECT_BODY} AND draft.revision=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)
@@ -1206,9 +1209,9 @@ async fn revision_with_creation_digest(
     id: i64,
     number: i32,
 ) -> Result<(PolicyRevision, Option<Vec<u8>>), AppError> {
-    let row: PolicyRevisionWithCreationDigest = sqlx::query_as(&format!(
+    let row: PolicyRevisionWithCreationDigest = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT draft.creation_digest,{REVISION_SELECT_BODY} AND draft.revision=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)

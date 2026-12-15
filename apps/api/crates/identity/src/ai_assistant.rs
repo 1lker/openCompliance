@@ -67,11 +67,11 @@ struct Switch {
 }
 
 async fn switch(connection: &mut PgConnection, workspace: &str) -> Result<Switch, sqlx::Error> {
-    Ok(sqlx::query_as::<_, Switch>(&format!(
+    Ok(sqlx::query_as::<_, Switch>(sqlx::AssertSqlSafe(format!(
         "SELECT enabled, {changed_by} AS changed_by, changed_at
          FROM workspace_ai_assistant_access a WHERE workspace_id = $1",
         changed_by = person_json("a.workspace_id", "a.changed_by_member_id"),
-    ))
+    )))
     .bind(workspace)
     .fetch_optional(connection)
     .await?
@@ -106,9 +106,9 @@ async fn view(
     settings: Settings,
 ) -> Result<AiAssistantAccess, sqlx::Error> {
     let switch = switch(connection, &member.workspace_id).await?;
-    let tokens = sqlx::query_as::<_, StoredRow>(&row_statement(&format!(
-        "{OWN_TOKENS} ORDER BY t.id DESC LIMIT $3"
-    )))
+    let tokens = sqlx::query_as::<_, StoredRow>(sqlx::AssertSqlSafe(
+        &(row_statement(&format!("{OWN_TOKENS} ORDER BY t.id DESC LIMIT $3")))[..],
+    ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(TOKENS_LISTED)
@@ -376,11 +376,11 @@ pub async fn revoke_token(
 ) -> Result<Json<RevokedAiAssistantToken>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let id = token_id(&id)?;
-    let own = sqlx::query_scalar::<_, bool>(&format!(
+    let own = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT t.revoked_at IS NULL FROM api_tokens t
          WHERE t.workspace_id = $1 {OWN_TOKENS} AND t.id = $3
          FOR UPDATE OF t"
-    ))
+    )))
     .bind(&actor.workspace_id)
     .bind(&actor.member_id)
     .bind(id)

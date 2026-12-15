@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -34,6 +35,7 @@ import {
   TokenList,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -820,7 +822,10 @@ export default function AudienceDirectoryDrawer({
       setDialogSubmitting(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        onCloseRef.current();
+        // A refused save in New audience group, Add directory person or Record exclusion stays in that drawer with
+        // what was typed while the drawer holds the refusal.
+        if (isAuthError(failure)) stopUnlessDeferred(() => onCloseRef.current());
+        else onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;

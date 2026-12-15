@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{fs, os::unix::fs::PermissionsExt};
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -50,7 +51,7 @@ impl Fixture {
     }
 
     async fn today(&self) -> NaiveDate {
-        sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
             .fetch_one(&self.pool)
             .await
             .unwrap()
@@ -310,7 +311,7 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
 
     // The participant uploads the file to private storage and submits that version.
     let bytes = b"%PDF-1.7 synthetic March access review export";
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let upload_path = |member: &str, request_id: &str, target: &str| {
         format!(
             "{requests}/{target}/documents?workspaceId={}&memberId={member}&requestId={request_id}\
@@ -947,7 +948,7 @@ async fn only_an_accepted_submission_becomes_control_evidence_with_its_file() {
         ));
     }
     let bytes = b"%PDF-1.7 synthetic March firewall review";
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let mut submitted = Vec::new();
     for (detail, key) in details.iter().zip(["rejected", "accepted"]) {
         let (status, uploaded) = fixture
@@ -1139,7 +1140,7 @@ async fn a_participant_uploads_only_for_an_open_request_of_their_own_and_submits
         ids.push(asked["request"]["id"].as_str().unwrap().to_owned());
     }
     let bytes = b"%PDF-1.7 synthetic visitor log";
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let query = format!(
         "workspaceId={}&memberId=engineer&requestId=file&title=Visitor%20log\
          &classification=internal&fileName=visitors.pdf&sha256={sha256}",

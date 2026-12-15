@@ -46,6 +46,7 @@ import {
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import { CertificateFact, ReviewFact, VendorStatusText } from "./VendorFacts";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** A list change (search, filter, list or order) starts again on the first page. */
 const FIRST_PAGE = { before: null, page: 1 } as const;
@@ -306,7 +307,7 @@ export function VendorList({
             headingLevel={2}
             title={`No ${noun} on this page`}
             description="The register changed since this page was read; it starts again on the first page."
-            actions={<Link href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })}>Go to the first page</Link>}
+            actions={<ActionLink href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })} label="Go to the first page" />}
           />
         ) : page && hasFilters ? (
           <EmptyState

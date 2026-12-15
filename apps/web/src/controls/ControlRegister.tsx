@@ -37,6 +37,9 @@ import {
   ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { FullPageState } from "../ui/states";
+import { viewLabel, views } from "../workspace-nav";
+import { roleStartView } from "../workspace-session/selectors";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -78,6 +81,7 @@ import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
 export const NEW_CONTROL_BUTTON_ID = "new-control";
@@ -507,7 +511,16 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register" description="">
-          <PageFailure kind="load" title="Could not load controls" onRetry={retry} />
+          <FullPageState
+            kind="load-failed"
+            isAlert
+            headingLevel={2}
+            title="Could not load controls"
+            description="The server did not answer in time. Nothing was changed; try again in a moment."
+            onRetry={retry}
+            reference={state.reference}
+            home={{ href: views[roleStartView(access)].href, label: `Go to ${viewLabel(roleStartView(access), access)}` }}
+          />
         </Page>
         {formDrawer}
       </>
@@ -907,7 +920,7 @@ export default function ControlRegister({
             title="No controls on this page"
             headingLevel={2}
             description="The controls changed since this page was read; they start again on the first page."
-            actions={<Link href={controlsRegisterHref({ ...route, page: 1, peek: undefined })}>Go to the first page</Link>}
+            actions={<ActionLink href={controlsRegisterHref({ ...route, page: 1, peek: undefined })} label="Go to the first page" />}
           />
         ) : filtered ? (
           <EmptyState

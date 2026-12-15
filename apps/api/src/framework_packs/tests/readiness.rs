@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -522,7 +523,7 @@ impl Fixture {
         result: &str,
         days_ago: i32,
     ) -> DateTime<Utc> {
-        let digest = format!("sha256:{:x}", Sha256::digest(title.as_bytes()));
+        let digest = format!("sha256:{}", hex_lower(Sha256::digest(title.as_bytes())));
         sqlx::query(
             "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
              VALUES ($1,$2,$2,'Synthetic check','example/repository',statement_timestamp(),'passed','rule')
@@ -685,7 +686,7 @@ impl Fixture {
     /// Uploads a document; returns its ID.
     async fn upload(&self, name: &str) -> String {
         let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
-        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
         let response = self
             .app
             .clone()
@@ -1365,10 +1366,10 @@ impl Fixture {
 
     /// Moves a column of this workspace's rows to `days` days ago, where `filter` holds.
     async fn backdate(&self, table: &str, column: &str, days: i32, filter: &str) {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET {column} = statement_timestamp() - make_interval(days => $2)
              WHERE workspace_id = $1 AND ({filter})"
-        ))
+        )))
         .bind(&self.workspace)
         .bind(days)
         .execute(&self.pool)

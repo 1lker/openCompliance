@@ -74,6 +74,7 @@ import type {
   ChangeType,
   CsvImportResult,
 } from "./types";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -682,7 +683,7 @@ export default function ChangeRegisterView({
             headingLevel={2}
             title="No changes on this page"
             description="The list changed since this page was opened."
-            actions={<Link href={changeRegisterHref(targetPageRoute(1))}>Go to the first page</Link>}
+            actions={<ActionLink href={changeRegisterHref(targetPageRoute(1))} label="Go to the first page" />}
           />
         ) : filtered ? (
           <EmptyState

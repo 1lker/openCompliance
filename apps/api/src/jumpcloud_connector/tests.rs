@@ -140,7 +140,7 @@ async fn seed_hr_roster(pool: &PgPool, workspace: &str, people: Vec<Person>) {
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .fetch_one(pool)
         .await
@@ -932,7 +932,7 @@ impl ScratchSchema {
         let admin_pool = crate::test_support::connect_test_pool(&url).await;
         let suffix = &access::random_token().unwrap()[..16];
         let schema = format!("jumpcloud_metrics_test_{suffix}");
-        sqlx::query(&format!("CREATE SCHEMA \"{schema}\""))
+        sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA \"{schema}\"")))
             .execute(&admin_pool)
             .await
             .unwrap();
@@ -957,10 +957,10 @@ impl ScratchSchema {
 
     async fn cleanup(self) {
         self.pool.close().await;
-        let _ = sqlx::query(&format!(
+        let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
             "DROP SCHEMA IF EXISTS \"{}\" CASCADE",
             self.schema
-        ))
+        )))
         .execute(&self.admin_pool)
         .await;
         self.admin_pool.close().await;

@@ -28,6 +28,7 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_policy_roster_read",
     "audit_iso27001_soa_read",
     "audit_risk_snapshot_read",
+    "audit_population_read",
 ];
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
@@ -261,6 +262,19 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "trust_center_settings_updated",
         "Trust Center settings updated",
+    ),
+    (
+        "trust_center_access_approved",
+        "Trust Center access request approved",
+    ),
+    (
+        "trust_center_access_declined",
+        "Trust Center access request declined",
+    ),
+    ("trust_center_access_revoked", "Trust Center access revoked"),
+    (
+        "trust_center_access_link_reissued",
+        "Trust Center access link reissued",
     ),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
@@ -679,6 +693,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "audit_risk_snapshot_read",
         "Selected risk assessment snapshot viewed",
     ),
+    ("audit_population_generated", "Audit population generated"),
+    (
+        "audit_population_released",
+        "Audit population shared with the audit team",
+    ),
+    ("audit_population_read", "Audit population viewed"),
+    ("audit_population_exported", "Audit population exported"),
+    ("audit_population_sample_drawn", "Audit samples drawn"),
     ("jira_collected", "Jira Cloud check run"),
     ("jira_schedule_configured", "Jira Cloud schedule updated"),
     ("linear_collected", "Linear check run"),
@@ -839,7 +861,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0254_record_comment_threads.sql");
+        include_str!("../../../../migrations/0257_audit_populations.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

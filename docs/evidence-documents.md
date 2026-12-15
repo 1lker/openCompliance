@@ -21,6 +21,10 @@ Operators of the workspace upload, read, and download documents. Reviewers, test
 
 Downloads are always served as attachments with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`, so a browser never renders or runs a stored file inline.
 
+## Training material files
+
+A program manager can upload a training's material instead of linking to it (**Policies > People > Trainings**). It uses the same private evidence directory and size limit (`OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`), and its own fixed list of types, checked the same way from the name and the leading bytes: PDF, PowerPoint (`.pptx`), Word (`.docx`), MP4 video, PNG and JPEG. `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES` does not change it, and slides, Word documents and videos cannot be allowed for evidence documents. Longer videos stay hosted elsewhere and are added as a video address. Each person a training is assigned to downloads the file from My work; program managers download it from the training. A stored file is kept when its training moves to other material, and backups include it.
+
 ## Storage and encryption at rest
 
 Document bytes live in the private evidence directory next to connector artifacts, as content-addressed files readable only by the app user (`0600` files in `0700` directories). Every read checks the bytes against their recorded SHA-256 hash. Document metadata lives in PostgreSQL.

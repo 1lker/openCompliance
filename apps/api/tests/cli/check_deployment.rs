@@ -339,10 +339,17 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
 
     let migrations = &open_compliance_migrations::MIGRATOR;
     let mut conn = pool.acquire().await.unwrap();
-    conn.ensure_migrations_table().await.unwrap();
+    conn.ensure_migrations_table(&open_compliance_migrations::MIGRATOR.table_name)
+        .await
+        .unwrap();
     read("empty", 1);
     assert_eq!(ledger(&pool).await, Value::Null);
-    conn.apply(migrations.iter().next().unwrap()).await.unwrap();
+    conn.apply(
+        &open_compliance_migrations::MIGRATOR.table_name,
+        migrations.iter().next().unwrap(),
+    )
+    .await
+    .unwrap();
     let pending = ledger(&pool).await;
     let pending_schema = schema(&pool).await;
     read("pending", 1);
@@ -358,7 +365,9 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         })
         .skip(1)
     {
-        conn.apply(migration).await.unwrap();
+        conn.apply(&open_compliance_migrations::MIGRATOR.table_name, migration)
+            .await
+            .unwrap();
     }
     read("pending", 1);
     migrations.run(&pool).await.unwrap();
@@ -446,6 +455,38 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_eq!(retained, (None, 2, false, 0));
     assert_eq!(ledger(&pool).await, applied);
     assert_eq!(schema(&pool).await, applied_schema);
+
+    // A newer version migrated the database: this one refuses to start, says what to do and
+    // changes nothing.
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time)
+         SELECT 9001, 'from a newer version', now(), true, checksum, 0 FROM _sqlx_migrations WHERE version = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let newer = ledger(&pool).await;
+    let (exit, stdout, stderr) = run(&["setup-link"], Some(&url), &[]);
+    assert_eq!(exit, 1, "{stdout}{stderr}");
+    let known = migrations
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap();
+    assert!(
+        stderr.contains(&format!(
+            "newer version of Open Compliance: it has migration 9001, and this version knows migrations up to {known}"
+        )),
+        "{stderr}"
+    );
+    assert!(stderr.contains("restore"), "{stderr}");
+    assert_eq!(ledger(&pool).await, newer);
+    assert_eq!(schema(&pool).await, applied_schema);
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 9001")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ledger(&pool).await, applied);
 
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)

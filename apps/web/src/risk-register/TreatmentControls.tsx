@@ -203,7 +203,7 @@ export default function TreatmentControls({
         ) : undefined}
       >
         {needsReload && (
-          <Banner status="warning" role="alert" title="The risk revision changed."
+          <Banner status="warning" role="alert" title="The risk revision changed"
             description={error || "Reload the current risk revision, then select a control again."}
             endContent={(
               <Button ref={reloadButton} label="Reload risk revision" variant="secondary" isLoading={busy} isDisabled={loading}

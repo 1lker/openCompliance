@@ -8,6 +8,7 @@ use open_compliance_connectors::{
     hr_roster::{self, Person, Recorded, Roster, Status},
     test_settings::{Settings, Value as SettingValue},
 };
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_google_workspace::portable::{MAX_BYTES, digest as portable_digest};
 use sha2::{Digest, Sha256};
 
@@ -200,7 +201,11 @@ fn edited(result: &CheckResult, edit: impl FnOnce(&mut Value)) -> portable::Bund
     edit(&mut bundle.record);
     bundle.record.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
-    bundle.check_id = format!("{}-{digest:x}", ACCOUNTS_LINKED_TO_PEOPLE.check_prefix);
+    bundle.check_id = format!(
+        "{}-{}",
+        ACCOUNTS_LINKED_TO_PEOPLE.check_prefix,
+        hex_lower(digest)
+    );
     bundle
 }
 

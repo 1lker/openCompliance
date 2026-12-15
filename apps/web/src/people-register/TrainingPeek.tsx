@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,6 +9,7 @@ import { Fragment, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
+import { TRAINING_REFERENCE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -23,13 +23,14 @@ import { personFact } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
-import { materialHost, materialLabels, renewalText } from "./MyTrainingPeek";
+import { MaterialLink, materialLabels, renewalText } from "./MyTrainingPeek";
 import { refreshTraining, rememberTraining, trainingQuery } from "./queries";
 import TrainingDrawer from "./TrainingDrawer";
 import { audienceText, progressText } from "./TrainingList";
 import {
   archiveTraining,
   recordTrainingCompletion,
+  trainingMaterialHref,
   withdrawTrainingCompletion,
   type TrainingPersonStatus,
 } from "./transport";
@@ -173,7 +174,8 @@ export default function TrainingPeek({
             <ContentStack>
               <Facts placement="peek">
                 <MetadataListItem label="Material">
-                  <Link href={training.materialUrl} isExternalLink hasUnderline>{materialHost(training.materialUrl)}</Link>
+                  <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
+                    fileHref={trainingMaterialHref(training.id)} />
                 </MetadataListItem>
                 <MetadataListItem label="Assigned to">
                   <Text>{audienceText(training)}</Text>
@@ -236,7 +238,8 @@ export default function TrainingPeek({
             submitLabel="Record completion"
             isSubmitting={record.isPending}
             disabledReason={!completedOn ? "Enter the day it was completed."
-              : reference.trim().length > 160 ? "Keep the reference to 160 characters." : undefined}
+              : reference.trim().length > TRAINING_REFERENCE_MAX
+                ? `Keep the reference to ${TRAINING_REFERENCE_MAX} characters.` : undefined}
             error={error || undefined}
           >
             <DateField label="Completed on" value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />

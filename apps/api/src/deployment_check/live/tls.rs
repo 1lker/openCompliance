@@ -114,7 +114,7 @@ fn endpoint(url: &Url) -> Option<(ServerName<'static>, Address)> {
 
 fn expiry(der: &[u8]) -> Option<DateTime<Utc>> {
     let certificate = Certificate::from_der(der).ok()?;
-    let not_after = certificate.tbs_certificate.validity.not_after;
+    let not_after = certificate.tbs_certificate().validity().not_after;
     DateTime::from_timestamp(
         i64::try_from(not_after.to_unix_duration().as_secs()).ok()?,
         0,

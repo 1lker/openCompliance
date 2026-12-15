@@ -1,6 +1,7 @@
 //! Comprehensive unit, synthetic-fixture, streaming-transport, private-CA TLS, 64 KiB portable
 //! replay, and DB-backed tests for the GitLab connector (IAN-68).
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     io::Write as _,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -2434,9 +2435,9 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
         "gitlab_observed_mrs",
         "gitlab_retrospective_approvals",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -4531,9 +4532,9 @@ async fn db_decide_project_production_branch_switch_purges_windows_checkpoints_a
         "gitlab_collection_windows",
         "gitlab_open_emergency_mrs",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} WHERE workspace_id = $1 AND project_id = 101"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -5377,7 +5378,7 @@ fn readdress_gitlab_bundle(bundle: &mut portable::Bundle, check_prefix: &str) {
     let mut canonical = bundle.record.clone();
     canonical.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
-    bundle.check_id = format!("{check_prefix}-{digest:x}");
+    bundle.check_id = format!("{check_prefix}-{}", hex_lower(digest));
 }
 
 #[test]

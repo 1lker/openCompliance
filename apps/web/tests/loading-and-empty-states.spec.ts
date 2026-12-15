@@ -510,6 +510,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
   "src/snyk-connection/SnykNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, permission, throttling, pagination, degraded-health, and parameter notices." },
   "src/supabase-connection/SupabaseConnection.tsx": { count: 3, reason: "Connector disconnected, run failure, and missing-permission notices." },
+  "src/trust-center/admin/AccessLinkDialog.tsx": { count: 1, reason: "One-time Trust Center access link display warning (DESIGN.md pattern 12)." },
   "src/vercel-connection/VercelConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, revoked token, and missing-permission notices." },
   "src/vulnerabilities/VulnerabilityClosureDrawers.tsx": { count: 3, reason: "Late-closure and dual-control approval policy warnings." },
   "src/vulnerabilities/VulnerabilityImportDrawer.tsx": { count: 1, reason: "Complete-scan auto-closure preview warning." },

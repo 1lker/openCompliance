@@ -1,4 +1,5 @@
 export { Actions, type ActionsProps } from "./Actions";
+export { ActionLink, type ActionLinkProps } from "./ActionLink";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
@@ -71,3 +72,4 @@ export {
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";
+export { ProgressRing, RingStatCard } from "./RingStatCard";

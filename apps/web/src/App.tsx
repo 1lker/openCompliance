@@ -421,12 +421,27 @@ function WorkspaceRoot() {
 
 const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
   .then((module) => ({ default: module.PublicTrustCenterView })));
+const PublicTrustCenterAccessView = lazy(() => import("./routes/screens/PublicTrustCenterAccessScreen")
+  .then((module) => ({ default: module.PublicTrustCenterAccessView })));
+
+/** The token of an access link on the Trust Center site (`/access/<token>`), if this page is one. */
+function siteAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const match = /^\/access\/([^/]+)\/?$/.exec(window.location.pathname);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
 
 /**
  * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
  * at `/`, with no router, workspace session or sign-in.
  */
 function TrustCenterSiteRoot({ slug }: { slug: string }) {
+  const [accessToken] = useState(siteAccessToken);
   const { appearance, setAppearance, theme } = useAppearance();
   const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
   return (
@@ -439,7 +454,9 @@ function TrustCenterSiteRoot({ slug }: { slug: string }) {
             </PublicTrustCenterShell>
           )}
           >
-            <PublicTrustCenterView slug={slug} />
+            {accessToken === null
+              ? <PublicTrustCenterView slug={slug} />
+              : <PublicTrustCenterAccessView slug={slug} token={accessToken} trustCenterHref="/" />}
           </Suspense>
         </PublicAppearanceProvider>
       </LayerProvider>

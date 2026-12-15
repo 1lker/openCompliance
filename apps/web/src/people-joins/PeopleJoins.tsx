@@ -30,7 +30,7 @@ import {
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ImportDrawer from "./ImportDrawer";
 import {
@@ -182,7 +182,7 @@ function RecordsRows({ label, sources }: { label: string; sources: readonly Reco
         <ListRow
           key={`${source.title}:${source.at}`}
           title={source.title}
-          status={source.complete ? undefined : <StatusMark form="attention" label="Partial export" />}
+          status={source.complete ? undefined : <LifecycleText kind="people_joins_roster" state="partial_export" />}
           meta={(
             <InlineFacts
               items={[
@@ -230,7 +230,7 @@ function rosterFact(status: PeopleJoinsStatus): ReactNode {
   return (
     <TightStack>
       <Text>{sources}</Text>
-      <StatusMark form="attention" label="Records conflict" detail={peopleCount(roster.conflictCount)} />
+      <LifecycleText kind="people_joins_roster" state="records_conflict" detail={peopleCount(roster.conflictCount)} />
     </TightStack>
   );
 }

@@ -112,7 +112,7 @@ pub(super) async fn workspace_document(
     lock: bool,
 ) -> Result<Document, AppError> {
     let lock = if lock { "FOR UPDATE OF d" } else { "" };
-    sqlx::query_as::<_, Document>(&format!(
+    sqlx::query_as::<_, Document>(sqlx::AssertSqlSafe(format!(
         "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
          FROM evidence_documents d
          CROSS JOIN LATERAL (
@@ -122,7 +122,7 @@ pub(super) async fn workspace_document(
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version) = (d.workspace_id, d.id, current.version_count)
          WHERE (d.workspace_id, d.id) = ($1, $2) {lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -326,6 +326,10 @@ pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, d
          )
          OR EXISTS (
              SELECT 1 FROM external_finding_report_files
+             WHERE content_digest = $1
+         )
+         OR EXISTS (
+             SELECT 1 FROM training_material_files
              WHERE content_digest = $1
          )
          OR EXISTS (

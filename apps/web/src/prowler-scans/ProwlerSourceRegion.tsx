@@ -14,7 +14,6 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, MachineText, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
 import {
   canReadProwlerImports,
   downloadProwlerScanSource,
@@ -226,9 +225,9 @@ export function ProwlerSourceRegion({
                 />
               ) : (
                 <TightStack>
-                  <StatusMark
-                    form="attention"
-                    label="Downloaded, not verified in browser"
+                  <LifecycleText
+                    kind="download"
+                    state="unverified"
                     detail={(
                       <>
                         <DateText value={lastDownload.downloadedAt} withTime />

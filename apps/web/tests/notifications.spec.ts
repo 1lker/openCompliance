@@ -151,6 +151,8 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expectNotSetUp(page.getByRole("group", { name: "Email and webhook notifications" }), { isOperator: true, inSetupCheck: false });
   await expect(page.locator('[data-status-form="plain"]')).toHaveCount(1);
   await expect(page.getByRole("link", { name: /Open Workspace settings|Open Setup check/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/notifications\.md$/);
+  await expect(page.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on email and webhook notifications" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Delivery log" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);

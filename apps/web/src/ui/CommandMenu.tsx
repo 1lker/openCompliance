@@ -4,8 +4,8 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { Text } from "@astryxdesign/core/Text";
-import { createStaticSource, type SearchableItem } from "@astryxdesign/core/Typeahead";
-import { useCallback, useEffect, useMemo, type ComponentProps, type ReactNode } from "react";
+import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
+import { useCallback, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
 
 /**
  * The workspace command menu (DESIGN.md "Command menu"): `Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) or the
@@ -28,6 +28,32 @@ export type ShellCommand = {
   hint?: string;
   run: () => void;
 };
+
+/** A record the menu found for the typed words: it opens like a click on its row in the register. */
+export type RecordCommand = {
+  id: string;
+  label: string;
+  /** The register it belongs to, which is also its heading in the menu (`Controls`, `Risks`). */
+  group: string;
+  icon?: CommandIcon;
+  hint?: string;
+  href: string;
+};
+
+/** Words shorter than this search pages and commands only. */
+const RECORD_SEARCH_MIN = 2;
+/** Records are asked for once typing pauses this long, so each keystroke does not reach the server. */
+const RECORD_SEARCH_DEBOUNCE_MS = 200;
+
+function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      window.clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+}
 
 type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; keywords: readonly string[] }>;
 
@@ -104,23 +130,67 @@ export function CommandMenu({
   commands,
   isOpen,
   onOpenChange,
+  searchRecords,
 }: {
   commands: readonly ShellCommand[];
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** Finds records for the typed words; their groups follow the matching pages and commands. */
+  searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
 }) {
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands]);
-  const source = useMemo(
+  const foundRecords = useRef(new Map<string, RecordCommand>());
+  const staticSource = useMemo(
     () => createStaticSource<CommandItem>(
       commands.map((command) => ({
         id: command.id,
         label: command.label,
-        auxiliaryData: { group: command.group, icon: command.icon, hint: command.hint, keywords: command.keywords ?? [] },
+        auxiliaryData: {
+          group: command.group,
+          icon: command.icon,
+          hint: command.hint,
+          keywords: command.keywords ?? [],
+        },
       })),
       { keywords: (item) => [item.auxiliaryData?.group ?? "", ...(item.auxiliaryData?.keywords ?? [])] },
     ),
     [commands],
   );
+  const source = useMemo<SearchSource<CommandItem>>(() => {
+    if (!searchRecords) return staticSource;
+    let controller: AbortController | null = null;
+    return {
+      bootstrap: () => staticSource.bootstrap(),
+      cancel() {
+        controller?.abort();
+        controller = null;
+      },
+      async search(query) {
+        const local = await Promise.resolve(staticSource.search(query));
+        const needle = query.trim();
+        if (needle.length < RECORD_SEARCH_MIN) return local;
+        controller?.abort();
+        const own = new AbortController();
+        controller = own;
+        await waitOrAbort(RECORD_SEARCH_DEBOUNCE_MS, own.signal);
+        let records: RecordCommand[] = [];
+        try {
+          records = await searchRecords(needle, own.signal);
+        } catch {
+          if (own.signal.aborted) throw own.signal.reason;
+        }
+        for (const record of records) foundRecords.current.set(record.id, record);
+        return [
+          ...local,
+          ...records.map((record) => ({
+            id: record.id,
+            label: record.label,
+            auxiliaryData: { group: record.group, icon: record.icon, hint: record.hint, keywords: [] },
+          })),
+        ];
+      },
+    };
+  }, [staticSource, searchRecords]);
 
   // Astryx highlights nothing until an arrow key moves; Enter then picks the first result, as a launcher does.
   useEffect(() => {
@@ -142,7 +212,12 @@ export function CommandMenu({
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);
+    const record = foundRecords.current.get(value);
     onOpenChange(false);
+    if (record) {
+      window.requestAnimationFrame(() => followRailHref(record.href));
+      return;
+    }
     if (!command) return;
     // Run after the palette has closed and handed focus back, so a navigation's own focus move wins.
     window.requestAnimationFrame(() => command.run());
@@ -155,9 +230,14 @@ export function CommandMenu({
       searchSource={source}
       label="Search and go to"
       width="var(--oc-dialog-width)"
-      input={<CommandPaletteInput placeholder="Search pages and commands" label="Search pages and commands" />}
+      input={(
+        <CommandPaletteInput
+          placeholder={searchRecords ? "Search pages, records and commands" : "Search pages and commands"}
+          label={searchRecords ? "Search pages, records and commands" : "Search pages and commands"}
+        />
+      )}
       footer={<CommandPaletteFooter className="oc-command-footer" />}
-      emptySearchText="No page or command matches"
+      emptySearchText={searchRecords ? "No page, record or command matches" : "No page or command matches"}
       renderItem={(item) => <CommandRow item={item} />}
       onValueChange={handleValueChange}
       className="oc-command-menu"

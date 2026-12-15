@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -15,6 +14,7 @@ import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const HEADING_ID = "home-queue-heading";
 /** Rows reserved while loading until this device has seen the member's queue once. */
@@ -153,7 +153,7 @@ export default function HomeQueue({
         shown > 0 && queueMeta(shown, rows.reduce((sum, row) => sum + row.count, 0), summary.total, summary.exact),
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
-      actions={<Link href={views["my-work"].href} color="secondary">View all</Link>}
+      actions={<ActionLink href={views["my-work"].href} label="View all" />}
     >
       {!data ? (
         failed ? (

@@ -157,7 +157,7 @@ export default function ControlScopeAssignments({
       ) : undefined}
     >
       {needsReload && (
-        <Banner status="warning" role="alert" title="The control revision changed."
+        <Banner status="warning" role="alert" title="The control revision changed"
           description={error || "Reload the current revision, then choose the scope entry again."}
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={records.status === "loading"} onClick={() => void act(onReloadControl, true)} />} />

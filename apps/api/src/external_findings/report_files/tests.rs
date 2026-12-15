@@ -883,17 +883,17 @@ async fn run_failed_document_upload_keeps_a_report_files_object() {
 
         // An operator uploads the same bytes as a document, and storing its version fails.
         let marker = &workspace[..16];
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
              $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE TRIGGER refuse_{marker} BEFORE INSERT ON evidence_document_versions FOR EACH ROW
              WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();
@@ -914,7 +914,10 @@ async fn run_failed_document_upload_keeps_a_report_files_object() {
             format!("DROP TRIGGER refuse_{marker} ON evidence_document_versions"),
             format!("DROP FUNCTION refuse_version_{marker}()"),
         ] {
-            sqlx::query(&statement).execute(&pool).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(&statement[..]))
+                .execute(&pool)
+                .await
+                .unwrap();
         }
 
         // The report still downloads: the failed upload did not remove the object it stores.

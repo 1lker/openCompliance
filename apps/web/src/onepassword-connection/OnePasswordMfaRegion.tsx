@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,7 +6,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
-import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   ONEPASSWORD_MFA_RULE_ID,
   type OnepasswordConnection,
@@ -16,6 +15,7 @@ import {
   type OnepasswordMfaAssessment,
   type OnepasswordVaultState,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DEFAULT_LOOKBACK_DAYS = 120;
 
@@ -23,17 +23,6 @@ const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
   active: "Active vault",
   suspended: "Suspended vault",
   unknown: "Vault state unknown",
-};
-
-const MFA_STANDING_SPEC: Readonly<Record<OnepasswordMfaAccountStanding, { form: Exclude<StatusForm, "badge">; label: string }>> = {
-  no_disable_event: { form: "done", label: "No disable event" },
-  reenrolled: { form: "done", label: "Re-enrolled" },
-  mfa_disabled: { form: "failure", label: "MFA disabled" },
-  timestamp_ambiguous: { form: "attention", label: "Timestamps missing" },
-  vault_state_unknown: { form: "attention", label: "Vault state unknown" },
-  inactive_suspended: { form: "plain", label: "Suspended" },
-  sso_enforced: { form: "plain", label: "SSO enforced" },
-  sso_setting_not_set: { form: "attention", label: "SSO setting not set" },
 };
 
 function ssoText(ssoEnforced: boolean | null): string {
@@ -47,8 +36,7 @@ function vaultStateText(state: OnepasswordVaultState, rawState: string | null): 
 }
 
 function standingCell(standing: OnepasswordMfaAccountStanding) {
-  const spec = MFA_STANDING_SPEC[standing];
-  return <StatusMark form={spec.form} label={spec.label} />;
+  return <LifecycleText kind="onepassword_mfa_standing" state={standing} />;
 }
 
 function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
@@ -197,7 +185,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
     <Region
       title="MFA disable events"
       description="Active accounts checked for MFA disables not set up again."
-      actions={<Link href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} label="Test settings" />}
     >
       <Facts placement="page" aria-label="MFA disable check parameters">
         <MetadataListItem label="Unlock with SSO">{ssoText(ssoEnforced)}</MetadataListItem>

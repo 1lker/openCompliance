@@ -370,12 +370,12 @@ pub(crate) async fn read_session(
     for_update: bool,
 ) -> Result<UploadSessionRow, AppError> {
     let lock = if for_update { " FOR UPDATE" } else { "" };
-    let row = sqlx::query_as::<_, UploadSessionRow>(&format!(
+    let row = sqlx::query_as::<_, UploadSessionRow>(sqlx::AssertSqlSafe(format!(
         "SELECT id, source_platform, file_name, total_bytes, chunk_count,
                 (updated_at < statement_timestamp() - make_interval(secs => $3::double precision)) AS expired
          FROM migration_upload_sessions
          WHERE workspace_id = $1 AND id = $2{lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(upload_id)
     .bind(UPLOAD_SESSION_TTL_SECONDS as f64)

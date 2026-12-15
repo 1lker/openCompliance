@@ -19,18 +19,18 @@ async fn assert_custom_check_constraint_returns_400(
 ) {
     let tag = &workspace[..12];
     let constraint = format!("fixture_reject_{}_{tag}", case.module);
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {} ADD CONSTRAINT {constraint} CHECK ({check_expr}) NOT VALID",
         case.table
-    ))
+    )))
     .execute(pool.pool())
     .await
     .unwrap();
     let (status, answer) = send_request(app, case.method, case.path, cookie, case.body).await;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
-    ))
+    )))
     .execute(pool.pool())
     .await
     .unwrap();
@@ -191,10 +191,10 @@ async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratc
         let digest = evidence_store::sha256(&doc_bytes);
         let tag = &workspace[..12];
         let constraint = format!("fixture_reject_evidence_documents_{tag}");
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "ALTER TABLE evidence_documents ADD CONSTRAINT {constraint}
              CHECK (workspace_id <> '{workspace}') NOT VALID"
-        ))
+        )))
         .execute(pool.pool())
         .await
         .unwrap();
@@ -212,9 +212,9 @@ async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratc
             doc_bytes,
         )
         .await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "ALTER TABLE evidence_documents DROP CONSTRAINT IF EXISTS {constraint}"
-        ))
+        )))
         .execute(pool.pool())
         .await
         .unwrap();
@@ -1355,10 +1355,10 @@ async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratc
         )
         .await;
         assert_eq!(first_status, StatusCode::CREATED, "{first_body}");
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE UNIQUE INDEX {index} ON program_controls (workspace_id)
              WHERE workspace_id = '{workspace}'"
-        ))
+        )))
         .execute(pool.pool())
         .await
         .unwrap();
@@ -1370,7 +1370,7 @@ async fn input_constraint_violations_return_4xx_across_modules_in_scratch(scratc
             create_control("req-uniq-2"),
         )
         .await;
-        sqlx::query(&format!("DROP INDEX IF EXISTS {index}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX IF EXISTS {index}")))
             .execute(pool.pool())
             .await
             .unwrap();

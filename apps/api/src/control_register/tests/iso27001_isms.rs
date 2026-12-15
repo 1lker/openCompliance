@@ -1,5 +1,6 @@
 use axum::http::Method;
 use chrono::{Days, NaiveDate};
+use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -49,7 +50,7 @@ fn recompute_snapshot_digest(snapshot: &RiskAssessmentSnapshot) -> String {
         risks: &snapshot.risks,
     };
     let bytes = serde_json::to_vec(&payload).unwrap();
-    format!("{:x}", Sha256::digest(&bytes))
+    hex_lower(Sha256::digest(&bytes))
 }
 
 fn test_app(pool: &PgPool) -> Router {
@@ -2548,7 +2549,7 @@ async fn iso27001_traceability_chain_end_to_end() {
     .execute(&pool)
     .await
     .unwrap();
-    let tok_pub = format!("{:x}", Sha256::digest(workspace.as_bytes()))[..16].to_owned();
+    let tok_pub = hex_lower(Sha256::digest(workspace.as_bytes()))[..16].to_owned();
     let tok_id: i64 = sqlx::query_scalar(
         "INSERT INTO api_tokens
             (workspace_id, public_id, secret_digest, name, scopes, created_by_member_id,

@@ -176,11 +176,17 @@ export default function ControlDefinitionForm({
     return () => controller.abort();
   }, []);
 
+  // Fields the person has changed. Leaving a field they never touched (the drawer moving focus as it
+  // opens, or tabbing past) shows no error; Save still checks every field.
+  const edited = useRef(new Set<ControlField>());
+
   function clearProblem(field: ControlField) {
+    edited.current.add(field);
     setProblems((current) => clearFieldProblem(current, field));
   }
 
   function setFieldProblem(field: ControlField, message: string | undefined) {
+    if (message && !edited.current.has(field)) return;
     setProblems((current) => (message ? { ...current, [field]: message } : clearFieldProblem(current, field)));
   }
 
@@ -431,6 +437,7 @@ export default function ControlDefinitionForm({
         onBlur={() => setFieldProblem("reviewDate", validateReviewDateValue(reviewDate, reviewDateRejected))}
         onEntryErrorChange={(entry) => {
           setReviewDateRejected(entry !== null);
+          edited.current.add("reviewDate");
           if (entry === null) clearProblem("reviewDate");
         }}
         isRequired

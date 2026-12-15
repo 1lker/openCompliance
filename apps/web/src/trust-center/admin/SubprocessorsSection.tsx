@@ -5,7 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../../routes/paths";
-import { ItemLines, RegisterTable } from "../../ui/layout";
+import { ActionLink, ItemLines, RegisterTable } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
@@ -78,7 +78,7 @@ export default function SubprocessorsSection({
       meta={!enabled ? "Hidden" : undefined}
       description={(
         <>
-          In-use subprocessors from <Link href={workspaceHref("vendors")}>Vendors</Link>.
+          In-use subprocessors from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link>.
         </>
       )}
       actions={!enabled ? (
@@ -114,9 +114,7 @@ export default function SubprocessorsSection({
             ? "Mark an in-use vendor as a subprocessor to list it on the public Trust Center."
             : "Mark an in-use vendor as a subprocessor to list it here."}
           actions={(
-            <Link href={workspaceHref("vendors")}>
-              Open Vendors
-            </Link>
+            <ActionLink href={workspaceHref("vendors")} label="Open Vendors" />
           )}
         />
       ) : (

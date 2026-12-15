@@ -643,13 +643,13 @@ pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, 
     else {
         return Ok(None);
     };
-    let claim = sqlx::query_scalar::<_, i64>(&format!(
+    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "UPDATE sophos_central_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .fetch_optional(&mut *tx)
@@ -668,14 +668,14 @@ pub(crate) async fn claim_now_with_fence(
     workspace: &str,
     inventory_fence: Option<DateTime<Utc>>,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO sophos_central_check_schedules (workspace_id, lease_until, claim_fence)
          VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
          ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
          WHERE sophos_central_check_schedules.lease_until IS NULL
             OR sophos_central_check_schedules.lease_until <= statement_timestamp()
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .fetch_optional(connection)

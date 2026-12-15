@@ -1,0 +1,1213 @@
+//! Trust Center access requests (IAN-76).
+//!
+//! A visitor asks for documents published "on request". An operator with program management
+//! approves the request for a limited time or declines it. Approval issues a link whose token is
+//! returned once and stored only as a SHA-256 digest; the link opens exactly the document versions
+//! pinned at approval. When the workspace has confidentiality terms (an NDA), the visitor accepts
+//! the version in force at approval before any download. Every download is recorded per request,
+//! and the operator can revoke a grant or issue a fresh link at any time.
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{MAX_ACCESS_DAYS, bind_actor, record_download};
+use crate::{
+    AppError, AppState, ErrorCode,
+    access::{self, Member},
+    errors::{self, conflict, invalid, not_found},
+    evidence_documents,
+    limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
+    people::{PersonRef, person_json},
+    valid_id,
+    validation::{optional_text, single_line_text, valid_email},
+};
+
+/// Maximum JSON body of a public access request.
+pub const REQUEST_BODY_LIMIT: usize = BODY_LIMIT_8K;
+/// Maximum JSON body of an operator decision or a confidentiality acceptance.
+pub const DECISION_BODY_LIMIT: usize = BODY_LIMIT_2K;
+
+/// Most documents one request may name.
+const MAX_REQUESTED_DOCUMENTS: usize = 50;
+/// Most requests a workspace accepts in one hour, so a script cannot flood the queue.
+const MAX_REQUESTS_PER_HOUR: i64 = 30;
+/// Most requests that may wait for a decision at once.
+const MAX_PENDING_REQUESTS: i64 = 200;
+/// Most requests the operator list returns, newest first after every waiting one.
+const LIST_LIMIT: i64 = 200;
+const REQUEST_ID_LEN: usize = 32;
+
+const EVENT_APPROVED: &str = "trust_center_access_approved";
+const EVENT_DECLINED: &str = "trust_center_access_declined";
+const EVENT_REVOKED: &str = "trust_center_access_revoked";
+const EVENT_LINK_REISSUED: &str = "trust_center_access_link_reissued";
+
+/// Where an access request stands. `expired` is an approved request whose end has passed.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessRequestStatus {
+    Pending,
+    Approved,
+    Expired,
+    Declined,
+    Revoked,
+}
+
+/// One document named by an access request, as operators see it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestDocument {
+    /// Trust Center publication ID.
+    id: String,
+    title: String,
+    /// Evidence document version the grant opens; null until approval or when the document was
+    /// withdrawn before approval.
+    #[schema(required = true)]
+    document_version: Option<i32>,
+    /// Whether the publication is still on the Trust Center.
+    published: bool,
+    download_count: i64,
+    #[schema(required = true)]
+    last_downloaded_at: Option<DateTime<Utc>>,
+}
+
+/// An access request as operators see it.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterAccessRequest {
+    id: String,
+    requester_name: String,
+    requester_email: String,
+    organisation: String,
+    #[schema(required = true)]
+    purpose: Option<String>,
+    status: AccessRequestStatus,
+    requested_at: DateTime<Utc>,
+    #[schema(required = true)]
+    decided_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    decided_by: Option<PersonRef>,
+    #[schema(required = true)]
+    decline_reason: Option<String>,
+    #[schema(required = true)]
+    expires_at: Option<DateTime<Utc>>,
+    /// When the current link was issued.
+    #[schema(required = true)]
+    link_issued_at: Option<DateTime<Utc>>,
+    /// Version of the confidentiality terms the requester must accept; null when none applied.
+    #[schema(required = true)]
+    nda_version: Option<i32>,
+    #[schema(required = true)]
+    nda_accepted_at: Option<DateTime<Utc>>,
+    /// Name the requester typed when accepting the terms.
+    #[schema(required = true)]
+    nda_accepted_name: Option<String>,
+    #[schema(required = true)]
+    revoked_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    revoked_by: Option<PersonRef>,
+    documents: Vec<AccessRequestDocument>,
+    download_count: i64,
+    #[schema(required = true)]
+    last_downloaded_at: Option<DateTime<Utc>>,
+}
+
+/// Access requests of the workspace: every waiting one, then the most recent others.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrustCenterAccessRequestList {
+    access: Member,
+    requests: Vec<TrustCenterAccessRequest>,
+    pending_count: i64,
+}
+
+/// Request body to approve a waiting access request.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApproveAccessRequest {
+    workspace_id: String,
+    member_id: String,
+    /// Days the link stays open, 1 to 365; defaults to the Trust Center setting.
+    #[serde(default)]
+    days: Option<i32>,
+}
+
+/// Request body to decline a waiting access request.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeclineAccessRequest {
+    workspace_id: String,
+    member_id: String,
+    /// Note kept with the decision, up to 2,000 characters. It is not sent to the requester.
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// Request body to revoke an approved request or to issue it a new link.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccessRequestAction {
+    workspace_id: String,
+    member_id: String,
+}
+
+/// Response after an operator decision. `accessUrl` is present once, after an approval or a new
+/// link: only its digest is stored, so it cannot be read again.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestDecision {
+    access: Member,
+    request: TrustCenterAccessRequest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    access_url: Option<String>,
+}
+
+/// Request body a visitor sends to ask for documents shared on request.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateAccessRequest {
+    /// Requester's name, up to 160 characters.
+    name: String,
+    /// Work email the link is sent to.
+    email: String,
+    /// Requester's organisation, up to 160 characters.
+    organisation: String,
+    /// Why the documents are needed, up to 2,000 characters.
+    #[serde(default)]
+    purpose: Option<String>,
+    /// Trust Center publication IDs, 1 to 50, each published on request.
+    document_ids: Vec<String>,
+}
+
+/// Response to a visitor's request. The same answer is given whether the address already had a
+/// waiting request or not.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessRequestReceived {
+    received: bool,
+}
+
+/// One document a grant opens, as the requester sees it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GrantedDocument {
+    id: String,
+    title: String,
+    #[schema(required = true)]
+    summary: Option<String>,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    /// Download path; null until the confidentiality terms are accepted.
+    #[schema(required = true)]
+    download_path: Option<String>,
+}
+
+/// What an access link opens.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicAccessGrant {
+    slug: String,
+    /// Trust Center heading.
+    title: String,
+    requester_name: String,
+    organisation: String,
+    expires_at: DateTime<Utc>,
+    /// Confidentiality terms to accept before downloading; null when none apply.
+    #[schema(required = true)]
+    nda_text: Option<String>,
+    #[schema(required = true)]
+    nda_version: Option<i32>,
+    #[schema(required = true)]
+    nda_accepted_at: Option<DateTime<Utc>>,
+    documents: Vec<GrantedDocument>,
+}
+
+/// Request body to accept the confidentiality terms behind an access link.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcceptAccessTerms {
+    /// Full name typed as acceptance, up to 160 characters.
+    name: String,
+    /// Version of the terms shown; refused when it is not the version of this grant.
+    nda_version: i32,
+}
+
+#[derive(FromRow)]
+struct StoredRequest {
+    id: String,
+    requester_name: String,
+    requester_email: String,
+    organisation: String,
+    purpose: Option<String>,
+    status: String,
+    expired: bool,
+    requested_at: DateTime<Utc>,
+    decided_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    decided_by: Option<PersonRef>,
+    decline_reason: Option<String>,
+    expires_at: Option<DateTime<Utc>>,
+    link_issued_at: Option<DateTime<Utc>>,
+    nda_version: Option<i32>,
+    nda_accepted_at: Option<DateTime<Utc>>,
+    nda_accepted_name: Option<String>,
+    revoked_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    revoked_by: Option<PersonRef>,
+    #[sqlx(json)]
+    documents: Vec<AccessRequestDocument>,
+}
+
+impl From<StoredRequest> for TrustCenterAccessRequest {
+    fn from(row: StoredRequest) -> Self {
+        let status = match row.status.as_str() {
+            "pending" => AccessRequestStatus::Pending,
+            "declined" => AccessRequestStatus::Declined,
+            "revoked" => AccessRequestStatus::Revoked,
+            _ if row.expired => AccessRequestStatus::Expired,
+            _ => AccessRequestStatus::Approved,
+        };
+        let download_count = row.documents.iter().map(|d| d.download_count).sum();
+        let last_downloaded_at = row
+            .documents
+            .iter()
+            .filter_map(|d| d.last_downloaded_at)
+            .max();
+        Self {
+            id: row.id,
+            requester_name: row.requester_name,
+            requester_email: row.requester_email,
+            organisation: row.organisation,
+            purpose: row.purpose,
+            status,
+            requested_at: row.requested_at,
+            decided_at: row.decided_at,
+            decided_by: row.decided_by,
+            decline_reason: row.decline_reason,
+            expires_at: row.expires_at,
+            link_issued_at: row.link_issued_at,
+            nda_version: row.nda_version,
+            nda_accepted_at: row.nda_accepted_at,
+            nda_accepted_name: row.nda_accepted_name,
+            revoked_at: row.revoked_at,
+            revoked_by: row.revoked_by,
+            documents: row.documents,
+            download_count,
+            last_downloaded_at,
+        }
+    }
+}
+
+fn request_select_sql() -> String {
+    format!(
+        "SELECT r.id, r.requester_name, r.requester_email, r.organisation, r.purpose, r.status,
+                (r.status = 'approved' AND r.expires_at <= statement_timestamp()) AS expired,
+                r.requested_at, r.decided_at, {decided_by} AS decided_by, r.decline_reason,
+                r.expires_at, r.link_issued_at, r.nda_version, r.nda_accepted_at,
+                r.nda_accepted_name, r.revoked_at, {revoked_by} AS revoked_by,
+                coalesce((
+                    SELECT jsonb_agg(jsonb_build_object(
+                               'id', rd.trust_center_document_id,
+                               'title', t.public_title,
+                               'documentVersion', rd.document_version,
+                               'published', t.withdrawn_at IS NULL,
+                               'downloadCount', coalesce(dl.download_count, 0),
+                               'lastDownloadedAt', dl.last_downloaded_at
+                           ) ORDER BY lower(t.public_title), t.id)
+                    FROM trust_center_access_request_documents rd
+                    JOIN trust_center_documents t
+                      ON (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
+                    LEFT JOIN LATERAL (
+                        SELECT sum(d.downloads)::bigint AS download_count,
+                               max(d.last_downloaded_at) AS last_downloaded_at
+                        FROM trust_center_document_downloads d
+                        WHERE (d.workspace_id, d.access_request_id, d.trust_center_document_id)
+                            = (rd.workspace_id, rd.request_id, rd.trust_center_document_id)
+                    ) dl ON true
+                    WHERE (rd.workspace_id, rd.request_id) = (r.workspace_id, r.id)
+                ), '[]'::jsonb) AS documents
+         FROM trust_center_access_requests r",
+        decided_by = person_json("r.workspace_id", "r.decided_by_member_id"),
+        revoked_by = person_json("r.workspace_id", "r.revoked_by_member_id"),
+    )
+}
+
+async fn load_request(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    id: &str,
+) -> Result<Option<TrustCenterAccessRequest>, AppError> {
+    let statement = format!(
+        "{} WHERE r.workspace_id = $1 AND r.id = $2",
+        request_select_sql()
+    );
+    let row = sqlx::query_as::<_, StoredRequest>(sqlx::AssertSqlSafe(&statement[..]))
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(row.map(TrustCenterAccessRequest::from))
+}
+
+fn valid_request_id(id: &str) -> bool {
+    id.len() == REQUEST_ID_LEN && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The path of the page an access link opens on the app.
+pub fn access_path(slug: &str, token: &str) -> String {
+    format!("/trust/{slug}/access/{token}")
+}
+
+/// The full address of an access link: on the Trust Center site when it serves this workspace,
+/// so a visitor who cannot reach the workspace app can still open it, otherwise on the app.
+fn access_url(policy: &access::AccessPolicy, slug: &str, token: &str) -> String {
+    match &policy.trust_center {
+        Some(site) if site.workspace() == slug => format!("{}/access/{token}", site.origin()),
+        _ => format!("{}{}", policy.origin(), access_path(slug, token)),
+    }
+}
+
+fn grant_download_path(slug: &str, token: &str, id: &str) -> String {
+    format!("/api/public/trust-center/{slug}/access/{token}/documents/{id}/download")
+}
+
+async fn record_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    request_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, trust_center_access_request_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(request_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+/// Locks the request row and answers its stored status and whether its end has passed.
+async fn lock_request(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    id: &str,
+) -> Result<(String, bool), AppError> {
+    sqlx::query_as(
+        "SELECT status, coalesce(expires_at <= statement_timestamp(), false)
+         FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+fn new_token() -> Result<(String, [u8; 32]), AppError> {
+    let token =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
+    let digest =
+        access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
+    Ok((token, digest))
+}
+
+#[utoipa::path(
+    get, path = "/api/trust-center/access-requests", operation_id = "listTrustCenterAccessRequests",
+    responses(
+        (status = 200, description = "Every waiting access request, then the most recent decided ones, with the documents each names and their downloads", body = TrustCenterAccessRequestList),
+        (status = 500, description = "Access requests could not be read", body = crate::ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<TrustCenterAccessRequestList>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let statement = format!(
+        "{} WHERE r.workspace_id = $1
+         ORDER BY (r.status = 'pending') DESC, r.requested_at DESC, r.id DESC
+         LIMIT greatest($2, (SELECT count(*) FROM trust_center_access_requests
+                             WHERE workspace_id = $1 AND status = 'pending'))",
+        request_select_sql()
+    );
+    let requests: Vec<TrustCenterAccessRequest> =
+        sqlx::query_as::<_, StoredRequest>(sqlx::AssertSqlSafe(&statement[..]))
+            .bind(&member.workspace_id)
+            .bind(LIST_LIMIT)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(TrustCenterAccessRequest::from)
+            .collect();
+    let pending_count = requests
+        .iter()
+        .filter(|r| r.status == AccessRequestStatus::Pending)
+        .count() as i64;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrustCenterAccessRequestList {
+        access: member,
+        requests,
+        pending_count,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/access-requests/{id}/approve",
+    operation_id = "approveTrustCenterAccessRequest",
+    params(("id" = String, Path, description = "Access request ID")),
+    request_body = ApproveAccessRequest,
+    responses(
+        (status = 200, description = "Request approved; the documents' current versions are pinned and the link is returned once", body = AccessRequestDecision),
+        (status = 400, description = "Invalid approval", body = crate::ApiError),
+        (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
+        (status = 409, description = "The request was already decided, or none of its documents is still published", body = crate::ApiError),
+        (status = 500, description = "The approval could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn approve(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ApproveAccessRequest>, JsonRejection>,
+) -> Result<Json<AccessRequestDecision>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    let (default_days, nda_version): (i32, Option<i32>) = sqlx::query_as(
+        "SELECT coalesce(s.access_days, $2), s.nda_version
+         FROM (SELECT 1) one
+         LEFT JOIN trust_center_settings s ON s.workspace_id = $1",
+    )
+    .bind(&member.workspace_id)
+    .bind(super::DEFAULT_ACCESS_DAYS)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let days = match input.days {
+        Some(days) if (1..=MAX_ACCESS_DAYS).contains(&days) => days,
+        Some(_) => return Err(invalid()),
+        None => default_days,
+    };
+
+    let (status, _) = lock_request(&mut tx, &member.workspace_id, &id).await?;
+    if status != "pending" {
+        return Err(conflict(ErrorCode::AccessRequestDecided));
+    }
+
+    // Pin the exact version each still-published document shows now.
+    let pinned = sqlx::query(
+        "UPDATE trust_center_access_request_documents rd
+         SET document_id = t.document_id,
+             document_version = t.document_version,
+             content_digest = t.content_digest
+         FROM trust_center_documents t
+         WHERE (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
+           AND rd.workspace_id = $1 AND rd.request_id = $2
+           AND t.withdrawn_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    if pinned.rows_affected() == 0 {
+        return Err(conflict(ErrorCode::Conflict));
+    }
+
+    let (token, digest) = new_token()?;
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET status = 'approved',
+             decided_by_member_id = $3,
+             decided_at = statement_timestamp(),
+             expires_at = statement_timestamp() + make_interval(days => $4),
+             token_digest = $5,
+             link_issued_at = statement_timestamp(),
+             nda_version = $6
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(days)
+    .bind(digest.as_slice())
+    .bind(nda_version)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    record_event(&mut tx, &member, EVENT_APPROVED, &id).await?;
+
+    let request = load_request(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let access_url = access_url(&state.access, &member.workspace_id, &token);
+    Ok(Json(AccessRequestDecision {
+        access: member,
+        request,
+        access_url: Some(access_url),
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/access-requests/{id}/decline",
+    operation_id = "declineTrustCenterAccessRequest",
+    params(("id" = String, Path, description = "Access request ID")),
+    request_body = DeclineAccessRequest,
+    responses(
+        (status = 200, description = "Request declined and recorded in Activity", body = AccessRequestDecision),
+        (status = 400, description = "Invalid decision", body = crate::ApiError),
+        (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
+        (status = 409, description = "The request was already decided", body = crate::ApiError),
+        (status = 500, description = "The decision could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn decline(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<DeclineAccessRequest>, JsonRejection>,
+) -> Result<Json<AccessRequestDecision>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    let reason = optional_text(input.reason.as_deref(), TEXT_MAX)?;
+    let (status, _) = lock_request(&mut tx, &member.workspace_id, &id).await?;
+    if status != "pending" {
+        return Err(conflict(ErrorCode::AccessRequestDecided));
+    }
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET status = 'declined',
+             decided_by_member_id = $3,
+             decided_at = statement_timestamp(),
+             decline_reason = $4
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&reason)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    record_event(&mut tx, &member, EVENT_DECLINED, &id).await?;
+    let request = load_request(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AccessRequestDecision {
+        access: member,
+        request,
+        access_url: None,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/access-requests/{id}/revoke",
+    operation_id = "revokeTrustCenterAccessRequest",
+    params(("id" = String, Path, description = "Access request ID")),
+    request_body = AccessRequestAction,
+    responses(
+        (status = 200, description = "Access ended at once; the link stops working and the record, its acceptance and downloads stay", body = AccessRequestDecision),
+        (status = 400, description = "Invalid request", body = crate::ApiError),
+        (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
+        (status = 409, description = "The request was not approved", body = crate::ApiError),
+        (status = 500, description = "The revocation could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn revoke(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AccessRequestAction>, JsonRejection>,
+) -> Result<Json<AccessRequestDecision>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    let (status, _) = lock_request(&mut tx, &member.workspace_id, &id).await?;
+    if status != "approved" {
+        return Err(conflict(ErrorCode::InvalidStateTransition));
+    }
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET status = 'revoked',
+             revoked_by_member_id = $3,
+             revoked_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    record_event(&mut tx, &member, EVENT_REVOKED, &id).await?;
+    let request = load_request(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AccessRequestDecision {
+        access: member,
+        request,
+        access_url: None,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/access-requests/{id}/link",
+    operation_id = "reissueTrustCenterAccessLink",
+    params(("id" = String, Path, description = "Access request ID")),
+    request_body = AccessRequestAction,
+    responses(
+        (status = 200, description = "A new link replaces the earlier one, which stops working; it is returned once and keeps the same end date", body = AccessRequestDecision),
+        (status = 400, description = "Invalid request", body = crate::ApiError),
+        (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
+        (status = 409, description = "The request is not approved, or its access has ended", body = crate::ApiError),
+        (status = 500, description = "The new link could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn reissue_link(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AccessRequestAction>, JsonRejection>,
+) -> Result<Json<AccessRequestDecision>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    let (status, expired) = lock_request(&mut tx, &member.workspace_id, &id).await?;
+    if status != "approved" {
+        return Err(conflict(ErrorCode::InvalidStateTransition));
+    }
+    if expired {
+        return Err(conflict(ErrorCode::TrustCenterAccessExpired));
+    }
+    let (token, digest) = new_token()?;
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET token_digest = $3, link_issued_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(digest.as_slice())
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    record_event(&mut tx, &member, EVENT_LINK_REISSUED, &id).await?;
+    let request = load_request(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let access_url = access_url(&state.access, &member.workspace_id, &token);
+    Ok(Json(AccessRequestDecision {
+        access: member,
+        request,
+        access_url: Some(access_url),
+    }))
+}
+
+/// A workspace whose public Trust Center may be read, or 404.
+fn public_slug(state: &AppState, slug: &str) -> Result<(), AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    post, path = "/api/public/trust-center/{slug}/access-requests",
+    operation_id = "requestTrustCenterAccess",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    request_body = CreateAccessRequest,
+    responses(
+        (status = 202, description = "Request received. A repeated request from an address that already waits adds the documents to it", body = AccessRequestReceived),
+        (status = 400, description = "Invalid request, or a named document is not published on request", body = crate::ApiError),
+        (status = 404, description = "Trust Center not found", body = crate::ApiError),
+        (status = 429, description = "Too many requests are waiting or arrived in the last hour", body = crate::ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    payload: Result<Json<CreateAccessRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<AccessRequestReceived>), AppError> {
+    public_slug(&state, &slug)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
+    let organisation = single_line_text(&input.organisation, TITLE_MAX).ok_or_else(invalid)?;
+    let email = valid_email(&input.email).ok_or_else(invalid)?;
+    let purpose = optional_text(input.purpose.as_deref(), TEXT_MAX)?;
+    let mut document_ids = input.document_ids;
+    document_ids.sort();
+    document_ids.dedup();
+    if document_ids.is_empty()
+        || document_ids.len() > MAX_REQUESTED_DOCUMENTS
+        || !document_ids.iter().all(|id| valid_id(id))
+    {
+        return Err(invalid());
+    }
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    // Serialize requests per workspace so the limits below hold under concurrent submissions.
+    let exists: Option<String> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 FOR KEY SHARE")
+            .bind(&slug)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if exists.is_none() {
+        return Err(not_found());
+    }
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('trust_center_access:' || $1, 0))")
+        .bind(&slug)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+    let on_request: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM trust_center_documents
+         WHERE workspace_id = $1 AND id = ANY($2) AND withdrawn_at IS NULL
+           AND access = 'on_request'",
+    )
+    .bind(&slug)
+    .bind(&document_ids)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if on_request != document_ids.len() as i64 {
+        return Err(invalid());
+    }
+
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'",
+    )
+    .bind(&slug)
+    .bind(&email)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    // Every submission counts toward the hourly limit, also one that adds to a waiting request.
+    let (recent, pending): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE requested_at > statement_timestamp() - interval '1 hour'),
+                count(*) FILTER (WHERE status = 'pending')
+         FROM trust_center_access_requests WHERE workspace_id = $1",
+    )
+    .bind(&slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if recent >= MAX_REQUESTS_PER_HOUR || (existing.is_none() && pending >= MAX_PENDING_REQUESTS) {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+
+    let request_id = match existing {
+        Some(id) => {
+            // A new submission from the same address replaces the details the operator reads and
+            // moves the request to the top, so nothing it adds goes unseen.
+            sqlx::query(
+                "UPDATE trust_center_access_requests
+                 SET requester_name = $3, organisation = $4, purpose = $5,
+                     requested_at = statement_timestamp()
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&slug)
+            .bind(&id)
+            .bind(&name)
+            .bind(&organisation)
+            .bind(&purpose)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            id
+        }
+        None => {
+            let token = access::random_token()
+                .map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
+            let id = token[..REQUEST_ID_LEN].to_owned();
+            sqlx::query(
+                "INSERT INTO trust_center_access_requests
+                     (workspace_id, id, requester_name, requester_email, organisation, purpose)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(&slug)
+            .bind(&id)
+            .bind(&name)
+            .bind(&email)
+            .bind(&organisation)
+            .bind(&purpose)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+            id
+        }
+    };
+    sqlx::query(
+        "INSERT INTO trust_center_access_request_documents
+             (workspace_id, request_id, trust_center_document_id)
+         SELECT $1, $2, unnest($3::text[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&slug)
+    .bind(&request_id)
+    .bind(&document_ids)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(AccessRequestReceived { received: true }),
+    ))
+}
+
+#[derive(FromRow)]
+struct StoredGrant {
+    id: String,
+    title: String,
+    requester_name: String,
+    organisation: String,
+    status: String,
+    expires_at: DateTime<Utc>,
+    expired: bool,
+    nda_text: Option<String>,
+    nda_version: Option<i32>,
+    nda_accepted_at: Option<DateTime<Utc>>,
+}
+
+/// The grant a token opens. An unknown token answers 404, a revoked or expired one 410.
+async fn open_grant(
+    connection: &mut PgConnection,
+    slug: &str,
+    token: &str,
+    lock: bool,
+) -> Result<StoredGrant, AppError> {
+    let digest = access::digest_token(token).ok_or_else(not_found)?;
+    let statement = format!(
+        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.organisation, r.status,
+                r.expires_at, r.expires_at <= statement_timestamp() AS expired,
+                n.body AS nda_text, r.nda_version, r.nda_accepted_at
+         FROM trust_center_access_requests r
+         LEFT JOIN trust_center_settings s ON s.workspace_id = r.workspace_id
+         LEFT JOIN trust_center_nda_versions n
+           ON (n.workspace_id, n.version) = (r.workspace_id, r.nda_version)
+         WHERE r.workspace_id = $1 AND r.token_digest = $2
+           AND r.status IN ('approved', 'revoked')
+         {lock}",
+        lock = if lock { "FOR UPDATE OF r" } else { "" }
+    );
+    let grant: StoredGrant = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
+        .bind(slug)
+        .bind(digest.as_slice())
+        .bind(super::DEFAULT_TITLE)
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    if grant.status == "revoked" {
+        return Err(AppError::new(
+            StatusCode::GONE,
+            ErrorCode::TrustCenterAccessRevoked,
+        ));
+    }
+    if grant.expired {
+        return Err(AppError::new(
+            StatusCode::GONE,
+            ErrorCode::TrustCenterAccessExpired,
+        ));
+    }
+    Ok(grant)
+}
+
+fn terms_accepted(grant: &StoredGrant) -> bool {
+    grant.nda_version.is_none() || grant.nda_accepted_at.is_some()
+}
+
+async fn grant_view(
+    connection: &mut PgConnection,
+    slug: &str,
+    token: &str,
+    grant: StoredGrant,
+) -> Result<PublicAccessGrant, AppError> {
+    #[derive(FromRow)]
+    struct Row {
+        id: String,
+        title: String,
+        summary: Option<String>,
+        file_name: String,
+        content_type: String,
+        size_bytes: i64,
+    }
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT t.id, t.public_title AS title, t.public_summary AS summary,
+                v.file_name, v.content_type, v.size_bytes
+         FROM trust_center_access_request_documents rd
+         JOIN trust_center_documents t
+           ON (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+            = (rd.workspace_id, rd.document_id, rd.document_version, rd.content_digest)
+         WHERE rd.workspace_id = $1 AND rd.request_id = $2
+           AND t.withdrawn_at IS NULL AND v.tombstoned_at IS NULL
+         ORDER BY lower(t.public_title), t.id",
+    )
+    .bind(slug)
+    .bind(&grant.id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let open = terms_accepted(&grant);
+    let documents = rows
+        .into_iter()
+        .map(|row| GrantedDocument {
+            download_path: open.then(|| grant_download_path(slug, token, &row.id)),
+            id: row.id,
+            title: row.title,
+            summary: row.summary,
+            file_name: row.file_name,
+            content_type: row.content_type,
+            size_bytes: row.size_bytes,
+        })
+        .collect();
+    Ok(PublicAccessGrant {
+        slug: slug.to_owned(),
+        title: grant.title,
+        requester_name: grant.requester_name,
+        organisation: grant.organisation,
+        expires_at: grant.expires_at,
+        nda_text: grant.nda_text,
+        nda_version: grant.nda_version,
+        nda_accepted_at: grant.nda_accepted_at,
+        documents,
+    })
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/access/{token}",
+    operation_id = "getTrustCenterAccessGrant",
+    params(
+        ("slug" = String, Path, description = "Trust Center workspace slug"),
+        ("token" = String, Path, description = "Access link token")
+    ),
+    responses(
+        (status = 200, description = "The documents the link opens, and the confidentiality terms to accept first when they apply", body = PublicAccessGrant),
+        (status = 404, description = "Unknown link", body = crate::ApiError),
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError)
+    )
+)]
+pub async fn public_grant(
+    State(state): State<AppState>,
+    Path((slug, token)): Path<(String, String)>,
+) -> Result<Json<PublicAccessGrant>, AppError> {
+    public_slug(&state, &slug)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let grant = open_grant(&mut tx, &slug, &token, false).await?;
+    let view = grant_view(&mut tx, &slug, &token, grant).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    post, path = "/api/public/trust-center/{slug}/access/{token}/accept",
+    operation_id = "acceptTrustCenterAccessTerms",
+    params(
+        ("slug" = String, Path, description = "Trust Center workspace slug"),
+        ("token" = String, Path, description = "Access link token")
+    ),
+    request_body = AcceptAccessTerms,
+    responses(
+        (status = 200, description = "Terms accepted with the typed name and time; the documents can be downloaded. Accepting again keeps the first acceptance", body = PublicAccessGrant),
+        (status = 400, description = "Invalid acceptance", body = crate::ApiError),
+        (status = 404, description = "Unknown link", body = crate::ApiError),
+        (status = 409, description = "The terms shown are not the version of this grant", body = crate::ApiError),
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError)
+    )
+)]
+pub async fn accept_terms(
+    State(state): State<AppState>,
+    Path((slug, token)): Path<(String, String)>,
+    payload: Result<Json<AcceptAccessTerms>, JsonRejection>,
+) -> Result<Json<PublicAccessGrant>, AppError> {
+    public_slug(&state, &slug)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let mut grant = open_grant(&mut tx, &slug, &token, true).await?;
+    if grant.nda_version != Some(input.nda_version) {
+        return Err(conflict(ErrorCode::Conflict));
+    }
+    if grant.nda_accepted_at.is_none() {
+        let accepted_at: DateTime<Utc> = sqlx::query_scalar(
+            "UPDATE trust_center_access_requests
+             SET nda_accepted_at = statement_timestamp(), nda_accepted_name = $3
+             WHERE workspace_id = $1 AND id = $2
+             RETURNING nda_accepted_at",
+        )
+        .bind(&slug)
+        .bind(&grant.id)
+        .bind(&name)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        grant.nda_accepted_at = Some(accepted_at);
+    }
+    let view = grant_view(&mut tx, &slug, &token, grant).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/access/{token}/documents/{id}/download",
+    operation_id = "downloadTrustCenterGrantedDocument",
+    params(
+        ("slug" = String, Path, description = "Trust Center workspace slug"),
+        ("token" = String, Path, description = "Access link token"),
+        ("id" = String, Path, description = "Trust Center publication ID")
+    ),
+    responses(
+        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
+        (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match the digest", body = crate::ApiError),
+        (status = 503, description = "Document storage is not configured", body = crate::ApiError)
+    )
+)]
+pub async fn download(
+    State(state): State<AppState>,
+    Path((slug, token, id)): Path<(String, String, String)>,
+) -> Result<Response, AppError> {
+    public_slug(&state, &slug)?;
+    if !valid_id(&id) {
+        return Err(not_found());
+    }
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let grant = open_grant(&mut tx, &slug, &token, false).await?;
+    if !terms_accepted(&grant) {
+        return Err(AppError::forbidden(ErrorCode::NdaAcceptanceRequired));
+    }
+    let (version, digest, content_type, file_name): (i32, String, String, String) = sqlx::query_as(
+        "SELECT rd.document_version, rd.content_digest, v.content_type, v.file_name
+             FROM trust_center_access_request_documents rd
+             JOIN trust_center_documents t
+               ON (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
+             JOIN evidence_document_versions v
+               ON (v.workspace_id, v.document_id, v.version, v.content_digest)
+                = (rd.workspace_id, rd.document_id, rd.document_version, rd.content_digest)
+             WHERE rd.workspace_id = $1 AND rd.request_id = $2
+               AND rd.trust_center_document_id = $3
+               AND t.withdrawn_at IS NULL AND v.tombstoned_at IS NULL",
+    )
+    .bind(&slug)
+    .bind(&grant.id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+
+    let store = evidence_documents::storage(&state)?;
+    let bytes = store.read(&digest).await.map_err(|_| {
+        tracing::error!("Granted Trust Center document bytes are missing or changed");
+        AppError::internal(ErrorCode::DocumentUnavailable)
+    })?;
+    record_download(&state, &slug, &id, version, Some(&grant.id)).await;
+    Ok(evidence_documents::attachment(
+        &content_type,
+        &file_name,
+        bytes,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::TrustCenterDocumentAccess;
+    use super::*;
+
+    #[test]
+    fn request_ids_are_32_lowercase_hex() {
+        assert!(valid_request_id("0123456789abcdef0123456789abcdef"));
+        assert!(!valid_request_id("0123456789ABCDEF0123456789abcdef"));
+        assert!(!valid_request_id("0123456789abcdef"));
+        assert!(!valid_request_id("../../etc/passwd/0123456789abcdef"));
+    }
+
+    #[test]
+    fn paths_name_the_slug_and_token() {
+        assert_eq!(access_path("acme", "t0k"), "/trust/acme/access/t0k");
+        assert_eq!(
+            grant_download_path("acme", "t0k", "doc1"),
+            "/api/public/trust-center/acme/access/t0k/documents/doc1/download"
+        );
+    }
+
+    #[test]
+    fn public_request_refuses_unknown_fields() {
+        let refused = serde_json::from_value::<CreateAccessRequest>(serde_json::json!({
+            "name": "Ana", "email": "ana@example.com", "organisation": "Example",
+            "documentIds": ["a"], "status": "approved"
+        }));
+        assert!(refused.is_err());
+    }
+
+    #[test]
+    fn document_access_defaults_to_public() {
+        assert_eq!(
+            TrustCenterDocumentAccess::default(),
+            TrustCenterDocumentAccess::Public
+        );
+    }
+}

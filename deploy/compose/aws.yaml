@@ -1,3 +1,4 @@
+# connector-overlay: an installed server adds this file when OC_CONNECTORS names it
 # Opt-in AWS SDK environment passthrough overlay; see docs/connector-setup.md#aws-account-setup.
 # Unprefixed AWS_* variables stay out of base compose.yaml so ambient host CLI/CI credentials
 # cannot leak into non-AWS or public demo stacks. For file-based AWS config or shared credentials,

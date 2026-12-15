@@ -96,10 +96,10 @@ async fn latest_period(
     member: &Member,
     entry_id: i64,
 ) -> Result<PeriodRow, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PERIOD_FIELDS} FROM program_scope_periods
          WHERE workspace_id=$1 AND scope_entry_id=$2 ORDER BY id DESC LIMIT 1"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(entry_id)
     .fetch_optional(connection)
@@ -113,10 +113,10 @@ async fn first_period(
     member: &Member,
     entry_id: i64,
 ) -> Result<PeriodRow, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PERIOD_FIELDS} FROM program_scope_periods
          WHERE workspace_id=$1 AND scope_entry_id=$2 ORDER BY id ASC LIMIT 1"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(entry_id)
     .fetch_optional(connection)
@@ -158,10 +158,10 @@ pub async fn retire(
     let retired_on = valid_day(input.retired_on)?;
     let reason = reason(&input.reason)?;
     lock_for_update(&mut tx, &member, id).await?;
-    let replay = sqlx::query_as::<_, PeriodRow>(&format!(
+    let replay = sqlx::query_as::<_, PeriodRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {PERIOD_FIELDS} FROM program_scope_periods
          WHERE workspace_id=$1 AND retired_by_member_id=$2 AND retirement_request_id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.request_id)
@@ -247,10 +247,10 @@ pub async fn reenter(
     let in_scope_from = valid_day(input.in_scope_from)?;
     let reason = reason(&input.reason)?;
     lock_for_update(&mut tx, &member, id).await?;
-    let replay = sqlx::query_as::<_, PeriodRow>(&format!(
+    let replay = sqlx::query_as::<_, PeriodRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {PERIOD_FIELDS} FROM program_scope_periods
          WHERE workspace_id=$1 AND entered_by_member_id=$2 AND entry_request_id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.request_id)
@@ -571,7 +571,7 @@ pub async fn open_work(
 ) -> Result<Json<ScopeOpenWork>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let row = sqlx::query_as::<_, OpenWorkRow>(&format!(
+    let row = sqlx::query_as::<_, OpenWorkRow>(sqlx::AssertSqlSafe(format!(
         "WITH controls AS (
             SELECT link.workspace_id, link.control_id
             FROM control_scope_links link
@@ -604,7 +604,7 @@ pub async fn open_work(
                 ) ORDER BY page.due_on, page.id) FROM page), '[]'::jsonb) AS requests,
                 (SELECT count(*) FROM open) AS total
          FROM program_scope_entries entry WHERE entry.workspace_id=$1 AND entry.id=$2",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(PAGE_SIZE as i64)

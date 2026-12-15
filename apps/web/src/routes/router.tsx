@@ -31,6 +31,7 @@ import {
   hrefForViewSearch,
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
+  publicTrustCenterAccessPath,
   publicTrustCenterPath,
   viewPaths,
   viewSearchForLocation,
@@ -794,6 +795,21 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     errorComponent: PublicTrustCenterRouteError,
   });
+  const publicTrustCenterAccessRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: publicTrustCenterAccessPath,
+    component: lazyRouteComponent(() => import("./screens/PublicTrustCenterAccessScreen").catch((cause: unknown) => {
+      throw new Error("The shared Trust Center documents could not be loaded", { cause });
+    })),
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
+    errorComponent: PublicTrustCenterRouteError,
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
@@ -911,6 +927,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyInternalAuditsRoute,
       legacyExternalFindingsRoute,
       publicTrustCenterRoute,
+      publicTrustCenterAccessRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

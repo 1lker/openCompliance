@@ -76,9 +76,9 @@ export function CheckLinkDrawer({
       size="wide"
       onClose={onClose}
       cancelLabel="Cancel"
-      secondaryActions={stage === "confirm" ? (
-        <Button label="Back" variant="ghost" isDisabled={isWorking} onClick={onBack} />
-      ) : undefined}
+      stepKey={stage}
+      onBack={stage === "confirm" ? onBack : undefined}
+      isBackDisabled={stage === "confirm" ? isWorking : undefined}
       onSubmit={stage === "confirm" && preview ? onConfirm : undefined}
       submitLabel={stage === "confirm" ? "Link check" : undefined}
       isSubmitting={stage === "confirm" && busy}
@@ -164,7 +164,7 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="The check changed before it could be linked."
+          title="The check changed before it could be linked"
           endContent={onChooseAgain ? (
             <Button label="Choose check again" variant="secondary" onClick={onChooseAgain} />
           ) : undefined}
@@ -174,7 +174,7 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="Reload the current control revision before choosing a check again."
+          title="Reload the current control revision before choosing a check again"
           endContent={onReloadControl ? (
             <Button
               label="Reload control revision"

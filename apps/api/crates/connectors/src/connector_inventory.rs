@@ -7,6 +7,7 @@
 //! health is its own state, recorded through [`crate::connector_contract::health`] and never
 //! merged with coverage or a check result.
 
+pub mod example;
 pub(crate) mod limits;
 pub mod secret_reference;
 pub mod store;
@@ -199,10 +200,10 @@ async fn disconnected(
     provider: Provider,
     locking: &str,
 ) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(&format!(
+    Ok(sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT disconnected_at IS NOT NULL FROM connector_inventory
          WHERE workspace_id = $1 AND provider = $2 {locking}"
-    ))
+    )))
     .bind(workspace)
     .bind(provider.as_str())
     .fetch_optional(connection)
@@ -366,6 +367,10 @@ pub struct Connector {
 }
 
 impl Connector {
+    pub fn provider(&self) -> Provider {
+        self.provider
+    }
+
     /// Marks a disconnected response as unconfigured when no server settings remain (for example,
     /// after disconnecting an unconfigured HR provider that still had an active roster row).
     pub fn mark_unconfigured(&mut self) {

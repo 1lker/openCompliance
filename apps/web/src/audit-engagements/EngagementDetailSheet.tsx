@@ -133,6 +133,7 @@ import { useStableRequestId } from "./useStableRequestId";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type { EngagementSectionId } from "./helpers";
 
@@ -861,7 +862,7 @@ export function EngagementDetailSheet({
               title="Engagement unavailable"
               description="This engagement could not be found or is no longer active in your scope."
               headingLevel={1}
-              actions={<Link href={workspaceHref("engagements")} hasUnderline>Back to engagements</Link>}
+              actions={<ActionLink href={workspaceHref("engagements")} label="Back to engagements" />}
             />
           </ContentStack>
         </Page>

@@ -385,7 +385,7 @@ pub(crate) async fn load_workspace_snapshot_for(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let owner_rows = sqlx::query_as::<_, (String, String)>(&format!(
+    let owner_rows = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT lower(btrim(p.contact_email)), m.member_id
          FROM workspace_members m
          JOIN workspace_member_profiles p
@@ -396,7 +396,7 @@ pub(crate) async fn load_workspace_snapshot_for(
            AND {}
          ORDER BY m.member_id",
         CONTROL_OWNERS.member_sql("m")
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await
@@ -510,11 +510,11 @@ pub(crate) async fn load_workspace_snapshot_for(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let req_rows = sqlx::query_as::<_, WorkspaceRequirementRow>(&format!(
+    let req_rows = sqlx::query_as::<_, WorkspaceRequirementRow>(sqlx::AssertSqlSafe(format!(
         "SELECT r.pack_id, r.id, r.identifier, ({REQUIREMENT_IS_SECTION}) AS is_section
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)
     .await

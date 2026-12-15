@@ -827,6 +827,8 @@ fn migrator_before(version: i64) -> Migrator {
         ignore_missing: all.ignore_missing,
         locking: all.locking,
         no_tx: all.no_tx,
+        table_name: all.table_name.clone(),
+        create_schemas: all.create_schemas.clone(),
     }
 }
 
@@ -837,7 +839,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let schema = format!("upgrade_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -847,7 +849,9 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -939,7 +943,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     }
     drop(app);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2392,7 +2396,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let schema = format!("fixsplit_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2402,7 +2406,9 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -2468,7 +2474,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         .unwrap();
     drop(app);
     drop(pool);
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();

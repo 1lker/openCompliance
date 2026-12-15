@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,6 +17,7 @@ import {
   type JamfProFileVaultComputer,
   type JamfProFileVaultParameters,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type ComputerIdentity = {
   computerId: string;
@@ -226,7 +226,7 @@ export default function JamfProManagedMacs({
         level={3}
         title="FileVault"
         description="Boot volume FileVault state on managed Macs. Report window and excluded groups come from FileVault Settings."
-        actions={<Link href={testHref(FILEVAULT_RULE_ID)} hasUnderline>FileVault Settings</Link>}
+        actions={<ActionLink href={testHref(FILEVAULT_RULE_ID)} label="FileVault Settings" />}
       >
         <Facts placement="page" aria-label="FileVault parameters">
           <MetadataListItem label="Inventory report age window">
@@ -254,7 +254,7 @@ export default function JamfProManagedMacs({
         level={3}
         title="Anti-malware"
         description="Installed approved anti-malware or EDR applications on managed Macs. Report window, approved applications and excluded groups come from Anti-malware Settings."
-        actions={<Link href={testHref(ANTIMALWARE_RULE_ID)} hasUnderline>Anti-malware Settings</Link>}
+        actions={<ActionLink href={testHref(ANTIMALWARE_RULE_ID)} label="Anti-malware Settings" />}
       >
         <Facts placement="page" aria-label="Anti-malware parameters">
           <MetadataListItem label="Inventory report age window">

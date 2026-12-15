@@ -1052,7 +1052,7 @@ async fn fetch_activity_batch(
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<ActivityEvent>, AppError> {
-    let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(select_prefix());
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(select_prefix());
     qb.push_bind(workspace_id);
     if let Some(id) = before {
         qb.push(" AND a.id < ");

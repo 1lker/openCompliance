@@ -86,6 +86,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
              UNION SELECT content_digest FROM evidence_document_versions
               WHERE tombstoned_at IS NULL
              UNION SELECT content_digest FROM external_finding_report_files
+             UNION SELECT content_digest FROM training_material_files
              UNION SELECT source_sha256 FROM prowler_scan_imports
               WHERE tombstoned_at IS NULL
              UNION SELECT redacted_content_digest FROM evidence_redactions
@@ -101,6 +102,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
                          WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM external_finding_report_files)
+             OR EXISTS (SELECT 1 FROM training_material_files)
              OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_redactions
                          WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
@@ -118,6 +120,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         policy: mut access,
         seed_demo,
         seed_example,
+        public_example,
         trust_center_bind,
     } = startup.runtime_access;
     let evidence_store = startup.evidence_store;
@@ -188,8 +191,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
             "Installation collection is paused until an administrator confirms this instance"
         );
     }
+    let mut state = state;
     if seed_example {
         approval_example::content::seed(&state).await?;
+        // The example's content goes in through the routes; only then does the public example
+        // start refusing changes.
+        state.access.read_only = public_example;
     } else if !state.access.public_demo
         && let Some(link) = first_setup::new_link(&state.pool, state.access.origin()).await?
     {

@@ -1,4 +1,4 @@
-//! Essential Eight tests on Google Cloud (14 rules, ranked by ISM controls covered).
+//! Essential Eight tests on Google Cloud (15 rules, ranked by ISM controls covered).
 //!
 //! Each rule evaluates a project's [`Snapshot`] against ISM-sourced constants from
 //! [`super::essential_eight_constants`], per-workspace [`test_settings::Settings`], and (for OS
@@ -50,6 +50,14 @@ use crate::{
         RELEASE_CURRENCY_OVERRIDES_KEY, RuleParameterInput, RuleParameters,
         SUPPORT_DATE_OVERRIDES_KEY, Settings, State, Value as SettingValue,
     },
+};
+
+mod threat_triage;
+
+pub use threat_triage::{
+    CATALOG_SCC_THREAT_FINDINGS_TRIAGED, CRITICAL_TRIAGE_SLA_HOURS, HIGH_TRIAGE_SLA_HOURS,
+    LOW_TRIAGE_SLA_HOURS, MEDIUM_TRIAGE_SLA_HOURS, SCC_THREAT_FINDINGS_TRIAGED, THREAT_SEVERITIES,
+    TRIAGE_MIN_SEVERITY,
 };
 
 const BACKUP_DR_VAULT_SOURCE: &str = "Backup and DR projects.locations.backupVaults.list";
@@ -677,6 +685,7 @@ pub const ESSENTIAL_EIGHT_RULES: &[RuleIdentity] = &[
     CLOUD_LOGGING_APP_CONTROL_EVENTS,
     STORAGE_BUCKET_LOCK_IMMUTABILITY,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    SCC_THREAT_FINDINGS_TRIAGED,
 ];
 
 pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
@@ -695,6 +704,7 @@ pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
     CATALOG_CLOUD_LOGGING_APP_CONTROL_EVENTS,
     CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+    CATALOG_SCC_THREAT_FINDINGS_TRIAGED,
 ];
 
 // =========================================================================
@@ -860,7 +870,10 @@ pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
     ignore_case: true,
 };
 
-pub const PARAMETERS: [RuleParameters; 11] = [
+/// The position of `google-cloud.scc-threat-findings-triaged` in [`PARAMETERS`].
+const SCC_THREAT_TRIAGE_PARAMETERS_INDEX: usize = 11;
+
+pub const PARAMETERS: [RuleParameters; 12] = [
     RuleParameters {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
@@ -904,6 +917,16 @@ pub const PARAMETERS: [RuleParameters; 11] = [
     RuleParameters {
         rule_id: VM_OS_RELEASE_CURRENCY.id,
         parameters: &[VM_OS_RELEASE_CURRENCY_OVERRIDES],
+    },
+    RuleParameters {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        parameters: &[
+            TRIAGE_MIN_SEVERITY,
+            CRITICAL_TRIAGE_SLA_HOURS,
+            HIGH_TRIAGE_SLA_HOURS,
+            MEDIUM_TRIAGE_SLA_HOURS,
+            LOW_TRIAGE_SLA_HOURS,
+        ],
     },
 ];
 
@@ -1003,9 +1026,54 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
             options: &[],
         },
     },
+    RuleParameterInput {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        key: TRIAGE_MIN_SEVERITY.key,
+        input: ParameterInput {
+            control: Control::Choice,
+            bounds: None,
+            options: THREAT_SEVERITIES,
+        },
+    },
+    RuleParameterInput {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        key: CRITICAL_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        key: HIGH_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        key: MEDIUM_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        key: LOW_TRIAGE_SLA_HOURS.key,
+        input: ParameterInput {
+            control: Control::Hours,
+            bounds: Some(Bounds { min: 1, max: None }),
+            options: &[],
+        },
+    },
 ];
 
-pub const JUDGES: [Judge; 11] = [
+pub const JUDGES: [Judge; 12] = [
     Judge {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         rule_version: BACKUPDR_VAULT_IAM_CONTROLS.version,
@@ -1061,9 +1129,14 @@ pub const JUDGES: [Judge; 11] = [
         rule_version: VM_OS_RELEASE_CURRENCY.version,
         judge: judge_vm_os_release_currency,
     },
+    Judge {
+        rule_id: SCC_THREAT_FINDINGS_TRIAGED.id,
+        rule_version: SCC_THREAT_FINDINGS_TRIAGED.version,
+        judge: threat_triage::judge_scc_threat_findings_triaged,
+    },
 ];
 
-/// Resolved per-workspace operator settings for the 11 parameterized Google Cloud Essential Eight
+/// Resolved per-workspace operator settings for the 12 parameterized Google Cloud Essential Eight
 /// rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
@@ -1078,6 +1151,7 @@ pub struct EssentialEightSettings {
     pub cloud_logging_app_control: Settings,
     pub storage_bucket_lock: Settings,
     pub unsupported_online_service_runtimes: Settings,
+    pub scc_threat_triage: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1095,10 +1169,13 @@ impl EssentialEightSettings {
             cloud_logging_app_control: Settings::defaults(PARAMETERS[7].parameters),
             storage_bucket_lock: Settings::defaults(PARAMETERS[8].parameters),
             unsupported_online_service_runtimes: Settings::defaults(PARAMETERS[9].parameters),
+            scc_threat_triage: Settings::defaults(
+                PARAMETERS[SCC_THREAT_TRIAGE_PARAMETERS_INDEX].parameters,
+            ),
         }
     }
 
-    /// Loads current stored test settings for all 11 parameterized Google Cloud Essential Eight
+    /// Loads current stored test settings for all 12 parameterized Google Cloud Essential Eight
     /// rules once at the start of a run.
     pub async fn resolve(
         connection: &mut PgConnection,
@@ -1167,6 +1244,12 @@ impl EssentialEightSettings {
                 &PARAMETERS[9],
             )
             .await?,
+            scc_threat_triage: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[SCC_THREAT_TRIAGE_PARAMETERS_INDEX],
+            )
+            .await?,
         })
     }
 
@@ -1210,6 +1293,7 @@ impl EssentialEightSettings {
             id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => {
                 Some(&self.unsupported_online_service_runtimes)
             }
+            id if id == SCC_THREAT_FINDINGS_TRIAGED.id => Some(&self.scc_threat_triage),
             _ => None,
         }
     }
@@ -1393,6 +1477,35 @@ impl EssentialEightSettings {
     pub fn with_no_runtime_support_date_overrides(self) -> Self {
         self.with_runtime_support_date_overrides(&[])
     }
+
+    fn with_scc_threat_triage_label(mut self, key: &str, label: String) -> Self {
+        self.scc_threat_triage = self.scc_threat_triage.with_for(
+            PARAMETERS[SCC_THREAT_TRIAGE_PARAMETERS_INDEX].parameters,
+            key,
+            SettingValue::Label { label },
+        );
+        self
+    }
+
+    pub fn with_triage_min_severity(self, severity: &str) -> Self {
+        self.with_scc_threat_triage_label(TRIAGE_MIN_SEVERITY.key, severity.to_owned())
+    }
+
+    pub fn with_critical_triage_sla_hours(self, hours: u32) -> Self {
+        self.with_scc_threat_triage_label(CRITICAL_TRIAGE_SLA_HOURS.key, hours.to_string())
+    }
+
+    pub fn with_high_triage_sla_hours(self, hours: u32) -> Self {
+        self.with_scc_threat_triage_label(HIGH_TRIAGE_SLA_HOURS.key, hours.to_string())
+    }
+
+    pub fn with_medium_triage_sla_hours(self, hours: u32) -> Self {
+        self.with_scc_threat_triage_label(MEDIUM_TRIAGE_SLA_HOURS.key, hours.to_string())
+    }
+
+    pub fn with_low_triage_sla_hours(self, hours: u32) -> Self {
+        self.with_scc_threat_triage_label(LOW_TRIAGE_SLA_HOURS.key, hours.to_string())
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1495,6 +1608,7 @@ fn unread_source(rule_id: &str) -> &'static str {
         id if id == CLOUD_LOGGING_APP_CONTROL_EVENTS.id => LOGGING_SOURCE,
         id if id == STORAGE_BUCKET_LOCK_IMMUTABILITY.id => STORAGE_LOCK_SOURCE,
         id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => RUNTIMES_SOURCE,
+        id if id == SCC_THREAT_FINDINGS_TRIAGED.id => threat_triage::SCC_THREAT_SOURCE,
         _ => "Google Cloud",
     }
 }
@@ -1746,7 +1860,7 @@ fn active_vaults(snapshot: &Snapshot) -> Vec<&Value> {
         .collect()
 }
 
-fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
+pub(crate) fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
     listed(&snapshot.compute_instances)
         .filter(|instance| {
             instance["status"]
@@ -1758,7 +1872,7 @@ fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
         .collect()
 }
 
-fn vm_is_internet_facing(instance: &Value) -> bool {
+pub(crate) fn vm_is_internet_facing(instance: &Value) -> bool {
     instance["networkInterfaces"]
         .as_array()
         .into_iter()
@@ -6833,6 +6947,9 @@ pub(crate) fn evaluate(
             &settings.unsupported_online_service_runtimes,
             now,
         ),
+        id if id == SCC_THREAT_FINDINGS_TRIAGED.id => {
+            threat_triage::scc_threat_findings_triaged(snapshot, &settings.scc_threat_triage, now)
+        }
         _ => return None,
     })
 }

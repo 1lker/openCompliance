@@ -198,7 +198,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
           <Text as="p">{exceptionReasons[pending.reasonCode].label}</Text>
         </TightStack>
       )}
-      {pending.checkId && <Link href={evidenceHref(pending.checkId)} color="inherit">Open the exception</Link>}
+      {pending.checkId && <Link href={evidenceHref(pending.checkId)} color="inherit" hasUnderline>Open the exception</Link>}
     </ContentStack>
   );
 }
@@ -397,7 +397,7 @@ export default function ExceptionGovernance({
       )}
       {vm.conflict && (
         <Banner status="warning" role="alert"
-          title={vm.conflict === "revision" ? "The evidence revision changed." : "The exception proposal changed."}
+          title={vm.conflict === "revision" ? "The evidence revision changed" : "The exception proposal changed"}
           endContent={<Button ref={conflictAction} variant="secondary"
             label={vm.conflict === "revision" ? "Reload latest revision" : "Reload exception"}
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />

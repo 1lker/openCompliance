@@ -1,6 +1,7 @@
 //! Contract tests of the AWS tests on hand-written provider responses: pass, fail and
 //! insufficient evidence for every test, plus paging and permission-denied cases.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     sync::{Arc, Mutex},
@@ -5142,7 +5143,7 @@ fn replayed(
     crate::connector_contract::portable::Bundle {
         format: crate::connector_contract::portable::FORMAT.into(),
         workspace_id: "northwind".into(),
-        check_id: format!("{prefix}-{digest:x}"),
+        check_id: format!("{prefix}-{}", hex_lower(digest)),
         record,
     }
     .replay_judged(rules::ALL, &judges)
@@ -7762,9 +7763,9 @@ mod lease {
     }
 
     async fn count(pool: &PgPool, table: &str, workspace: &str) -> i64 {
-        sqlx::query_scalar(&format!(
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(workspace)
         .fetch_one(pool)
         .await
@@ -8024,11 +8025,17 @@ mod lease {
 
         let bundle_os_a = portable::export(&ws_a, &os_a).unwrap();
         let bytes_os_a = serde_json::to_vec(&bundle_os_a).unwrap();
-        let digest_os_a = format!("sha256:{:x}", Sha256::digest(&bytes_os_a));
+        let digest_os_a = format!(
+            "sha256:{}",
+            open_compliance_core::canonical_json::hex_lower(Sha256::digest(&bytes_os_a))
+        );
 
         let bundle_plan_a = portable::export(&ws_a, &plan_a).unwrap();
         let bytes_plan_a = serde_json::to_vec(&bundle_plan_a).unwrap();
-        let digest_plan_a = format!("sha256:{:x}", Sha256::digest(&bytes_plan_a));
+        let digest_plan_a = format!(
+            "sha256:{}",
+            open_compliance_core::canonical_json::hex_lower(Sha256::digest(&bytes_plan_a))
+        );
 
         // Mutate workspace A's settings in Postgres after the run: earlier exported records must
         // replay identically via portable::verify_judged.
@@ -8624,7 +8631,10 @@ mod lease {
             }
             let bundle_a = portable::export(&ws_a, &rec_a).unwrap();
             let bytes = serde_json::to_vec(&bundle_a).unwrap();
-            let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+            let digest = format!(
+                "sha256:{}",
+                open_compliance_core::canonical_json::hex_lower(Sha256::digest(&bytes))
+            );
             exports_a.push((rule.id, bytes, digest));
         }
 

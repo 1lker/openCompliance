@@ -207,11 +207,11 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut statements = sqlx::query_as::<_, StatementHeader>(&format!(
+    let mut statements = sqlx::query_as::<_, StatementHeader>(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_FIELDS} FROM program_applicability_statements statement
          WHERE statement.workspace_id=$1 AND ($2::bigint IS NULL OR statement.id < $2)
          ORDER BY statement.id DESC LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -369,7 +369,7 @@ pub async fn create(
         .await
         .map_err(errors::database_input)?;
         let status = if let Some(id) = created {
-            let inserted = sqlx::query(&format!(
+            let inserted = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision,rationale,implementation_status,framework_citations)
                  SELECT $1,$2,authored.control_id,authored.control_revision,authored.rationale,authored.implementation_status,
                         COALESCE(captured.citations,'[]'::jsonb)
@@ -452,7 +452,7 @@ pub async fn create(
                          LIMIT $4
                      ) ref
                  ) captured WHERE captured.total < $4"
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(id)
             .bind(DbJson(&entries))
@@ -524,10 +524,10 @@ pub async fn read_header(
     } else {
         EXPORT_HEADER_FIELDS
     };
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {fields} FROM program_applicability_statements statement
          WHERE statement.workspace_id=$1 AND statement.id=$2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -572,10 +572,10 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<StatementHeader>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_FIELDS} FROM program_applicability_statements statement
          WHERE statement.workspace_id=$1 AND statement.created_by_member_id=$2 AND statement.request_id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)

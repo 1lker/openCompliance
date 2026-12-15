@@ -55,7 +55,7 @@ function RegisterFilterSkeleton({ filters, hasSearch }: { filters: number; hasSe
   const count = Math.max(0, filters);
   if (narrow) {
     return (
-      <VStack gap={3} aria-hidden="true">
+      <VStack gap={3} aria-hidden="true" className="oc-skeleton-pulse">
         <VStack gap={2}>
           {Array.from({ length: count + (hasSearch ? 1 : 0) }, (_, index) => (
             <Bar key={index} height={11} />
@@ -66,7 +66,7 @@ function RegisterFilterSkeleton({ filters, hasSearch }: { filters: number; hasSe
     );
   }
   return (
-    <HStack gap={3} wrap="wrap" vAlign="center" justify="between" aria-hidden="true">
+    <HStack gap={3} wrap="wrap" vAlign="center" justify="between" aria-hidden="true" className="oc-skeleton-pulse">
       <HStack gap={3} wrap="wrap" vAlign="center">
         {hasSearch && <Skeleton width="min(100%, 16.5rem)" height="var(--size-element-md)" radius={1} />}
         {Array.from({ length: count }, (_, index) => (
@@ -221,7 +221,7 @@ export function FormSkeletonBody() {
 /** Companion skeleton inside a peek drawer (`InfoDrawer` / `PeekPanel`). */
 export function PeekSkeleton({ label }: { label: string }) {
   return (
-    <VStack gap={4} role="status" aria-busy="true" aria-label={label}>
+    <VStack gap={4} role="status" aria-busy="true" aria-label={label} className="oc-skeleton-pulse">
       <VStack gap={2}>
         {[0, 1, 2, 3].map((item) => <Bar key={item} height={6} />)}
       </VStack>
@@ -248,7 +248,7 @@ export function RegionSkeleton({
     return (
       <>
         <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
-        <VStack as={as} gap={2} aria-busy="true" aria-label={label} className="oc-divider-rows">
+        <VStack as={as} gap={2} aria-busy="true" aria-label={label} className="oc-divider-rows oc-skeleton-pulse">
           {Array.from({ length: rows }, (_, index) => (
             <li key={index}><Bar height={10} /></li>
           ))}
@@ -257,7 +257,7 @@ export function RegionSkeleton({
     );
   }
   return (
-    <VStack gap={2} aria-busy="true" aria-label={label}>
+    <VStack gap={2} aria-busy="true" aria-label={label} className="oc-skeleton-pulse">
       <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
       {Array.from({ length: rows }, (_, index) => (
         <Bar key={index} height={10} />
@@ -290,7 +290,7 @@ export function DividerRowsSkeleton({
   return (
     <>
       <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
-      <VStack as={as} gap={0} aria-busy="true" aria-label={label} className="oc-divider-rows" data-rows-kind={kind}>
+      <VStack as={as} gap={0} aria-busy="true" aria-label={label} className="oc-divider-rows oc-skeleton-pulse" data-rows-kind={kind}>
         {header && (
           <li className="oc-divider-row">
             <VStack aria-hidden="true">
@@ -363,7 +363,7 @@ export function PendingBox({ label, children }: { label: string; children: React
     <div>
       <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
       <div aria-busy="true">
-        <div aria-hidden="true">{children}</div>
+        <div aria-hidden="true" className="oc-skeleton-pulse">{children}</div>
       </div>
     </div>
   );

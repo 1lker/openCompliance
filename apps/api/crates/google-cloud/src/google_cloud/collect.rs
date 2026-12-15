@@ -14,9 +14,10 @@ use super::{
     },
     source::{
         APP_ENGINE, BACKUP_DR, BIGQUERY, CLOUD_FUNCTIONS, CLOUD_FUNCTIONS_V1, CLOUD_KMS,
-        CLOUD_RUN_V1, CLOUD_RUN_V2, COMPUTE, CONTAINER, Fetch, IAM, LOGGING, Listing, OS_CONFIG,
-        RESOURCE_MANAGER, Request, SECURITY_CENTER, SERVICE_USAGE, SQL_ADMIN, STORAGE, SourceError,
-        TokenScope, WEB_SECURITY_SCANNER, list_aggregated, list_all, list_post_until,
+        CLOUD_RUN_V1, CLOUD_RUN_V2, COMPUTE, CONTAINER, ESSENTIAL_CONTACTS, Fetch, IAM, LOGGING,
+        Listing, OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER, SECURITY_CENTER_MANAGEMENT,
+        SERVICE_USAGE, SQL_ADMIN, STORAGE, SourceError, TokenScope, WEB_SECURITY_SCANNER,
+        list_aggregated, list_all, list_post_until,
     },
 };
 
@@ -25,6 +26,9 @@ const POLICY_VERSION: u8 = 3;
 
 /// Security Command Center v2 AIP-160 query filter for active, unmuted vulnerability findings.
 pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
+
+/// Security Command Center v2 AIP-160 query filter for active, unmuted threat findings.
+pub(crate) const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22THREAT%22";
 
 /// Cloud Logging v2 filter targeting application control channels:
 /// - Google Cloud Ops Agent Windows Event Log receiver (`logs/windows_event_log` with
@@ -327,9 +331,75 @@ pub struct Snapshot {
     pub(crate) kms_crypto_key_policies: Vec<ResourcePolicy>,
     pub(crate) bq_datasets: Listing,
     pub(crate) bq_dataset_details: Vec<BigQueryDataset>,
+    // Security operations: Essential Contacts and Security Command Center services.
+    /// The contacts Google resolves for the project, its folders and its organization, for
+    /// every notification category.
+    pub(crate) essential_contacts: Listing,
+    /// The project's Security Command Center services with their effective enablement state.
+    pub(crate) scc_services: Listing,
+    /// Active, unmuted Security Command Center v2 `THREAT` findings.
+    pub(crate) scc_threat_findings: Listing,
 }
 
 impl Snapshot {
+    /// A snapshot of `project` where every listing is empty and complete, for unit tests.
+    #[cfg(test)]
+    pub(crate) fn empty(project: Project) -> Self {
+        Self {
+            project,
+            iam_policy: Ok(json!({ "bindings": [] })),
+            inherited_policies: None,
+            service_accounts: Listing::default(),
+            keys: Vec::new(),
+            key_gaps: Vec::new(),
+            buckets: Listing::default(),
+            bucket_policies: Vec::new(),
+            networks: Listing::default(),
+            firewalls: Listing::default(),
+            sql_instances: Listing::default(),
+            backup_vaults: Listing::default(),
+            backup_plans: Listing::default(),
+            backup_plan_associations: Listing::default(),
+            backup_locations: Listing::default(),
+            backup_operations: Listing::default(),
+            compute_instances: Listing::default(),
+            osconfig_vuln_reports: Listing::default(),
+            osconfig_inventories: Listing::default(),
+            osconfig_policy_assignments: Listing::default(),
+            osconfig_policy_reports: Listing::default(),
+            enabled_services: Listing::default(),
+            web_scanner_configs: Listing::default(),
+            web_scanner_runs: Vec::new(),
+            scc_findings: Listing::default(),
+            logging_sinks: Listing::default(),
+            logging_app_control_entries: Listing::default(),
+            cloud_functions: Listing::default(),
+            app_engine_services: Listing::default(),
+            app_engine_versions: Listing::default(),
+            gke_clusters: Listing::default(),
+            cloud_run_locations: Listing::default(),
+            cloud_run_services: Listing::default(),
+            cloud_run_location_gaps: Vec::new(),
+            cloud_run_service_policies: Vec::new(),
+            cloud_functions_api_disabled: false,
+            cloud_functions_v1: Listing::default(),
+            cloud_function_policies: Vec::new(),
+            cloud_function_backing_services: Vec::new(),
+            kms_locations: Listing::default(),
+            kms_key_rings: Listing::default(),
+            kms_key_ring_gaps: Vec::new(),
+            kms_key_ring_policies: Vec::new(),
+            kms_crypto_keys: Listing::default(),
+            kms_crypto_key_gaps: Vec::new(),
+            kms_crypto_key_policies: Vec::new(),
+            bq_datasets: Listing::default(),
+            bq_dataset_details: Vec::new(),
+            essential_contacts: Listing::default(),
+            scc_services: Listing::default(),
+            scc_threat_findings: Listing::default(),
+        }
+    }
+
     /// Whether the only coverage gap affecting `CLOUD_LOGGING_APP_CONTROL_EVENTS` is a
     /// `PermissionDenied` on the opt-in `logging.logEntries.list` read (while required
     /// `logging.sinks.list` succeeded). Missing opt-in log-reading permission makes only that
@@ -1572,6 +1642,46 @@ pub async fn snapshot(
     // BigQuery (datasets and per-dataset details).
     let (bq_datasets, bq_dataset_details) = collect_bigquery(fetch, &id).await;
 
+    // Essential Contacts resolved for the project, including the contacts of its folders and
+    // organization. `projects.contacts.compute` names the project by its number, and passing
+    // `ALL` returns contacts subscribed to any category:
+    // https://docs.cloud.google.com/resource-manager/docs/reference/essentialcontacts/rest/v1/projects.contacts/compute
+    let essential_contacts = match project.number.as_deref() {
+        Some(number) => list_all(
+            fetch,
+            &format!(
+                "{ESSENTIAL_CONTACTS}/projects/{number}/contacts:compute?notificationCategories=ALL"
+            ),
+            "contacts",
+            TokenScope::Platform,
+        )
+        .await,
+        None => Listing::failed(SourceError::NotFound),
+    };
+
+    // Security Command Center services and their effective enablement state:
+    // https://docs.cloud.google.com/security-command-center/docs/reference/security-center-management/rest/v1/projects.locations.securityCenterServices/list
+    let scc_services = list_all(
+        fetch,
+        &format!(
+            "{SECURITY_CENTER_MANAGEMENT}/projects/{id}/locations/global/securityCenterServices"
+        ),
+        "securityCenterServices",
+        TokenScope::Platform,
+    )
+    .await;
+
+    // Security Command Center v2 threat findings from Event, VM, and Container Threat Detection.
+    let scc_threat_findings = list_all(
+        fetch,
+        &format!(
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"
+        ),
+        "listFindingsResults",
+        TokenScope::Platform,
+    )
+    .await;
+
     Snapshot {
         project,
         iam_policy,
@@ -1621,6 +1731,9 @@ pub async fn snapshot(
         kms_crypto_key_policies: kms.crypto_key_policies,
         bq_datasets,
         bq_dataset_details,
+        essential_contacts,
+        scc_services,
+        scc_threat_findings,
     }
 }
 

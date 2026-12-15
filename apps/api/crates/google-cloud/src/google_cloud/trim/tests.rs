@@ -1,4 +1,4 @@
-//! Large-population export-fitting and offline replay tests covering all 32 Google Cloud rules,
+//! Large-population export-fitting and offline replay tests covering all 34 Google Cloud rules,
 //! priority classification, collision-safe omission keys, `BackupVaultIamInputs` judged trimming,
 //! and `export_too_large` / `unread_check` fallbacks.
 
@@ -93,6 +93,9 @@ fn empty_snapshot() -> Snapshot {
         kms_crypto_key_policies: Vec::new(),
         bq_datasets: Listing::default(),
         bq_dataset_details: Vec::new(),
+        essential_contacts: Listing::default(),
+        scc_services: Listing::default(),
+        scc_threat_findings: Listing::default(),
     }
 }
 
@@ -109,6 +112,11 @@ fn full_e8_settings() -> EssentialEightSettings {
         .with_app_control_log_window_hours(24)
         .with_backup_buckets(&["northwind-backups"])
         .with_bucket_min_backup_retention_days(30)
+        .with_triage_min_severity("low")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
+        .with_low_triage_sla_hours(168)
 }
 
 fn evaluate_rule(
@@ -356,6 +364,13 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Runtime unreadable",
         "Runtime end-of-support date not published",
         "Unmapped online service runtime",
+        "Project number unknown",
+        "Threat detection service not listed",
+        "Threat detection state unknown",
+        "No threat detector on",
+        "Unmapped threat severity",
+        "Threat finding time unreadable",
+        "Triage setting unset",
     ];
     for label in expected_gap_labels {
         assert_eq!(
@@ -382,6 +397,12 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Supported online service runtime",
         "No running VMs",
         "No Cloud Storage backup buckets",
+        "Security contact",
+        "Threat detection on",
+        "Running VMs",
+        "Threat detectors on",
+        "No open threat findings",
+        "Open threat findings",
     ];
     for label in expected_passing_labels {
         assert_eq!(
@@ -405,6 +426,10 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "No active log sink for application control",
         "No application control events logged",
         "Allowed application control events missing",
+        "Security contact not valid",
+        "No valid security contact",
+        "Threat detection off",
+        "Overdue threat finding",
         "Future unknown failing label",
     ] {
         assert_eq!(
@@ -1697,21 +1722,138 @@ fn large_population_failure_only_and_bounded_rules_part2_fit_retain_gaps_and_rep
     assert_eq!(group_b_part2_verified_rules().len(), 11);
 }
 
+fn run_group_c_security_operations_rules() -> BTreeSet<&'static str> {
+    let e8 = full_e8_settings();
+    let params = Parameters::default();
+    let mut verified_rules = BTreeSet::new();
+
+    // #33: ESSENTIAL_CONTACTS_SECURITY (400 wide invalid security contacts + pagination gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.project.number = Some("415104041262".to_owned());
+        for i in 0..400 {
+            snap.essential_contacts.items.push(json!({
+                "name": format!("organizations/1234/contacts/{i}"),
+                "email": format!("security-{LONG_NAME_PAD}-{i:03}@northwind.example"),
+                "notificationCategorySubscriptions": ["SECURITY", "TECHNICAL"],
+                "validationState": "INVALID"
+            }));
+        }
+        snap.essential_contacts
+            .gaps
+            .push(SourceError::PaginationGap);
+        let res = evaluate_rule(rules::ESSENTIAL_CONTACTS_SECURITY, &snap, &params, &e8);
+        // An unread page may hold a valid contact, so many invalid ones never fail on their own.
+        assert_fits_and_replays(&res, Outcome::InsufficientEvidence);
+        assert_eq!(count_omitted_rows(&res), 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Security contact not valid")
+        );
+        record_verified_rule(&mut verified_rules, &res);
+    }
+
+    // #34: SCC_THREAT_DETECTION_ENABLED (bounded: one row per listed service plus a VM count,
+    // however many VMs run)
+    {
+        let mut snap = empty_snapshot();
+        snap.scc_services.items.push(json!({
+            "name": "projects/415104041262/locations/global/securityCenterServices/event-threat-detection",
+            "effectiveEnablementState": "DISABLED"
+        }));
+        for i in 0..400 {
+            snap.compute_instances.items.push(json!({
+                "name": format!("vm-{LONG_NAME_PAD}-{i:03}"),
+                "status": "RUNNING",
+                "networkInterfaces": [{ "accessConfigs": [{ "natIP": "203.0.113.10" }] }]
+            }));
+        }
+        snap.scc_services.gaps.push(SourceError::PaginationGap);
+        let res = evaluate_rule(rules::SCC_THREAT_DETECTION_ENABLED, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert_eq!(count_omitted_rows(&res), 0);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Threat detection off")
+        );
+        record_verified_rule(&mut verified_rules, &res);
+    }
+
+    // #35: SCC_THREAT_FINDINGS_TRIAGED (400 overdue threat findings with long names + gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.scc_services.items.push(json!({
+            "name": "projects/415104041262/locations/global/securityCenterServices/event-threat-detection",
+            "effectiveEnablementState": "ENABLED"
+        }));
+        let created = (run_time() - chrono::Duration::days(30)).to_rfc3339();
+        for i in 0..400 {
+            snap.scc_threat_findings.items.push(json!({
+                "finding": {
+                    "name": format!("projects/{PROJECT}/sources/1/locations/global/findings/{LONG_NAME_PAD}-{i:03}"),
+                    "category": "Execution: Suspicious Process",
+                    "severity": "HIGH",
+                    "state": "ACTIVE",
+                    "mute": "UNMUTED",
+                    "findingClass": "THREAT",
+                    "resourceName": format!("//compute.googleapis.com/projects/{PROJECT}/zones/{LOCATION}-a/instances/vm-{LONG_NAME_PAD}-{i:03}"),
+                    "createTime": created
+                }
+            }));
+        }
+        snap.scc_threat_findings
+            .gaps
+            .push(SourceError::PaginationGap);
+        let res = evaluate_rule(rules::SCC_THREAT_FINDINGS_TRIAGED, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert!(count_omitted_rows(&res) >= 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Overdue threat finding")
+        );
+        record_verified_rule(&mut verified_rules, &res);
+    }
+
+    assert_eq!(verified_rules.len(), 3);
+    verified_rules
+}
+
+fn group_c_verified_rules() -> &'static BTreeSet<&'static str> {
+    static VERIFIED: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
+    VERIFIED.get_or_init(run_group_c_security_operations_rules)
+}
+
+#[test]
+fn security_operations_rules_fit_retain_gaps_and_replay() {
+    assert_eq!(group_c_verified_rules().len(), 3);
+}
+
 #[test]
 fn every_shipped_google_cloud_rule_is_covered_by_large_population_tests() {
     let group_a = group_a_verified_rules();
     let group_b1 = group_b_part1_verified_rules();
     let group_b2 = group_b_part2_verified_rules();
+    let group_c = group_c_verified_rules();
     assert!(
         group_a.is_disjoint(group_b1)
             && group_a.is_disjoint(group_b2)
-            && group_b1.is_disjoint(group_b2),
-        "Group A and Group B large-population runners must cover disjoint rules"
+            && group_b1.is_disjoint(group_b2)
+            && [group_a, group_b1, group_b2]
+                .iter()
+                .all(|group| group.is_disjoint(group_c)),
+        "Group A, Group B and Group C large-population runners must cover disjoint rules"
     );
     let covered: BTreeSet<&str> = group_a
         .iter()
         .chain(group_b1)
         .chain(group_b2)
+        .chain(group_c)
         .copied()
         .collect();
     let shipped: BTreeSet<&str> = RULES.iter().map(|rule| rule.id).collect();

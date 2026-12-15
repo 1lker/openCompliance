@@ -4,6 +4,7 @@
 //! again. Recording a run and approving an exception of the same subject are serialized, so the
 //! rows end the same whichever of the two commits first.
 
+use open_compliance_core::canonical_json::hex_lower;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
@@ -159,5 +160,5 @@ pub fn revision_digest(
     let mut hash = Sha256::new();
     hash.update(b"oc-check-revision-v1\0");
     hash.update(encoded);
-    Ok(format!("sha256:{:x}", hash.finalize()))
+    Ok(format!("sha256:{}", hex_lower(hash.finalize())))
 }

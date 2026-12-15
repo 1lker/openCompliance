@@ -8,6 +8,7 @@ use aws_sdk_securityhub::types::{
     Workflow, WorkflowStatus,
 };
 use chrono::{Duration as ChronoDuration, TimeZone, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest as _, Sha256};
 
 use super::{
@@ -781,7 +782,7 @@ async fn security_hub_iam_access_key_overdue_finding_redacts_key_id_and_shortens
         );
     }
 
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
     let verified =
         portable::verify_judged(&bytes[..], &digest, rules::ALL, &rules::JUDGES).unwrap();
     assert_eq!(verified.outcome, Outcome::Failed);

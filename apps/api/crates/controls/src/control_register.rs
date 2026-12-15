@@ -913,7 +913,7 @@ pub async fn list(
     let inner_order = sort.inner_order_sql();
     let outer_order = sort.outer_order_sql();
     let include_retired = query.include_retired.unwrap_or(false);
-    let mut controls = sqlx::query_as::<_, Control>(&format!(
+    let mut controls = sqlx::query_as::<_, Control>(sqlx::AssertSqlSafe(format!(
         "{control_fields}
          FROM (
              SELECT c.* {filter_from}
@@ -941,7 +941,7 @@ pub async fn list(
          ) snapshot
          {derived_joins}
          ORDER BY {outer_order}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -968,7 +968,7 @@ pub async fn list(
     let count_review_state = work_date_state("current_review.due_on", "$5::int");
     let count_evidence_state = evidence_state_sql("$8");
     let count_framework_filter = framework_filter_sql("$9");
-    let total_count: i64 = sqlx::query_scalar(&format!(
+    let total_count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) {filter_from}
          WHERE c.workspace_id = $1
            AND ($10::boolean OR c.retired_at IS NULL)
@@ -982,7 +982,7 @@ pub async fn list(
                 OR strpos(lower(current_def.definition->>'scope'), lower($7)) > 0)
            AND {count_evidence_state}
            AND {count_framework_filter}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(cadence_filter)
     .bind(query.owner.as_deref())
@@ -996,7 +996,7 @@ pub async fn list(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(&format!(
+    let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(sqlx::AssertSqlSafe(format!(
         "SELECT person FROM (
              SELECT {owner} AS person
              FROM (
@@ -1008,7 +1008,7 @@ pub async fn list(
          ) named
          ORDER BY lower(named.person->>'displayName') ASC, named.person->>'id' ASC",
         owner = person_json("$1", "held.owner_member_id"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(include_retired)
     .fetch_all(&mut *tx)
@@ -1017,12 +1017,12 @@ pub async fn list(
     .into_iter()
     .map(|DbJson(person)| person)
     .collect();
-    let frameworks = sqlx::query_as::<_, (String, String)>(&format!(
+    let frameworks = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT pack.id::text, pack.name
          FROM framework_packs pack
          WHERE pack.workspace_id = $1 AND {PACK_ACTIVE}
          ORDER BY pack.name ASC, pack.id ASC"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_all(&mut *tx)
     .await
@@ -1258,7 +1258,7 @@ async fn by_request(
 ) -> Result<Option<Control>, AppError> {
     let control_fields = control_fields("$4::int");
     let derived_joins = control_derived_joins();
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{control_fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
@@ -1267,7 +1267,7 @@ async fn by_request(
          ) snapshot
          {derived_joins}
          WHERE c.workspace_id=$1 AND c.created_by_member_id=$2 AND c.request_id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)

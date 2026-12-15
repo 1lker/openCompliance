@@ -1809,7 +1809,7 @@ impl GatedFixture {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(&self.workspace)
             .fetch_one(&self.pool)
             .await

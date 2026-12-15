@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,6 +49,7 @@ import {
   type ControlDefinition,
 } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The control a link opens. A link that names no revision opens the current one. */
 export type FocusedControlTarget = {
@@ -458,7 +458,7 @@ export default function FocusedControl({
           headingLevel={2}
           title="Control not found"
           description="It may not exist in this workspace."
-          actions={<Link href={backHref} hasUnderline>Back to controls</Link>}
+          actions={<ActionLink href={backHref} label="Back to controls" />}
         />
       </Page>
     );
@@ -601,7 +601,7 @@ export default function FocusedControl({
     <Banner
       status="warning"
       role="alert"
-      title="The control revision changed."
+      title="The control revision changed"
       description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
     />
   ) : null;

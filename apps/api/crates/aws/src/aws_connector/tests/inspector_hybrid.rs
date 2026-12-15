@@ -2,6 +2,7 @@
 //! (EC2 hybrid discovery mode and `@1` backward replay preservation).
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -454,13 +455,14 @@ fn inspector_v1_receipts_continue_to_replay_without_regression() {
         format: portable::FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
         check_id: format!(
-            "{}-{legacy_digest:x}",
-            rules::INSPECTOR_SCANNING_COVERAGE_V1.check_prefix
+            "{}-{}",
+            rules::INSPECTOR_SCANNING_COVERAGE_V1.check_prefix,
+            hex_lower(legacy_digest)
         ),
         record: legacy_record.clone(),
     };
     let legacy_bytes = serde_json::to_vec(&legacy_bundle).unwrap();
-    let legacy_sha = format!("sha256:{:x}", Sha256::digest(&legacy_bytes));
+    let legacy_sha = format!("sha256:{}", hex_lower(Sha256::digest(&legacy_bytes)));
     let verified = portable::verify_judged(
         &legacy_bytes[..],
         &legacy_sha,
@@ -484,8 +486,9 @@ fn inspector_v1_receipts_continue_to_replay_without_regression() {
         format: portable::FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
         check_id: format!(
-            "{}-{tampered_digest:x}",
-            rules::INSPECTOR_SCANNING_COVERAGE_V1.check_prefix
+            "{}-{}",
+            rules::INSPECTOR_SCANNING_COVERAGE_V1.check_prefix,
+            hex_lower(tampered_digest)
         ),
         record: tampered_v1,
     };

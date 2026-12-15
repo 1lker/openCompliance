@@ -191,7 +191,8 @@ test("the first check arriving moves nothing already on screen", { tag: "@narrow
   await expect.poll(() => page.evaluate(() => performance.getEntriesByType("resource")
     .some((entry) => /\/SetupCheckScreen-[^/]*\.js$/.test(entry.name)))).toBe(true);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const layoutShift = await observeLayoutShift(page);
+  // Workspace settings opens as a dialog over Home, which may still be loading behind its scrim.
+  const layoutShift = await observeLayoutShift(page, '[role="dialog"]');
   await expect(signing).toHaveCount(0);
   release();
   await expect(showFullCheck(page)).toBeEnabled();
@@ -341,7 +342,8 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   await expect(signingGroup.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
-  await expect(signingGroup).toContainText(/enable audit handoff signing/i);
+  await expect(signingGroup.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/offline-verification\.md#[a-z0-9-]+$/);
+  await expect(signingSection.getByRole("region", { name: "How to turn it on" }).getByRole("list", { name: "Steps to turn on audit handoff signing" })).toContainText("compose.encryption-secret.yaml");
   await expect(signingGroup).not.toContainText(/32 bytes/i);
   await expectAccessible(page);
 });

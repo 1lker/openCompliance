@@ -491,9 +491,9 @@ async fn member_call(app: &Router, cookie: &str, path: &str, body: Value) -> (St
 }
 
 async fn workspace_count(pool: &PgPool, table: &str) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-    ))
+    )))
     .bind(WORKSPACE)
     .fetch_one(pool)
     .await
@@ -912,11 +912,13 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     let first_day = super::program::first_day(&pool).await.unwrap();
-    let today: chrono::NaiveDate =
-        sqlx::query_scalar(&format!("SELECT {}", crate::control_register::TODAY_UTC))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: chrono::NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        crate::control_register::TODAY_UTC
+    )))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
 
@@ -1166,5 +1168,80 @@ async fn example_controls_evidence_items_and_freshness_tell_one_story() {
         change_prowler["catalogRuleIds"],
         json!([]),
         "{change_prowler}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_public_example_shows_everything_and_refuses_every_change() {
+    let (pool, _turn) = shared_example_pool().await;
+    let mut public = state(&pool, true);
+    public.access.read_only = true;
+    let app = crate::app(public, Path::new("unused"));
+
+    let roster_response = json_body(send(&app, "GET", ROSTER_PATH, None, None).await).await;
+    assert_eq!(roster_response["readOnly"], true);
+    let private_roster = json_body(
+        send(
+            &crate::app(state(&pool, true), Path::new("unused")),
+            "GET",
+            ROSTER_PATH,
+            None,
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(private_roster["readOnly"], false);
+
+    // Every role can still be entered, and reads the pages the private example shows.
+    let cookie = operator(&app).await;
+    get(&app, &cookie, "/api/framework-packs").await;
+
+    let members_before = workspace_count(&pool, "workspace_members").await;
+    let (status, refused) = member_call(
+        &app,
+        &cookie,
+        "/api/members",
+        member_write(
+            roster::OPERATOR,
+            json!({ "newMemberId": "visitor", "displayName": "Visitor", "role": "operator" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(refused["error"], "example_read_only");
+    assert_eq!(
+        workspace_count(&pool, "workspace_members").await,
+        members_before
+    );
+
+    // A refused change is refused before sign-in too, and access codes cannot be used.
+    let anonymous = send(
+        &app,
+        "POST",
+        "/api/session",
+        None,
+        Some(json!({ "code": "x" })),
+    )
+    .await;
+    assert_eq!(anonymous.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(anonymous).await["error"], "example_read_only");
+
+    // The role switch and sign-out still work.
+    let switched = switch_to(&app, Some(&cookie), roster::REVIEWER).await;
+    assert_eq!(switched.status(), StatusCode::NO_CONTENT);
+    let reviewer = session_cookie(&switched);
+    assert_eq!(
+        send(
+            &app,
+            "DELETE",
+            "/api/session",
+            Some(&reviewer),
+            Some(json!({}))
+        )
+        .await
+        .status(),
+        StatusCode::NO_CONTENT
     );
 }

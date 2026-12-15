@@ -29,7 +29,6 @@ import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { CHANGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import {
   frameworkDisplayName,
@@ -75,11 +74,11 @@ const COLUMN_WIDTHS = {
 function SuggestionStatusText({ status }: { status: ProwlerSuggestionStatus }) {
   switch (status) {
     case "pending":
-      return <StatusMark form="progress" label="Pending review" />;
+      return <LifecycleText kind="prowler_suggestion" state="pending" />;
     case "confirmed":
-      return <StatusMark form="done" label="Confirmed" />;
+      return <LifecycleText kind="prowler_suggestion" state="confirmed" />;
     case "dismissed":
-      return <LifecycleText kind="record" state="dismissed" />;
+      return <LifecycleText kind="prowler_suggestion" state="dismissed" />;
   }
 }
 

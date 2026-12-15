@@ -6,7 +6,7 @@ name: Security (weekly)
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "13 3 * * 3"
+    - cron: "15 3 * * 3"
   workflow_dispatch:
 
 permissions: {}
@@ -173,7 +173,10 @@ jobs:
             find semgrep-rules/rust semgrep-rules/typescript semgrep-rules/javascript semgrep-rules/html \
               semgrep-rules/dockerfile semgrep-rules/bash semgrep-rules/terraform -type d -name security | sort
           )
+          # Playwright specs never ship and build regexes and HTML strings from fixtures on purpose;
+          # here they only re-raise reviewed false positives. scripts/security-scan.sh still scans them.
           pipx run "semgrep==${SEMGREP_VERSION}" scan --metrics=off --disable-version-check \
+            --exclude apps/web/tests \
             --jobs 4 "${args[@]}" --sarif --output semgrep.sarif .
       - name: Upload Semgrep results
         if: ${{ !github.event.repository.private }}

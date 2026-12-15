@@ -195,7 +195,7 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   const section = page.getByRole("region", { name: "Framework requirements", exact: true });
   let form = await addCitation(page, section, "CIS Controls", "V8-1", "4.1");
   await form.getByRole("button", { name: "Save external reference" }).click();
-  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(revisionReads).toBe(1);
   await page.getByRole("button", { name: "Evidence", exact: true }).click();

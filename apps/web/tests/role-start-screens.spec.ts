@@ -253,7 +253,7 @@ test.describe("one shell for every role", () => {
     await expect(nav.getByRole("link", { name: "Assigned policies", exact: true })).toHaveAttribute("href", "/assigned-policies");
     await expect(nav.getByRole("link", { name: "Changes", exact: true })).toHaveAttribute("href", "/changes");
     const labels = (await links.allInnerTexts()).map((text) => text.trim()).filter((text) => text !== "Open Compliance");
-    expect(labels.sort()).toEqual(["Assigned policies", "Changes", "My work"]);
+    expect(labels.sort()).toEqual(["Assigned policies", "Changes", "My work", "Settings"]);
   });
 });
 
@@ -444,7 +444,7 @@ test.describe("empty start screens", () => {
     const main = page.getByRole("main");
     await expect(main.getByRole("alert")).toHaveCount(0);
     const coverage = main.getByRole("region", { name: "Coverage", exact: true });
-    const connect = coverage.locator('a[href="/github"]');
+    const connect = coverage.locator('a[href="/connectors"]');
     const activate = coverage.locator('a[href="/frameworks"]');
     await expect(connect).toHaveCount(1);
     await expect(activate).toHaveCount(1);
@@ -452,17 +452,15 @@ test.describe("empty start screens", () => {
     await expect(page).toHaveURL("/frameworks");
   });
 
-  test("a participant with no assigned policies is sent on to My work", async ({ page }) => {
+  test("a participant with no assigned policies gets an empty state that does not lead back to My work", async ({ page }) => {
     await routeWorkspace(page, participant);
     await page.goto("/assigned-policies");
     await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
     const main = page.getByRole("main");
     await expect(main.getByRole("alert")).toHaveCount(0);
-    const next = main.locator('a[href="/my-work"]');
-    await expect(next).toHaveCount(1);
-    await next.click();
-    await expect(page).toHaveURL("/my-work");
-    await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+    await expect(main.getByRole("heading", { level: 2, name: "No assigned policies", exact: true })).toBeVisible();
+    // My work's empty state leads here, so this one leads nowhere back.
+    await expect(main.locator('a[href="/my-work"]')).toHaveCount(0);
   });
 });
 

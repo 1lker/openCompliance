@@ -255,7 +255,7 @@ export function CheckTable({
       </Text>
       {(newestHref || olderHref) && (
         <Actions aria-label="Checks pages">
-          {newestHref && <Button label="Newest checks" href={newestHref} variant="ghost" />}
+          {newestHref && <Button label="Newest checks" href={newestHref} variant="secondary" />}
           {olderHref && <Button label="Older checks" href={olderHref} variant="secondary" />}
         </Actions>
       )}

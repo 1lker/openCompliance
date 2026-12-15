@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
+import { declaredContentType, type DocumentLimits } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
@@ -18,6 +19,7 @@ export type TrainingPersonStatus = Schemas["TrainingPersonStatus"];
 export type TrainingCompletion = Schemas["TrainingCompletion"];
 export type TrainingState = Schemas["TrainingState"];
 export type TrainingMaterialKind = Schemas["TrainingMaterialKind"];
+export type TrainingMaterialFile = Schemas["TrainingMaterialFile"];
 export type MyTraining = Schemas["MyTraining"];
 export type TrainingAudienceInput = Schemas["TrainingAudienceInput"];
 export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId">;
@@ -36,7 +38,7 @@ const SOURCES = ["member", "hr_roster", "manual"] as const satisfies readonly Sc
 const ROLES = ["operator", "reviewer", "tester", "participant"] as const satisfies readonly Schemas["Role"][];
 const SCREENING = ["completed", "pending", "unknown", "not_recorded"] as const satisfies readonly ScreeningState[];
 const STATES = ["complete", "due", "overdue", "excluded"] as const satisfies readonly TrainingState[];
-const MATERIALS = ["link", "video"] as const satisfies readonly TrainingMaterialKind[];
+const MATERIALS = ["link", "video", "file"] as const satisfies readonly TrainingMaterialKind[];
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -48,6 +50,19 @@ function isNullable<T>(value: unknown, check: (item: unknown) => item is T): boo
 
 function isPersonRef(value: unknown): boolean {
   return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
+function isMaterialFile(value: unknown): value is TrainingMaterialFile {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.fileName)
+    && isNonNegativeSafeInteger(value.sizeBytes) && isNonBlankString(value.contentType) && isTimestamp(value.uploadedAt);
+}
+
+/** A link or video names an address and no file; a file training names a stored file and no address. */
+function isMaterial(value: Record<string, unknown>): boolean {
+  if (!isOneOf(MATERIALS, value.materialKind)) return false;
+  return value.materialKind === "file"
+    ? value.materialUrl === null && isMaterialFile(value.materialFile)
+    : isNonBlankString(value.materialUrl) && value.materialFile === null;
 }
 
 function isTaskCounts(value: unknown): value is PersonTaskCounts {
@@ -84,7 +99,7 @@ function isTraining(value: unknown): value is Training {
   if (!isRecord(value) || !isRecord(value.audience)) return false;
   const { audience } = value;
   return isId(value.id) && isNonBlankString(value.title) && isNullable(value.description, isNonBlankString)
-    && isOneOf(MATERIALS, value.materialKind) && isNonBlankString(value.materialUrl)
+    && isMaterial(value)
     && isNonNegativeSafeInteger(value.dueDays)
     && (value.renewalMonths === null || isNonNegativeSafeInteger(value.renewalMonths))
     && isPersonRef(value.createdBy) && isTimestamp(value.createdAt) && isTimestamp(value.updatedAt)
@@ -110,8 +125,7 @@ function isPersonStatus(value: unknown): value is TrainingPersonStatus {
 
 function isMyTraining(value: unknown): value is MyTraining {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.title)
-    && isNullable(value.description, isNonBlankString) && isOneOf(MATERIALS, value.materialKind)
-    && isNonBlankString(value.materialUrl)
+    && isNullable(value.description, isNonBlankString) && isMaterial(value)
     && (value.renewalMonths === null || isNonNegativeSafeInteger(value.renewalMonths))
     && isOneOf(STATES, value.state) && isNullable(value.dueOn, isControlDate)
     && isNullable(value.completedOn, isControlDate);
@@ -163,11 +177,60 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
 
 const trainingsPath = "/api/program/trainings";
 
-export async function listTrainings(access: WorkspaceAccess, signal: AbortSignal): Promise<Training[]> {
+export type TrainingListResult = {
+  trainings: Training[];
+  /** What a material file may be; null when this server stores no files, so only links and videos can be used. */
+  fileLimits: DocumentLimits | null;
+};
+
+function isFileLimits(value: unknown): value is DocumentLimits {
+  return isRecord(value) && isNonNegativeSafeInteger(value.maxBytes) && Array.isArray(value.contentTypes)
+    && value.contentTypes.every(isNonBlankString);
+}
+
+export async function listTrainings(access: WorkspaceAccess, signal: AbortSignal): Promise<TrainingListResult> {
   operatorOnly(access);
-  const { trainings } = await send(trainingsPath, access, { signal });
-  if (!Array.isArray(trainings) || !trainings.every(isTraining)) throw new Error("Invalid trainings");
-  return trainings;
+  const { trainings, fileLimits } = await send(trainingsPath, access, { signal });
+  if (!Array.isArray(trainings) || !trainings.every(isTraining)
+    || !(fileLimits === null || isFileLimits(fileLimits))) throw new Error("Invalid trainings");
+  return { trainings, fileLimits };
+}
+
+/**
+ * Stores a material file before the training that names it is saved. The server checks its type from the bytes
+ * and computes its SHA-256. No client timeout: the transfer time grows with the file. A retry passes the same
+ * request ID and gets the stored file back.
+ */
+export async function uploadTrainingMaterial(access: WorkspaceAccess, file: File, requestId: string,
+  signal: AbortSignal): Promise<TrainingMaterialFile> {
+  operatorOnly(access);
+  const params = new URLSearchParams({
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    fileName: file.name,
+  });
+  const response = await fetch(`/api/program/training-files?${params}`, {
+    method: "POST",
+    headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
+    cache: "no-store",
+    body: await file.arrayBuffer(),
+    signal,
+  });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  if (!isMaterialFile(payload)) throw new Error("Invalid training material");
+  return payload;
+}
+
+/** Where a program manager downloads a training's material file. */
+export function trainingMaterialHref(id: string): string {
+  return `${trainingsPath}/${encodeURIComponent(id)}/material`;
+}
+
+/** Where an assigned person downloads their training's material file. */
+export function myTrainingMaterialHref(id: string): string {
+  return `/api/trainings/${encodeURIComponent(id)}/material`;
 }
 
 function decodeDetail(payload: Record<string, unknown>): TrainingDetail {

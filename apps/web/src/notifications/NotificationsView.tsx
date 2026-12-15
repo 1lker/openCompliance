@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -24,6 +23,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp, serverCapabilityGuideHref } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person } from "../ui/Person";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -33,6 +33,7 @@ import {
   type DeliveryChannel, type DeliveryEvent, type DeliveryFailure, type DeliveryStatus, type NotificationSettings,
 } from "./transport";
 import type { Loaded, NotificationsController } from "./useNotifications";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work.";
 
@@ -357,7 +358,7 @@ function DeliveryLog({
           title="No messages on this page"
           description="The log changed since this page was read; it starts again on the first page."
           headingLevel={3}
-          actions={<Link href={firstPageHref} hasUnderline>Go to the first page</Link>}
+          actions={<ActionLink href={firstPageHref} label="Go to the first page" />}
         />
       ) : count === 0 && status !== null ? (
         <EmptyState
@@ -431,11 +432,11 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
         title="Channels"
         headingId="notifications-channels"
       >
-        <NotSetUp
-          capability="Email and webhook notifications"
+        <ServerCapabilityNotSetUp
+          capability="notifications"
           consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
           access={access}
-          inSetupCheck={false}
+          showSteps
         />
       </SettingsGroup>
     );
@@ -457,7 +458,8 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           capability={channelLabels[channel]}
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
-          inSetupCheck={false}
+          setupGuideHref={serverCapabilityGuideHref.notifications}
+          guideAdvice="Your server administrator turns it on in the server's settings, as the guide lists."
         />
       ))}
     </SettingsGroup>
@@ -513,8 +515,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
         status="info"
         role="status"
         title={testResult.settings
-          ? `Test message queued for ${testRecipientText(testResult.settings)}.`
-          : "Test message queued."}
+          ? `Test message queued for ${testRecipientText(testResult.settings)}`
+          : "Test message queued"}
         isDismissable
         onDismiss={clearTestResult}
       />

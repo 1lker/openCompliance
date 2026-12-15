@@ -166,10 +166,10 @@ pub(crate) async fn read(
     // Exclude tasks closed without proof (`verified_at IS NOT NULL AND proof_run_id IS NULL`):
     // this legacy endpoint derives closure from `proof IS NOT NULL`, so returning them would make
     // callers render them as open and offer proof verification that fails with 409 Conflict.
-    let mut tasks = sqlx::query_as::<_, Task>(&format!(
+    let mut tasks = sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(format!(
         "{TASK_SELECT} AND (task.verified_at IS NULL OR task.proof_run_id IS NOT NULL)
          AND ($3::bigint IS NULL OR task.id < $3) ORDER BY task.id DESC LIMIT $4"
-    ))
+    )))
     .bind(workspace)
     .bind(HISTORY_LIMIT)
     .bind(before)
@@ -259,12 +259,12 @@ pub(crate) async fn assign(
         return Err(Error::NotFound);
     }
     // The owner is a member the matrix lets fix assigned work, as for every remediation task.
-    let owner = sqlx::query_scalar::<_, bool>(&format!(
+    let owner = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT true FROM workspace_members member
          WHERE member.workspace_id = $1 AND member.member_id = $2 AND {}
          FOR SHARE",
         ASSIGNED_WORK.member_sql("member")
-    ))
+    )))
     .bind(workspace)
     .bind(&input.owner_member_id)
     .fetch_optional(&mut **tx)
@@ -348,13 +348,15 @@ pub(crate) async fn assign(
 }
 
 async fn task(tx: &mut Transaction<'_, Postgres>, workspace: &str, id: i64) -> Result<Task, Error> {
-    sqlx::query_as(&format!("{TASK_SELECT} AND task.id = $3"))
-        .bind(workspace)
-        .bind(HISTORY_LIMIT)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{TASK_SELECT} AND task.id = $3"
+    )))
+    .bind(workspace)
+    .bind(HISTORY_LIMIT)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)
 }
 
 #[derive(FromRow)]

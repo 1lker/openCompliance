@@ -276,7 +276,8 @@ pub(crate) async fn run_times(
                     AS last_complete_run_at,
                 (SELECT complete FROM google_cloud_runs WHERE workspace_id = $1
                  ORDER BY id DESC LIMIT 1) AS last_run_complete,
-                NULL::timestamptz AS next_run_at"
+                (SELECT next_due_at FROM google_cloud_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
         Provider::Slack => {
             "SELECT

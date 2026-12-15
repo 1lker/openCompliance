@@ -548,7 +548,7 @@ async fn owned_total(
         "SELECT count(*) FROM ({}) owned",
         owned_sql(kind, "$3", "$4")
     );
-    let query = sqlx::query_scalar::<_, i64>(&sql)
+    let query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(member);
     let query = if kind == OwnedKind::RemediationTask {
@@ -582,7 +582,7 @@ async fn owned_page(
          LIMIT $4",
         owned_sql(kind, "$5", "$6")
     );
-    let query = sqlx::query_as::<_, OwnedRow>(&sql)
+    let query = sqlx::query_as::<_, OwnedRow>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(member)
         .bind(after)
@@ -612,7 +612,7 @@ async fn owned_ids(
         "SELECT owned.id, owned.parent_id FROM ({}) owned ORDER BY owned.id",
         owned_sql(kind, "$3", "$4")
     );
-    let query = sqlx::query_as::<_, (i64, Option<i64>)>(&sql)
+    let query = sqlx::query_as::<_, (i64, Option<i64>)>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(member);
     let query = if kind == OwnedKind::RemediationTask {
@@ -641,7 +641,7 @@ async fn still_owned(
                         WHERE owned.id = $3 AND owned.parent_id IS NOT DISTINCT FROM $4)",
         owned_sql(kind, "$5", "$6")
     );
-    let query = sqlx::query_scalar::<_, bool>(&sql)
+    let query = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(member)
         .bind(id)
@@ -786,7 +786,7 @@ pub async fn handover_owners(
     }
     membership(&mut tx, &actor.workspace_id, &member_id).await?;
     let display_name_sql = profile_display_name_sql!("profile");
-    let mut members = sqlx::query_as::<_, HandoverOwner>(&format!(
+    let mut members = sqlx::query_as::<_, HandoverOwner>(sqlx::AssertSqlSafe(format!(
         "SELECT member.member_id, COALESCE({display_name_sql}, '') AS display_name, member.role,
                 profile.contact_email
          FROM workspace_members member
@@ -798,7 +798,7 @@ pub async fn handover_owners(
                 OR starts_with(lower(COALESCE({display_name_sql}, '')), lower($3)))
          ORDER BY member.member_id LIMIT $4",
         owners = query.kind.owners().member_sql("member"),
-    ))
+    )))
     .bind(&actor.workspace_id)
     .bind(query.after)
     .bind(prefix)

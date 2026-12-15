@@ -1,4 +1,3 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -66,6 +65,7 @@ import { views } from "../workspace-nav";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidencePageSearch, openCheckSearch } from "./route";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -402,7 +402,7 @@ export default function ReviewerSharedEvidence({
             title="Check unavailable"
             description="This check could not be found in your open audit engagements."
             headingLevel={2}
-            actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+            actions={<ActionLink href={views.evidence.href} label="Back to checks" />}
           />
         </Page>
       );
@@ -517,7 +517,7 @@ export default function ReviewerSharedEvidence({
       title="Check unavailable"
       description="This check is not shared in your open audit engagements."
       headingLevel={2}
-      actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+      actions={<ActionLink href={views.evidence.href} label="Back to checks" />}
     />
   ) : activeItem ? (
     canInspectActive && checkQuery.isPending ? (
@@ -542,8 +542,6 @@ export default function ReviewerSharedEvidence({
           onClearInvalid={() => onNavigateSearch(evidencePageSearch(null), { settled: true })}
           isInvalidItem={false}
         />
-
-        <Divider />
 
         <Region
           title="Audit engagement"
@@ -570,26 +568,23 @@ export default function ReviewerSharedEvidence({
         </Region>
 
         {openFollowUps.length > 0 && (
-          <>
-            <Divider />
-            <Region title="Follow-ups" level={3}>
-              <Rows kind="log" aria-label="Open follow-ups on this check">
-                {openFollowUps.map((fu) => (
-                  <ListRow
-                    key={fu.id}
-                    title={<FollowUpTurnStateText state={fu.turnState} />}
-                    href={engagementHref({
-                      engagementId: activeItem.engagement.id,
-                      section: "feedback",
-                      followUpId: fu.id,
-                    })}
-                    activateHint="Open thread"
-                    body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
-                  />
-                ))}
-              </Rows>
-            </Region>
-          </>
+          <Region title="Follow-ups" level={3}>
+            <Rows kind="log" aria-label="Open follow-ups on this check">
+              {openFollowUps.map((fu) => (
+                <ListRow
+                  key={fu.id}
+                  title={<FollowUpTurnStateText state={fu.turnState} />}
+                  href={engagementHref({
+                    engagementId: activeItem.engagement.id,
+                    section: "feedback",
+                    followUpId: fu.id,
+                  })}
+                  activateHint="Open thread"
+                  body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
+                />
+              ))}
+            </Rows>
+          </Region>
         )}
       </ContentStack>
     )

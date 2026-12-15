@@ -844,28 +844,30 @@ async fn read_queue(
     let cursor = page.and_then(|(_, cursor)| cursor);
     let organization_rules = github_inventory::organization_rule_ids();
     let github_installation = github_installation.map(|id| id.to_string());
-    sqlx::query_as::<_, Snapshot>(&queue_sql_for(member, scope, rows, kinds))
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .bind((PAGE_SIZE + 1) as i64)
-        .bind(due_soon_days.map(i32::from))
-        .bind(page.map(|(state, _)| state.as_str()))
-        .bind(cursor.and_then(|cursor| cursor.sort_on))
-        .bind(cursor.map(|cursor| cursor.kind.as_str()))
-        .bind(cursor.map(|cursor| cursor.id.as_str()))
-        .bind(&inputs.undecidable)
-        .bind(&organization_rules)
-        .bind(github_installation)
-        .bind(&inputs.superseded_follow_ups)
-        .bind(&inputs.setup.step_ids)
-        .bind(&inputs.setup.step_titles)
-        .bind(&inputs.setup.step_details)
-        .bind(&inputs.setup.policy_entries)
-        .bind(&inputs.setup.policy_titles)
-        .bind(&inputs.setup.policy_unconditional)
-        .bind(&inputs.setup.step_parent_ids)
-        .fetch_one(connection)
-        .await
+    sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(
+        &(queue_sql_for(member, scope, rows, kinds))[..],
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind((PAGE_SIZE + 1) as i64)
+    .bind(due_soon_days.map(i32::from))
+    .bind(page.map(|(state, _)| state.as_str()))
+    .bind(cursor.and_then(|cursor| cursor.sort_on))
+    .bind(cursor.map(|cursor| cursor.kind.as_str()))
+    .bind(cursor.map(|cursor| cursor.id.as_str()))
+    .bind(&inputs.undecidable)
+    .bind(&organization_rules)
+    .bind(github_installation)
+    .bind(&inputs.superseded_follow_ups)
+    .bind(&inputs.setup.step_ids)
+    .bind(&inputs.setup.step_titles)
+    .bind(&inputs.setup.step_details)
+    .bind(&inputs.setup.policy_entries)
+    .bind(&inputs.setup.policy_titles)
+    .bind(&inputs.setup.policy_unconditional)
+    .bind(&inputs.setup.step_parent_ids)
+    .fetch_one(connection)
+    .await
 }
 
 /// One overdue or due soon item of a member's reminder: the record's title and due date. It

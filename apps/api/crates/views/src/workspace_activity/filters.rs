@@ -408,7 +408,7 @@ impl ParsedActivityFilters {
 
     /// Appends all active filter predicates to a `QueryBuilder` whose `WHERE` already binds
     /// `a.workspace_id`.
-    pub fn push_where<'a>(&'a self, qb: &mut QueryBuilder<'a, Postgres>) {
+    pub fn push_where(&self, qb: &mut QueryBuilder<Postgres>) {
         match self.effective_reads() {
             ActivityReadFilter::Exclude => {
                 qb.push(" AND NOT (a.kind = ANY(");
@@ -617,7 +617,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "restore_drill.notes",
 ];
 
-fn push_search_contains(qb: &mut QueryBuilder<'_, Postgres>, expr: &str) {
+fn push_search_contains(qb: &mut QueryBuilder<Postgres>, expr: &str) {
     qb.push(" OR strpos(lower(");
     qb.push(expr);
     qb.push("), search_term.q) > 0");
@@ -625,7 +625,7 @@ fn push_search_contains(qb: &mut QueryBuilder<'_, Postgres>, expr: &str) {
 
 /// Closes a record ID predicate opened with ` AND (<column> = <id>`, also matching the comment
 /// events on the record of `kind` whose ID is `id`.
-fn push_commented_record(qb: &mut QueryBuilder<'_, Postgres>, kind: &'static str, id: String) {
+fn push_commented_record(qb: &mut QueryBuilder<Postgres>, kind: &'static str, id: String) {
     qb.push(" OR (commented.record_kind = '");
     qb.push(kind);
     qb.push("' AND commented.record_id = ");
@@ -633,10 +633,10 @@ fn push_commented_record(qb: &mut QueryBuilder<'_, Postgres>, kind: &'static str
     qb.push("))");
 }
 
-fn push_record_id_predicate<'a>(
-    qb: &mut QueryBuilder<'a, Postgres>,
+fn push_record_id_predicate(
+    qb: &mut QueryBuilder<Postgres>,
     record_type: ActivityRecordType,
-    id: &'a RecordIdFilter,
+    id: &RecordIdFilter,
 ) {
     match (record_type, id) {
         (ActivityRecordType::Control, RecordIdFilter::BigInt(v)) => {
@@ -995,10 +995,11 @@ mod tests {
             ..Default::default()
         })
         .expect("valid search filter");
-        let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
         qb.push_bind("ws-1");
         parsed.push_where(&mut qb);
         let sql = qb.sql();
+        let sql = sql.as_str();
 
         // $1 = workspace_id, $2 = VIEWED_EVENT_KINDS, $3 = search_lower (bound once).
         assert!(sql.contains("SELECT $3::text AS q) search_term"));
@@ -1026,10 +1027,10 @@ mod tests {
     fn default_changes_excludes_example_role_switched_until_member_all_or_kind_requested() {
         let sql_for = |params: RawActivityFilterParams<'_>| {
             let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
             parsed.push_where(&mut qb);
-            qb.sql().to_owned()
+            qb.sql().as_str().to_owned()
         };
 
         let default_sql = sql_for(RawActivityFilterParams::default());
@@ -1089,10 +1090,10 @@ mod tests {
     fn excluded_kinds_leave_those_events_out_and_must_be_known_kinds() {
         let sql_for = |params: RawActivityFilterParams<'_>| {
             let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
             parsed.push_where(&mut qb);
-            qb.sql().to_owned()
+            qb.sql().as_str().to_owned()
         };
 
         let default_sql = sql_for(RawActivityFilterParams::default());
@@ -1183,10 +1184,11 @@ mod tests {
                 ..Default::default()
             })
             .expect("valid retention scheduler text search");
-            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
             parsed.push_where(&mut qb);
             let sql = qb.sql();
+            let sql = sql.as_str();
             assert!(
                 sql.contains("OR COALESCE(a.actor_member_id, a.member_id) = $"),
                 "expected retention scheduler actor match in search SQL for {query:?}: {sql}"

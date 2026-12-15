@@ -209,9 +209,9 @@ async fn only_the_policy_owner_is_asked_to_chase_an_overdue_round_and_the_team_q
         "policy_distribution_recipients",
         "policy_acknowledgement_assignments",
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET due_on = $3 WHERE workspace_id = $1 AND round_id = $2"
-        ))
+        )))
         .bind(&f.workspace)
         .bind(round_id)
         .bind(yesterday)

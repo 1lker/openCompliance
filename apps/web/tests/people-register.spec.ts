@@ -39,6 +39,7 @@ function myTraining(extra: Partial<Schemas["MyTraining"]> = {}): Schemas["MyTrai
     description: "Watch the whole video, then mark it as completed.",
     materialKind: "video",
     materialUrl: "https://videos.example/security-awareness",
+    materialFile: null,
     renewalMonths: 12,
     state: "overdue",
     dueOn: "2026-12-01",
@@ -98,6 +99,10 @@ test("a participant opens a training from My work and marks it as completed", as
   await expect(notifications(page)).toContainText("Training marked complete.");
   expect(completions).toEqual([{ workspaceId: "northwind", memberId: "jonas-weber" }]);
   await expect(page.getByRole("link", { name: "Security awareness 2027" })).toHaveCount(0);
+  // The peek closes with the item; it does not linger as "Item unavailable".
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Item unavailable")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/peek=/);
 });
 
 test("the People tab lists the directory with what each person owes, filters overdue, and opens a person", async ({ page }) => {
@@ -154,7 +159,7 @@ test("adds a training for everyone, then records a completion made elsewhere", a
   };
   const training = (): Schemas["Training"] => ({
     id: "5", title: "Security awareness 2027", description: null, materialKind: "video",
-    materialUrl: "https://videos.example/security-awareness", dueDays: 30, renewalMonths: 12,
+    materialUrl: "https://videos.example/security-awareness", materialFile: null, dueDays: 30, renewalMonths: 12,
     createdBy: priya, createdAt: "2026-12-14T09:00:00Z", updatedAt: "2026-12-14T09:00:00Z",
     audience: { everyone: true, groups: [], people: [] },
     counts: { assigned: 1, complete: ada.state === "complete" ? 1 : 0, due: ada.state === "due" ? 1 : 0, overdue: 0, excluded: 0 },
@@ -164,7 +169,7 @@ test("adds a training for everyone, then records a completion made elsewhere", a
     const path = new URL(request.url()).pathname;
     if (request.method() === "GET") {
       if (path === "/api/program/trainings") {
-        return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [] } });
+        return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [], fileLimits: null } });
       }
       return route.fulfill({ json: { access: operator, training: training(), people: [ada] } });
     }
@@ -223,4 +228,110 @@ test("adds a training for everyone, then records a completion made elsewhere", a
   expect(writes[1]?.path).toBe("/api/program/trainings/5/completions");
   expect(writes[1]?.body).toMatchObject({ personId: "11", reference: "KnowBe4 certificate 8812" });
   await expect(peek.getByText("Recorded by Priya Shah")).toBeVisible();
+});
+
+test("adds a training as an uploaded file, which the training links to", async ({ page }) => {
+  await routeBasics(page, operator);
+  const uploads: Array<{ search: string; type: string | null }> = [];
+  const writes: Array<Record<string, unknown>> = [];
+  const file: Schemas["TrainingMaterialFile"] = {
+    id: "31", fileName: "phishing-awareness.pdf", sizeBytes: 524288, contentType: "application/pdf",
+    uploadedAt: "2026-12-14T09:00:00Z",
+  };
+  let created = false;
+  const training = (): Schemas["Training"] => ({
+    id: "6", title: "Phishing awareness", description: null, materialKind: "file", materialUrl: null,
+    materialFile: file, dueDays: 30, renewalMonths: 12, createdBy: priya,
+    createdAt: "2026-12-14T09:00:00Z", updatedAt: "2026-12-14T09:00:00Z",
+    audience: { everyone: true, groups: [], people: [] },
+    counts: { assigned: 1, complete: 0, due: 1, overdue: 0, excluded: 0 },
+  });
+  await page.route(/\/api\/program\/training-files\?/, (route) => {
+    uploads.push({ search: new URL(route.request().url()).search, type: route.request().headers()["content-type"] ?? null });
+    return route.fulfill({ status: 201, json: file });
+  });
+  await page.route(/\/api\/program\/trainings(?:\/.*)?$/, (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET") {
+      if (path === "/api/program/trainings") {
+        return route.fulfill({
+          json: {
+            access: operator, trainings: created ? [training()] : [],
+            fileLimits: { maxBytes: 8388608, contentTypes: ["application/pdf", "video/mp4"] },
+          },
+        });
+      }
+      return route.fulfill({ json: { access: operator, training: training(), people: [] } });
+    }
+    writes.push(request.postDataJSON() as Record<string, unknown>);
+    created = true;
+    return route.fulfill({ status: 201, json: { access: operator, training: training(), people: [] } });
+  });
+
+  await page.goto("/people?tab=trainings");
+  await page.getByRole("button", { name: "New training" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "New training" });
+  await drawer.getByRole("textbox", { name: "Title" }).fill("Phishing awareness");
+  await drawer.getByRole("radio", { name: /A file/ }).check();
+  await expect(drawer.getByRole("textbox", { name: "Address" })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Add training" }).click();
+  await expect(drawer.getByText("Choose the file people should take.").first()).toBeVisible();
+  expect(uploads).toEqual([]);
+
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "phishing-awareness.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 synthetic slides"),
+  });
+  await drawer.getByRole("button", { name: "Add training" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0]?.type).toBe("application/pdf");
+  expect(new URLSearchParams(uploads[0]?.search).get("fileName")).toBe("phishing-awareness.pdf");
+  expect(writes[0]).toMatchObject({ title: "Phishing awareness", materialKind: "file", materialFileId: "31" });
+  expect(writes[0]).not.toHaveProperty("materialUrl");
+
+  const peek = page.getByRole("dialog", { name: "Phishing awareness" });
+  await expect(peek.getByRole("link", { name: "phishing-awareness.pdf" }))
+    .toHaveAttribute("href", "/api/program/trainings/6/material");
+});
+
+test("a participant downloads an uploaded training file from My work", async ({ page }) => {
+  await routeBasics(page, participant);
+  const material: Schemas["TrainingMaterialFile"] = {
+    id: "31", fileName: "phishing-awareness.pdf", sizeBytes: 524288, contentType: "application/pdf",
+    uploadedAt: "2026-12-14T09:00:00Z",
+  };
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: participant, asOf: "2026-12-14T09:00:00Z", dueSoonDays: 7,
+      asked: ["evidence_request", "policy_acknowledgement", "training"],
+      groups: {
+        overdue: {
+          total: 1, nextCursor: null,
+          items: [{
+            kind: "training", id: "6", title: "Phishing awareness", primaryAction: "complete_training",
+            parentId: null, revision: null, checkId: null, evidenceRevisionDigest: null, detail: null,
+            dueOn: "2026-12-01", waitingSince: null, count: 1,
+            owner: { id: participant.memberId, displayName: "Jonas Weber" }, ownerActive: true, canMoveDueDate: false,
+          }],
+        },
+        dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup,
+      },
+    } satisfies MyWork,
+  }));
+  await page.route("**/api/policy-acknowledgements*", (route) =>
+    route.fulfill({ json: { access: participant, assignments: [], nextBefore: null } }));
+  await page.route("**/api/trainings/mine", (route) => route.fulfill({
+    json: {
+      access: participant,
+      trainings: [myTraining({ id: "6", title: "Phishing awareness", materialKind: "file", materialUrl: null, materialFile: material })],
+    },
+  }));
+
+  await page.goto("/my-work");
+  await page.getByRole("link", { name: "Phishing awareness" }).click();
+  const peek = page.getByRole("dialog", { name: "Phishing awareness" });
+  await expect(peek.getByRole("link", { name: "Download material" })).toHaveAttribute("href", "/api/trainings/6/material");
+  await expect(peek.getByRole("link", { name: "phishing-awareness.pdf" })).toHaveAttribute("href", "/api/trainings/6/material");
+  await expect(peek.getByText("512.0 KiB")).toBeVisible();
 });

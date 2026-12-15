@@ -15,6 +15,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -204,14 +205,14 @@ pub async fn list(
 ) -> Result<Json<CustomRuleList>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let after = after_cursor(query)?;
-    let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(&format!(
+    let mut rules = sqlx::query_as::<_, CustomRuleDefinition>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM custom_rules rule
          WHERE rule.workspace_id = $1 AND rule.retired_at IS NULL
            AND ($2::text IS NULL OR rule.id COLLATE \"C\" > $2)
          ORDER BY rule.id COLLATE \"C\"
          LIMIT $3",
         definition_columns()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(after.as_deref())
     .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
@@ -287,10 +288,10 @@ async fn definition(
     workspace: &str,
     id: &str,
 ) -> Result<Option<CustomRuleDefinition>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM custom_rules rule WHERE rule.workspace_id = $1 AND rule.id = $2",
         definition_columns()
-    ))
+    )))
     .bind(workspace)
     .bind(id)
     .fetch_optional(connection)
@@ -950,14 +951,16 @@ pub async fn push(
         .and_then(PushResult::validate)
         .ok_or_else(invalid)?;
     let check_id = format!(
-        "custom-{:x}",
-        Sha256::new()
-            .chain_update(token.workspace_id.as_bytes())
-            .chain_update([0])
-            .chain_update(token.id.to_be_bytes())
-            .chain_update([0])
-            .chain_update(key.as_bytes())
-            .finalize()
+        "custom-{}",
+        hex_lower(
+            Sha256::new()
+                .chain_update(token.workspace_id.as_bytes())
+                .chain_update([0])
+                .chain_update(token.id.to_be_bytes())
+                .chain_update([0])
+                .chain_update(key.as_bytes())
+                .finalize()
+        )
     );
     let outcome = settle(input.coverage, input.outcome);
     // A retired rule takes no new result; a key it took before still returns its result.
@@ -1089,9 +1092,9 @@ pub async fn push(
         }
         StatusCode::OK
     };
-    let stored = sqlx::query_as::<_, PushedResult>(&format!(
+    let stored = sqlx::query_as::<_, PushedResult>(sqlx::AssertSqlSafe(format!(
         "{STORED_RESULT} WHERE result.workspace_id = $1 AND result.check_id = $2"
-    ))
+    )))
     .bind(&token.workspace_id)
     .bind(&check_id)
     .fetch_one(&mut *tx)

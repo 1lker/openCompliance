@@ -568,13 +568,13 @@ async fn departures(
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
 ) -> Result<Vec<DepartureRow>, AppError> {
-    sqlx::query_as::<_, DepartureRow>(&format!(
+    sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
         "{DEPARTURE_SELECT}
            AND ($2::date IS NULL OR departure.left_on >= $2)
            AND ($3::date IS NULL OR departure.left_on <= $3)
          ORDER BY departure.left_on DESC, departure.id DESC
          LIMIT $4"
-    ))
+    )))
     .bind(workspace)
     .bind(from)
     .bind(to)
@@ -589,12 +589,14 @@ async fn departure(
     workspace: &str,
     id: i64,
 ) -> Result<Option<DepartureRow>, AppError> {
-    sqlx::query_as::<_, DepartureRow>(&format!("{DEPARTURE_SELECT} AND departure.id = $2"))
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)
+    sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
+        "{DEPARTURE_SELECT} AND departure.id = $2"
+    )))
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]

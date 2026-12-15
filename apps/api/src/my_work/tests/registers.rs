@@ -112,7 +112,7 @@ async fn seed_processing_activity(
     .await
     .unwrap();
 
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO processing_activity_revisions (
              workspace_id, activity_id, revision, change, name, purpose, role, status,
              owner_member_id, review_interval_days, last_reviewed_on, revised_by_member_id,
@@ -122,7 +122,7 @@ async fn seed_processing_activity(
              $1, $2, 1, 'created', $3, 'Synthetic processing purpose', 'controller',
              $4::processing_activity_status, $5, $6, $7, $5, $8, {DIGEST_BYTES_SQL}
          )"
-    ))
+    )))
     .bind(workspace)
     .bind(activity_id)
     .bind(name)
@@ -163,7 +163,7 @@ async fn seed_dsr(
             None => (None, None, None, None, None, false),
         };
 
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -176,7 +176,7 @@ async fn seed_dsr(
              $4, $5, $6, $7, $8, $9, $10, $11, $12, $5, $5, $13, {DIGEST_BYTES_SQL}
          )
          RETURNING id"
-    ))
+    )))
     .bind(workspace)
     .bind(requester_ref)
     .bind(received_on)
@@ -319,7 +319,7 @@ async fn seed_incident(
 ) -> i64 {
     let now = Utc::now();
     let closed_at = (state == "closed").then_some(now);
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO incidents (
              workspace_id, reference, kind, is_exercise, title, description, severity, state,
              detected_at, reported_at, closed_at, reporter_member_id, owner_member_id,
@@ -330,7 +330,7 @@ async fn seed_incident(
              $8, $8, $9, $10, $10, $10, $10, $11, {DIGEST_BYTES_SQL}
          )
          RETURNING id"
-    ))
+    )))
     .bind(workspace)
     .bind(reference)
     .bind(kind)
@@ -1983,7 +1983,7 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
 
     // Extended deadline (today - 2) + 5 completed pause days => today + 3 (dueSoon).
     let due_soon_extended = behind(today, 2);
-    let due_soon_dsr_id: i64 = sqlx::query_scalar(&format!(
+    let due_soon_dsr_id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -1997,7 +1997,7 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
              'priya-shah', 'priya-shah', 'dsr-ext-1', {DIGEST_BYTES_SQL}
          )
          RETURNING id"
-    ))
+    )))
     .bind(&ws)
     .bind(behind(today, 40))
     .bind(behind(today, 10))
@@ -2024,7 +2024,7 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
 
     // Extended deadline (today + 6) + 5 completed pause days => today + 11 (upcoming).
     let upcoming_extended = ahead(today, 6);
-    let upcoming_dsr_id: i64 = sqlx::query_scalar(&format!(
+    let upcoming_dsr_id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -2038,7 +2038,7 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
              'priya-shah', 'priya-shah', 'dsr-ext-2', {DIGEST_BYTES_SQL}
          )
          RETURNING id"
-    ))
+    )))
     .bind(&ws)
     .bind(behind(today, 35))
     .bind(behind(today, 5))
@@ -2065,7 +2065,7 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
 
     // Extended deadline (today - 4) + 5 completed pause days + 3 active pause days => today + 4.
     let both_pauses_extended = behind(today, 4);
-    let both_pauses_dsr_id: i64 = sqlx::query_scalar(&format!(
+    let both_pauses_dsr_id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -2079,7 +2079,7 @@ async fn data_subject_requests_apply_extended_due_on_and_completed_clock_pauses(
              'priya-shah', 'priya-shah', 'dsr-ext-3', {DIGEST_BYTES_SQL}
          )
          RETURNING id"
-    ))
+    )))
     .bind(&ws)
     .bind(behind(today, 45))
     .bind(behind(today, 15))
@@ -2685,7 +2685,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .await
     .unwrap();
 
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -2696,14 +2696,14 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
              ARRAY['erasure']::text[], 'Indexed open DSR', 'priya-shah', $3,
              'priya-shah', 'priya-shah', 'idx-dsr-0', {DIGEST_BYTES_SQL}
          )"
-    ))
+    )))
     .bind(&ws)
     .bind(behind(today, 35))
     .bind(behind(today, 2))
     .execute(&mut *tx)
     .await
     .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -2716,7 +2716,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
                 'fulfilled', $4, $3, false, $5, 'priya-shah', 'priya-shah', 'priya-shah',
                 'idx-dsr-c-' || g.i, {DIGEST_BYTES_SQL}
          FROM generate_series(1, 150) AS g(i)"
-    ))
+    )))
     .bind(&ws)
     .bind(behind(today, 35))
     .bind(behind(today, 1))
@@ -2725,7 +2725,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .execute(&mut *tx)
     .await
     .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO data_subject_requests (
              workspace_id, requester_ref, received_on, intake_channel, processing_role,
              requester_type, request_types, summary, owner_member_id, initial_due_on,
@@ -2735,7 +2735,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
                 ARRAY['erasure']::text[], 'Other owner DSR', 'other-owner', $3,
                 'other-owner', 'other-owner', 'idx-dsr-o-' || g.i, {DIGEST_BYTES_SQL}
          FROM generate_series(1, 150) AS g(i)"
-    ))
+    )))
     .bind(&ws)
     .bind(behind(today, 35))
     .bind(behind(today, 2))
@@ -2791,7 +2791,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
     .await
     .unwrap();
 
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO incidents (
              workspace_id, reference, kind, is_exercise, title, description, severity, state,
              detected_at, reported_at, reporter_member_id, owner_member_id,
@@ -2802,13 +2802,13 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
              'Details', 'high', 'open', $2, $2, 'priya-shah', 'priya-shah',
              'priya-shah', 'priya-shah', 'idx-inc-0', {DIGEST_BYTES_SQL}
          )"
-    ))
+    )))
     .bind(&ws)
     .bind(now)
     .execute(&mut *tx)
     .await
     .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO incidents (
              workspace_id, reference, kind, is_exercise, title, description, severity, state,
              detected_at, reported_at, reporter_member_id, owner_member_id,
@@ -2818,13 +2818,13 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
                 'Details', 'high', 'open', $2, $2, 'priya-shah', 'priya-shah',
                 'priya-shah', 'priya-shah', 'idx-inc-s-' || g.i, {DIGEST_BYTES_SQL}
          FROM generate_series(1, 150) AS g(i)"
-    ))
+    )))
     .bind(&ws)
     .bind(now)
     .execute(&mut *tx)
     .await
     .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO incidents (
              workspace_id, reference, kind, is_exercise, title, description, severity, state,
              detected_at, reported_at, reporter_member_id, owner_member_id,
@@ -2834,7 +2834,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
                 'Details', 'high', 'open', $2, $2, 'other-owner', 'other-owner',
                 'other-owner', 'other-owner', 'idx-inc-o-' || g.i, {DIGEST_BYTES_SQL}
          FROM generate_series(1, 150) AS g(i)"
-    ))
+    )))
     .bind(&ws)
     .bind(now)
     .execute(&mut *tx)
@@ -2847,7 +2847,7 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
         "change_records",
         "incidents",
     ] {
-        sqlx::query(&format!("ANALYZE {table}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("ANALYZE {table}")))
             .execute(&mut *tx)
             .await
             .unwrap();
@@ -2894,13 +2894,14 @@ async fn register_partial_indexes_exist_and_are_used_by_planner() {
             "incidents_workspace_owner_real_breach",
         ),
     ] {
-        let plan_lines: Vec<String> =
-            sqlx::query_scalar(&format!("EXPLAIN (ANALYZE, BUFFERS) {sql}"))
-                .bind(&ws)
-                .bind("priya-shah")
-                .fetch_all(&mut *tx)
-                .await
-                .unwrap();
+        let plan_lines: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "EXPLAIN (ANALYZE, BUFFERS) {sql}"
+        )))
+        .bind(&ws)
+        .bind("priya-shah")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
         let plan = plan_lines.join("\n");
         assert!(
             plan.contains(expected_index),

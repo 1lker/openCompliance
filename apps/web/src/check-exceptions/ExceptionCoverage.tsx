@@ -45,7 +45,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
         <Text type="label">Proposal rationale</Text>
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
       </TightStack>
-      {linked && <Link href={evidenceHref(covering.checkId)} color="inherit">Open the exception</Link>}
+      {linked && <Link href={evidenceHref(covering.checkId)} color="inherit" hasUnderline>Open the exception</Link>}
     </ContentStack>
   );
 }

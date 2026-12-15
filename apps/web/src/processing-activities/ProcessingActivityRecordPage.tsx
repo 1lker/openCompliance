@@ -95,6 +95,7 @@ import {
   type DpiaScreening,
   type ProcessingActivity,
 } from "./types";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type RecordOverlay =
   | "edit"
@@ -971,7 +972,7 @@ export default function ProcessingActivityRecordPage({
           headingLevel={2}
           title="Processing activity not found"
           description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref}>Back to processing activities</Link>}
+          actions={<ActionLink href={backHref} label="Back to processing activities" />}
         />
       </Page>
     );

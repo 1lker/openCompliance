@@ -139,7 +139,7 @@ pub async fn list(
         ""
     };
     let overdue = date_overdue("request.due_on");
-    let snapshot:Snapshot=sqlx::query_as(&format!(
+    let snapshot:Snapshot=sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH input AS NOT MATERIALIZED (
             SELECT {TODAY_UTC} AS as_of,
                    $2::text AS assignee_member_id,$3::date AS after_due_on,$4::bigint AS after_id,$5::bigint AS after_control_id
@@ -164,7 +164,7 @@ pub async fn list(
          FROM input",
         assignee = person("request.assignee_member_id"),
         fields = pinned_request_fields(),
-    )).bind(&member.workspace_id).bind(&member.member_id)
+    ))).bind(&member.workspace_id).bind(&member.member_id)
       .bind(cursor.map(|(due,_,_)|due)).bind(cursor.map(|(_,id,_)|id)).bind(cursor.map(|(_,_,control)|control))
       .bind((PAGE_SIZE+1) as i64).fetch_one(&mut *tx).await.map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;

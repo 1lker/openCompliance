@@ -104,6 +104,7 @@ import {
   type IncidentSettings,
   type IncidentTimelineEntry,
 } from "./types";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | null;
 
@@ -1066,7 +1067,7 @@ export default function IncidentDetailPage({
           headingLevel={2}
           title="Incident not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Link href={backHref} color="inherit">Back to incidents</Link>}
+          actions={<ActionLink href={backHref} label="Back to incidents" />}
         />
       </Page>
     );

@@ -1,4 +1,5 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_google_workspace::{Reading, SCOPES, SourceError, users::User};
 use serde_json::json;
 
@@ -176,7 +177,7 @@ fn exported(mut document: serde_json::Value) -> Bundle {
     Bundle {
         format: FORMAT.to_owned(),
         workspace_id: WORKSPACE.to_owned(),
-        check_id: format!("{}-{digest:x}", LEAVERS_SUSPENDED.check_prefix),
+        check_id: format!("{}-{}", LEAVERS_SUSPENDED.check_prefix, hex_lower(digest)),
         record: document,
     }
 }

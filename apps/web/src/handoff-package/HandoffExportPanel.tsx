@@ -14,7 +14,7 @@ import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
 import { Actions, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -209,13 +209,11 @@ export function HandoffExportPanel({
         />
       )}
       {notSetUp && (
-        <NotSetUp
-          capability="Audit handoff signing"
+        <ServerCapabilityNotSetUp
+          capability="handoff-signing"
           consequence="No package can be exported until signing is set up."
           access={access}
           headingLevel={3}
-          inSetupCheck={false}
-          onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
       )}
       <PeekBlock title="What the package holds">
@@ -227,7 +225,7 @@ export function HandoffExportPanel({
             status="error"
             role="alert"
             collapsible={false}
-            title="This handoff exceeds the maximum export size."
+            title="This handoff exceeds the maximum export size"
           />
         )}
         {previewStatus === "error" && !preview && (

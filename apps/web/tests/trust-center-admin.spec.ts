@@ -12,6 +12,7 @@ import {
   type UpdateTrustCenterSettingsBody,
 } from "../src/trust-center/types";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { expectOneToastOnly, notifications } from "./support/toast";
 
 const operator: WorkspaceAccess = {
@@ -64,6 +65,8 @@ const publishedDoc: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: null,
   withdrawnBy: null,
+  access: "public",
+  downloadCount: 0,
 };
 
 const withdrawnDoc: TrustCenterDocument = {
@@ -82,6 +85,8 @@ const withdrawnDoc: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: "2026-12-02T14:15:00Z",
   withdrawnBy: priya,
+  access: "public",
+  downloadCount: 0,
 };
 
 const sampleSubprocessors: PublicSubprocessor[] = [
@@ -104,11 +109,17 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
+      frameworksEnabled: false,
+      ndaText: null,
+      ndaVersion: null,
+      accessDays: 30,
     },
     documents,
     publishedCount,
     withdrawnCount,
     subprocessors: [],
+    frameworks: [],
+    pendingRequestCount: 0,
     ...overrides,
   };
 }
@@ -165,7 +176,9 @@ test("shows empty Trust Center state with link to public page and disabled subpr
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "More Trust Center actions", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "No documents published yet", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Turn on", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Vendors", exact: true })).toHaveAttribute("href", "/vendors");
 });
 
@@ -456,6 +469,107 @@ test("blocks publishing while the selected document's versions are loading or fa
   }
 });
 
+test("a refused publish keeps the drawer with what was typed, and the retry after signing in again publishes it", async ({ page }) => {
+  let overview = makeOverview();
+  const version: components["schemas"]["DocumentVersion"] = {
+    version: 2, fileName: "soc2-type-ii-2026.pdf", contentType: "application/pdf", sizeBytes: 245760,
+    digest: publishedDoc.digest, uploadedAt: "2026-12-04T09:00:00Z", uploadedByMemberId: operator.memberId, uploadedBy: priya,
+    retentionDueAt: null, tombstonedAt: null,
+  };
+  const document: components["schemas"]["Document"] = {
+    id: "42", title: "SOC 2 Type II Report", classification: "internal", ownerMemberId: operator.memberId, owner: priya,
+    createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId, createdBy: priya, versionCount: 2,
+    currentVersion: version,
+  };
+  const limits: components["schemas"]["DocumentLimits"] = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf"] };
+  await signedInAs(page, operator);
+  const refusal = await refusedSave(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, documents: [document], total: 1, nextBefore: null,
+  } satisfies components["schemas"]["DocumentPage"] }));
+  await page.route(/\/api\/documents\/42(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, document, versions: [version], nextBefore: null,
+  } satisfies components["schemas"]["DocumentDetail"] }));
+  await page.route("**/api/trust-center/documents", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    return refusal.answer(route, () => {
+      overview = makeOverview({ documents: [publishedDoc] });
+      return route.fulfill({ status: 201, json: { access: operator, document: publishedDoc } });
+    });
+  });
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
+  await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
+  const title = drawer.getByLabel("Public title");
+  await title.fill(publishedDoc.publicTitle);
+
+  await refusal.run({
+    drawer,
+    submit: async () => {
+      await drawer.getByRole("button", { name: "Publish document", exact: true }).click();
+      await page.getByRole("alertdialog", { name: /publicly\?$/ }).getByRole("button", { name: "Publish publicly", exact: true }).click();
+    },
+    expectKept: async () => {
+      await expect(title).toHaveValue(publishedDoc.publicTitle);
+      await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
+    },
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({
+    documentId: "42", version: 2, publicTitle: publishedDoc.publicTitle, confirmNonPublicDisclosure: true,
+  });
+  await expect(page.getByRole("dialog", { name: publishedDoc.publicTitle })).toBeVisible();
+});
+
+test("a refused read behind a drawer that holds a refused publish withdraws the Trust Center", async ({ page }) => {
+  const overview = makeOverview();
+  let readsRefused = false;
+  const version: components["schemas"]["DocumentVersion"] = {
+    version: 2, fileName: "soc2-type-ii-2026.pdf", contentType: "application/pdf", sizeBytes: 245760,
+    digest: publishedDoc.digest, uploadedAt: "2026-12-04T09:00:00Z", uploadedByMemberId: operator.memberId, uploadedBy: priya,
+    retentionDueAt: null, tombstonedAt: null,
+  };
+  const document: components["schemas"]["Document"] = {
+    id: "42", title: "SOC 2 Type II Report", classification: "internal", ownerMemberId: operator.memberId, owner: priya,
+    createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId, createdBy: priya, versionCount: 2,
+    currentVersion: version,
+  };
+  const limits: components["schemas"]["DocumentLimits"] = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf"] };
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => readsRefused
+    ? route.fulfill({ status: 403, json: { error: "role_not_allowed" } })
+    : route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, documents: [document], total: 1, nextBefore: null,
+  } satisfies components["schemas"]["DocumentPage"] }));
+  await page.route(/\/api\/documents\/42(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, document, versions: [version], nextBefore: null,
+  } satisfies components["schemas"]["DocumentDetail"] }));
+  await page.route("**/api/trust-center/documents", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 403, json: { error: "role_not_allowed" } })
+    : route.fallback());
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
+  await drawer.getByLabel("Public title").fill(publishedDoc.publicTitle);
+  await drawer.getByRole("button", { name: "Publish document", exact: true }).click();
+  await page.getByRole("alertdialog", { name: /publicly\?$/ }).getByRole("button", { name: "Publish publicly", exact: true }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: "permission" })).toBeVisible();
+
+  // The Trust Center is read again (the tab came back) and that read is refused: only a save is held, so it goes.
+  readsRefused = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText(publishedDoc.publicTitle)).toHaveCount(0);
+});
+
 test("requires disclosure confirmation before sending publish requests for internal and restricted documents", async ({ page }) => {
   const publishRequests: unknown[] = [];
   let overview = makeOverview();
@@ -667,6 +781,8 @@ test("withdraws a published document via MoreMenu with confirm AlertDialog and r
       status: "withdrawn",
       withdrawnAt: "2026-12-06T12:00:00Z",
       withdrawnBy: priya,
+      access: "public",
+      downloadCount: 0,
     };
     overview = makeOverview({ documents: [withdrawn] });
     return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -724,6 +840,8 @@ test("keeps focus inside the open document peek when cancelling or confirming wi
       status: "withdrawn",
       withdrawnAt: "2026-12-06T12:00:00Z",
       withdrawnBy: priya,
+      access: "public",
+      downloadCount: 0,
     };
     overview = makeOverview({ documents: [withdrawn] });
     return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -775,6 +893,10 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
     subprocessorsEnabled: false,
     updatedAt: null,
     updatedBy: null,
+    frameworksEnabled: false,
+    ndaText: null,
+    ndaVersion: null,
+    accessDays: 30,
   };
   const updates: unknown[] = [];
 
@@ -836,6 +958,10 @@ test("edits Trust Center heading and summary from its section dialog with valida
     subprocessorsEnabled: true,
     updatedAt: null,
     updatedBy: null,
+    frameworksEnabled: false,
+    ndaText: null,
+    ndaVersion: null,
+    accessDays: 30,
   };
   let failFirstServerUpdate = true;
   const updates: UpdateTrustCenterSettingsBody[] = [];
@@ -873,6 +999,8 @@ test("edits Trust Center heading and summary from its section dialog with valida
         documents: [],
         subprocessorsEnabled: settings.subprocessorsEnabled,
         subprocessors: [],
+        frameworks: [],
+        ndaRequired: false,
       } satisfies components["schemas"]["PublicTrustCenter"],
     }),
   );
@@ -1143,6 +1271,8 @@ test("shows original publisher and last updater in the admin table and peek, inc
     updatedBy: omar,
     withdrawnAt: "2026-12-02T14:15:00Z",
     withdrawnBy: priya,
+    access: "public",
+    downloadCount: 0,
   };
   const uneditedPublishedDoc: TrustCenterDocument = {
     ...publishedDoc,
@@ -1256,13 +1386,13 @@ test("recovers on Retry after an initial error and keeps loaded rows under a ref
 
   // Trigger a background invalidation refresh failure while keeping loaded rows visible.
   failReads = true;
-  await page.getByRole("button", { name: "Turn on", exact: true }).click();
+  await page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }).click();
   const refreshWarningHeading = main.getByRole("heading", { name: "Trust Center could not be refreshed", exact: true });
   await expect(refreshWarningHeading).toBeVisible();
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
 
   failReads = false;
-  await main.getByRole("button", { name: "Retry", exact: true }).click();
+  await main.getByRole("status").filter({ hasText: "Trust Center could not be refreshed" }).getByRole("button", { name: "Retry", exact: true }).click();
   await expect(refreshWarningHeading).toHaveCount(0);
   await expect(page.getByRole("link", { name: publishedDoc.publicTitle })).toBeVisible();
 });
@@ -1276,7 +1406,8 @@ test("hides Publish document and shows NotSetUp when private document storage is
   await page.goto("/trust-center");
   await expect(page.getByRole("button", { name: "Publish document", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Document storage", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Workspace settings", exact: true })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/evidence-documents\.md$/);
+  await expect(page.getByRole("link", { name: "Open Workspace settings", exact: true })).toHaveCount(0);
 });
 
 test("navigates to Trust Center from the workspace navigation and opens a document peek", async ({ page }) => {
@@ -1404,6 +1535,10 @@ test("shows error with Retry instead of an empty match message when publish draw
           subprocessorsEnabled: false,
           updatedAt: null,
           updatedBy: null,
+          frameworksEnabled: false,
+          ndaText: null,
+          ndaVersion: null,
+          accessDays: 30,
         },
       }),
     }),

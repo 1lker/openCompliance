@@ -530,7 +530,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await page.goto("/controls/16?revision=1");
   await expect(page.getByText(retiredLine, { exact: true })).toBeVisible();
   await expect(page.getByText(/Opened from revision 1; showing final revision 2\./)).toBeVisible();
-  await expect(page.getByText("The control revision changed.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("The control revision changed", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toHaveCount(0);
 
   // 5. History records retirement with reason and Activity omits duplicate tab heading while querying server-filtered events (595-19).

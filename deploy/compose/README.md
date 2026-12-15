@@ -14,4 +14,6 @@ Compose resolves paths in every file from the first file's folder, so the overla
 | `approval-example.yaml` | The synthetic change approval example ([guide](../../docs/approval-example.md)) |
 | every other file | One connector's secret files; [connector setup](../../docs/connector-setup.md) says which one each connector needs |
 
+Every connector overlay starts with the line `# connector-overlay: an installed server adds this file when OC_CONNECTORS names it`. A server installed with [deploy/cloud](../cloud/README.md) adds only files that carry it, so give a new connector overlay that first line, and never give it to an overlay that is not a connector.
+
 The overlays the cloud installs use (`compose.image.yaml`, `compose.https.yaml`, `compose.trust-center.yaml`, `compose.evidence-store.yaml`, `compose.encryption-secret.yaml` and `compose.demo.yaml`) stay at the repository root, because installed servers refer to them by those paths.

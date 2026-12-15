@@ -35,6 +35,7 @@ import { reachesSection, type Section } from "../workspace-session/capabilities"
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const HEADING_ID = "recent-activity-heading";
 
@@ -290,6 +291,11 @@ function ActivitySentence({
   // Membership and audit-team events name the affected person as their object.
   if (event.actorMemberId !== null) {
     const subject = resolvePersonName(eventPerson(event.member, event.memberId), roster);
+    // The first administrator adds themselves when they set the workspace up; never "Ada added Ada".
+    if (event.memberId === event.actorMemberId) {
+      if (event.kind === "member_added") return <>{actorNode} set up the workspace</>;
+      if (event.kind === "access_issued") return <>{actorNode} issued a sign-in link for themselves</>;
+    }
     if (event.kind === "member_added") return <>{actorNode} added <bdi>{subject}</bdi></>;
     if (event.kind === "member_role_changed") return <>{actorNode} changed the role of <bdi>{subject}</bdi></>;
     if (event.kind === "access_issued") return <>{actorNode} granted access to <bdi>{subject}</bdi></>;
@@ -445,7 +451,7 @@ export default function HomeRecentActivity({
       title="Recent activity"
       headingId={HEADING_ID}
       meta={data && metaLine([failed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={<Link href={views.activity.href} color="secondary">View all</Link>}
+      actions={<ActionLink href={views.activity.href} label="View all" />}
     >
       {!data ? (
         failed ? (

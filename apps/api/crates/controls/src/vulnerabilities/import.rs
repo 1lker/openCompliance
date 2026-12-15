@@ -307,7 +307,7 @@ async fn load_existing_scanner_findings(
     workspace_id: &str,
     scanner_name: &str,
 ) -> Result<Vec<ExistingScannerFinding>, AppError> {
-    sqlx::query_as::<_, ExistingScannerFinding>(&format!(
+    sqlx::query_as::<_, ExistingScannerFinding>(sqlx::AssertSqlSafe(format!(
         "SELECT v.id, v.external_key, v.title, v.description, v.affected_scope_id,
                 v.severity, v.severity_scale, v.cvss_score_tenths, v.cvss_vector,
                 v.due_date, v.owner_member_id, {EFFECTIVE_STATUS_SQL} AS effective_status,
@@ -318,7 +318,7 @@ async fn load_existing_scanner_findings(
            AND v.external_key IS NOT NULL
            AND lower(v.scanner_name) = lower($2)
          ORDER BY v.id DESC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(scanner_name)
     .fetch_all(connection)

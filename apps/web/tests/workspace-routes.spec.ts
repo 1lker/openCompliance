@@ -10,6 +10,7 @@ import type { components } from "../src/generated/schema";
 import {
   canonicalOrLegacyViewForPath,
   homePath,
+  publicTrustCenterAccessPath,
   publicTrustCenterPath,
   viewForPath,
   viewPaths,
@@ -281,6 +282,7 @@ test("opens every workspace view at its own path", async () => {
     }
     expect(routesByPath.has(homePath), `missing home route at ${homePath}`).toBe(true);
     expect(routesByPath.has(publicTrustCenterPath), `missing public Trust Center route at ${publicTrustCenterPath}`).toBe(true);
+    expect(routesByPath.has(publicTrustCenterAccessPath), `missing Trust Center access link route at ${publicTrustCenterAccessPath}`).toBe(true);
     expect(routesByPath.has("$"), "missing unknown-path catch-all route").toBe(true);
 
     const detailRoutes: [string, WorkspaceView, WorkspaceChildRoute][] = [];
@@ -290,6 +292,7 @@ test("opens every workspace view at its own path", async () => {
         routePath === homePath
         || viewByCanonicalPath.has(routePath)
         || routePath === publicTrustCenterPath
+        || routePath === publicTrustCenterAccessPath
         || routePath === "$"
       ) {
         continue;
@@ -484,6 +487,8 @@ test("opens every workspace view at its own path", async () => {
     // 8. Public Trust Center route and catch-all unknown-path route.
     const publicRoute = routesByPath.get(publicTrustCenterPath)!;
     expect(await loadRouteScreenName(publicRoute, publicTrustCenterPath)).toBe("PublicTrustCenterScreen");
+    const accessRoute = routesByPath.get(publicTrustCenterAccessPath)!;
+    expect(await loadRouteScreenName(accessRoute, publicTrustCenterAccessPath)).toBe("PublicTrustCenterAccessScreen");
 
     const unknownRoute = routesByPath.get("$")!;
     expect((await runBeforeLoad(unknownRoute, { pathname: "/missing-page" })).ok, "unknown path stays put").toBe(true);

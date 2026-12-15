@@ -18,6 +18,7 @@ import { PageHeader } from "../PageHeader";
 import { Person, type PersonRecord } from "../Person";
 import { Region } from "../Region";
 import { EmptyState } from "../states/EmptyState";
+import { FullPageState } from "../states/FullPageState";
 import { Notice } from "../states/Notice";
 import { PageFailure } from "../states/PageFailure";
 import { Pager } from "../states/Pager";
@@ -313,6 +314,18 @@ export default function Gallery() {
           </Specimen>
           <Specimen id="pager-one-page" label="One page: nothing drawn">
             <Pager label="One page" page={1} pageSize={25} totalItems={12} onChange={() => undefined} />
+          </Specimen>
+        </Group>
+
+        <Group id="gallery-full-page-states" title="Full-page states">
+          <Specimen id="full-page-not-found" label="Not found">
+            <FullPageState kind="not-found" headingLevel={2} home={{ href: "#", label: "Go to Home" }} />
+          </Specimen>
+          <Specimen id="full-page-load-failed" label="Load failed">
+            <FullPageState kind="load-failed" headingLevel={2} onRetry={() => undefined} reference="c33189eb-4492-4647-a41b-552f1316dbee" />
+          </Specimen>
+          <Specimen id="full-page-no-access" label="No access">
+            <FullPageState kind="no-access" headingLevel={2} home={{ href: "#", label: "Go to My work" }} />
           </Specimen>
         </Group>
 

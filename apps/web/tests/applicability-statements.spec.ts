@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator as northwind } from "./support/headerViews";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { dismissToasts, notifications } from "./support/toast";
 
 type Create = components["schemas"]["CreateApplicabilityStatement"];
@@ -372,6 +373,37 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText("Full 255-control statement");
   await expect(listTable).toContainText("255 controls");
+});
+
+test("a refused save keeps the New statement drawer with what was typed, and the retry after signing in again saves it", async ({ page }) => {
+  await sessions(page);
+  const refusal = await refusedSave(page, operator);
+  await page.route(statementsPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, statements: [], nextBefore: null } });
+    return refusal.answer(route, () => route.fulfill({ status: 201, json: { access: operator, statement: { ...header, title: "Refused statement" } } }));
+  });
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [current], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator, statement: { ...header, title: "Refused statement" },
+      entries: [entry(current, { controlId: current.id, controlRevision: current.revision })], nextBefore: null,
+    },
+  }));
+
+  await page.goto("/applicability-statements");
+  await page.getByRole("button", { name: "New statement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New statement", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Refused statement");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  const control = drawer.getByRole("table").getByRole("checkbox", { name: current.title, exact: true });
+  await control.check();
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Save statement", exact: true }).click(),
+    expectKept: () => expect(control).toBeChecked(),
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ title: "Refused statement", entries: [{ controlId: current.id }] });
 });
 
 test("searches a framework's statements, keeps the search through a reload, and clears a search that matches none", async ({ page }) => {

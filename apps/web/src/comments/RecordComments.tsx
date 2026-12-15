@@ -1,5 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { ChatComposer, ChatComposerInput, type ChatComposerInputHandle, type ChatComposerTrigger } from "@astryxdesign/core/Chat";
+import {
+  ChatComposer,
+  ChatComposerInput,
+  type ChatComposerInputHandle,
+  type ChatComposerToken,
+  type ChatComposerTrigger,
+} from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource } from "@astryxdesign/core/Typeahead";
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +24,7 @@ import {
   COMMENT_MAX,
   CommentsScopeError,
   commentParts,
+  draftParts,
   draftToComment,
   MENTIONS_MAX,
   mentionToken,
@@ -39,6 +46,15 @@ const recordNouns: Record<RecordKind, string> = {
 
 function personName(person: CommentPerson): string {
   return person.displayName || "a member";
+}
+
+function mentionName(person: CommentPerson): string {
+  return person.displayName || "Unnamed member";
+}
+
+/** The chip a mention is in a composer: the member's name, carrying the token the draft sends. */
+function mentionChip(id: string, name: string): ChatComposerToken {
+  return { value: mentionToken(id), label: `@${name}`, variant: "blue" };
 }
 
 function CommentText({ comment, isMuted }: { comment: RecordComment; isMuted: boolean }) {
@@ -185,6 +201,8 @@ export default function RecordComments({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [replyError, setReplyError] = useState("");
+  // The text of a comment that was not sent, waiting to go back into its composer, which emptied itself on submit.
+  const [unsent, setUnsent] = useState<{ reply: string | null; value: string } | null>(null);
   const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -205,16 +223,47 @@ export default function RecordComments({
   const canComment = first?.canComment ?? false;
   // Pages arrive newest first; the conversation reads oldest first.
   const threads = useMemo(() => pages.flatMap((page) => page.threads).reverse(), [pages]);
+  const replyOpen = replyTo !== null && threads.some((entry) => entry.comment.id === replyTo && entry.resolution === null);
   const noun = recordNouns[kind];
   const busy = done.isPending || resolution.isPending || add.isPending;
+
+  // A reply box that left the screen holding text (its thread was resolved by someone else) hands the text back as
+  // unsent: a box takes text only through its input, where a mention is a chip, never as the stored `<@member-id>`.
+  useEffect(() => {
+    if (replyTo === null || replyOpen || replyDraft === "") return;
+    setUnsent({ reply: replyTo, value: replyDraft });
+    setReplyDraft("");
+  }, [replyTo, replyOpen, replyDraft]);
+
+  // Puts the unsent text back once its composer can be edited again, each mention as the chip it was. A reply box that
+  // is not on the screen takes it when it returns, so this runs again when it does (`replyOpen`).
+  useEffect(() => {
+    if (unsent === null || add.isPending) return;
+    const input = unsent.reply === null ? composer.current : replyInput.current;
+    if (!input) return;
+    setUnsent(null);
+    input.focus();
+    let afterMention = false;
+    for (const part of draftParts(unsent.value, mentionable)) {
+      if ("mention" in part) {
+        input.insertToken(mentionChip(part.mention.id, mentionName(part.mention)));
+        afterMention = true;
+        continue;
+      }
+      // A chip is followed by a no-break space the composer adds itself.
+      const text = afterMention ? part.text.replace(/^\u00a0/, "") : part.text;
+      afterMention = false;
+      if (text) input.insertText(text);
+    }
+  }, [unsent, add.isPending, mentionable, replyOpen]);
 
   const triggers: ChatComposerTrigger[] = useMemo(() => [{
     character: "@",
     hasMultiWordQuery: true,
     menuLabel: "People who can read this " + noun,
     emptySearchText: "No one with access to this " + noun + " has that name",
-    searchSource: createStaticSource(mentionable.map((person) => ({ id: person.id, label: person.displayName || "Unnamed member" }))),
-    onSelect: (item) => ({ value: mentionToken(item.id), label: `@${item.label}`, variant: "blue" }),
+    searchSource: createStaticSource(mentionable.map((person) => ({ id: person.id, label: mentionName(person) }))),
+    onSelect: (item) => mentionChip(item.id, item.label),
   }], [mentionable, noun]);
 
   function refused(failure: unknown): boolean {
@@ -229,11 +278,15 @@ export default function RecordComments({
     const showError = reply === null ? setError : setReplyError;
     const { body, mentionMemberIds } = draftToComment(value, mentionable);
     if (!body || add.isPending) return;
+    // The composer empties itself as it submits, so a comment that is not sent puts its text back.
+    const keep = () => setUnsent({ reply, value });
     if (codePointLength(body) > COMMENT_MAX) {
+      keep();
       showError(`A comment can be at most ${COMMENT_MAX.toLocaleString("en")} characters.`);
       return;
     }
     if (mentionMemberIds.length > MENTIONS_MAX) {
+      keep();
       showError(`A comment can mention at most ${MENTIONS_MAX} people.`);
       return;
     }
@@ -244,6 +297,7 @@ export default function RecordComments({
     controller.current?.abort();
     controller.current = new AbortController();
     showError("");
+    toast.clearFailures();
     try {
       await add.mutateAsync({
         body,
@@ -264,16 +318,17 @@ export default function RecordComments({
       toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
+      keep();
       const code = apiErrorCode(failure);
       if (code === "comment_thread_resolved") {
         // The refetch shows the thread resolved, which hides the reply composer, so the message goes in a toast.
         void thread.refetch();
         toast.failed("This thread was resolved. Reopen it to reply.");
-        return;
+      } else if (code === "mention_not_readable") {
+        showError(`Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`);
+      } else {
+        toast.failed("Could not add your comment. Your text is kept; try again.");
       }
-      showError(code === "mention_not_readable"
-        ? `Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`
-        : "Could not add your comment. Your text is kept; try again.");
     }
   }
 
@@ -302,6 +357,7 @@ export default function RecordComments({
   }
 
   function openReply(target: CommentThread) {
+    setUnsent(null);
     setReplyTo(target.comment.id);
     setReplyDraft("");
     setReplyError("");
@@ -359,7 +415,7 @@ export default function RecordComments({
         status={replyError ? { type: "error", message: replyError } : undefined}
       />
       <Actions isFlush>
-        <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => setReplyTo(null)} />
+        <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => { setUnsent(null); setReplyTo(null); }} />
       </Actions>
     </TightStack>
   );

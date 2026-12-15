@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{collections::HashMap, fs, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
@@ -133,7 +134,7 @@ impl Fixture {
     /// Uploads a document and returns its ID.
     async fn upload(&self, name: &str) -> String {
         let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
-        let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+        let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
         let response = self
             .app
             .clone()
@@ -643,9 +644,9 @@ async fn a_control_adopted_before_its_items_shipped_is_offered_them_and_never_ch
         } else {
             "item_id IN (SELECT id FROM control_evidence_items WHERE workspace_id = $1 AND control_id = $2::bigint)".to_owned()
         };
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM {table} WHERE workspace_id = $1 AND {filter}"
-        ))
+        )))
         .bind(&f.workspace)
         .bind(&control)
         .execute(&f.pool)

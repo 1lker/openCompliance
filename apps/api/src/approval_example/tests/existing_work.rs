@@ -52,6 +52,7 @@ where
                     roles: true,
                     program: false,
                     document: false,
+                    connectors: false,
                 },
             )
             .await
@@ -157,7 +158,7 @@ impl Example {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(WORKSPACE)
             .fetch_one(&self.pool)
             .await
@@ -433,6 +434,7 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
             roles: false,
             program: true,
             document: false,
+            connectors: false,
         };
 
         content::run(&example.state, program_only).await.unwrap();

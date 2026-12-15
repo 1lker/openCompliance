@@ -47,7 +47,7 @@ const intervalText: Record<OfferedEntry["reviewInterval"], string> = {
   yearly: "Yearly review",
 };
 
-const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
+const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Created" };
 const FIRST_STEP: StarterStep = "frameworks";
 
 /** "1 control" or "3 controls". */
@@ -661,10 +661,9 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         isDirty={isDirty} onClose={() => close()} onSubmit={action?.run} submitLabel={action?.label} isSubmitting={busy}
         isSubmitDisabled={missing !== "" || !ready}
         disabledReason={ready && missing ? missing : undefined} error={error || undefined}
-        secondaryActions={mode === "starter" && (reviewingMappings || (backTo && !emptyControls)) ? (
-          <Button label="Back" variant="ghost" isDisabled={busy}
-            onClick={() => { if (reviewingMappings) setReviewingMappings(false); else if (backTo) goTo(backTo); }} />
-        ) : undefined}>
+        onBack={mode === "starter" && (reviewingMappings || (backTo && !emptyControls))
+          ? () => { if (reviewingMappings) setReviewingMappings(false); else if (backTo) goTo(backTo); }
+          : undefined}>
         {mode === "starter" ? starterContent : (
           <ControlListImport
             format={format}

@@ -69,14 +69,17 @@ pub(super) async fn require_check_row(
             if member.exception_approval_scope() {
                 clauses.push(checks::exception_proposal_check("$2", "$3"));
             }
-            sqlx::query_scalar::<_, bool>(&format!("SELECT true WHERE {}", clauses.join(" OR ")))
-                .bind(&member.workspace_id)
-                .bind(&member.member_id)
-                .bind(id)
-                .fetch_optional(&mut *connection)
-                .await
-                .map_err(database_error)?
-                .ok_or_else(errors::not_found)?;
+            sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
+                "SELECT true WHERE {}",
+                clauses.join(" OR ")
+            )))
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(id)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(database_error)?
+            .ok_or_else(errors::not_found)?;
         } else {
             sqlx::query_scalar::<_, i32>(
                 "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"

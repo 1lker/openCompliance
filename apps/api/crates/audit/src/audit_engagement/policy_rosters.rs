@@ -493,11 +493,11 @@ pub(super) async fn selected_for_export(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<Vec<FrozenPolicyRoster>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{FROZEN_ROSTER_SELECT}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2
          ORDER BY r.policy_id, r.revision, r.as_of_on, r.id"
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .fetch_all(connection)
@@ -530,10 +530,10 @@ async fn load_frozen(
     engagement: &AuditEngagement,
     roster_id: i64,
 ) -> Result<Option<FrozenPolicyRoster>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{FROZEN_ROSTER_SELECT}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2 AND r.id = $3"
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(roster_id)

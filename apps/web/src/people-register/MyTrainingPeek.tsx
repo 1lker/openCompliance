@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { formatBytes } from "../evidence-documents/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -17,7 +18,7 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { myTrainingsQuery, peopleKeys } from "./queries";
-import { completeMyTraining, type MyTraining } from "./transport";
+import { completeMyTraining, myTrainingMaterialHref, type MyTraining, type TrainingMaterialFile } from "./transport";
 
 export function renewalText(months: number | null): string {
   if (months === null) return "Once";
@@ -25,7 +26,26 @@ export function renewalText(months: number | null): string {
   return months === 1 ? "Every month" : `Every ${months} months`;
 }
 
-export const materialLabels: Record<MyTraining["materialKind"], string> = { link: "Link", video: "Video" };
+export const materialLabels: Record<MyTraining["materialKind"], string> = { link: "Link", video: "Video", file: "File" };
+
+/** The material as a link: an uploaded file downloads from `fileHref`, any other material opens its site in a new tab. */
+export function MaterialLink({ materialUrl, materialFile, fileHref }: {
+  materialUrl: string | null;
+  materialFile: TrainingMaterialFile | null;
+  fileHref: string;
+}) {
+  if (materialFile) {
+    return (
+      <Text>
+        <Link href={fileHref} download hasUnderline><bdi>{materialFile.fileName}</bdi></Link>
+        {" "}
+        <Text color="secondary">{formatBytes(materialFile.sizeBytes)}</Text>
+      </Text>
+    );
+  }
+  const url = materialUrl ?? "";
+  return <Link href={url} isExternalLink hasUnderline>{materialHost(url)}</Link>;
+}
 
 /**
  * DESIGN.md pattern 4 (work queue): a training assigned to the signed-in member, opened over My work. It names the
@@ -92,13 +112,21 @@ export default function MyTrainingPeek({
       focusKey={focusKey}
       footer={training ? (
         <>
-          <Button
-            label={training.materialKind === "video" ? "Watch training" : "Open training"}
-            variant={open ? "secondary" : "primary"}
-            href={training.materialUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          />
+          {training.materialFile ? (
+            <Button
+              label="Download material"
+              variant={open ? "secondary" : "primary"}
+              href={myTrainingMaterialHref(training.id)}
+            />
+          ) : (
+            <Button
+              label={training.materialKind === "video" ? "Watch training" : "Open training"}
+              variant={open ? "secondary" : "primary"}
+              href={training.materialUrl ?? ""}
+              target="_blank"
+              rel="noopener noreferrer"
+            />
+          )}
           {open && (
             <Button
               label="Mark as completed"
@@ -147,7 +175,8 @@ export default function MyTrainingPeek({
                 <Text>{renewalText(training.renewalMonths)}</Text>
               </MetadataListItem>
               <MetadataListItem label="Material">
-                <Link href={training.materialUrl} isExternalLink hasUnderline>{materialHost(training.materialUrl)}</Link>
+                <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
+                  fileHref={myTrainingMaterialHref(training.id)} />
               </MetadataListItem>
             </Facts>
           </ContentStack>
@@ -158,7 +187,7 @@ export default function MyTrainingPeek({
           )}
           <PeekBlock title="How to complete it">
             <Text color="secondary">
-              Open the training, go through it, then mark it as completed. Your completion is recorded with today&apos;s date.
+              {training.materialFile ? "Download the material" : "Open the training"}, go through it, then mark it as completed. Your completion is recorded with today&apos;s date.
             </Text>
           </PeekBlock>
         </>

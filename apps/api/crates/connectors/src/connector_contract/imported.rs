@@ -2,6 +2,7 @@
 //! transaction without nested savepoints.
 
 use chrono::{DateTime, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, types::Json};
@@ -101,7 +102,11 @@ impl ImportedCheckResult {
     /// The same imported finding always maps to the same check ID.
     pub fn check_id(&self) -> Result<String, serde_json::Error> {
         let digest = Sha256::digest(serde_json::to_vec(&self.document()?)?);
-        Ok(format!("{}-{digest:x}", self.collection.rule.check_prefix))
+        Ok(format!(
+            "{}-{}",
+            self.collection.rule.check_prefix,
+            hex_lower(digest)
+        ))
     }
 }
 

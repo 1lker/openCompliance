@@ -1781,7 +1781,7 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
     let url = std::env::var(DATABASE).unwrap();
     let schema = format!("mig0217_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -1791,7 +1791,9 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -1812,6 +1814,8 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
         ignore_missing: all.ignore_missing,
         locking: all.locking,
         no_tx: all.no_tx,
+        table_name: all.table_name.clone(),
+        create_schemas: all.create_schemas.clone(),
     };
     crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
 
@@ -2239,7 +2243,7 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
 
     drop(f);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2788,7 +2792,7 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
     let url = std::env::var(DATABASE).unwrap();
     let schema = format!("mig0217d_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2798,7 +2802,9 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -2819,6 +2825,8 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
         ignore_missing: all.ignore_missing,
         locking: all.locking,
         no_tx: all.no_tx,
+        table_name: all.table_name.clone(),
+        create_schemas: all.create_schemas.clone(),
     };
     crate::test_support::run_migrations_without_lock_timeout(&pool, &before).await;
 
@@ -3300,7 +3308,7 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
 
     drop(f);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();

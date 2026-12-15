@@ -1,3 +1,4 @@
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -7,6 +8,7 @@ import {
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
   type TrustCenterDocument,
+  type TrustCenterDocumentAccess,
 } from "../types";
 
 type Field = "publicTitle" | "publicSummary";
@@ -19,6 +21,8 @@ interface FieldErrors {
 export interface EditPublishedDocumentInput {
   publicTitle: string;
   publicSummary: string | null;
+  /** Present only when the operator changed who can download the document. */
+  access?: TrustCenterDocumentAccess;
 }
 
 function validatePublicTitle(value: string): string | undefined {
@@ -72,6 +76,7 @@ export default function EditPublishedDocumentDialog({
 }) {
   const [publicTitle, setPublicTitle] = useState(publishedDoc.publicTitle);
   const [publicSummary, setPublicSummary] = useState(publishedDoc.publicSummary ?? "");
+  const [documentAccess, setDocumentAccess] = useState<TrustCenterDocumentAccess>(publishedDoc.access ?? "public");
   const [touchedTitle, setTouchedTitle] = useState(false);
   const [touchedSummary, setTouchedSummary] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -132,6 +137,7 @@ export default function EditPublishedDocumentDialog({
     onSubmit({
       publicTitle: trimmedTitle,
       publicSummary: trimmedSummary || null,
+      ...(documentAccess !== (publishedDoc.access ?? "public") ? { access: documentAccess } : {}),
     });
   }
 
@@ -186,6 +192,19 @@ export default function EditPublishedDocumentDialog({
         }}
         status={errors.publicSummary ? { type: "error", message: errors.publicSummary } : undefined}
       />
+      <RadioList
+        label="Who can download it"
+        value={documentAccess}
+        isDisabled={busy}
+        onChange={(value) => setDocumentAccess(value as TrustCenterDocumentAccess)}
+      >
+        <RadioListItem value="public" label="Anyone" description="Visitors download it straight from the page." />
+        <RadioListItem
+          value="on_request"
+          label="On request"
+          description="Visitors ask for it. Links you already sent keep working until they end."
+        />
+      </RadioList>
     </FormDialog>
   );
 }

@@ -1686,7 +1686,7 @@ pub async fn list(
     };
 
     let sql = build_query_sql(&branches, layout);
-    let mut sql_query = sqlx::query_as::<_, EvidenceCandidate>(&sql)
+    let mut sql_query = sqlx::query_as::<_, EvidenceCandidate>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(&member.workspace_id)
         .bind(i64::from(limit) + 1);
     if let Some(search) = search {

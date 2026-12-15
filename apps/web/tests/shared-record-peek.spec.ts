@@ -470,6 +470,8 @@ const publishedDoc1: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: null,
   withdrawnBy: null,
+  access: "public",
+  downloadCount: 0,
 };
 
 const publishedDoc2: TrustCenterDocument = {
@@ -486,6 +488,8 @@ const publishedDoc2: TrustCenterDocument = {
   status: "withdrawn",
   withdrawnAt: "2026-12-02T14:15:00Z",
   withdrawnBy: priya,
+  access: "public",
+  downloadCount: 0,
 };
 
 async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [publishedDoc1, publishedDoc2]) {
@@ -500,11 +504,17 @@ async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [p
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
+      frameworksEnabled: false,
+      ndaText: null,
+      ndaVersion: null,
+      accessDays: 30,
     },
     documents,
     publishedCount: documents.filter((doc) => doc.status === "published").length,
     withdrawnCount: documents.filter((doc) => doc.status === "withdrawn").length,
     subprocessors: [],
+    frameworks: [],
+    pendingRequestCount: 0,
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
 }
@@ -852,6 +862,8 @@ test.describe("IAN-450 shared record peek contract", () => {
       status: "published",
       withdrawnAt: null,
       withdrawnBy: null,
+      access: "public",
+      downloadCount: 0,
     };
     let docs: TrustCenterDocument[] = [publishedDoc1, secondPublished];
     await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
@@ -867,11 +879,17 @@ test.describe("IAN-450 shared record peek contract", () => {
             subprocessorsEnabled: false,
             updatedAt: null,
             updatedBy: null,
+            frameworksEnabled: false,
+            ndaText: null,
+            ndaVersion: null,
+            accessDays: 30,
           },
           documents: docs,
           publishedCount: docs.filter((doc) => doc.status === "published").length,
           withdrawnCount: docs.filter((doc) => doc.status === "withdrawn").length,
           subprocessors: [],
+          frameworks: [],
+          pendingRequestCount: 0,
         } satisfies TrustCenterOverview,
       }));
     await page.route(`**/api/trust-center/documents/${publishedDoc1.id}/withdraw`, (route) => {
@@ -880,6 +898,8 @@ test.describe("IAN-450 shared record peek contract", () => {
         status: "withdrawn",
         withdrawnAt: "2026-12-06T12:00:00Z",
         withdrawnBy: priya,
+        access: "public",
+        downloadCount: 0,
       };
       docs = docs.map((doc) => (doc.id === publishedDoc1.id ? withdrawn : doc));
       return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -890,6 +910,8 @@ test.describe("IAN-450 shared record peek contract", () => {
         status: "withdrawn",
         withdrawnAt: "2026-12-06T12:05:00Z",
         withdrawnBy: priya,
+        access: "public",
+        downloadCount: 0,
       };
       docs = docs.map((doc) => (doc.id === secondPublished.id ? withdrawn : doc));
       return route.fulfill({ status: 200, json: { access: operator, document: withdrawn } });
@@ -940,6 +962,8 @@ test.describe("IAN-450 shared record peek contract", () => {
       status: "published",
       withdrawnAt: null,
       withdrawnBy: null,
+      access: "public",
+      downloadCount: 0,
     };
     await mockTrustCenter(page, [publishedDoc1, secondPublished]);
 

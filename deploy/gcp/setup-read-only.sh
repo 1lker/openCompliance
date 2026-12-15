@@ -59,7 +59,8 @@ TOKEN_ROLE="roles/iam.serviceAccountTokenCreator"
 # Base APIs the connector calls, including the four APIs required by the critical exposure tests
 # (Cloud Run Admin, Cloud Functions, Cloud KMS, and BigQuery) in every project read so those tests
 # do not report insufficient evidence. Workload and paid APIs (Compute Engine, App Engine, GKE,
-# OS Config, Backup and DR, Security Command Center, Web Security Scanner) are left as they are:
+# OS Config, Backup and DR, Security Command Center and its Security Center Management API, Web
+# Security Scanner) are left as they are:
 # enabling Compute Engine creates the default network in a project that has none, and enabling
 # paid services can incur charges.
 APIS=(
@@ -80,6 +81,9 @@ APIS=(
   cloudkms.googleapis.com
   # BigQuery API: needed by google-cloud.bq-dataset-not-public to list datasets and read dataset ACLs.
   bigquery.googleapis.com
+  # Essential Contacts API (no charge): needed by google-cloud.essential-contacts-security to read
+  # the security contacts Google resolves for the project, its folders and its organization.
+  essentialcontacts.googleapis.com
 )
 PROJECT_APIS=(
   serviceusage.googleapis.com
@@ -96,6 +100,9 @@ PROJECT_APIS=(
   cloudkms.googleapis.com
   # BigQuery API: needed by google-cloud.bq-dataset-not-public to list datasets and read dataset ACLs.
   bigquery.googleapis.com
+  # Essential Contacts API (no charge): needed by google-cloud.essential-contacts-security to read
+  # the security contacts Google resolves for the project, its folders and its organization.
+  essentialcontacts.googleapis.com
 )
 
 projects=""

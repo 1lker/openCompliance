@@ -168,7 +168,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
     let admin_pool = crate::test_support::connect_test_pool(&url).await;
     let token = access::random_token().unwrap();
     let schema = format!("ops_health_{}", &token[..16]);
-    sqlx::query(&format!(r#"CREATE SCHEMA "{schema}""#))
+    sqlx::query(sqlx::AssertSqlSafe(format!(r#"CREATE SCHEMA "{schema}""#)))
         .execute(&admin_pool)
         .await
         .unwrap();
@@ -223,8 +223,8 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
                 .next()
                 .expect("at least one embedded migration");
             let mut conn = schema_pool.acquire().await.unwrap();
-            conn.ensure_migrations_table().await.unwrap();
-            conn.apply(first).await.unwrap();
+            conn.ensure_migrations_table(&open_compliance_migrations::MIGRATOR.table_name).await.unwrap();
+            conn.apply(&open_compliance_migrations::MIGRATOR.table_name, first).await.unwrap();
         }
         let (status, _, body) = get_health(&app_with_store, "/api/health/ready").await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -412,10 +412,12 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
     .await;
 
     schema_pool.close().await;
-    sqlx::query(&format!(r#"DROP SCHEMA IF EXISTS "{schema}" CASCADE"#))
-        .execute(&admin_pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"DROP SCHEMA IF EXISTS "{schema}" CASCADE"#
+    )))
+    .execute(&admin_pool)
+    .await
+    .unwrap();
     if let Err(payload) = outcome {
         std::panic::resume_unwind(payload);
     }
@@ -762,6 +764,28 @@ fn nginx_template_hardens_tls_headers_and_callback_error_log() {
         configured_headers,
         vec!["strict-transport-security"],
         "nginx template must only add Strict-Transport-Security"
+    );
+
+    // Compression covers the hashed build files only, never API responses (BREACH).
+    let gzip_on: Vec<usize> = template
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.trim() == "gzip on;")
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(
+        gzip_on.len(),
+        1,
+        "nginx template must enable gzip exactly once"
+    );
+    let assets_location = template
+        .lines()
+        .position(|line| line.trim() == "location /assets/ {")
+        .expect("nginx template compresses the /assets/ location");
+    assert_eq!(
+        gzip_on[0],
+        assets_location + 1,
+        "gzip must be enabled only inside location /assets/"
     );
 
     // Callback error-log suppression must cover OIDC, Google Workspace, and Slack callbacks.

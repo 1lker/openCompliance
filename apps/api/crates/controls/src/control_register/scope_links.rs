@@ -113,11 +113,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut links = sqlx::query_as::<_, ScopeAssignment>(&format!(
+    let mut links = sqlx::query_as::<_, ScopeAssignment>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM control_scope_links link {JOIN}
          WHERE link.workspace_id=$1 AND link.control_id=$2 AND ($3::bigint IS NULL OR link.id < $3)
          ORDER BY link.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -166,10 +166,10 @@ pub async fn attach(
     require_control(&mut tx, &member, id, true).await?;
     require_not_retired(&mut tx, &member, id).await?;
     lock_active_entry(&mut tx, &member, entry_id).await?;
-    let existing = sqlx::query_as::<_, ScopeAssignment>(&format!(
+    let existing = sqlx::query_as::<_, ScopeAssignment>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM control_scope_links link {JOIN}
          WHERE link.workspace_id=$1 AND link.control_id=$2 AND link.control_revision=$3 AND link.scope_entry_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.expected_revision)
@@ -184,12 +184,12 @@ pub async fn attach(
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        let link = sqlx::query_as(&format!(
+        let link = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH added AS (
                 INSERT INTO control_scope_links (workspace_id,control_id,control_revision,scope_entry_id,linked_by_member_id)
                 VALUES ($1,$2,$3,$4,$5) RETURNING *
              ) SELECT {FIELDS} FROM added link {JOIN}"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.expected_revision)
@@ -236,13 +236,13 @@ pub async fn remove(
     let id = positive_id(&id)?;
     let link_id = positive_id(&link_id)?;
     require_active_control(&mut tx, &member, id).await?;
-    let link = sqlx::query_as::<_, ScopeAssignment>(&format!(
+    let link = sqlx::query_as::<_, ScopeAssignment>(sqlx::AssertSqlSafe(format!(
         "WITH removed AS (
             DELETE FROM control_scope_links
             WHERE workspace_id = $1 AND control_id = $2 AND id = $3
             RETURNING *
          ) SELECT {FIELDS} FROM removed link {JOIN}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(link_id)

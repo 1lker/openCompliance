@@ -5078,6 +5078,525 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/audit-engagements/{id}/populations": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "listAuditEngagementPopulations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Populations of the engagement, newest first; the audit team sees released ones only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementPopulations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "generateAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneratePopulation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Population generated and frozen as a new version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, source or control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or source unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "getAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "path",
+            "description": "`nextAfter` from the preceding page.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The population, a page of its rows, and every draw",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}/draws": {
+      "post": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "drawAuditEngagementSamples",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawSamples"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Samples drawn and recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid method, size, seed or rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the audit team draws samples; origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fewer rows are left to sample than requested, or a row is already sampled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}/export": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "exportAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row as CSV, with the draw that sampled it",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}/release": {
+      "post": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "releaseAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleasePopulation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Population released to the audit team (or already released)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/processing-activity-exports": {
       "get": {
         "tags": [
@@ -16585,7 +17104,7 @@
             }
           },
           "409": {
-            "description": "A run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "A run is already in progress (google_cloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -18005,7 +18524,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -18077,7 +18596,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -18149,7 +18668,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -18241,7 +18760,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -18343,7 +18862,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -57523,6 +58042,181 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/training-files": {
+      "post": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "uploadTrainingMaterial",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingMaterialFile"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "File stored; name it as materialFileId when creating or editing a training",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingMaterialFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, a file name with control or bidirectional characters, or an empty file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not one training material may be, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "File could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/trainings": {
       "get": {
         "tags": [
@@ -58114,6 +58808,103 @@
           },
           "500": {
             "description": "Completion could not be withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/trainings/{id}/material": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "downloadTrainingMaterial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The uploaded material as an attachment, never rendered inline",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Training, or its material file, unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -59247,6 +60038,335 @@
           },
           "500": {
             "description": "Trust Center could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access-requests": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "requestTrustCenterAccess",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Request received. A repeated request from an address that already waits adds the documents to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestReceived"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or a named document is not published on request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trust Center not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests are waiting or arrived in the last hour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access/{token}": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "getTrustCenterAccessGrant",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Access link token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The documents the link opens, and the confidentiality terms to accept first when they apply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAccessGrant"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link was revoked or its access has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access/{token}/accept": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "acceptTrustCenterAccessTerms",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Access link token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptAccessTerms"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Terms accepted with the typed name and time; the documents can be downloaded. Accepting again keeps the first acceptance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicAccessGrant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid acceptance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The terms shown are not the version of this grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link was revoked or its access has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/access/{token}/documents/{id}/download": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "downloadTrustCenterGrantedDocument",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Access link token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Trust Center publication ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version pinned at approval, verified against its digest; the download is recorded",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The confidentiality terms must be accepted first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link, or the document is not part of this grant or was withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link was revoked or its access has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match the digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -63059,6 +64179,103 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/trainings/{id}/material": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "operationId": "downloadMyTrainingMaterial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Training ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The uploaded material of a training assigned to the signed-in member, as an attachment",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid training ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such training with a material file is assigned to the signed-in member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/trust-center": {
       "get": {
         "tags": [
@@ -63108,6 +64325,465 @@
           },
           "500": {
             "description": "Trust Center could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "listTrustCenterAccessRequests",
+        "responses": {
+          "200": {
+            "description": "Every waiting access request, then the most recent decided ones, with the documents each names and their downloads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterAccessRequestList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/{id}/approve": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "approveTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request approved; the documents' current versions are pinned and the link is returned once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request was already decided, or none of its documents is still published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The approval could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/{id}/decline": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "declineTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request declined and recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request was already decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/{id}/link": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "reissueTrustCenterAccessLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A new link replaces the earlier one, which stops working; it is returned once and keeps the same end date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request is not approved, or its access has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The new link could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/access-requests/{id}/revoke": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "revokeTrustCenterAccessRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Access ended at once; the link stops working and the record, its acceptance and downloads stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request was not approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revocation could not be stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -69657,6 +71333,26 @@
   },
   "components": {
     "schemas": {
+      "AcceptAccessTerms": {
+        "type": "object",
+        "description": "Request body to accept the confidentiality terms behind an access link.",
+        "required": [
+          "name",
+          "ndaVersion"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full name typed as acceptance, up to 160 characters."
+          },
+          "ndaVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Version of the terms shown; refused when it is not the version of this grant."
+          }
+        },
+        "additionalProperties": false
+      },
       "AcceptDataSubjectRequest": {
         "type": "object",
         "description": "Request body for `POST /api/data-subject-requests/{id}/accept`.",
@@ -69829,6 +71525,112 @@
             "description": "Always `access_ended`."
           }
         }
+      },
+      "AccessRequestAction": {
+        "type": "object",
+        "description": "Request body to revoke an approved request or to issue it a new link.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccessRequestDecision": {
+        "type": "object",
+        "description": "Response after an operator decision. `accessUrl` is present once, after an approval or a new\nlink: only its digest is stored, so it cannot be read again.",
+        "required": [
+          "access",
+          "request"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accessUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request": {
+            "$ref": "#/components/schemas/TrustCenterAccessRequest"
+          }
+        }
+      },
+      "AccessRequestDocument": {
+        "type": "object",
+        "description": "One document named by an access request, as operators see it.",
+        "required": [
+          "id",
+          "title",
+          "documentVersion",
+          "published",
+          "downloadCount",
+          "lastDownloadedAt"
+        ],
+        "properties": {
+          "documentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Evidence document version the grant opens; null until approval or when the document was\nwithdrawn before approval."
+          },
+          "downloadCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "description": "Trust Center publication ID."
+          },
+          "lastDownloadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether the publication is still on the Trust Center."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessRequestReceived": {
+        "type": "object",
+        "description": "Response to a visitor's request. The same answer is given whether the address already had a\nwaiting request or not.",
+        "required": [
+          "received"
+        ],
+        "properties": {
+          "received": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccessRequestStatus": {
+        "type": "string",
+        "description": "Where an access request stands. `expired` is an approved request whose end has passed.",
+        "enum": [
+          "pending",
+          "approved",
+          "expired",
+          "declined",
+          "revoked"
+        ]
       },
       "AccessReview": {
         "type": "object",
@@ -72394,6 +74196,31 @@
           },
           "source": {
             "$ref": "#/components/schemas/VulnerabilityImportSource"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApproveAccessRequest": {
+        "type": "object",
+        "description": "Request body to approve a waiting access request.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days the link stays open, 1 to 365; defaults to the Trust Center setting."
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -84319,6 +86146,45 @@
           }
         }
       },
+      "CreateAccessRequest": {
+        "type": "object",
+        "description": "Request body a visitor sends to ask for documents shared on request.",
+        "required": [
+          "name",
+          "email",
+          "organisation",
+          "documentIds"
+        ],
+        "properties": {
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Trust Center publication IDs, 1 to 50, each published on request."
+          },
+          "email": {
+            "type": "string",
+            "description": "Work email the link is sent to."
+          },
+          "name": {
+            "type": "string",
+            "description": "Requester's name, up to 160 characters."
+          },
+          "organisation": {
+            "type": "string",
+            "description": "Requester's organisation, up to 160 characters."
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the documents are needed, up to 2,000 characters."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateAiAssistantToken": {
         "type": "object",
         "required": [
@@ -86475,7 +88341,6 @@
           "requestId",
           "title",
           "materialKind",
-          "materialUrl",
           "dueDays",
           "audience"
         ],
@@ -86494,12 +88359,22 @@
             "format": "int32",
             "description": "1 to 365."
           },
+          "materialFileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A file stored with `uploadTrainingMaterial`, for the `file` kind only."
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string",
-            "description": "An `https://` (or `http://`) address of the material."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` (or `http://`) address of the material; leave out for a file."
           },
           "memberId": {
             "type": "string"
@@ -89305,6 +91180,30 @@
             "format": "date"
           }
         }
+      },
+      "DeclineAccessRequest": {
+        "type": "object",
+        "description": "Request body to decline a waiting access request.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Note kept with the decision, up to 2,000 characters. It is not sent to the requester."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DeelAssessment": {
         "type": "object",
@@ -93715,6 +95614,80 @@
           "not_configured"
         ]
       },
+      "DrawMethod": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "random"
+        ]
+      },
+      "DrawResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "population",
+          "draw"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "draw": {
+            "$ref": "#/components/schemas/PopulationDraw"
+          },
+          "population": {
+            "$ref": "#/components/schemas/PopulationSummary"
+          }
+        }
+      },
+      "DrawSamples": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "method"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/DrawMethod"
+          },
+          "ordinals": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "For a manual pick: the ordinals of the rows.",
+            "maxItems": 1000
+          },
+          "seed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a random draw: the seed. One is chosen at random when left out."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "For a random draw: how many rows to draw.",
+            "minimum": 0
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DsrActorBinding": {
         "type": "object",
         "required": [
@@ -95326,6 +97299,33 @@
           }
         }
       },
+      "EngagementPopulations": {
+        "type": "object",
+        "required": [
+          "access",
+          "populations",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "populations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationSummary"
+            },
+            "description": "Newest first. The audit team sees released populations only."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationSource"
+            },
+            "description": "What the operator can generate from; empty for the audit team."
+          }
+        }
+      },
       "EngagementProcessingExport": {
         "type": "object",
         "description": "A saved Article 30 export selected for an audit engagement.",
@@ -96366,6 +98366,7 @@
           "acceptance_pending",
           "acceptance_withdrawn",
           "access_ended",
+          "access_request_decided",
           "access_review_account_not_revoked",
           "access_review_completed",
           "access_review_not_ready",
@@ -96450,6 +98451,7 @@
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",
+          "control_not_in_engagement",
           "control_retired",
           "control_unchanged",
           "corrective_action_required",
@@ -96549,6 +98551,7 @@
           "evidence_submission_unchanged",
           "evidence_tombstoned",
           "evidence_unavailable",
+          "example_read_only",
           "example_roster_member",
           "exception_already_decided",
           "exception_already_exists",
@@ -96792,6 +98795,7 @@
           "mongodb_atlas_run_unavailable",
           "mongodb_atlas_seal_unavailable",
           "mongodb_atlas_unavailable",
+          "nda_acceptance_required",
           "netlify_run_in_progress",
           "no_access_window",
           "no_domain_listed",
@@ -96846,6 +98850,8 @@
           "policy_revision_digest_mismatch",
           "policy_revision_not_in_force",
           "policy_revision_unavailable",
+          "population_period_not_started",
+          "population_too_large",
           "prompt_required",
           "prowler_account_locked",
           "prowler_account_managed_by_aws_connector",
@@ -96940,6 +98946,7 @@
           "rule_id_taken",
           "run_in_progress",
           "same_person_effectiveness_review",
+          "sample_too_large",
           "scanner_name_required",
           "scope_entry_in_scope",
           "scope_entry_not_in_scope",
@@ -96997,10 +99004,13 @@
           "training_audience_empty",
           "training_audience_unknown",
           "training_completion_date_invalid",
+          "training_material_file_unknown",
           "training_material_url_invalid",
           "training_title_taken",
           "transfer_safeguard_requires_transfers",
           "treatment_not_accept",
+          "trust_center_access_expired",
+          "trust_center_access_revoked",
           "unattended_not_set_up",
           "unclosed_quote",
           "unknown_custom_rule",
@@ -99272,7 +101282,8 @@
         "type": "object",
         "required": [
           "workspaceId",
-          "members"
+          "members",
+          "readOnly"
         ],
         "properties": {
           "members": {
@@ -99280,6 +101291,10 @@
             "items": {
               "$ref": "#/components/schemas/RosterMember"
             }
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "The example is served to the public: it refuses every change except a role switch and\nsign-out, with `example_read_only`."
           },
           "workspaceId": {
             "type": "string"
@@ -101194,6 +103209,15 @@
           }
         }
       },
+      "GapState": {
+        "type": "string",
+        "enum": [
+          "incomplete",
+          "not_collected",
+          "not_connected",
+          "evidence_unavailable"
+        ]
+      },
       "GapView": {
         "type": "object",
         "required": [
@@ -101247,6 +103271,40 @@
             }
           }
         ]
+      },
+      "GeneratePopulation": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "kind"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An engagement control the population tests."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PopulationKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub repository, for pull request populations."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "GitHubAppManifest": {
         "type": "object",
@@ -104026,6 +106084,50 @@
           },
           "reach": {
             "$ref": "#/components/schemas/Reach"
+          }
+        }
+      },
+      "GrantedDocument": {
+        "type": "object",
+        "description": "One document a grant opens, as the requester sees it.",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "downloadPath"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "downloadPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Download path; null until the confidentiality terms are accepted."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -121075,6 +123177,7 @@
           "description",
           "materialKind",
           "materialUrl",
+          "materialFile",
           "renewalMonths",
           "state",
           "dueOn",
@@ -121104,11 +123207,25 @@
           "id": {
             "type": "string"
           },
+          "materialFile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMaterialFile",
+                "description": "The uploaded material, downloaded from `/api/trainings/{id}/material`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "renewalMonths": {
             "type": [
@@ -131462,6 +133579,336 @@
         },
         "additionalProperties": false
       },
+      "PopulationCompleteness": {
+        "type": "string",
+        "description": "Whether the population can be shown to hold every item of its kind in the period.",
+        "enum": [
+          "complete",
+          "incomplete",
+          "unverified"
+        ]
+      },
+      "PopulationDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "population",
+          "rows",
+          "nextAfter",
+          "draws"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "draws": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationDraw"
+            },
+            "description": "Oldest first."
+          },
+          "nextAfter": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Pass as `after` for the next page."
+          },
+          "population": {
+            "$ref": "#/components/schemas/PopulationSummary"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationRow"
+            },
+            "description": "Up to 500 rows in population order, from `after`."
+          }
+        }
+      },
+      "PopulationDraw": {
+        "type": "object",
+        "required": [
+          "id",
+          "method",
+          "seed",
+          "algorithm",
+          "populationDigest",
+          "size",
+          "drawnBy",
+          "drawnAt",
+          "ordinals"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "drawnBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/DrawMethod"
+          },
+          "ordinals": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The ordinals the draw sampled, ascending."
+          },
+          "populationDigest": {
+            "type": "string"
+          },
+          "seed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PopulationGap": {
+        "type": "object",
+        "description": "An interval of the period the source did not cover.",
+        "required": [
+          "from",
+          "until",
+          "state"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/GapState"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PopulationKind": {
+        "type": "string",
+        "enum": [
+          "github_merged_pull_requests",
+          "people_joined",
+          "people_left"
+        ]
+      },
+      "PopulationResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "population"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "population": {
+            "$ref": "#/components/schemas/PopulationSummary"
+          }
+        }
+      },
+      "PopulationRow": {
+        "type": "object",
+        "required": [
+          "ordinal",
+          "itemKey",
+          "label",
+          "occurredAt",
+          "facts",
+          "drawId"
+        ],
+        "properties": {
+          "drawId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The draw that sampled this row, if one did."
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/SampleEvidence",
+            "description": "For a sampled row, whether its evidence is held."
+          },
+          "facts": {
+            "type": "object"
+          },
+          "itemKey": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based position in the population (oldest first)."
+          }
+        }
+      },
+      "PopulationSource": {
+        "type": "object",
+        "description": "A source the operator can build a population from.",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PopulationKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": "string",
+            "description": "The GitHub repository, for pull request populations."
+          }
+        }
+      },
+      "PopulationSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "sourceLabel",
+          "controlId",
+          "controlTitle",
+          "version",
+          "latest",
+          "periodFrom",
+          "periodUntil",
+          "rule",
+          "rowCount",
+          "digest",
+          "completeness",
+          "gaps",
+          "generatedBy",
+          "generatedAt",
+          "releasedAt",
+          "sampleCount",
+          "outstandingSamples"
+        ],
+        "properties": {
+          "completeness": {
+            "$ref": "#/components/schemas/PopulationCompleteness"
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The engagement control this population tests, if the operator named one."
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "digest": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationGap"
+            }
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "generatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PopulationKind"
+          },
+          "latest": {
+            "type": "boolean",
+            "description": "Whether no newer version of this population exists."
+          },
+          "outstandingSamples": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sampled rows whose evidence the product does not hold yet."
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the operator released it to the audit team."
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "sampleCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows the audit team has sampled."
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Preset": {
         "type": "string",
         "description": "A named set of capabilities an internal member holds. A member may hold several.",
@@ -133945,6 +136392,79 @@
           }
         }
       },
+      "PublicAccessGrant": {
+        "type": "object",
+        "description": "What an access link opens.",
+        "required": [
+          "slug",
+          "title",
+          "requesterName",
+          "organisation",
+          "expiresAt",
+          "ndaText",
+          "ndaVersion",
+          "ndaAcceptedAt",
+          "documents"
+        ],
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrantedDocument"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ndaAcceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ndaText": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Confidentiality terms to accept before downloading; null when none apply."
+          },
+          "ndaVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "requesterName": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Trust Center heading."
+          }
+        }
+      },
+      "PublicFramework": {
+        "type": "object",
+        "description": "One active framework as the public page names it.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "PublicSubprocessor": {
         "type": "object",
         "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
@@ -133975,7 +136495,9 @@
           "updatedAt",
           "documents",
           "subprocessorsEnabled",
-          "subprocessors"
+          "subprocessors",
+          "frameworks",
+          "ndaRequired"
         ],
         "properties": {
           "documents": {
@@ -133983,6 +136505,17 @@
             "items": {
               "$ref": "#/components/schemas/PublicTrustCenterDocument"
             }
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFramework"
+            },
+            "description": "Active frameworks, listed only when the workspace chose to show them."
+          },
+          "ndaRequired": {
+            "type": "boolean",
+            "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
           },
           "slug": {
             "type": "string"
@@ -134025,14 +136558,22 @@
           "contentType",
           "sizeBytes",
           "publishedAt",
+          "access",
           "downloadPath"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TrustCenterDocumentAccess"
+          },
           "contentType": {
             "type": "string"
           },
           "downloadPath": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Anonymous download path; null for a document shared on request."
           },
           "fileName": {
             "type": "string"
@@ -134105,6 +136646,10 @@
           "documentId"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TrustCenterDocumentAccess",
+            "description": "Who may download it; defaults to anyone."
+          },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
             "description": "Explicit operator acknowledgement required before publishing an `internal`, `confidential`,\nor `restricted` evidence document publicly on the Trust Center."
@@ -137392,6 +139937,22 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReleasePopulation": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -144655,6 +147216,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "SampleEvidence": {
+        "type": "string",
+        "description": "Whether the product holds the evidence for a sampled row.",
+        "enum": [
+          "held",
+          "outstanding"
+        ]
       },
       "SaveVendorQuestionnaireDraft": {
         "type": "object",
@@ -153856,6 +156425,7 @@
           "description",
           "materialKind",
           "materialUrl",
+          "materialFile",
           "dueDays",
           "renewalMonths",
           "createdBy",
@@ -153892,11 +156462,26 @@
           "id": {
             "type": "string"
           },
+          "materialFile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrainingMaterialFile",
+                "description": "The uploaded material; null when the material is a link or a video address."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The material's address; null when the material is an uploaded file."
           },
           "renewalMonths": {
             "type": [
@@ -154113,11 +156698,23 @@
         "description": "The trainings of the workspace, newest first.",
         "required": [
           "access",
-          "trainings"
+          "trainings",
+          "fileLimits"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "fileLimits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentLimits",
+                "description": "What a material file may be; null when private document storage is not set up, so only\nlinks and video addresses can be used."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "trainings": {
             "type": "array",
@@ -154127,12 +156724,43 @@
           }
         }
       },
+      "TrainingMaterialFile": {
+        "type": "object",
+        "description": "A training material file stored in private document storage.",
+        "required": [
+          "id",
+          "fileName",
+          "sizeBytes",
+          "contentType",
+          "uploadedAt"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "TrainingMaterialKind": {
         "type": "string",
         "description": "Where a training's material is.",
         "enum": [
           "link",
-          "video"
+          "video",
+          "file"
         ]
       },
       "TrainingPersonStatus": {
@@ -154356,6 +156984,177 @@
           }
         }
       },
+      "TrustCenterAccessRequest": {
+        "type": "object",
+        "description": "An access request as operators see it.",
+        "required": [
+          "id",
+          "requesterName",
+          "requesterEmail",
+          "organisation",
+          "purpose",
+          "status",
+          "requestedAt",
+          "decidedAt",
+          "decidedBy",
+          "declineReason",
+          "expiresAt",
+          "linkIssuedAt",
+          "ndaVersion",
+          "ndaAcceptedAt",
+          "ndaAcceptedName",
+          "revokedAt",
+          "revokedBy",
+          "documents",
+          "downloadCount",
+          "lastDownloadedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "declineReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessRequestDocument"
+            }
+          },
+          "downloadCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastDownloadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "linkIssuedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the current link was issued."
+          },
+          "ndaAcceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ndaAcceptedName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name the requester typed when accepting the terms."
+          },
+          "ndaVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Version of the confidentiality terms the requester must accept; null when none applied."
+          },
+          "organisation": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requesterEmail": {
+            "type": "string"
+          },
+          "requesterName": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccessRequestStatus"
+          }
+        }
+      },
+      "TrustCenterAccessRequestList": {
+        "type": "object",
+        "description": "Access requests of the workspace: every waiting one, then the most recent others.",
+        "required": [
+          "access",
+          "requests",
+          "pendingCount"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterAccessRequest"
+            }
+          }
+        }
+      },
       "TrustCenterDocument": {
         "type": "object",
         "description": "One Trust Center disclosure record for an evidence document version, as operators see it.",
@@ -154370,6 +157169,8 @@
           "digest",
           "publicTitle",
           "publicSummary",
+          "access",
+          "downloadCount",
           "status",
           "publishedAt",
           "publishedBy",
@@ -154377,6 +157178,9 @@
           "withdrawnBy"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TrustCenterDocumentAccess"
+          },
           "contentType": {
             "type": "string"
           },
@@ -154393,6 +157197,11 @@
           "documentVersion": {
             "type": "integer",
             "format": "int32"
+          },
+          "downloadCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Downloads recorded since publication, anonymous and through access requests."
           },
           "fileName": {
             "type": "string"
@@ -154459,6 +157268,14 @@
           }
         }
       },
+      "TrustCenterDocumentAccess": {
+        "type": "string",
+        "description": "Who may download a published Trust Center document.",
+        "enum": [
+          "public",
+          "on_request"
+        ]
+      },
       "TrustCenterDocumentChangedField": {
         "type": "string",
         "enum": [
@@ -154501,7 +157318,9 @@
           "documents",
           "publishedCount",
           "withdrawnCount",
-          "subprocessors"
+          "subprocessors",
+          "frameworks",
+          "pendingRequestCount"
         ],
         "properties": {
           "access": {
@@ -154515,6 +157334,18 @@
             "items": {
               "$ref": "#/components/schemas/TrustCenterDocument"
             }
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicFramework"
+            },
+            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on."
+          },
+          "pendingRequestCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Access requests waiting for a decision."
           },
           "publishedCount": {
             "type": "integer",
@@ -154544,10 +157375,38 @@
           "title",
           "summary",
           "subprocessorsEnabled",
+          "frameworksEnabled",
+          "ndaText",
+          "ndaVersion",
+          "accessDays",
           "updatedAt",
           "updatedBy"
         ],
         "properties": {
+          "accessDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days an approved access request stays open, unless the approver picks another length."
+          },
+          "frameworksEnabled": {
+            "type": "boolean",
+            "description": "Whether the public page lists the workspace's active frameworks."
+          },
+          "ndaText": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Confidentiality terms a visitor accepts before opening documents shared on request."
+          },
+          "ndaVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Version of `ndaText`; it goes up each time the text changes."
+          },
           "publicUrl": {
             "type": "string",
             "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
@@ -155685,7 +158544,6 @@
           "memberId",
           "title",
           "materialKind",
-          "materialUrl",
           "dueDays",
           "audience"
         ],
@@ -155703,11 +158561,20 @@
             "type": "integer",
             "format": "int32"
           },
+          "materialFileId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "materialKind": {
             "$ref": "#/components/schemas/TrainingMaterialKind"
           },
           "materialUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "memberId": {
             "type": "string"
@@ -155736,6 +158603,17 @@
           "memberId"
         ],
         "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrustCenterDocumentAccess",
+                "description": "Who may download it; omitted preserves the current choice."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
             "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
@@ -155780,8 +158658,30 @@
           "subprocessorsEnabled"
         ],
         "properties": {
+          "accessDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days an approved request stays open by default, 1 to 365; omitted preserves the current length."
+          },
+          "frameworksEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
+          },
           "memberId": {
             "type": "string"
+          },
+          "ndaText": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted\npreserves them. A changed text becomes a new version."
           },
           "subprocessorsEnabled": {
             "type": "boolean"

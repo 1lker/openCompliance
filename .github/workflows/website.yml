@@ -1,6 +1,6 @@
 name: Website
 # Builds the public website in website/ and checks titles, descriptions, links and images.
-# Vercel deploys it; this keeps a broken page out of main.
+# Vercel deploys main only, and only when website/ changed (Ignored Build Step); this keeps a broken page out of main.
 on:
   pull_request:
     paths:

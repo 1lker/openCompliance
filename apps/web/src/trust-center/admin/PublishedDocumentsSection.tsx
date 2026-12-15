@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../../api";
 import { DateText } from "../../ui/DateText";
 import { ContentStack, InlineFacts, RegisterTable, RowSummary, ViewTabs } from "../../ui/layout";
-import { NotSetUp } from "../../ui/NotSetUp";
+import { ServerCapabilityNotSetUp } from "../../server-setup/ServerCapabilityNotSetUp";
 import { Region } from "../../ui/Region";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import type { TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
@@ -88,9 +88,11 @@ export default function PublishedDocumentsSection({
         meta={(
           <InlineFacts
             items={[
+              ...(item.access === "on_request" ? ["On request"] : []),
               <bdi>{item.fileName}</bdi>,
               `Version ${item.documentVersion}`,
               <>Published <DateText value={item.publishedAt} /></>,
+              ...(item.downloadCount > 0 ? [`${item.downloadCount} ${item.downloadCount === 1 ? "download" : "downloads"}`] : []),
             ]}
           />
         )}
@@ -119,8 +121,8 @@ export default function PublishedDocumentsSection({
     <Region title="Published documents">
       <ContentStack>
         {!documentStorageAvailable && (
-          <NotSetUp
-            capability="Document storage"
+          <ServerCapabilityNotSetUp
+            capability="document-storage"
             consequence="Evidence documents cannot be published to the Trust Center until private document storage is configured."
             access={access}
             headingLevel={3}

@@ -17,6 +17,7 @@ import { views } from "../workspace-nav";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
 import { workspaceHref } from "../routes/paths";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -372,12 +373,15 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       )}
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
-          <Text>Everything this workspace needs is working. Capture a pull request to record your first check.</Text>
+          <Text>Everything this workspace needs is working. Connect GitHub and run its tests to record your first check.</Text>
           <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (
-        <Text>Ask your server administrator to enable the GitHub connector, then run the setup check again. After that, capture a pull request to record your first check.</Text>
+        <>
+          <Text>GitHub is not turned on on this server yet. Its page lists the steps to turn it on. Then run the setup check again.</Text>
+          <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
+        </>
       )}
     </Region>
   );
@@ -449,7 +453,7 @@ function FullCheckContent({
               key={group.title}
               title={group.title}
               level={3}
-              actions={<Link href={views.connectors.href}>Manage connectors</Link>}
+              actions={<ActionLink href={views.connectors.href} label="Manage connectors" />}
             >
               <Rows aria-label="Connectors items">
                 {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
@@ -584,7 +588,7 @@ export default function SetupCheck({
           <>
             <Button
               label={showFullCheck ? "Hide full check" : "Show full check"}
-              variant="ghost"
+              variant="secondary"
               isDisabled={!shown}
               aria-expanded={showFullCheck}
               aria-controls={showFullCheck ? fullCheckId : undefined}
@@ -608,7 +612,7 @@ export default function SetupCheck({
                   ? [{
                     label: "Connectors",
                     value: (
-                      <Link href={views.connectors.href}>
+                      <Link href={views.connectors.href} hasUnderline>
                         {connectorSummary(shown.probes)}
                       </Link>
                     ),

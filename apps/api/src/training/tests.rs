@@ -729,3 +729,5 @@ async fn fixture_in_other_workspace(fixture: &Fixture) -> String {
     )
     .await
 }
+
+mod material;

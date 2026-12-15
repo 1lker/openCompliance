@@ -282,7 +282,7 @@ pub async fn schedule(
     id: i64,
     window: Option<Extension<DueSoonWindow>>,
 ) -> Result<ControlReviewSchedule, AppError> {
-    sqlx::query_as(&schedule_sql())
+    sqlx::query_as(sqlx::AssertSqlSafe(&(schedule_sql())[..]))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(window.map(|Extension(window)| i32::from(window.days())))
@@ -310,9 +310,9 @@ pub async fn read(
     control: i64,
     id: i64,
 ) -> Result<ControlReview, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REVIEW_FIELDS} WHERE review.workspace_id=$1 AND review.control_id=$2 AND review.id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(control)
     .bind(id)
@@ -572,11 +572,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let schedule = schedule(&mut tx, &member, id, window).await?;
-    let mut reviews = sqlx::query_as::<_, ControlReview>(&format!(
+    let mut reviews = sqlx::query_as::<_, ControlReview>(sqlx::AssertSqlSafe(format!(
         "{REVIEW_FIELDS}
          WHERE review.workspace_id=$1 AND review.control_id=$2 AND ($3::bigint IS NULL OR review.id<$3)
          ORDER BY review.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)

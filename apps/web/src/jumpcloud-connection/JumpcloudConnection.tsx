@@ -57,6 +57,7 @@ import {
   type JumpcloudRunFailure,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const JUMPCLOUD_MARK = { kind: "connector", id: "jumpcloud" } as const;
 
@@ -763,7 +764,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         <Region
           title="Managed computers"
           description="Managed macOS, Windows and Linux computers evaluated for full-disk encryption (sleeping laptops stay in scope). Check-in age window and excluded systems come from Disk encryption Settings."
-          actions={<Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>}
+          actions={<ActionLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} label="Disk encryption Settings" />}
         >
           {systemsUnreadable && diskEncryptionInScope.length === 0 ? (
             <Text color="secondary">

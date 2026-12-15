@@ -195,11 +195,11 @@ async fn seed_expired_exception(
 /// Moves today's digest claim and delivery dedupe keys to an earlier day so a subsequent
 /// `prepare_digests` call simulates the next daily digest run in the same workspace.
 async fn advance_digest_day(pool: &PgPool, workspace: &str, step: i32) {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE notification_digests
          SET digest_on = digest_on - $2
          WHERE workspace_id = $1 AND digest_on = {TODAY_UTC}"
-    ))
+    )))
     .bind(workspace)
     .bind(step)
     .execute(pool)

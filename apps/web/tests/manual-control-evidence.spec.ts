@@ -221,7 +221,7 @@ test("requires an explicit reload and fresh entry when the control revision chan
   let form = await fillForm(page);
   await form.getByRole("button", { name: "Save manual evidence" }).click();
   const section = page.getByRole("region", { name: "Manual evidence", exact: true });
-  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed" })).toBeVisible();
   await expect(form).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Record manual evidence", exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(1);
