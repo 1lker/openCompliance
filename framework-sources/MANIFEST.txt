@@ -58,3 +58,9 @@ tr-bilgi-iletisim-guvenligi-rehberi-2026.pdf | https://cdn.siberguvenlik.gov.tr/
 tr-iso27001-rehber-eslestirme-2026.pdf | https://cdn.siberguvenlik.gov.tr/dokuman/26/05/260518113633_ISO27001-REHBER%202026-small2.pdf | 200 | 42104808 | OK | extra: TS ISO/IEC 27001 to Rehber mapping table v1.1, 96 pages
 
 Not fetched: the CCPA statute page on leginfo.legislature.ca.gov (403); covered by the CPPA statute PDFs above.
+
+Added 2026-12-15 (second request):
+kvkk-transfer-abroad-en.pdf | https://www.kvkk.gov.tr/SharedFolderServer/CMSFiles/096ebafa-0a89-4d8d-bdd8-4ab2ff9e7f8c.pdf | 200 | 118326 | OK | By-Law on the Procedures and Principles for the Transfer of Personal Data Abroad, KVKK courtesy English translation, 9 pages (linked from kvkk-7996.html)
+kvkk-transfer-abroad-tr-rg-20240710-2.htm | https://www.resmigazete.gov.tr/eskiler/2024/07/20240710-2.htm | 200 | 66967 | OK | Turkish by-law as published in the Resmî Gazete 10.07.2024 no. 32598 (windows-1254 HTML)
+uk-gdpr-text.json | derived from uk-gdpr.xml (as at 2026-09-30) and dpa2018-164A.xml | - | 125175 | OK | 60 ids: operative text only, paragraph and point labels inline; commentary, amendment markers, omitted and repealed provisions dropped; the two XML sources stay off GitHub
+kvkk-transfer-text.json | derived from kvkk-transfer-abroad-en.pdf | - | 25723 | OK | ART-1 to ART-19, English text, article headings dropped; ART-7 is "Transfer of personal data abroad by the processor"
