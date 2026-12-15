@@ -334,6 +334,11 @@ pub(crate) struct CatalogEntry {
     pub(crate) connector_health: HealthState,
     state: RuleState,
     pub(crate) scopes: Vec<ScopeState>,
+    /// Who answers for the test's failures: the member an operator chose, else the owner of the
+    /// test's main control. Left out when it has neither, and always for a reviewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) owner: Option<crate::test_owners::TestOwner>,
 }
 
 /// Stored results whose rule this release does not describe.
@@ -433,7 +438,7 @@ pub(crate) struct DetachedControl {
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestRuleDetail)]
 pub struct RuleDetail {
-    entry: CatalogEntry,
+    pub(crate) entry: CatalogEntry,
     runs: Vec<Run>,
     /// Pass as `after` to read older runs.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -767,6 +772,7 @@ fn entry(
         connector_health,
         state,
         scopes,
+        owner: None,
     }
 }
 

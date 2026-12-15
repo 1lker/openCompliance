@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { postOwnerBatch, type OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import type { components } from "../generated/schema";
 import { sameAccess } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -351,4 +352,24 @@ export async function unpinIncidentFromEngagement(
   );
   assertSameScope(access, decoded.access);
   return decoded;
+}
+
+/** Moves up to one page of incidents to one owner; closed incidents and ones already theirs are skipped. */
+export function reassignIncidentOwners(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<OwnerBatchOutcome<"unchanged" | "closed">> {
+  return postOwnerBatch({
+    path: "/api/incidents/reassign-owner",
+    idsField: "incidentIds",
+    reasons: ["unchanged", "closed"],
+    access,
+    ids,
+    ownerMemberId,
+    requestId,
+    signal,
+  });
 }

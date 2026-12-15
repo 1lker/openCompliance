@@ -752,7 +752,7 @@ pub async fn overview(
         (status = 200, description = "Retention rule updated and scheduled dates recalculated on existing records", body = RetentionRuleResponse),
         (status = 400, description = "Invalid evidence class, retention days, or reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Privacy capability required", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration)", body = ApiError),
         (status = 404, description = "Workspace does not match session", body = ApiError),
         (status = 500, description = "Retention rule could not be saved", body = ApiError)
     )

@@ -17,7 +17,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
-    github_transport::{GitHubTransport, SourceError, valid_github_app_html_url},
+    github_transport::{GitHubTransport, SourceError},
 };
 
 /// The App manifest shipped in `deploy/github`: read-only permissions, no webhook.
@@ -151,13 +151,12 @@ pub async fn convert(
         SourceError::ScopeDenied => AppError::bad_gateway(ErrorCode::GithubCodeRefused),
         error => source_error(error),
     })?;
-    let html_url = valid_github_app_html_url(&created.html_url)
-        .ok_or_else(|| source_error(SourceError::InvalidResponse))?;
+    // `convert_manifest` already refused any App URL that is not GitHub's own and normalized it.
     let mut response = Json(CreatedAppResponse {
         app_id: created.id.to_string(),
         slug: created.slug,
         name: created.name,
-        html_url,
+        html_url: created.html_url,
         owner: created.owner.map(|owner| owner.login),
         private_key: created.pem,
     })

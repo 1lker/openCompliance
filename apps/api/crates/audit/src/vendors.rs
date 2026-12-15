@@ -32,6 +32,7 @@ use store::{Change, Revise, begin_revision, insert_revision, revise};
 use types::{DRAFT_COLUMNS, Draft};
 
 pub mod attention;
+pub mod bulk;
 pub mod catalog;
 mod mutations;
 pub mod public_signals;

@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
     format::{self, CsvHeader, PackProblem, ValidPack},
+    publisher,
     readiness::{self, PackTarget, ReadinessFigure},
     recorded_pack,
 };
@@ -503,12 +504,29 @@ pub(crate) enum ImportSource {
         source_note: String,
         licence_note: String,
     },
+    /// A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive
+    /// or the VDA ISA workbook.
+    Publisher {
+        publisher: publisher::Publisher,
+        content: String,
+    },
 }
 
 impl ImportSource {
     fn parse(self) -> Result<ValidPack, Vec<PackProblem>> {
         let mut pack = match self {
             Self::Json { content } => format::parse_json(&content),
+            Self::Publisher { publisher, content } => {
+                use base64::Engine;
+                match base64::engine::general_purpose::STANDARD.decode(content.trim()) {
+                    Ok(bytes) => publisher::parse(publisher, bytes),
+                    Err(_) => Err(vec![PackProblem::new(
+                        format::ProblemCode::MalformedFile,
+                        None,
+                        None,
+                    )]),
+                }
+            }
             Self::Csv {
                 content,
                 framework,

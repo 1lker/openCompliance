@@ -58,7 +58,7 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
         subtitle={app.name}
         isOpen
         onClose={() => (saved ? onClose() : setConfirming(true))}
-        footer={installHref ? <Button label="Install the App" variant="primary" href={installHref} /> : undefined}
+        footer={<Button label="Install the App" variant="primary" href={installHref} />}
       >
         <ContentStack>
           <Banner

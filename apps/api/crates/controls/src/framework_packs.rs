@@ -16,6 +16,7 @@ pub mod control_tests;
 pub mod format;
 pub mod gaps;
 pub mod packs;
+pub mod publisher;
 pub mod readiness;
 
 /// SQL: the requirement aliased `r` is a section, a heading over child requirements that
