@@ -1,0 +1,455 @@
+{
+  "formatVersion": 1,
+  "id": "soc2-security",
+  "version": "2026.12",
+  "name": "SOC 2 security examination",
+  "note": "Requests an auditor commonly makes for a SOC 2 examination of the Security category, written in this project's words. Kinds: point_in_time (one document or setting), population (a complete list the auditor samples from), sample (records for the rows the auditor picked).",
+  "frameworks": [
+    "aicpa-soc2-security"
+  ],
+  "requests": [
+    {
+      "id": "org-chart",
+      "title": "Organisation chart and security roles",
+      "detail": "Current chart naming who owns security, and the roles that carry security duties.",
+      "kind": "point_in_time",
+      "items": [
+        "leadership-oversight/organisation-chart",
+        "roles-and-responsibilities/roles-matrix"
+      ]
+    },
+    {
+      "id": "system-description",
+      "title": "Description of the system in scope",
+      "detail": "What the service does, its boundaries, the infrastructure and data it relies on, and diagrams.",
+      "kind": "point_in_time",
+      "items": [
+        "customer-communication/system-description",
+        "program-scope-and-context/scope-statement",
+        "asset-inventory/system-diagrams"
+      ]
+    },
+    {
+      "id": "service-commitments",
+      "title": "Service commitments to customers",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "program-scope-and-context/service-commitments",
+        "customer-communication/customer-security-commitments"
+      ]
+    },
+    {
+      "id": "security-policies",
+      "title": "Information security policy and topic policies, with approvals",
+      "detail": "The policies in force during the period and when management approved them.",
+      "kind": "point_in_time",
+      "items": [
+        "security-policy/information-security-policy",
+        "security-policy/topic-policies",
+        "security-policy/policy-approval-history"
+      ]
+    },
+    {
+      "id": "policy-acknowledgements",
+      "title": "Staff acknowledgements of policies and the code of conduct",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "security-policy/policy-acknowledgements",
+        "code-of-conduct/conduct-acknowledgements"
+      ]
+    },
+    {
+      "id": "management-review",
+      "title": "Management or board oversight of security",
+      "detail": "Minutes or records of the reviews held during the period.",
+      "kind": "point_in_time",
+      "items": [
+        "leadership-oversight/management-review-records",
+        "leadership-oversight/oversight-body-records"
+      ]
+    },
+    {
+      "id": "risk-assessment",
+      "title": "Risk assessment for the period",
+      "detail": "The method, the register with ratings and owners, and how risks are treated.",
+      "kind": "point_in_time",
+      "items": [
+        "risk-assessment/risk-method",
+        "risk-assessment/risk-register",
+        "risk-assessment/risk-treatment-plan"
+      ]
+    },
+    {
+      "id": "fraud-risk",
+      "title": "Fraud risk considered",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "risk-assessment/fraud-risk-assessment"
+      ]
+    },
+    {
+      "id": "internal-audit",
+      "title": "Monitoring and internal audit results",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "internal-audit/internal-audit-programme",
+        "internal-audit/internal-audit-reports",
+        "leadership-oversight/monitoring-results"
+      ]
+    },
+    {
+      "id": "corrective-actions",
+      "title": "Deficiencies and how they were tracked to closure",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "corrective-action/corrective-action-log",
+        "corrective-action/deficiency-communication"
+      ]
+    },
+    {
+      "id": "new-hires",
+      "title": "People who joined during the period",
+      "detail": "A complete list with start dates, for sampling.",
+      "kind": "population",
+      "items": [
+        "leavers-and-movers/leaver-mover-list"
+      ]
+    },
+    {
+      "id": "new-hire-onboarding",
+      "title": "Onboarding records for sampled joiners",
+      "detail": "Background check, signed confidentiality terms, security training and approved access for each sampled person.",
+      "kind": "sample",
+      "items": [
+        "background-checks/screening-results",
+        "confidentiality-terms/signed-confidentiality-agreements",
+        "awareness-training/training-completion-records",
+        "access-requests/access-request-approvals"
+      ]
+    },
+    {
+      "id": "leavers",
+      "title": "People who left during the period",
+      "detail": "A complete list with leaving dates, for sampling.",
+      "kind": "population",
+      "items": [
+        "leavers-and-movers/leaver-mover-list"
+      ]
+    },
+    {
+      "id": "leaver-access-removal",
+      "title": "Access removal for sampled leavers",
+      "detail": "When each sampled person's access was removed and equipment returned.",
+      "kind": "sample",
+      "items": [
+        "leavers-and-movers/access-removal-evidence",
+        "leavers-and-movers/asset-return-records"
+      ]
+    },
+    {
+      "id": "security-training",
+      "title": "Security awareness training for the period",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "awareness-training/training-material",
+        "awareness-training/training-completion-records"
+      ]
+    },
+    {
+      "id": "user-access-list",
+      "title": "Accounts with access to in-scope systems",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "access-requests/unique-account-list",
+        "privileged-access/privileged-account-list",
+        "access-requests/service-account-register"
+      ]
+    },
+    {
+      "id": "access-reviews",
+      "title": "User access reviews performed during the period",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "access-review/access-review-records",
+        "access-review/review-population-source",
+        "access-review/review-removals"
+      ]
+    },
+    {
+      "id": "privileged-access",
+      "title": "Privileged access approvals and reviews",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "privileged-access/privileged-grant-approvals",
+        "privileged-access/privileged-access-review"
+      ]
+    },
+    {
+      "id": "mfa",
+      "title": "Two-step verification enforced for administrators and remote access",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "admin-two-step-verification/2sv-enforcement-setting",
+        "admin-two-step-verification/admin-2sv-check",
+        "authentication-standard/authentication-settings"
+      ]
+    },
+    {
+      "id": "password-settings",
+      "title": "Authentication standard and settings",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "authentication-standard/authentication-standard",
+        "authentication-standard/authentication-settings"
+      ]
+    },
+    {
+      "id": "code-repository-access",
+      "title": "Who can change source code, and its review",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "source-code-access/repository-access-list",
+        "source-code-access/repository-access-review",
+        "source-code-access/repository-org-settings"
+      ]
+    },
+    {
+      "id": "changes",
+      "title": "Changes deployed to production during the period",
+      "detail": "A complete list of production changes, for sampling.",
+      "kind": "population",
+      "items": [
+        "change-approval/deployment-log"
+      ]
+    },
+    {
+      "id": "change-approvals",
+      "title": "Approval and testing for sampled changes",
+      "detail": "For each sampled change: who approved it before it went live and the tests it passed.",
+      "kind": "sample",
+      "items": [
+        "change-approval/change-approval-check",
+        "change-approval/branch-protection-settings",
+        "security-testing/release-security-tests"
+      ]
+    },
+    {
+      "id": "emergency-changes",
+      "title": "Emergency changes and their after-the-fact approval",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "change-approval/emergency-changes"
+      ]
+    },
+    {
+      "id": "change-procedure",
+      "title": "Change management procedure",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "change-approval/change-management-procedure",
+        "change-management-policy/change-management-policy"
+      ]
+    },
+    {
+      "id": "environment-separation",
+      "title": "Separation of development, test and production",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "environment-separation/environment-map",
+        "environment-separation/separation-settings",
+        "environment-separation/production-access-list"
+      ]
+    },
+    {
+      "id": "configuration-baselines",
+      "title": "Configuration baselines and drift monitoring",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "configuration-management/configuration-baselines",
+        "configuration-management/configuration-drift"
+      ]
+    },
+    {
+      "id": "vulnerability-scans",
+      "title": "Vulnerability scans and remediation",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "vulnerability-management/scan-results",
+        "vulnerability-management/remediation-tracking",
+        "vulnerability-management/vulnerability-exceptions"
+      ]
+    },
+    {
+      "id": "penetration-test",
+      "title": "Penetration test report and follow-up",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "security-testing/penetration-test-report"
+      ]
+    },
+    {
+      "id": "endpoint-protection",
+      "title": "Managed devices: encryption, updates and malware protection",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "endpoint-management/managed-device-list",
+        "endpoint-management/disk-encryption-status",
+        "endpoint-management/os-update-status",
+        "malware-protection/anti-malware-coverage"
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "Encryption of data at rest and in transit",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "encryption/encryption-at-rest-settings",
+        "encryption/encryption-in-transit-settings",
+        "encryption/key-management-records"
+      ]
+    },
+    {
+      "id": "network-security",
+      "title": "Network diagram and firewall rules with their review",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "network-security/network-diagram",
+        "network-security/firewall-rules",
+        "network-security/firewall-rule-review"
+      ]
+    },
+    {
+      "id": "logging-alerting",
+      "title": "Logging, alert rules and how alerts were handled",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "logging-and-monitoring/audit-log-settings",
+        "logging-and-monitoring/alert-rules",
+        "logging-and-monitoring/alert-triage-records"
+      ]
+    },
+    {
+      "id": "incident-response-plan",
+      "title": "Incident response plan and its test",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "incident-response/incident-response-plan",
+        "incident-response/incident-exercises"
+      ]
+    },
+    {
+      "id": "incidents",
+      "title": "Security incidents during the period and their handling",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "incident-response/incident-register",
+        "incident-review/post-incident-reviews"
+      ]
+    },
+    {
+      "id": "backups",
+      "title": "Backup configuration and restore tests",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "backups/backup-settings",
+        "backups/backup-job-logs",
+        "backups/restore-tests"
+      ]
+    },
+    {
+      "id": "business-continuity",
+      "title": "Business continuity plan and its test",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "business-continuity/business-continuity-plan",
+        "business-continuity/continuity-test-reports"
+      ]
+    },
+    {
+      "id": "vendors",
+      "title": "Vendors that handle data or support the system",
+      "detail": "",
+      "kind": "population",
+      "items": [
+        "supplier-security/vendor-register"
+      ]
+    },
+    {
+      "id": "vendor-reviews",
+      "title": "Security reviews of sampled vendors",
+      "detail": "Assurance reports or questionnaires reviewed, and the contract terms on security.",
+      "kind": "sample",
+      "items": [
+        "supplier-security/supplier-due-diligence",
+        "supplier-security/supplier-reviews",
+        "supplier-security/supplier-agreements"
+      ]
+    },
+    {
+      "id": "asset-inventory",
+      "title": "Inventory of systems and data stores",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "asset-inventory/asset-inventory",
+        "information-classification/classified-data-stores"
+      ]
+    },
+    {
+      "id": "data-disposal",
+      "title": "Data retention and disposal",
+      "detail": "",
+      "kind": "sample",
+      "items": [
+        "deletion-and-disposal/retention-and-deletion-procedure",
+        "deletion-and-disposal/deletion-records"
+      ]
+    },
+    {
+      "id": "physical-security",
+      "title": "Physical security of offices and hosting providers",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "physical-access/provider-physical-assurance",
+        "physical-access/physical-access-review"
+      ]
+    },
+    {
+      "id": "customer-communication",
+      "title": "How customers report issues and learn of changes",
+      "detail": "",
+      "kind": "point_in_time",
+      "items": [
+        "customer-communication/security-reporting-channel",
+        "customer-communication/customer-change-notices"
+      ]
+    }
+  ]
+}

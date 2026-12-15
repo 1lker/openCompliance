@@ -66,6 +66,14 @@ Values are joined with ` | ` when a route admits more than one. A route is regis
 - A request without a current session gets **401**.
 - A control owner who changes, requests evidence for, or reviews a submission on a control another member owns gets **403** `role_not_allowed`.
 
+## What an external reviewer's reads record
+
+Opening one record shared with an audit engagement (a check, a policy, a vendor, a data subject request and so on) records an `audit_*_read` access event that names the engagement and the record. Reading a register list does not record an event, for any record type, even when a row shows a short summary such as a data subject request's matching sentence. This is deliberate:
+
+- What a reviewer can see in a list is fixed by the engagement's selections, and each selection is already recorded (`audit_engagement_created`, `audit_engagement_evidence_added`), so the Activity log already says which rows that reviewer could read and from when.
+- A list read names no single record. One event per page or per search would fill the log with entries that only repeat the selection, and one per row would multiply that by the page size.
+- The full record (a request's details, events, response and documents) is only on the record page, and that read is recorded.
+
 ## Upgrades
 
 Migration `0108_member_presets.sql` gives every existing internal member (role `operator`) the Administrator and Compliance manager presets. Together they grant every capability across the workspace, which is what an operator could do before, so nothing changes for current installs. An internal member added without presets, for example by the `grant` operator command, gets the same two.

@@ -399,7 +399,7 @@ test("create engagement selection tray matches every chosen type, keeps policies
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
   await drawer.getByLabel("Audit period end").fill("2025-07-01");
   await drawer.getByLabel("Access starts").fill("2025-07-05");
-  await drawer.getByLabel("Access ends").fill("2026-07-05");
+  await drawer.getByLabel("Access ends").fill("2027-07-05");
   await continueToEvidence(drawer);
 
   // Policies are picked inside one Evidence section without a competing top-level frozen-policy heading.
@@ -476,7 +476,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     periodUntil: "2025-07-01",
     state: "draft",
     accessStartsOn: "2025-07-05",
-    accessEndsOn: "2026-07-05",
+    accessEndsOn: "2027-07-05",
   });
   const draftAdd = engagementRecord({
     id: "eng-add",
@@ -485,7 +485,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     periodUntil: "2025-07-01",
     state: "draft",
     accessStartsOn: "2025-07-05",
-    accessEndsOn: "2026-07-05",
+    accessEndsOn: "2027-07-05",
   });
 
   const soaV1 = makeApprovedSoaHeader("1");
@@ -497,7 +497,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     periodUntil: "2025-07-01",
     state: "draft",
     accessStartsOn: "2025-07-05",
-    accessEndsOn: "2026-07-05",
+    accessEndsOn: "2027-07-05",
   });
 
   const addWrites: Array<Record<string, unknown>> = [];
@@ -1583,7 +1583,7 @@ test(
     await drawer.getByLabel("Audit period start").fill("2025-01-01");
     await drawer.getByLabel("Audit period end").fill("2025-07-01");
     await drawer.getByLabel("Access starts").fill("2025-07-05");
-    await drawer.getByLabel("Access ends").fill("2026-07-05");
+    await drawer.getByLabel("Access ends").fill("2027-07-05");
     await continueToEvidence(drawer);
     await drawer
       .getByRole("table", { name: "Evidence records", exact: true })
