@@ -117,64 +117,51 @@ async function readJson(response: Response): Promise<unknown> {
   throw await readApiError(response);
 }
 
-/**
- * Every value of a union, from a record keyed by all of them: a value added to the API contract fails to compile here
- * until it is listed, so a decoder never refuses a value the contract allows. Label maps serve where there is one.
- */
-function everyValue<T extends string>(values: Record<T, unknown>): readonly T[] {
-  return Object.keys(values) as T[];
-}
-
-const VALID_TIERS = everyValue(tierLabels);
-const VALID_DATA_SHARED = everyValue(dataSharedLabels);
-const VALID_PROCESSING_ROLES = everyValue(processingRoleLabels);
-const VALID_STATUSES = everyValue(statusLabels);
-const VALID_CHANGES = everyValue(changeLabels);
-const VALID_DISPOSITIONS = everyValue(dispositionLabels);
-const VALID_DECISIONS = everyValue(decisionLabels);
-const VALID_EXAMINED_KINDS = everyValue(examinedKindNouns);
-const VALID_REVIEW_STATES = everyValue<components["schemas"]["ReviewState"]>({
-  not_scheduled: true, upcoming: true, due_soon: true, overdue: true,
-});
-const VALID_CERTIFICATE_STATES = everyValue<components["schemas"]["CertificateState"]>({
-  no_certificate: true, valid: true, expiring: true, expired: true,
-});
-const VALID_REVIEW_INTERVALS = everyValue<components["schemas"]["ReviewInterval"]>({
-  monthly: true, quarterly: true, half_yearly: true, yearly: true,
-});
-const VALID_REMEDIATION_STATUSES = everyValue<components["schemas"]["FindingRemediationStatus"]>({
-  open: true, fixed: true, verified: true,
-});
-const VALID_SEVERITIES = everyValue<components["schemas"]["Severity"]>({ critical: true, high: true, medium: true, low: true });
-const VALID_VENDOR_CATEGORIES = everyValue<VendorCategory>({
-  "ai-providers": true,
-  "analytics-and-product": true,
-  "cloud-infrastructure": true,
-  "communication-and-email-delivery": true,
-  "crm-support-and-marketing": true,
-  "data-and-databases": true,
-  "developer-and-code": true,
-  "e-signature-and-documents": true,
-  "identity-and-access": true,
-  "monitoring-and-incident": true,
-  "payments-and-finance": true,
-  "people-hr-and-recruiting": true,
-  "productivity-and-collaboration": true,
-  "security-and-endpoint": true,
-});
-const VALID_CERTIFICATION_ACCESS = everyValue<components["schemas"]["CertificationAccess"]>({
-  public: true, "trust-portal": true, "on-request": true, gated: true,
-});
-const VALID_ANSWER_TYPES = everyValue<AnswerType>({
-  short_text: true,
-  yes_no: true,
-  yes_no_na: true,
-  single_choice: true,
-  multi_choice: true,
-  date: true,
-  document_or_url: true,
-});
-const VALID_CONDITION_OPERATORS = everyValue<ConditionOperator>({ eq: true, in: true });
+const VALID_TIERS: readonly VendorTier[] = ["low", "medium", "high"];
+const VALID_DATA_SHARED: readonly DataShared[] = ["none", "internal", "personal", "special_category"];
+const VALID_PROCESSING_ROLES: readonly ProcessingRole[] = ["none", "processor", "subprocessor"];
+const VALID_STATUSES: readonly VendorStatus[] = ["proposed", "approved", "in_use", "ended"];
+const VALID_CHANGES: readonly VendorChange[] = ["created", "edited", "tiered", "approved", "in_use", "reviewed", "ended", "reopened"];
+const VALID_DISPOSITIONS: readonly DataDisposition[] = ["returned", "deleted"];
+const VALID_REVIEW_STATES: readonly components["schemas"]["ReviewState"][] = ["not_scheduled", "upcoming", "due_soon", "overdue"];
+const VALID_CERTIFICATE_STATES: readonly components["schemas"]["CertificateState"][] = ["no_certificate", "valid", "expiring", "expired"];
+const VALID_REVIEW_INTERVALS: readonly components["schemas"]["ReviewInterval"][] = ["monthly", "quarterly", "half_yearly", "yearly"];
+const VALID_DECISIONS: readonly ReviewDecision[] = ["continue", "continue_with_conditions", "end_relationship"];
+const VALID_REMEDIATION_STATUSES: readonly components["schemas"]["FindingRemediationStatus"][] = ["open", "fixed", "verified"];
+const VALID_SEVERITIES: readonly components["schemas"]["Severity"][] = ["critical", "high", "medium", "low"];
+const VALID_VENDOR_CATEGORIES: readonly VendorCategory[] = [
+  "ai-providers",
+  "analytics-and-product",
+  "cloud-infrastructure",
+  "communication-and-email-delivery",
+  "crm-support-and-marketing",
+  "data-and-databases",
+  "developer-and-code",
+  "e-signature-and-documents",
+  "identity-and-access",
+  "monitoring-and-incident",
+  "payments-and-finance",
+  "people-hr-and-recruiting",
+  "productivity-and-collaboration",
+  "security-and-endpoint",
+];
+const VALID_CERTIFICATION_ACCESS: readonly components["schemas"]["CertificationAccess"][] = [
+  "public",
+  "trust-portal",
+  "on-request",
+  "gated",
+];
+const VALID_EXAMINED_KINDS: readonly ExaminedKind[] = ["report", "questionnaire", "certificate"];
+const VALID_ANSWER_TYPES: readonly AnswerType[] = [
+  "short_text",
+  "yes_no",
+  "yes_no_na",
+  "single_choice",
+  "multi_choice",
+  "date",
+  "document_or_url",
+];
+const VALID_CONDITION_OPERATORS: readonly ConditionOperator[] = ["eq", "in"];
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 
 function decodeAccess(value: unknown): WorkspaceAccess {
