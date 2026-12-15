@@ -578,7 +578,7 @@ export default function OktaConnection({ access }: {
           provider="okta"
           labelledBy={headingId}
           access={access}
-          consequence="The administrator multi-factor check cannot run until the server administrator connects an Okta org through a read-only API service app."
+          consequence="The administrator multi-factor check cannot run until an administrator connects an Okta org through a read-only API service app."
         />
       </Page>
     );

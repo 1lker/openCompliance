@@ -395,6 +395,8 @@ test("failing control shows Check failed across register, peek, header and item 
   const failingRow = page.getByRole("row", { name: /Production change approval/ });
   await expect(failingRow).toContainText("Check failed");
   await expect(failingRow).not.toContainText("Current");
+  // A status badge carries exactly one icon, beside its words.
+  await expect(failingRow.locator(".oc-status-badge", { hasText: "Check failed" }).locator("svg")).toHaveCount(1);
   const needsWorkRow = page.getByRole("row", { name: /Quarterly access review/ });
   await expect(needsWorkRow).toContainText("Needs work");
   await expect(needsWorkRow).not.toContainText("Current");
@@ -425,6 +427,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page).toHaveURL(/\/controls\/21/);
   const facts = page.getByLabel("Control facts");
   await expect(facts).toContainText("Check failed");
+  await expect(facts.locator(".oc-status-badge", { hasText: "Check failed" }).locator("svg")).toHaveCount(1);
   await expect(facts).toContainText("1 of 2 checks failed");
   await expect(facts).not.toContainText("Current");
   await expect(facts).not.toContainText("Latest check");
@@ -469,7 +472,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(unsetIntervalRow).toContainText("Engineering");
   await expect(unsetIntervalRow).not.toContainText("Interval not set");
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const definition = page.getByRole("region", { name: "Definition", exact: true });
   await expect(definition).toContainText("Scope");
   await expect(definition).toContainText("Evidence type");
@@ -491,8 +494,8 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(reviewDrawer).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "More review actions", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Record review" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "More control actions", exact: true }).click();
@@ -515,7 +518,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page.getByRole("button", { name: "More control actions", exact: true })).toHaveCount(0);
   // Retired control omits empty Evidence requests region (595-19), hides Prowler attachment controls (595-3),
   // and drops 1-item More menus on evidence items (595-18).
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
@@ -534,13 +537,13 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page.getByRole("region", { name: "Evidence requests", exact: true })).toHaveCount(0);
 
   // 5. History records retirement with reason and Activity omits duplicate tab heading while querying server-filtered events (595-19).
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   const historyList = page.getByRole("region", { name: "Revision history", exact: true })
     .getByRole("list", { name: "Control revisions", exact: true });
   await expect(historyList.getByRole("listitem").first()).toContainText("Retired");
   await expect(historyList.getByRole("listitem").first()).toContainText("Replaced by automated IAM audit.");
 
-  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toHaveCount(0);
   const activity = page.getByRole("region", { name: "Control activity", exact: true });
   await expect(activity.getByRole("table")).toContainText("Control retired");
@@ -692,7 +695,7 @@ test("non-admin never sees connector setup links (595-6), and manual evidence re
   await expect(receipt).toHaveCount(0);
 
   // Details > Automated test also withholds Connect GitHub for non-admins.
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const autoRule = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(autoRule).toContainText("Not connected");
   await expect(autoRule.getByRole("link", { name: "Connect GitHub", exact: true })).toHaveCount(0);

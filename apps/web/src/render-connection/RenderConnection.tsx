@@ -210,7 +210,7 @@ export default function RenderConnection({ access }: {
           provider="render"
           labelledBy={headingId}
           access={access}
-          consequence="Render security tests cannot run until the server administrator sets up a read-only Render API key for this workspace."
+          consequence="Render security tests cannot run until an administrator sets up a read-only Render API key for this workspace."
         />
       </Page>
     );

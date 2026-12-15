@@ -1145,6 +1145,17 @@ test(
     await expect(page).toHaveURL(/tab=versions/);
     await expectSelectedTabPanel(page, "Test sections", /^Versions\b/);
     await expect(page.getByRole("tabpanel").getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+
+    // On a phone the strip scrolls rather than folding sections into a More menu, and the chosen section is in view,
+    // also when the page opens on it (0.95: a subpixel of the last tab may sit past the strip's edge).
+    await expect(tablist.locator("..").getByRole("button", { name: /^More\b/ })).toHaveCount(0);
+    const last = tablist.getByRole("tab").last();
+    await last.click();
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await expect(last).toBeInViewport({ ratio: 0.95 });
+    await page.reload();
+    await expect(tablist.getByRole("tab").last()).toHaveAttribute("aria-selected", "true");
+    await expect(tablist.getByRole("tab").last()).toBeInViewport({ ratio: 0.95 });
   },
 );
 

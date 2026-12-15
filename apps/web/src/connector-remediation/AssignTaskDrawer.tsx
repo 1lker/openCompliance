@@ -5,8 +5,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import type { ApiError } from "../shared/apiError";
+import { listAssignmentMembers } from "../assignment-members/transport";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { isValidText } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import { TEXT_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import { DateField } from "../ui/DateField";
@@ -56,6 +58,43 @@ const CHECK_COPY: AssignCopy = {
 type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
 
 /**
+ * Who may own a remediation task: a member who may contribute to the work assigned to them. The server refuses
+ * anyone else with `invalid_remediation_owner`, so the picker offers only them.
+ */
+const OWNER_CAPABILITY = { capability: "contribution", reach: "assigned_work" } as const;
+
+/**
+ * Whether the person a record names may still own its task, read from the same member list the picker offers.
+ * `undefined` while it is being read; a failed read counts as not eligible, so the owner is left to choose.
+ */
+function useEligibleSuggestion(
+  access: WorkspaceAccess,
+  suggestedId: string | null,
+  onAccessChange: (error?: ApiError) => void,
+): boolean | undefined {
+  const [checked, setChecked] = useState<{ id: string; eligible: boolean } | null>(null);
+  useEffect(() => {
+    if (!suggestedId) return;
+    const controller = new AbortController();
+    listAssignmentMembers({
+      workspaceId: access.workspaceId, memberId: access.memberId, role: "operator", prefix: suggestedId,
+      ...OWNER_CAPABILITY,
+    }, withRequestTimeout(controller.signal))
+      .then((page) => {
+        if (!controller.signal.aborted) setChecked({ id: suggestedId, eligible: page.memberIds.includes(suggestedId) });
+      })
+      .catch((failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) onAccessChange(failure);
+        setChecked({ id: suggestedId, eligible: false });
+      });
+    return () => controller.abort();
+  }, [access.workspaceId, access.memberId, suggestedId, onAccessChange]);
+  if (!suggestedId) return false;
+  return checked?.id === suggestedId ? checked.eligible : undefined;
+}
+
+/**
  * Owner, severity and due date of a remediation task. The due date starts at the severity's
  * default, which the server computes; another date needs a reason. Severity and due date are
  * chosen once, when the task is recorded. A new task starts with the owner its record already
@@ -89,7 +128,10 @@ export default function AssignTaskDrawer({
   const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
   const suggested = suggestedOwner && suggestedOwner.active !== false ? suggestedOwner : null;
-  const initialOwner = task ? (task.owner && !task.unowned ? task.owner.id : "") : suggested?.id ?? "";
+  // A new task starts with the suggested owner only once the member list confirms they may still own it.
+  const suggestionEligible = useEligibleSuggestion(access, isOpen && !task ? suggested?.id ?? null : null, onAccessChange);
+  const taskOwner = task?.owner && !task.unowned ? task.owner.id : "";
+  const initialOwner = task ? taskOwner : suggestionEligible && suggested ? suggested.id : "";
 
   const readDefaults = useCallback((signal: AbortSignal) => {
     setDefaults({ phase: "loading" });
@@ -100,7 +142,7 @@ export default function AssignTaskDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    setOwner(initialOwner);
+    setOwner(taskOwner);
     setSeverity(task?.severity ?? undefined);
     setDue(undefined);
     setReason("");
@@ -110,7 +152,13 @@ export default function AssignTaskDrawer({
     const controller = new AbortController();
     readDefaults(controller.signal);
     return () => controller.abort();
-  }, [isOpen, task, fixedDue, initialOwner, readDefaults]);
+  }, [isOpen, task, fixedDue, taskOwner, readDefaults]);
+
+  // The confirmed suggestion fills an owner nobody has chosen yet.
+  const confirmedSuggestion = !task && suggestionEligible && suggested ? suggested.id : "";
+  useEffect(() => {
+    if (isOpen && confirmedSuggestion) setOwner((current) => current || confirmedSuggestion);
+  }, [isOpen, confirmedSuggestion]);
 
   // The title names what the drawer was opened for, so it does not change while the drawer closes.
   useEffect(() => {
@@ -169,7 +217,7 @@ export default function AssignTaskDrawer({
     <FormDrawer isOpen={isOpen} title={title} subtitle={copy.subtitle} onClose={onClose} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
-      <PersonPicker access={access} role="operator" label="Owner" value={owner}
+      <PersonPicker access={access} role="operator" {...OWNER_CAPABILITY} label="Owner" value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (

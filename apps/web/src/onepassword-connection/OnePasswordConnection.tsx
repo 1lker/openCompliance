@@ -553,7 +553,7 @@ export default function OnePasswordConnection({ access }: {
           provider="onepassword"
           labelledBy={headingId}
           access={access}
-          consequence="Workforce enrollment, leaver suspension, and MFA-disable checks cannot run until the server administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
+          consequence="Workforce enrollment, leaver suspension, and MFA-disable checks cannot run until an administrator connects a Business or Enterprise account (not Teams) with a server-side OAuth client secret file."
           permissions={(
             <OnePasswordAccessRegion
               scopes={connection.scopes}

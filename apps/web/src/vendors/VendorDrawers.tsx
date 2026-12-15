@@ -48,6 +48,7 @@ import {
   processingRoleLabels,
   reasonMessages,
   reviewFieldReasons,
+  reviewIntervalLabels,
   tierLabels,
   type DataDisposition,
   type DataShared,
@@ -479,6 +480,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
       return chosen ? higherTier(current, chosen.tier) : current;
     }, baselineTier);
   const resultingRule = resultingTier ? tiering.tiers.find((rule) => rule.id === resultingTier) : undefined;
+  const baselineRule = tiering.tiers.find((rule) => rule.id === baselineTier);
   const requiredEvidence = resultingRule
     ? resultingRule.reviewMustExamineOneOf.length > 0
       ? (() => {
@@ -510,7 +512,8 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         isOpen
         onClose={onClose}
         title={`Set tier to ${tierLabels[baselineTier]}?`}
-        description={`${dataSharedLabels[vendor.dataShared]} sets ${vendor.name} to ${tierLabels[baselineTier]} tier.`}
+        description={`${dataSharedLabels[vendor.dataShared]} sets ${vendor.name} to ${tierLabels[baselineTier]} tier.${
+          baselineRule ? ` The tier sets how often it is reviewed: ${reviewIntervalLabels[baselineRule.reviewInterval].toLowerCase()}.` : ""}`}
         actionLabel="Set tier"
         actionVariant="primary"
         isBusy={write.busy}
@@ -543,9 +546,13 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
               ? <Text weight="semibold">{tierLabels[resultingTier]}</Text>
               : <Text color="secondary">Answer the questions above</Text>,
           },
+          ...(resultingRule ? [{ label: "Reviewed", value: <Text>{reviewIntervalLabels[resultingRule.reviewInterval]}</Text> }] : []),
           ...(requiredEvidence ? [{ label: "Review must examine", value: <Text>{requiredEvidence}</Text> }] : []),
         ]}
       />
+      <Text as="p" type="supporting" color="secondary">
+        The tier sets how often this vendor is reviewed and what a review must examine.
+      </Text>
     </Shell>
   );
 }

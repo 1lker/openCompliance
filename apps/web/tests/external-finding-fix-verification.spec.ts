@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { person } from "./support/people";
 import { chosenPerson } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 import { notifications } from "./support/toast";
 
 const contributor: WorkspaceAccess = {
@@ -573,4 +574,74 @@ test("a confirmed finding waits on its owner in My work and opens Assign remedia
   });
   await expect(notifications(page).getByText("Remediation assigned.")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
+});
+
+test("a finding whose owner may no longer own a task keeps its waiting date in My work and leaves the task's owner to choose", async ({ page }) => {
+  const memberQueries: URLSearchParams[] = [];
+  const findingRow = {
+    kind: "finding",
+    primaryAction: "assign_remediation",
+    id: FINDING_ID,
+    parentId: null,
+    revision: null,
+    checkId: null,
+    evidenceRevisionDigest: null,
+    title: TASK_TITLE,
+    detail: null,
+    dueOn: null,
+    waitingSince: "2026-12-02",
+    count: 1,
+    owner: cara,
+    ownerActive: false,
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const queue = workQueue(complianceManager, []);
+    return route.fulfill({ json: {
+      ...queue,
+      asked: ["finding", "remediation_task"],
+      groups: { ...queue.groups, waiting: { total: 1, items: [findingRow], nextCursor: null } },
+    } });
+  });
+  // Cara may no longer own remediation work: the eligible members are Mia alone.
+  await page.route("**/api/workspace/members?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    memberQueries.push(query);
+    const eligible = (query.get("prefix") ?? "") === "" || "mia".startsWith(query.get("prefix") ?? "");
+    return route.fulfill({ json: {
+      access: complianceManager,
+      memberIds: eligible ? ["mia"] : [],
+      members: eligible ? [{ memberId: "mia", displayName: "Mia Chen" }] : [],
+      nextAfter: null,
+    } });
+  });
+  await page.route("**/api/remediations/due-dates?*", (route) => route.fulfill({ json: {
+    discoveredOn: "2026-12-01", today: "2026-12-06",
+    defaults: [
+      { severity: "critical", dueOn: "2026-12-16" }, { severity: "high", dueOn: "2026-12-31" },
+      { severity: "medium", dueOn: "2027-03-01" }, { severity: "low", dueOn: "2027-05-30" },
+    ],
+  } }));
+
+  await page.goto("/my-work");
+  const row = page.getByRole("region", { name: "Waiting for you" }).getByRole("listitem").filter({ hasText: TASK_TITLE });
+  // The row names the owner who may not act, and still shows the date the group is sorted by.
+  await expect(row.getByText("Cara Diaz")).toBeVisible();
+  await expect(row.locator('time[datetime="2026-12-02"]')).toBeVisible();
+
+  await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign remediation" });
+  await expect(drawer).toBeVisible();
+  await expect.poll(() => memberQueries.some((query) => query.get("prefix") === "cara")).toBe(true);
+  // Every member read for the owner asks for those who may own remediation work.
+  for (const query of memberQueries) {
+    expect([query.get("role"), query.get("capability"), query.get("reach")])
+      .toEqual(["operator", "contribution", "assigned_work"]);
+  }
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await expect(chosenPerson(drawer, "Owner")).toHaveCount(0);
+  await expectBlockedWithReason(drawer, drawer.getByRole("button", { name: "Assign remediation", exact: true }));
 });

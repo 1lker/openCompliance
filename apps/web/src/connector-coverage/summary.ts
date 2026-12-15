@@ -2,6 +2,10 @@ import type { CoverageConnector } from "./transport";
 
 const SHORT_FRAMEWORK_NAMES: Record<string, string> = {
   "aicpa-soc2-security": "SOC 2",
+  "aicpa-soc2-availability": "SOC 2 Availability",
+  "aicpa-soc2-confidentiality": "SOC 2 Confidentiality",
+  "aicpa-soc2-processing-integrity": "SOC 2 Processing Integrity",
+  "aicpa-soc2-privacy": "SOC 2 Privacy",
   "iso-iec-27001": "ISO 27001",
   "eu-gdpr": "GDPR",
   "uk-gdpr": "UK GDPR",
@@ -23,6 +27,7 @@ const SHORT_FRAMEWORK_NAMES: Record<string, string> = {
   "ccpa-cpra": "CCPA/CPRA",
   "nydfs-500": "NYDFS 500",
   "ftc-safeguards": "FTC Safeguards",
+  "pci-dss": "PCI DSS",
 };
 
 export type ConnectorFrameworkSummary = {

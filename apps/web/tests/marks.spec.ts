@@ -188,8 +188,10 @@ test("every shipped framework and every owned connector uses its owner's file, w
   const shipped = shippedInfos.map(({ framework }) => framework);
   expect(shipped.length).toBeGreaterThan(0);
   expect(shipped.filter((id) => !Object.hasOwn(frameworkMarks, id))).toEqual([]);
+  // PCI SSC offers its logo to no one but its own programmes, so PCI DSS keeps our text tile.
+  const textTileFrameworks = new Set(["pci-dss"]);
   for (const id of shipped) {
-    expect(frameworkMarks[id]?.decision, id).toBe("file");
+    expect(frameworkMarks[id]?.decision, id).toBe(textTileFrameworks.has(id) ? "monogram" : "file");
   }
 
   const providers = openapi.components.schemas.ConnectorProvider.enum;

@@ -508,7 +508,7 @@ pub async fn upload_to_control(
         (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body = ApiError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token's upload scope does not name this evidence request, or it does not exist", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
-        (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first)", body = ApiError),
+        (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body = ApiError),

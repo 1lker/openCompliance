@@ -413,7 +413,7 @@ export default function CloudflareConnection({ access }: {
           provider="cloudflare"
           labelledBy={headingId}
           access={access}
-          consequence="Cloudflare security checks cannot run until the server administrator connects a Cloudflare account with a read-only Account API Token."
+          consequence="Cloudflare security checks cannot run until an administrator connects a Cloudflare account with a read-only Account API Token."
         />
       </Page>
     );
