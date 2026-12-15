@@ -63,12 +63,11 @@ type Props = {
   onCategory: (category?: Category) => void;
   onClear: () => void;
   filtered: boolean;
-  activationMenu: (pack: PackSummary) => ReactNode;
   onPreview: (pack: PackSummary) => void;
 };
 
 export function FrameworkCatalogue({
-  packs, search, category, onCategory, onClear, filtered, onPreview, activationMenu,
+  packs, search, category, onCategory, onClear, filtered, onPreview,
 }: Props) {
   return (
     <Region title="Available" actions={search}>
@@ -96,10 +95,7 @@ export function FrameworkCatalogue({
                 ]} />
               )}
               action={(
-                <InlineRow>
-                  <Button label={`View ${pack.name}`} variant="secondary" onClick={() => onPreview(pack)}>View</Button>
-                  {activationMenu(pack)}
-                </InlineRow>
+                <Button label={`View ${pack.name}`} variant="secondary" onClick={() => onPreview(pack)}>View</Button>
               )}
             />
           ))}

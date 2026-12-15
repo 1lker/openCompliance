@@ -522,10 +522,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             search={filters}
             category={category}
             onCategory={updateCategory}
-            activationMenu={(pack) => (
-              <MoreMenu label={`Actions for ${pack.name}`} alignment="end" isDisabled={busyKey !== undefined}
-                items={[{ label: "Activate", onClick: () => startActivation(pack) }]} />
-            )}
             onClear={clearFilters}
             filtered={filtered}
             onPreview={openPreview}
