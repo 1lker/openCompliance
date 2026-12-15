@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +11,7 @@ import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -115,8 +114,12 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       <RegionSkeleton label="Loading common risks" rows={3} />
     )
   ) : offered.length === 0 ? (
-    <EmptyState headingLevel={3} title="Nothing left to add"
-      description="Every common risk is already in the register." />
+    <EmptyState
+      variant="first-use"
+      hint="Every common risk is already in the register."
+    >
+      Nothing left to add
+    </EmptyState>
   ) : (
     <ContentStack>
       <PersonPicker access={access} role="operator" label="Owner" value={owner}

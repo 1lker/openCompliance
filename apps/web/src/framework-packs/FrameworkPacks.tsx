@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -38,6 +37,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   AreaNav,
   ContentStack,
+  EmptyState,
   FilterBar,
   InlineFacts,
   Page,
@@ -506,8 +506,9 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
               columns={columns}
               narrowColumns={narrowColumns}
               isOneColumnList
-              emptyState={<EmptyState title="No active frameworks" headingLevel={3} isCompact
-                description="Activate a framework from the catalogue below." />}
+              emptyState={<EmptyState variant="first-use" placement="region" hint="Choose View below to preview and activate a framework.">
+                No active frameworks
+              </EmptyState>}
             />
           </Region>
           <FrameworkCatalogue

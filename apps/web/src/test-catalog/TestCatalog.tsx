@@ -46,6 +46,7 @@ import { personFact, personName } from "../ui/Person";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -806,6 +807,8 @@ function CatalogList({
   const activePeek = peekEntry && !defineRule.isOpen
     ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && pageRows.length > 1 }
     : null;
+  // A peek link that names no test in the catalog opens the peek with its not-found line, not an empty list.
+  const missingPeekRuleId = peekRuleId && !peekEntry && !defineRule.isOpen ? peekRuleId : null;
 
   const overlays = (
     <>
@@ -822,6 +825,18 @@ function CatalogList({
             hasNavigation={active.hasNavigation}
             onAccessChange={onAccessChange}
           />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={missingPeekRuleId}>
+        {(ruleId) => (
+          <PeekPanel title="Test" size="wide" isOpen onClose={closePeek} focusKey={ruleId}>
+            <EmptyState
+              title="Test not found"
+              description="It may not exist in this workspace, or it may not be shared with you."
+              headingLevel={3}
+              isCompact
+            />
+          </PeekPanel>
         )}
       </OverlayPresence>
       <OverlayPresence value={defineRule.isOpen}>

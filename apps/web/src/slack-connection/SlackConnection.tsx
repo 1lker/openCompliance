@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -20,6 +19,7 @@ import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  EmptyState,
   Facts,
   InlineRow,
   MachineText,
@@ -557,9 +557,11 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       ) : (
         <EmptyState
           headingLevel={2}
-          title="Connect Slack"
-          description="Connect installs the read-only Open Compliance app in your Slack workspace. It reads the member list and nothing else."
-        />
+          variant="first-use"
+          hint="Connect installs the read-only Open Compliance app in your Slack workspace. It reads the member list and nothing else."
+        >
+          Connect Slack
+        </EmptyState>
       )}
     </Page>
   );

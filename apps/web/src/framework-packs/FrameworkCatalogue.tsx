@@ -1,9 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { ReactNode } from "react";
-import { CatalogueCard, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
+import { CatalogueCard, EmptyState, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { formatPackEdition, OriginLabel } from "./pack-display";
 import { packKey, type PackSummary } from "./transport";
@@ -103,11 +101,15 @@ export function FrameworkCatalogue({
           ))}
         </TileGrid>
       ) : filtered ? (
-        <EmptyState title="No frameworks match" headingLevel={3} isCompact
-          description="Change or clear the search and filters to see more frameworks."
-          actions={<Button label="Clear filters" variant="secondary" onClick={onClear} />} />
+        <EmptyState
+          variant="no-results"
+          placement="region"
+          action={<Button label="Clear filters" variant="secondary" onClick={onClear} />}
+        >
+          No frameworks match
+        </EmptyState>
       ) : (
-        <Text color="secondary">No available frameworks</Text>
+        <EmptyState variant="first-use" placement="region">No available frameworks</EmptyState>
       )}
     </Region>
   );

@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -15,7 +14,7 @@ import { codePointLength } from "../shared/decoders";
 import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { EmptyState, Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
@@ -138,15 +137,16 @@ export function BitbucketManualEvidenceSection({
     >
       {records.length === 0 ? (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No manual evidence recorded"
-          description={
+          variant="first-use"
+          placement="region"
+          hint={
             connected
               ? "Record manual evidence for production branch restrictions, required merge approvals, or workspace two-step verification."
               : "Connect a Bitbucket Cloud workspace to record manual evidence."
           }
-        />
+        >
+          No manual evidence recorded
+        </EmptyState>
       ) : (
         <RegisterTable
           kind="records"

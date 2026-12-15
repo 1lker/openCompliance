@@ -50,7 +50,9 @@
 .oc-account-trigger .oc-facts-line > .oc-fact {
   display: inline-block;
   max-inline-size: 100%;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: top;

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,7 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMemo, useState } from "react";
 import { CONNECTOR_CATEGORY_LABELS, providerDisplay } from "../connectors/providerDisplay";
 import { DateText } from "../ui/DateText";
-import { ContentStack, FilterBar, Region, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -133,12 +132,12 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
           narrowColumns={narrowColumns}
           emptyState={(
             <EmptyState
-              title="No connectors match"
-              headingLevel={3}
-              isCompact
-              description="Change or clear the search to see more connectors."
-              actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
-            />
+              variant="no-results"
+              placement="region"
+              action={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
+            >
+              No connectors match
+            </EmptyState>
           )}
         />
       </ContentStack>

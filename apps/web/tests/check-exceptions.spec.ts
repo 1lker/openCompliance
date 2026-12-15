@@ -1089,7 +1089,7 @@ test("rechecks the workspace when the check is gone before a decision", async ({
   await page.goto(route);
   const form = await enterDecision(page);
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(page.getByRole("heading", { name: "Check unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found" })).toBeVisible();
   await expect(governance(page)).toHaveCount(0);
   await expect(page.getByText(proposal.reason, { exact: true })).toHaveCount(0);
 });

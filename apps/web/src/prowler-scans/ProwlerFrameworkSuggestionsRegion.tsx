@@ -541,10 +541,10 @@ export function ProwlerFrameworkSuggestionsRegion({
 
       {suggestions.state.kind === "unauthorized" && (
         <PageFailure
-          kind="load"
+          kind="denied"
           headingLevel={3}
-          title="Sign-in required"
-          description="Your session expired. Sign in again to view framework suggestions for this scan."
+          title="Framework suggestions unavailable"
+          description="Your access to this workspace changed while this page was open."
           action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}

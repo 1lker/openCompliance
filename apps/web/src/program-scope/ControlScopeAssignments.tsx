@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -12,7 +11,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Facts, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
+import { EmptyState, Facts, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -225,13 +224,15 @@ export default function ControlScopeAssignments({
         </Rows>
       ) : records.page && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No scope assignments"
-          description={canManage
+          variant="first-use"
+          placement="region"
+          hint={canManage
             ? "Assign systems, teams, or environments covered by this control."
             : "No program scope entries are assigned to this control."}
-        />
+        >
+          No scope assignments
+        </EmptyState>
       )}
       {!records.page && records.status === "loading" && <RegionSkeleton label="Loading scope assignments" rows={2} />}
       {!records.page && records.status === "error" && (

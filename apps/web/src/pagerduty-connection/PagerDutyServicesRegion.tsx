@@ -1,9 +1,8 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
+import { EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   SERVICE_ONCALL_COVERAGE_RULE_ID,
@@ -173,11 +172,12 @@ export default function PagerDutyServicesRegion({ connection }: { connection: Pa
         <ServicesTable services={completed.services} />
       ) : (
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No enabled PagerDuty services"
-          description="The connected PagerDuty account reported zero enabled services in the latest run, so service on-call coverage recorded insufficient evidence."
-        />
+          variant="first-use"
+          placement="region"
+          hint="The connected PagerDuty account reported zero enabled services in the latest run, so service on-call coverage recorded insufficient evidence."
+        >
+          No enabled PagerDuty services
+        </EmptyState>
       )}
     </Region>
   );
