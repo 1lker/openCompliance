@@ -257,7 +257,8 @@ async fn github_schedule(
         .into_iter()
         .find(|status| checks.iter().any(|(_, stored)| stored == status))
         .unwrap_or("passed");
-    let due_at = now - Duration::hours(1);
+    // Due a moment ago, so the example's change approval population covers the period up to now.
+    let due_at = now - Duration::seconds(40);
     sqlx::query(
         "INSERT INTO github_check_schedules
              (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
@@ -284,7 +285,7 @@ async fn github_schedule(
     .bind(GITHUB_REPOSITORY)
     .bind(due_at)
     .bind(due_at - Duration::days(30))
-    .bind(due_at + Duration::minutes(2))
+    .bind(due_at + Duration::seconds(20))
     .bind(github::RULE.version)
     .bind(outcome)
     .execute(&mut *connection)
