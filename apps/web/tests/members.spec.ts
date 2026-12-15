@@ -1314,3 +1314,14 @@ test("with identity sign-in, a member added without a subject gets an invitation
   await expect(linkDialog.getByText(code)).toBeVisible();
   expect(writes.at(-1)?.body).toMatchObject({ displayName: "Iris Identity", oidcSubject: null });
 });
+
+test("the directory and member details include the custom role", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page);
+  await mockDirectory(page, [owner, { ...omar, customRoleName: "Decisions" }]);
+  await page.goto("/?view=members");
+  const label = "Control owner, Custom role · Decisions";
+  await expect(page.getByRole("table").getByText(label)).toBeVisible();
+  await page.getByRole("link", { name: "Omar Haddad" }).click();
+  await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(label, { exact: true })).toHaveCount(2);
+});

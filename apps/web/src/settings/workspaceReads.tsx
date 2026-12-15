@@ -7,6 +7,7 @@ import { createPageReads } from "../ui/states/pageReads";
 const workspaceReads = createPageReads(
   {
     auth: "sign-in method",
+    roles: "custom roles",
     setupCheck: "the setup check",
     signingKeys: "signing keys",
     restoreDrills: "restore drills",
@@ -14,6 +15,7 @@ const workspaceReads = createPageReads(
   {
     loadTitle: {
       auth: "Could not load sign-in method",
+      roles: "Could not load custom roles",
       setupCheck: "Could not run the setup check",
       signingKeys: "Signing keys could not be loaded",
       restoreDrills: "Restore drills could not be loaded",
@@ -21,6 +23,7 @@ const workspaceReads = createPageReads(
     loadDescription: { auth: "Try again to check how this workspace signs members in." },
     refreshTitle: {
       auth: "Sign-in method could not be refreshed",
+      roles: "Custom roles could not be refreshed",
       setupCheck: "The setup check could not be refreshed",
       signingKeys: "Signing keys could not be loaded",
       restoreDrills: "Restore drills could not be loaded",

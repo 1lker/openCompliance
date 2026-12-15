@@ -4,10 +4,12 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
-import { memberPresets, memberRoles } from "../members/transport";
+import { memberKeys } from "../members/queries";
+import { createRequestId } from "../shared/requestId";
+import { useWorkspaceRead } from "./workspaceReads";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -19,8 +21,8 @@ import { workspaceNameProblem } from "./workspaceName";
 
 type Grant = NonNullable<WorkspaceAccess["capabilities"]>[number];
 type Role = { id: string; name: string; grants: Grant[] };
-type Holder = { person: PersonRecord; roleId: string | null };
-type Catalog = { options: Grant[]; roles: Role[]; members: Holder[] };
+type Holder = { person: PersonRecord; roleId: string | null; readOnly: boolean };
+type Catalog = { options: Grant[]; roles: Role[]; members: Holder[]; assigned: string[]; nextAfter: string | null };
 type Dialog = { action: "create" } | { action: "delete"; role: Role } | { action: "assign" | "remove"; holder: Holder };
 
 function permission({ capability, reach }: Grant) {
@@ -28,33 +30,41 @@ function permission({ capability, reach }: Grant) {
   return label.charAt(0).toUpperCase() + label.slice(1) + " · " + reach.replaceAll("_", " ");
 }
 
-async function readRoles(access: WorkspaceAccess, options: RequestInit): Promise<Catalog> {
-  const result = await requestControlPayload("/api/workspace/roles", access, options);
-  if (!Array.isArray(result.roles) || !Array.isArray(result.options) || !Array.isArray(result.members)) {
+async function readRoles(access: WorkspaceAccess, after: string | null, options: RequestInit): Promise<Catalog> {
+  const path = "/api/workspace/roles";
+  const result = await requestControlPayload(after ? `${path}?after=${encodeURIComponent(after)}` : path, access, options);
+  if (!Array.isArray(result.roles) || !Array.isArray(result.options) || !Array.isArray(result.members)
+    || !Array.isArray(result.assigned) || !(result.nextAfter === null || typeof result.nextAfter === "string")) {
     throw new Error("Invalid roles response");
   }
-  return { roles: result.roles, members: result.members, options: result.options };
+  return { roles: result.roles, members: result.members, options: result.options, assigned: result.assigned, nextAfter: result.nextAfter };
 }
 
 export default function RolesSection({ access }: { access: WorkspaceAccess }) {
   const [dialog, open] = useState<Dialog>();
-  const queryKey = ["workspace-roles", ...sessionScopeKey(access)];
-  const query = useQuery({ queryKey, queryFn: ({ signal }) => readRoles(access, { signal }) });
+  const [cursors, setCursors] = useState<string[]>([]);
+  const after = cursors.at(-1) ?? null;
+  const queryKey = ["workspace-roles", ...sessionScopeKey(access), after];
+  const query = useQuery({ queryKey, queryFn: ({ signal }) => readRoles(access, after, { signal }) });
+  useWorkspaceRead("roles", {
+    failed: query.isError, hasResult: query.data !== undefined, isRetrying: query.isFetching,
+    retry: () => void query.refetch(),
+  });
   if (query.isPending) return <InlineTextSkeleton label="Loading roles" />;
-  if (query.isError) return <Button label="Could not load roles. Retry" variant="secondary" onClick={() => void query.refetch()} />;
-  const { options, roles, members } = query.data;
+  if (!query.data) return null;
+  const { options, roles, members, assigned, nextAfter } = query.data;
   const available = roles.filter((role) => role.grants.every((grant) => options.some((option) =>
     option.capability === grant.capability && option.reach === grant.reach)));
   return (
     <ContentStack as="section" aria-label="Roles and permissions">
       <SettingRows aria-label="Roles and permissions">
-        <SettingRow label="Built-in roles and profiles" description="Read-only"
-          value={<Text>{[...Object.values(memberRoles), ...Object.values(memberPresets).map((p) => p.label)].join(", ")}</Text>} />
-        <SettingRow label="Custom roles" description="Each operator can have one additional role. Changing their built-in profile removes it."
-          value={<Button label="Create role" variant="secondary" onClick={() => open({ action: "create" })} />} />
+        <SettingRow label="Custom roles"
+          description="Changing an operator’s built-in profile removes their custom role. Workspace administration gives full operator access because administrators can grant themselves any profile."
+          value={roles.length >= 50 ? <Text>50-role limit reached</Text> :
+            <Button label="Create role" variant="secondary" onClick={() => open({ action: "create" })} />} />
         {roles.map((role) => (
           <SettingRow key={role.id} label={role.name} description={role.grants.map(permission).join(", ")}
-            value={available.includes(role) && !members.some((m) => m.roleId === role.id) &&
+            value={available.includes(role) && !assigned.includes(role.id) &&
               <Button label="Delete role" variant="secondary" onClick={() => open({ action: "delete", role })} />} />
         ))}
       </SettingRows>
@@ -62,18 +72,20 @@ export default function RolesSection({ access }: { access: WorkspaceAccess }) {
         {members.map((holder) => (
           <SettingRow key={holder.person.id} label={<Person person={holder.person} inline showId />}
             description={roles.find((role) => role.id === holder.roleId)?.name ?? "No custom role"}
-            value={(holder.roleId || available.length > 0) &&
+            value={!holder.readOnly && (holder.roleId || available.length > 0) &&
               <Button label={holder.roleId ? "Remove role" : "Assign role"} variant="secondary"
                 onClick={() => open({ action: holder.roleId ? "remove" : "assign", holder })} />} />
         ))}
       </SettingRows>}
-      {dialog && <RoleDialog dialog={dialog} access={access} options={options} available={available} onClose={() => open(undefined)} />}
+      {after && <Button label="Previous operators" variant="secondary" onClick={() => setCursors(cursors.slice(0, -1))} />}
+      {nextAfter && roles.length > 0 && <Button label="Next operators" variant="secondary" onClick={() => setCursors([...cursors, nextAfter])} />}
+      {dialog && <RoleDialog dialog={dialog} after={after} access={access} options={options} available={available} onClose={() => open(undefined)} />}
     </ContentStack>
   );
 }
 
-function RoleDialog({ dialog, access, options, available, onClose }: {
-  dialog: Dialog; access: WorkspaceAccess; options: Grant[]; available: Role[]; onClose: () => void;
+function RoleDialog({ dialog, after, access, options, available, onClose }: {
+  dialog: Dialog; after: string | null; access: WorkspaceAccess; options: Grant[]; available: Role[]; onClose: () => void;
 }) {
   const client = useQueryClient();
   const toast = useActionToast();
@@ -81,12 +93,24 @@ function RoleDialog({ dialog, access, options, available, onClose }: {
   const [selected, setSelected] = useState<string[]>([]);
   const [roleId, setRoleId] = useState("");
   const [problem, setProblem] = useState("");
+  const pending = useRef<{ key: string; requestId: string } | undefined>(undefined);
   const save = useMutation({
-    mutationFn: (body: object) => readRoles(access, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: withRequestTimeout(),
-    }),
+    mutationFn: (change: object) => {
+      const key = JSON.stringify(change);
+      if (pending.current?.key !== key) pending.current = { key, requestId: createRequestId() };
+      const { workspaceId, memberId } = access;
+      return readRoles(access, after, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId, memberId, requestId: pending.current.requestId, change }),
+        signal: withRequestTimeout(),
+      });
+    },
     onSuccess: (data) => {
-      client.setQueryData(["workspace-roles", ...sessionScopeKey(access)], data);
+      const family = ["workspace-roles", ...sessionScopeKey(access)];
+      void client.invalidateQueries({ queryKey: family, refetchType: "none" });
+      client.setQueryData([...family, after], data);
+      void client.invalidateQueries({ queryKey: memberKeys.all(access) });
+      void client.invalidateQueries({ queryKey: ["member-owned-work", ...sessionScopeKey(access)] });
       toast.done("Roles updated");
       onClose();
     },
@@ -98,6 +122,7 @@ function RoleDialog({ dialog, access, options, available, onClose }: {
     if (dialog.action === "create") {
       const message = workspaceNameProblem(name);
       if (message) return setProblem(message);
+      if ([...name.trim()].length > 75) return setProblem("Enter a name of up to 75 characters.");
       const grants = options.filter((grant) => selected.includes(permission(grant)));
       if (!grants.length) return setProblem("Choose at least one permission.");
       if (new Set(grants.map((grant) => grant.capability)).size !== grants.length) return setProblem("Choose only one reach per permission.");
