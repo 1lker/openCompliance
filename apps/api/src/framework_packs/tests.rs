@@ -28,7 +28,10 @@ fn publisher_import_matches_the_published_api_contract() {
     for name in ["Publisher", "ImportSource"] {
         let generated = &schema["components"]["schemas"][name];
         assert!(generated.is_object(), "{name}");
-        assert_eq!(generated, &snapshot["components"]["schemas"][name], "{name}");
+        assert_eq!(
+            generated, &snapshot["components"]["schemas"][name],
+            "{name}"
+        );
     }
     let publishers = schema["components"]["schemas"]["Publisher"]["enum"]
         .as_array()
