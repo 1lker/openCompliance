@@ -17,7 +17,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, MachineText, PageFailure, Region, RowWithAction, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, ItemLines, PageFailure, Region, RequirementCode, RowWithAction, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -214,7 +214,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
           <MetadataListItem label="Annex A codes">
             <InlineFacts
               tone="body"
-              items={entry.annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+              items={entry.annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
             />
           </MetadataListItem>
         )}

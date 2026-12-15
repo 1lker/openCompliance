@@ -20,8 +20,8 @@ import {
 } from "./ui/AppearancePicker";
 import type { ShellCommand } from "./ui/CommandMenu";
 import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
-import { AppearanceGlyph } from "./ui/nav-icons";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
+import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
@@ -617,12 +617,11 @@ export function AppearanceMenuItems({
 export function AppearanceDialogHost() {
   const [isOpen, close] = useAppearanceDialogOpen();
   const { appearance, setAppearance } = useAppearance();
-  // Mounted only while open (and through its closing transition), like the shell's other dialogs, so a
-  // closed appearance dialog leaves no <dialog> element on the page.
+  // Mounted only while open, so a closed dialog leaves nothing in the page.
   return (
     <OverlayPresence value={isOpen}>
       <AppearanceDialog
-        isOpen={isOpen}
+        isOpen
         onClose={close}
         modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
         mode={appearance.mode}

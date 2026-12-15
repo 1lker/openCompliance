@@ -106949,11 +106949,16 @@
       "HealthResponse": {
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "version"
         ],
         "properties": {
           "status": {
             "$ref": "#/components/schemas/Health"
+          },
+          "version": {
+            "type": "string",
+            "description": "The release this server runs: the image's tag (`0.1.2`), `main-<commit>` for a build of\nmain, or `dev` for a build the image workflow did not make."
           }
         }
       },
@@ -137871,7 +137876,8 @@
         "type": "object",
         "required": [
           "status",
-          "checks"
+          "checks",
+          "version"
         ],
         "properties": {
           "checks": {
@@ -137879,6 +137885,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/ReadinessState"
+          },
+          "version": {
+            "type": "string",
+            "description": "The release this server runs, as on `/api/health/live`."
           }
         }
       },

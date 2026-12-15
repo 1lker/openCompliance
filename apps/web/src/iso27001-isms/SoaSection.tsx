@@ -824,7 +824,7 @@ export default function SoaSection({
           >
             <FilterBar
               label="Filter Annex A controls"
-              count={detail ? `Showing ${filteredEntries.length} of ${detail.entries.length} controls` : undefined}
+              count={detail ? `${filteredEntries.length} of ${detail.entries.length} controls` : undefined}
             >
               <TextInput
                 label="Search Annex A controls"

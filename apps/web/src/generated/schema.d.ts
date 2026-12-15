@@ -20743,6 +20743,11 @@ export interface components {
         Health: "ok";
         HealthResponse: {
             status: components["schemas"]["Health"];
+            /**
+             * @description The release this server runs: the image's tag (`0.1.2`), `main-<commit>` for a build of
+             *     main, or `dev` for a build the image workflow did not make.
+             */
+            version: string;
         };
         /**
          * @description Request body for `POST /api/connectors/heroku/connect`. Credentials are loaded exclusively from
@@ -29259,6 +29264,8 @@ export interface components {
         ReadinessResponse: {
             checks: components["schemas"]["ReadinessChecks"];
             status: components["schemas"]["ReadinessState"];
+            /** @description The release this server runs, as on `/api/health/live`. */
+            version: string;
         };
         ReadinessScopeEntry: {
             id: string;

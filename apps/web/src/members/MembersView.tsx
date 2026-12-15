@@ -483,13 +483,7 @@ export default function MembersView({
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
   const noun = count === 1 ? "member" : "members";
-  const countText = hasSearch
-    ? isPaged
-      ? `Showing ${count} matching ${noun}`
-      : `${count} matching ${noun}`
-    : isPaged
-      ? `Showing ${count} ${noun}`
-      : `${count} ${noun}`;
+  const countText = hasSearch ? `${count} matching ${noun}` : `${count} ${noun}`;
   const isEmptyWorkspace = Boolean(vm.current) && count === 0 && vm.page === 1 && !hasSearch && vm.search.length === 0;
   const notice = vm.status === "error" ? (
     <PageFailure

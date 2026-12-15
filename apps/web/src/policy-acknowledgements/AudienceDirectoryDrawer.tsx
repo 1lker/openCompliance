@@ -858,9 +858,7 @@ export default function AudienceDirectoryDrawer({
   const peopleCountText =
     peopleError || (!peopleHasLoaded && peopleLoading)
       ? undefined
-      : peoplePage > 1 || peopleNextBefore !== null
-        ? `Showing ${people.length} ${people.length === 1 ? "person" : "people"}`
-        : `${people.length} ${people.length === 1 ? "person" : "people"}`;
+      : `${people.length} ${people.length === 1 ? "person" : "people"}`;
 
   return (
     <>

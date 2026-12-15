@@ -405,18 +405,6 @@ export default function IncidentsRegister({
     ? (drawer.incident ?? (loadedDetail?.id === drawer.incidentId ? loadedDetail : null))
     : null;
 
-  if (list.unavailable) {
-    return (
-      <Page type="register">
-        <EmptyState
-          title="Incidents unavailable"
-          headingLevel={2}
-          description="Your workspace access changed while loading incidents."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
   if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   const overlays = (
@@ -571,6 +559,19 @@ export default function IncidentsRegister({
     </>
   );
 
+  // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
+  if (list.unavailable) {
+    return (
+      <Page type="register" overlays={drawer !== null ? overlays : undefined}>
+        <EmptyState
+          title="Incidents unavailable"
+          headingLevel={2}
+          description="Your workspace access changed while loading incidents."
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
+    );
+  }
   const searchInput = (
     <TextInput
       label={searchLabel}

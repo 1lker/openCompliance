@@ -649,20 +649,6 @@ export default function VulnerabilitiesView({
     />
   ) : undefined;
 
-  if (list.unavailable) {
-    return (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Vulnerabilities unavailable"
-          description="Could not confirm workspace access for vulnerabilities."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
-
   const addButton = (
     <Button
       label="Add vulnerability"
@@ -690,6 +676,125 @@ export default function VulnerabilitiesView({
     />
   ) : undefined;
 
+  const overlays = (
+    <>
+      <OverlayPresence value={bulkOwnerIds}>
+        {(activeTargetIds) => (
+          <OwnerBatchDialog
+            isOpen
+            access={access}
+            selectedIds={activeTargetIds}
+            register={ownerBatch}
+            onClose={() => setBulkOwnerTargets(null)}
+            onSuccess={(result) => finishBulk(result, bulkOwnerTargets ?? [], OWNER_CHANGE, "reassigned")}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={tableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={bulkStatusIds}>
+        {(activeTargetIds) => (
+          <BulkVulnerabilityStatusDialog
+            isOpen
+            access={access}
+            selectedIds={activeTargetIds}
+            onClose={() => setBulkStatusTargets(null)}
+            onSuccess={(result, status) => finishBulk(result, bulkStatusTargets ?? [], STATUS_CHANGE, status)}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={tableRef}
+          />
+        )}
+      </OverlayPresence>
+
+      <VulnerabilityPeek
+        access={access}
+        vulnerabilityId={modalActive ? null : route.peekId}
+        listed={peekListed}
+        fromSearch={fromSearch}
+        previousId={previousId}
+        nextId={nextId}
+        onSelectSibling={stepPeek}
+        onClose={closePeek}
+        onEdit={(vulnerability) => setFormModal(vulnerability)}
+        onClosureAction={(action) => setClosureAction(action)}
+        onToggleStatus={statusToggle.toggle}
+        statusToggleBusy={route.peekId ? statusToggle.isToggling(route.peekId) : false}
+        onAccessChange={onAccessChange}
+      />
+
+      {operator && (
+        <>
+          <VulnerabilityFormDrawer
+            access={access}
+            vulnerability={formModal === "create" ? null : formModal}
+            policy={policyQuery.data?.policy ?? null}
+            isOpen={formModal !== null}
+            onClose={() => setFormModal(null)}
+            onSaved={(saved, mode) => {
+              setFormModal(null);
+              markSaved(saved.id);
+              list.patchVulnerabilityInLists(saved);
+              list.invalidateLists();
+              if (mode === "create" && !stacked) openPeek(saved.id);
+            }}
+            onAccessChange={onAccessChange}
+          />
+
+          <VulnerabilityClosureDrawers
+            access={access}
+            action={closureAction}
+            onClose={() => setClosureAction(null)}
+            onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
+              markSaved(updated.id);
+              list.patchVulnerabilityInLists(updated);
+              list.invalidateLists();
+              if (nextDetail) {
+                setClosureAction((current) =>
+                  current?.kind === "reviewer_selection" && current.vulnerability.id === updated.id
+                    ? { ...current, vulnerability: updated, selections: nextDetail.reviewerSelections }
+                    : current,
+                );
+              }
+            }}
+          />
+
+          <VulnerabilityPolicyDrawer
+            access={access}
+            isOpen={policyOpen}
+            onClose={() => setPolicyOpen(false)}
+            onSaved={() => setPolicyOpen(false)}
+            onAccessChange={onAccessChange}
+          />
+
+          <VulnerabilityImportDrawer
+            access={access}
+            isOpen={importOpen}
+            onClose={() => setImportOpen(false)}
+            onImported={() => {
+              list.invalidateLists();
+            }}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
+    </>
+  );
+
+  // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
+  if (list.unavailable) {
+    return (
+      <Page type="register" overlays={modalActive ? overlays : undefined}>
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title="Vulnerabilities unavailable"
+          description="Could not confirm workspace access for vulnerabilities."
+          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
+    );
+  }
+
   return (
     <Page
       type="register"
@@ -697,109 +802,7 @@ export default function VulnerabilitiesView({
       secondaryActions={operator ? registerMenu : undefined}
       toolbar={showListChrome ? toolbar : undefined}
       notice={isEmptyRegister ? staleBanner : skippedBanner}
-      overlays={(
-        <>
-          <OverlayPresence value={bulkOwnerIds}>
-            {(activeTargetIds) => (
-              <OwnerBatchDialog
-                isOpen
-                access={access}
-                selectedIds={activeTargetIds}
-                register={ownerBatch}
-                onClose={() => setBulkOwnerTargets(null)}
-                onSuccess={(result) => finishBulk(result, bulkOwnerTargets ?? [], OWNER_CHANGE, "reassigned")}
-                onAccessChange={onAccessChange}
-                returnFocusFallbackRef={tableRef}
-              />
-            )}
-          </OverlayPresence>
-          <OverlayPresence value={bulkStatusIds}>
-            {(activeTargetIds) => (
-              <BulkVulnerabilityStatusDialog
-                isOpen
-                access={access}
-                selectedIds={activeTargetIds}
-                onClose={() => setBulkStatusTargets(null)}
-                onSuccess={(result, status) => finishBulk(result, bulkStatusTargets ?? [], STATUS_CHANGE, status)}
-                onAccessChange={onAccessChange}
-                returnFocusFallbackRef={tableRef}
-              />
-            )}
-          </OverlayPresence>
-
-          <VulnerabilityPeek
-            access={access}
-            vulnerabilityId={modalActive ? null : route.peekId}
-            listed={peekListed}
-            fromSearch={fromSearch}
-            previousId={previousId}
-            nextId={nextId}
-            onSelectSibling={stepPeek}
-            onClose={closePeek}
-            onEdit={(vulnerability) => setFormModal(vulnerability)}
-            onClosureAction={(action) => setClosureAction(action)}
-            onToggleStatus={statusToggle.toggle}
-            statusToggleBusy={route.peekId ? statusToggle.isToggling(route.peekId) : false}
-            onAccessChange={onAccessChange}
-          />
-
-          {operator && (
-            <>
-              <VulnerabilityFormDrawer
-                access={access}
-                vulnerability={formModal === "create" ? null : formModal}
-                policy={policyQuery.data?.policy ?? null}
-                isOpen={formModal !== null}
-                onClose={() => setFormModal(null)}
-                onSaved={(saved, mode) => {
-                  setFormModal(null);
-                  markSaved(saved.id);
-                  list.patchVulnerabilityInLists(saved);
-                  list.invalidateLists();
-                  if (mode === "create" && !stacked) openPeek(saved.id);
-                }}
-                onAccessChange={onAccessChange}
-              />
-
-              <VulnerabilityClosureDrawers
-                access={access}
-                action={closureAction}
-                onClose={() => setClosureAction(null)}
-                onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
-                  markSaved(updated.id);
-                  list.patchVulnerabilityInLists(updated);
-                  list.invalidateLists();
-                  if (nextDetail) {
-                    setClosureAction((current) =>
-                      current?.kind === "reviewer_selection" && current.vulnerability.id === updated.id
-                        ? { ...current, vulnerability: updated, selections: nextDetail.reviewerSelections }
-                        : current,
-                    );
-                  }
-                }}
-              />
-
-              <VulnerabilityPolicyDrawer
-                access={access}
-                isOpen={policyOpen}
-                onClose={() => setPolicyOpen(false)}
-                onSaved={() => setPolicyOpen(false)}
-                onAccessChange={onAccessChange}
-              />
-
-              <VulnerabilityImportDrawer
-                access={access}
-                isOpen={importOpen}
-                onClose={() => setImportOpen(false)}
-                onImported={() => {
-                  list.invalidateLists();
-                }}
-                onAccessChange={onAccessChange}
-              />
-            </>
-          )}
-        </>
-      )}
+      overlays={overlays}
     >
       {isEmptyRegister ? (
         <EmptyState

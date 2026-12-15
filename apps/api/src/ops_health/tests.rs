@@ -78,7 +78,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
 
     let (live_status, _, live_body) = get_health(&app, "/api/health/live").await;
     assert_eq!(live_status, StatusCode::OK);
-    assert_eq!(live_body, json!({ "status": "ok" }));
+    assert_eq!(live_body, json!({ "status": "ok", "version": "dev" }));
 
     let evidence_dir_str = evidence_dir.to_string_lossy();
     for path in ["/api/health/ready", "/api/health"] {
@@ -87,6 +87,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "not_ready",
                 "checks": {
                     "database": "unavailable",
@@ -118,6 +119,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
     assert_eq!(
         body,
         json!({
+            "version": "dev",
             "status": "not_ready",
             "checks": {
                 "database": "unavailable",
@@ -128,7 +130,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
     );
     let (live_status, _, live_body) = get_health(&app, "/api/health/live").await;
     assert_eq!(live_status, StatusCode::OK);
-    assert_eq!(live_body, json!({ "status": "ok" }));
+    assert_eq!(live_body, json!({ "status": "ok", "version": "dev" }));
 }
 
 #[test]
@@ -197,7 +199,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         // 1. Blank schema: DB reachable, migrations pending -> 503; liveness stays 200.
         let (status, _, body) = get_health(&app_with_store, "/api/health/live").await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, json!({ "status": "ok" }));
+        assert_eq!(body, json!({ "status": "ok", "version": "dev" }));
 
         for path in ["/api/health/ready", "/api/health"] {
             let (status, _, body) = get_health(&app_with_store, path).await;
@@ -205,6 +207,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
             assert_eq!(
                 body,
                 json!({
+                    "version": "dev",
                     "status": "not_ready",
                     "checks": {
                         "database": "ok",
@@ -243,6 +246,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "ok",
                 "checks": {
                     "database": "ok",
@@ -258,6 +262,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
             assert_eq!(
                 body,
                 json!({
+                    "version": "dev",
                     "status": "ok",
                     "checks": {
                         "database": "ok",
@@ -289,6 +294,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "not_ready",
                 "checks": {
                     "database": "ok",
@@ -337,6 +343,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "not_ready",
                 "checks": {
                     "database": "ok",
@@ -394,6 +401,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
             assert_eq!(
                 body,
                 json!({
+                    "version": "dev",
                     "status": "not_ready",
                     "checks": {
                         "database": "unavailable",
@@ -406,7 +414,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         }
         let (live_status, _, live_body) = get_health(&app_with_store, "/api/health/live").await;
         assert_eq!(live_status, StatusCode::OK);
-        assert_eq!(live_body, json!({ "status": "ok" }));
+        assert_eq!(live_body, json!({ "status": "ok", "version": "dev" }));
     })
     .catch_unwind()
     .await;

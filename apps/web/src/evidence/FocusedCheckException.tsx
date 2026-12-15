@@ -131,6 +131,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
             level={2}
             revalidateSession={revalidateSession}
             onCheckUnavailable={unavailable}
+            onSaveRefused={onAccessChange}
             reloadEvidence={retry}
           />
         </>

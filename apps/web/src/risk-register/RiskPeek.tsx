@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, PageFailure, RequirementCode, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -177,7 +177,7 @@ export default function RiskPeek({
             <PeekBlock title="ISO 27001 Annex A references">
               <InlineFacts
                 tone="body"
-                items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+                items={annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
               />
             </PeekBlock>
           )}
