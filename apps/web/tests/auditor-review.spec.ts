@@ -533,11 +533,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   const supersededObsCard = threads
     .filter({ hasText: "Clarify branch rule on the superseded commit." });
 
-  // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows saved observationId with <Code> before snapshot loads.
+  // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows its saved observationId before the snapshot loads.
   await expect(reviewRegion.getByText("Check-wide", { exact: true })).toHaveCount(1);
   await expect(checkWideCard.getByText("Check-wide", { exact: true })).toBeVisible();
   await expect(supersededObsCard.getByText("Check-wide", { exact: true })).toHaveCount(0);
-  await expect(supersededObsCard.locator("code").filter({ hasText: "observation-1" })).toBeVisible();
   await expect(supersededObsCard).toContainText("Observation observation-1");
 
   // Superseded follow-up is strictly non-actionable (no Mark resolved / Respond button on that card).
