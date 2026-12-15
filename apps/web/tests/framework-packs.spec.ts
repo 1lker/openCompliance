@@ -263,7 +263,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
   await expect(page.getByRole("dialog", { name: "Map control", includeHidden: true })).toHaveCount(0);
-  await expect(page.getByText("No control").first()).toBeVisible();
+  await expect(page.getByRole("tree", { name: "Requirements", exact: true }).getByText("No control").first()).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Unmapped citations" })).toBeVisible();
 
