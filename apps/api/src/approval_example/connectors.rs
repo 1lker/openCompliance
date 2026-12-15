@@ -52,7 +52,7 @@ fn spread(rule_id: &str) -> u64 {
 fn outcome(rule_id: &str, run: i64) -> (Outcome, Coverage) {
     let spread = spread(rule_id);
     let latest = run == RUNS - 1;
-    if spread % 11 == 0 {
+    if spread.is_multiple_of(11) {
         (Outcome::Failed, Coverage::complete())
     } else if spread % 17 == 3 {
         (
