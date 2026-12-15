@@ -1670,3 +1670,115 @@ async fn privacy_only_compliance_manager_cannot_erase_unreadable_activity_or_peo
     assert_eq!(st, StatusCode::OK, "{admin_ok}");
     assert_eq!(admin_ok["tombstones"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_contacts_are_erased_across_history_and_retained_individually() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let mut body = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"vendor-new",
+        "name":"Hosting","service":"Hosting","country":"Canada","ownerMemberId":"operator",
+        "dataShared":"none","processingRole":"none",
+        "contacts":[{"name":"Alex","email":"alex@example.invalid"},{"name":"Sam","phone":"123"}]
+    });
+    let (status, created) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &operator,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let vendor = &created["vendor"];
+    let id = vendor["id"].as_str().unwrap();
+    let path = format!("/api/vendors/{id}");
+    let target = &vendor["contacts"][0]["recordId"];
+    let other = &vendor["contacts"][1]["recordId"];
+    assert_ne!(target, other);
+    body["requestId"] = json!("vendor-reorder");
+    body["expectedRevision"] = json!(1);
+    body["contacts"].as_array_mut().unwrap().reverse();
+    let (status, edited) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/revisions"),
+        &operator,
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(&edited["vendor"]["contacts"][1]["recordId"], target);
+
+    let (status, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,"memberId":"operator","requestId":"vendor-dsr",
+            "receivedOn":"2026-03-10","intakeChannel":"email","processingRole":"controller",
+            "requesterType":"employee","requestTypes":["erasure"],"summary":"Erase vendor contact",
+            "ownerMemberId":"operator"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"erase-contact",
+            "targets":[{"evidenceClass":"people_records","recordId":target}]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(&erased["tombstones"][0]["recordId"], target);
+    for url in [
+        "/api/vendors".to_owned(),
+        path.clone(),
+        format!("{path}/revisions"),
+    ] {
+        let (status, result) = send_json(&app, Method::GET, &url, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        assert!(!result.to_string().contains("alex@example.invalid"));
+        assert!(result.to_string().contains("Sam"));
+    }
+
+    sqlx::query("UPDATE vendor_contacts SET recorded_at=statement_timestamp()-interval '60 days' WHERE workspace_id=$1")
+        .bind(&workspace).execute(&pool).await.unwrap();
+    let (status, rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/people_records",
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","retentionDays":30
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rule}");
+    let (status, run) = send_json(&app,Method::POST,"/api/retention/run",&operator,Some(json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"expire-contact","evidenceClass":"people_records"
+    }))).await;
+    assert_eq!(status, StatusCode::OK, "{run}");
+    assert_eq!(&run["tombstones"][0]["recordId"], other);
+    let (status, detail) = send_json(&app, Method::GET, &path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["vendor"]["contacts"], json!([]));
+    let history = detail["revisions"].as_array().unwrap();
+    assert_eq!(history.len(), 2);
+    assert!(
+        history
+            .iter()
+            .all(|revision| revision["contacts"] == json!([]))
+    );
+}

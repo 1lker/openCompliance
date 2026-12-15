@@ -558,3 +558,50 @@ async fn every_active_token_stays_listed_so_it_can_be_revoked() {
     assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
     token(&app, &admin, "after-revoke").await;
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_contacts_are_private_to_interactive_reads() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &admin, true).await.status, StatusCode::OK);
+    let (_, key) = token(&app, &manager, "vendor-read").await;
+    let result=send(&app,Method::POST,"/api/vendors",Credentials::Session(&manager),Some(json!({
+        "workspaceId":workspace,"memberId":"manager","requestId":"vendor-contact",
+        "name":"Example Hosting","service":"Hosting","country":"Canada","ownerMemberId":"manager",
+        "dataShared":"none","processingRole":"none","contacts":[{"name":"Alex","email":"alex@example.invalid"}]
+    }))).await;
+    assert_eq!(result.status, StatusCode::CREATED, "{}", result.text);
+    assert_eq!(result.body["vendor"]["contacts"][0]["name"], "Alex");
+    for (tool, args) in [
+        ("list_vendors", json!({})),
+        ("get_vendor", json!({"id":result.body["vendor"]["id"]})),
+    ] {
+        let (failed, text) = call(&app, &key, tool, args).await;
+        assert!(!failed && text.contains("Example Hosting"), "{text}");
+        assert!(
+            !text.contains("Alex")
+                && !text.contains("alex@example.invalid")
+                && !text.contains("vendor_contact:")
+        );
+    }
+}
