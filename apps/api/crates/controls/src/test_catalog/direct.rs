@@ -458,6 +458,11 @@ mod tests {
         assert!(mappings().of("aws-account-security-contact").is_empty());
         assert!(
             mappings()
+                .of("google-cloud.essential-contacts-security")
+                .is_empty()
+        );
+        assert!(
+            mappings()
                 .of("azure-defender-alert-notifications")
                 .is_empty()
         );
@@ -1025,6 +1030,7 @@ mod tests {
             "github.dependabot-critical-within-sla",
             "aws-guardduty-enabled",
             "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
             "aws-rds-encrypted",
             "aws-backup-plan-coverage-and-jobs",
             "azure-backup-coverage-and-jobs",
@@ -1124,6 +1130,7 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
+                "google-cloud.scc-threat-detection-enabled",
                 "jumpcloud.directory-insights-enabled",
                 "vercel-audit-log-drain-enabled-and-healthy",
                 "cloudflare-audit-logs-active",
@@ -1144,7 +1151,11 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-3.2.2"),
-            rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"])
+            rule_set(&[
+                "aws-guardduty-enabled",
+                "azure-defender-plans-enabled",
+                "google-cloud.scc-threat-detection-enabled",
+            ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-4.2.2"),
@@ -1432,7 +1443,11 @@ mod tests {
             rules_with("eu-dora", "DORA-ART-8(4)-(6)"),
             rule_set(&["aws-config-recorder-enabled"])
         );
-        let threat = rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"]);
+        let threat = rule_set(&[
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
+        ]);
         assert_eq!(rules_with("eu-dora", "DORA-ART-10"), threat);
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-23"), threat);
 
@@ -2300,7 +2315,11 @@ mod tests {
                 .as_str()
         };
 
-        for rule in ["aws-guardduty-enabled", "azure-defender-plans-enabled"] {
+        for rule in [
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
+        ] {
             assert!(
                 find(SHIPPED, rule).is_some(),
                 "{rule} is missing from SHIPPED"

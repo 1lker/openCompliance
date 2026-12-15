@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 68,
+  "version": 69,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -5587,6 +5587,7 @@
         "aws-cloudtrail-log-protection@1",
         "aws-guardduty-enabled@1",
         "aws-guardduty-runtime-and-server-coverage@1",
+        "google-cloud.scc-threat-detection-enabled@1",
         "aws-config-recorder-enabled@1",
         "aws-securityhub-enabled@1",
         "aws-security-findings-timely-triage@1",
@@ -6514,6 +6515,7 @@
       "connectorTests": [
         "aws-account-security-contact@1",
         "aws-security-findings-timely-triage@1",
+        "google-cloud.essential-contacts-security@1",
         "azure-defender-security-contact@1",
         "azure-defender-alert-notifications@1",
         "azure-defender-alerts-timely-triage@1",
