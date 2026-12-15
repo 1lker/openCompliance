@@ -123,8 +123,11 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
     }
     set(text);
   }
+  const nameTooLong = [...title.trim()].length > TITLE_MAX;
   const dirty = title !== (row?.title ?? "") || message !== (row?.message ?? "");
-  const disabledReason = !title.trim() ? "Enter a name." : !message.trim() ? "Enter a message."
+  const disabledReason = !title.trim() ? "Enter a name."
+    : nameTooLong ? "Shorten the template name."
+    : !message.trim() ? "Enter a message."
     : !dirty ? "Change the name or message." : undefined;
   return (
     <FormDrawer
@@ -141,7 +144,8 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       error={error}
     >
       <TextInput label="Template name" value={title} onChange={(text) => edit(setTitle, text)}
-        maxLength={TITLE_MAX} isDisabled={save.isPending} />
+        status={nameTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined}
+        isDisabled={save.isPending} />
       <TextArea label="Message" value={message} onChange={(text) => edit(setMessage, text)}
         rows={5} maxLength={API_LIMITS.reviewMessageMax} isDisabled={save.isPending} />
     </FormDrawer>
