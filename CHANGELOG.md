@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Settings has a company profile: a few questions about the company and its systems, saved step by step,
+  suggest the frameworks to activate and the connectors to turn on. Home's setup checklist links to it until
+  it is done.
 - Audits: frozen populations that the audit team samples from.
 - Google Cloud checks security contacts and threat detection, is a row on Connectors, and stops
   collecting when disconnected.

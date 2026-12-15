@@ -25,7 +25,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   Facts,
   InlineFacts,
   ItemLines,
@@ -95,7 +94,7 @@ import {
   type DpiaScreening,
   type ProcessingActivity,
 } from "./types";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 type RecordOverlay =
   | "edit"
@@ -855,9 +854,11 @@ function ActivityTab({
         )}
 
         {showPagination && (
-          <CursorPagination
+          <Pager
             label="Activity pages"
             page={page}
+            pageSize={CATALOG_PAGE_SIZE}
+            itemCount={pageEvents.length}
             hasMore={hasMore}
             isDisabled={loadingMore}
             onChange={setPage}

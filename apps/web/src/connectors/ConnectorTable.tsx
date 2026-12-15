@@ -11,12 +11,14 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { InlineFacts, RegisterTable, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth } from "./connectionState";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
@@ -355,6 +357,8 @@ function canTurnOff(provider: ConnectorProvider): boolean {
 export default function ConnectorTable({
   rows,
   coverageByProvider,
+  coveragePending,
+  coverageFailed,
   hasFrameworks = false,
   inspectedProvider = null,
   onInspectCoverage,
@@ -364,6 +368,8 @@ export default function ConnectorTable({
   emptyState,
 }: {
   rows: ConnectorRow[];
+  coveragePending: boolean;
+  coverageFailed: boolean;
   coverageByProvider?: ReadonlyMap<ConnectorProvider, ConnectorCoverageSummary>;
   hasFrameworks?: boolean;
   inspectedProvider?: ConnectorProvider | null;
@@ -399,27 +405,33 @@ export default function ConnectorTable({
     renderCell: (row) => {
       const coverage = coverageByProvider?.get(row.provider);
       const items = rowItems(row);
+      const detail = statusDetail(row);
+      const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
+        : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
+      const detailTitle = typeof detail === "string" ? detail : detail ? "Disconnected"
+        : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
+      const effort = connectionEffort[row.provider];
+      const summary = supportingText(row);
+      const requirements = coverage && hasFrameworks
+        ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
+        : undefined;
+      const unavailable = coverageFailed && !coverage ? `Tests: ${NOT_AVAILABLE}` : undefined;
+      const tests = coverage ? (
+        <TestsFact
+          provider={row.provider}
+          summary={coverage}
+          hasFrameworks={hasFrameworks}
+          selected={inspectedProvider === row.provider}
+          onInspect={onInspectCoverage}
+        />
+      ) : coveragePending ? <Pending /> : unavailable;
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
-          meta={(
-            <InlineFacts
-              items={[
-                supportingText(row),
-                coverage && (
-                  <TestsFact
-                    provider={row.provider}
-                    summary={coverage}
-                    hasFrameworks={hasFrameworks}
-                    selected={inspectedProvider === row.provider}
-                    onInspect={onInspectCoverage}
-                  />
-                ),
-                statusDetail(row) ?? lastRunFact(row),
-              ]}
-            />
-          )}
+          metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, summary, effort]
+            .filter(Boolean).join(" · ")}
+          meta={<InlineFacts items={[detail ?? lastRunFact(row), tests, requirements, summary, effort]} />}
           menu={items.length > 0 ? (
             <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
           ) : undefined}

@@ -2,6 +2,8 @@ import { queryOptions, type QueryFilters } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import type { Assignment } from "../policy-acknowledgements/transport";
+import type { ScopePage } from "../program-scope/transport";
 import { loadMyWork, type WorkKind, type WorkScope } from "./transport";
 
 function normalizedKinds(kinds?: readonly WorkKind[]): readonly WorkKind[] {
@@ -33,6 +35,31 @@ export function myWorkQueuesListing(access: WorkspaceAccess, kinds: readonly Wor
       return filter.length === 0 || filter.some((kind) => kinds.includes(kind as WorkKind));
     },
   };
+}
+
+/**
+ * How many of the policies assigned to the signed-in member they have accepted: every page of their live
+ * assignments, read in order.
+ */
+export function assignedPolicyProgressQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: [...myWorkKeys.all(access), "assigned-policy-progress"] as const,
+    queryFn: async ({ signal }) => {
+      const { listAssignedPolicies } = await import("../policy-acknowledgements/transport");
+      let done = 0;
+      let total = 0;
+      let before: string | null = null;
+      do {
+        const page: ScopePage<Assignment> = await listAssignedPolicies(access, before, withRequestTimeout(signal));
+        total += page.items.length;
+        done += page.items.filter((assignment) => assignment.acknowledgedAt !== null).length;
+        before = page.nextBefore;
+      } while (before !== null);
+      return { done, total };
+    },
+    retry: false,
+    meta: { shellBackground: true },
+  });
 }
 
 export function myWorkQuery(

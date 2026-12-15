@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -285,6 +286,8 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
                 label="Scoped control pages"
                 page={evidence.pageNumber}
                 hasMore={data.nextBefore !== null}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={data.controls.length}
                 isDisabled={busy}
                 onChange={evidence.goTo}
                 failure={evidence.pageFailed

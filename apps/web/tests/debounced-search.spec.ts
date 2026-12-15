@@ -318,7 +318,7 @@ test("Next drops a search still being typed, and Clear filters and paging stay s
   await searchBox.focus();
   await searchBox.pressSequentially("zzz");
   await page.clock.runFor(SEARCH_DEBOUNCE_MS - 50);
-  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: "Go to next page" }).click();
+  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: "Next page" }).click();
   await page.clock.runFor(50);
   await expect(table.getByRole("link", { name: tokenIncident.title })).toBeVisible();
   await expect(searchBox).toHaveValue("");

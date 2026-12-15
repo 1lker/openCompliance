@@ -4,11 +4,12 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { EMAIL_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { EMAIL_MAX, REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, CursorPagination, FilterBar, Page, PageFailure } from "../ui/layout";
+import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
@@ -500,8 +501,10 @@ export default function MembersView({
     />
   ) : undefined;
   const pagination = isPaged ? (
-    <CursorPagination
+    <Pager
       page={vm.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={count}
       hasMore={vm.hasMore}
       onChange={handlePageChange}
       isDisabled={!vm.settled}

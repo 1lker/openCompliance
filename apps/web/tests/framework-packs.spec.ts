@@ -241,8 +241,8 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await mockPackRoutes(page, state);
 
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await expect(confirm).toBeVisible();
   expect(state.writes).toHaveLength(0);
@@ -444,7 +444,7 @@ test("framework requirements and readiness handle 404, 409 pack_inactive, initia
 
   // /requirements 404 and 409 pack_inactive show unavailable / not-active with no tree or Retry.
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&baseline=low");
-  await expect(page.getByRole("heading", { name: "Framework unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Framework not found", exact: true })).toBeVisible();
   await expect(page.getByRole("tree")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: /^Baseline/ })).toHaveCount(0);
 
@@ -459,7 +459,7 @@ test("framework requirements and readiness handle 404, 409 pack_inactive, initia
   reqMode = "ok";
   readinessMode = "404";
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-  await expect(page.getByRole("heading", { name: "Framework unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Framework not found", exact: true })).toBeVisible();
   await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
 
   readinessMode = "409";
@@ -556,7 +556,7 @@ test("malformed readiness responses and missing-list items show framework unavai
 
   for (const [, build, search] of cases) {
     await refuseReadiness(page, 200, { access: operator, pack: iso, readiness: build(), ...TODAY_READING }, search);
-    await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
   }
 });
@@ -826,10 +826,14 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
   const rowOf = (name: string) => table.getByRole("row").filter({ hasText: name });
   await expect(rowOf(activePartial.name)).toContainText("4 of 10 have a control");
-  await expect(rowOf(inactiveUnmapped.name)).toContainText(`${inactiveUnmapped.requirementCount} requirements`);
-  await expect(rowOf(inactivePreserved.name)).toContainText("3 of 41 have a control");
+  const available = page.getByRole("region", { name: "Available", exact: true });
+  await expect(available).toContainText(`${inactiveUnmapped.requirementCount} requirements`);
+  await expect(available).toContainText("3 of 41 have a control");
+  await expect(available.getByRole("button", { name: `View ${inactivePreserved.name}`, exact: true })).toBeAttached();
+  await expect(rowOf(activePartial.name).getByRole("link", { name: "Map controls" })).toHaveAttribute("href", /state=no_control/);
   await expect(rowOf(activeEmpty.name)).toContainText("0 requirements");
-  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(4);
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(2);
+  await expect(available.getByRole("button", { name: /^View / })).toHaveCount(2);
   await table.getByRole("link", { name: activePartial.name, exact: true }).click();
   const peek = page.getByRole("dialog", { name: activePartial.name, exact: true });
   await expect(peek).toContainText("4 of 10 have a control");
@@ -863,31 +867,43 @@ test("on a phone an active framework's row opens its page, and one that is not a
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/frameworks");
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
-  await table.getByRole("link", { name: iso.name, exact: true }).click();
+  await page.getByRole("region", { name: "Available", exact: true }).getByRole("button", { name: `View ${iso.name}`, exact: true }).click();
   await expect(page.getByRole("dialog", { name: iso.name, exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await table.getByRole("link", { name: custom.name, exact: true }).click();
   await expect(page).toHaveURL(/[?&]pack=custom%2Fnorthwind-vendor-security%2F2026/);
 });
 
-test("lists frameworks as a register with search, a status filter and a result count, and says so when the workspace refuses it", async ({ page }) => {
+test("catalogue filters persist on reload and leave active frameworks visible", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Framework status" }).click();
-  await page.getByRole("option", { name: "Active", exact: true }).click();
+  const active = page.getByRole("region", { name: "Active", exact: true });
+  const available = page.getByRole("region", { name: "Available", exact: true });
+  await expect(active.getByRole("link", { name: custom.name })).toBeVisible();
+  await expect(available.getByRole("button", { name: `View ${custom.name}` })).toHaveCount(0);
+  await expect(available.getByRole("button", { name: /^View / })).toHaveCount(3);
+  const privacy = available.getByRole("button", { name: "Privacy", exact: true });
+  await privacy.press("Enter");
+  await expect(privacy).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeAttached();
-  await page.getByRole("button", { name: "Clear Framework status" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+  await expect(available.getByRole("button", { name: /^View / })).toHaveCount(1);
+  await expect(available.getByRole("button", { name: "View GDPR" })).toBeVisible();
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("gdpr");
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
+  await expect(page).toHaveURL(/state=privacy.*q=gdpr/);
+  await page.reload();
+  await expect(privacy).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("textbox", { name: "Search frameworks" })).toHaveValue("gdpr");
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("nothing like this");
   await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
+  await expect(active.getByRole("link", { name: custom.name })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
+  await expect(available.getByRole("button", { name: /^View / })).toHaveCount(3);
 
   // A workspace that answers 404 for the register shows it unavailable.
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -1169,7 +1185,7 @@ test("tests of mapped controls answered 404 or 409 hand the framework back to th
     await expect.poll(() => gapReads).toBe(2);
     await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
     if (status === 404) {
-      await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Framework not found" })).toBeVisible();
     } else {
       // The page keeps the requirements it loaded and offers to read them again.
       await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(1);
@@ -1373,7 +1389,7 @@ test("a refused pack file names each problem by line, requirement, policy and fi
   expect(imports).toEqual([]);
 });
 
-test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", async ({ page }) => {
+test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", { tag: ["@matrix"] }, async ({ page }) => {
   await mockSession(page);
   const previews: Record<string, unknown>[] = [];
   const imports: Record<string, unknown>[] = [];
@@ -1395,7 +1411,14 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
     return route.fulfill({ status: 201, json: { access: operator, pack: { ...custom, framework: "vda-isa", edition: "2027.1-en", name: "VDA ISA" } } });
   });
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
+  await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
+  const open = page.getByRole("button", { name: "Import custom pack", exact: true });
+  if (await open.isVisible()) {
+    await open.click();
+  } else {
+    await page.getByRole("button", { name: "More framework actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Import custom pack", exact: true }).click();
+  }
   const drawer = page.getByRole("dialog", { name: "Import custom pack" });
 
   // A C5 archive goes as base64 bytes, and a part the API cannot read is named.
@@ -1410,6 +1433,20 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
   await expect(listed.first()).toContainText("not the publisher's file");
   await expect(listed.first()).toContainText("Part version_and_license.yml");
   expect(previews[0]).toMatchObject({ format: "publisher", publisher: "bsi_c5", content: archive.toString("base64") });
+
+  const iso = drawer.getByRole("radio", { name: "ISO/IEC 42001 EPUB" });
+  await iso.check();
+  await expect(iso).toBeChecked();
+  await expect.poll(() => drawer.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(drawer.getByText(/licensed English ISO/)).toBeVisible();
+  const epub = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+  const input = drawer.locator('input[type="file"]');
+  await expect(input).toHaveAttribute("accept", /\.epub/);
+  await input.setInputFiles({ name: "sample.epub", mimeType: "application/epub+zip", buffer: epub });
+  problems = [{ code: "unreadable_publisher_file", line: null, identifier: null, field: "EPUB container" }];
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  await expect(listed.first()).toContainText("Part EPUB container");
+  expect(previews[1]).toMatchObject({ format: "publisher", publisher: "iso_iec_42001", content: epub.toString("base64") });
 
   // A readable ISA workbook previews and imports as is.
   problems = [];
@@ -1463,8 +1500,8 @@ test("a failed activation stays in the confirmation, Try again sends the same re
     return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
   });
   await page.goto("/?view=frameworks");
-  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
   await confirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(confirm).toContainText("Could not activate ISO/IEC 27001. Nothing was changed.");
@@ -1484,8 +1521,8 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   for (const [status, heading] of [[403, /^View unavailable$/], [401, /^Sign in/i]] as const) {
     refuse = status;
     await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+    await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+    await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
     await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
@@ -1505,14 +1542,15 @@ test("an activation or deactivation answered 404 closes its confirmation and mar
   await page.goto("/?view=frameworks");
   const region = page.getByRole("region", { name: "All frameworks" });
 
-  await region.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  await region.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   const refresh = page.getByRole("region", { name: "Workspace refresh status" });
   await expect(refresh).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" })
     .getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect.poll(() => writes.length).toBe(1);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(refresh).toContainText("Workspace data could not be refreshed");
 
   await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
@@ -1592,7 +1630,8 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   await expect(confirm).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-  await expect(region.getByRole("row").filter({ hasText: custom.name })).toContainText("Not active");
+  await expect(region.getByRole("row").filter({ hasText: custom.name })).toHaveCount(0);
+  await expect(region.getByRole("button", { name: `View ${custom.name}` })).toBeVisible();
 
   // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
@@ -1743,7 +1782,7 @@ test("a period that is no closed audit period keeps the page and offers today's 
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=99");
   await expect(showToday).toBeVisible();
   await expect(page.getByRole("tree")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Framework unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Framework not found" })).toHaveCount(0);
   expect(reads).toContain("99");
   expect(reads).not.toContain(null);
   await showToday.click();
@@ -3003,10 +3042,11 @@ test("previews an inactive framework's requirements without activating it", asyn
   });
 
   await page.goto("/frameworks");
-  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
-  const soc2Row = table.getByRole("row").filter({ hasText: soc2.name });
-  await expect(soc2Row).toContainText("Not active");
-  await soc2Row.getByRole("link", { name: soc2.name, exact: true }).click();
+  const catalogue = page.getByRole("region", { name: "Available", exact: true });
+  const view = catalogue.getByRole("button", { name: `View ${soc2.name}` });
+  await expect(view).toBeVisible();
+  await expect(catalogue.getByRole("link")).toHaveCount(0);
+  await view.click();
 
   const peek = page.getByRole("dialog", { name: soc2.name, exact: true });
   await expect(peek.or(page.getByRole("heading", { level: 1, name: soc2.name, exact: true }))).toBeVisible();
@@ -3028,7 +3068,7 @@ test("previews an inactive framework's requirements without activating it", asyn
   expect(new URL(page.url()).searchParams.get("peek")).toBeNull();
   expect(activationWrites).toEqual([]);
   expect(state.writes).toEqual([]);
-  await expect(soc2Row).toContainText("Not active");
+  await expect(view).toBeVisible();
 });
 
 test("keeps Frameworks catalog mounted and focused across search, filter, clear, peek unwind, and delivers the activation toast", async ({ page }) => {
@@ -3068,10 +3108,10 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
     route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
 
-  // Start on an unavailable pack page and follow "All frameworks" so Back has a prior history entry to unwind to.
+  // Start on an unavailable pack page and follow "Back to frameworks" so Back has a prior history entry to unwind to.
   await page.goto("/frameworks?pack=shipped%2Fmissing-pack%2F2026");
-  await page.getByRole("link", { name: "All frameworks", exact: true }).click();
-  const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  await page.getByRole("link", { name: "Back to frameworks", exact: true }).click();
+  const table = page.getByRole("region", { name: "All frameworks" });
   await expect(table).toBeVisible();
   await table.evaluate((el) => { el.dataset.mountToken = "frameworks-catalog-mounted"; });
   const baselineSessions = sessionReads;
@@ -3086,9 +3126,8 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   expect(sessionReads).toBe(baselineSessions);
 
   // Filtering and clearing filters keep the catalog mounted without re-verifying /api/session.
-  await page.getByRole("combobox", { name: "Framework status" }).click();
-  await page.getByRole("option", { name: "Not active", exact: true }).click();
-  await expect(page).toHaveURL(/state=inactive/);
+  await page.getByRole("button", { name: "Security", exact: true }).click();
+  await expect(page).toHaveURL(/state=security/);
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted");
   expect(sessionReads).toBe(baselineSessions);
 
@@ -3100,14 +3139,14 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   expect(sessionReads).toBe(baselineSessions);
 
   // Opening and closing FrameworkPreviewPeek restores focus, keeps mount, and unwinds Back history cleanly.
-  const soc2Link = table.getByRole("link", { name: soc2.name, exact: true });
-  await soc2Link.click();
+  const soc2View = table.getByRole("button", { name: `View ${soc2.name}`, exact: true });
+  await soc2View.press("Enter");
   const peek = page.getByRole("dialog", { name: soc2.name, exact: true });
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted");
-  await expect(soc2Link).toBeFocused();
+  await expect(soc2View).toBeFocused();
   expect(sessionReads).toBe(baselineSessions);
 
   await page.goBack();
@@ -3118,7 +3157,7 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   await table.evaluate((el) => { el.dataset.mountToken = "frameworks-catalog-mounted-2"; });
 
   // Activating from inside FrameworkPreviewPeek dismisses the peek without remounting and delivers the toast.
-  await table.getByRole("link", { name: soc2.name, exact: true }).click();
+  await soc2View.press("Enter");
   await expect(peek).toBeVisible();
   await peek.getByRole("button", { name: `Activate ${soc2.name}`, exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: `Activate ${soc2.name}?` });
@@ -3126,6 +3165,8 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   await expect(confirm).toBeHidden();
   await expect(peek).toBeHidden();
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted-2");
+  await expect(page.getByRole("table").getByRole("link", { name: soc2.name, exact: true })).toBeVisible();
+  await expect(soc2View).toHaveCount(0);
   await expect(notifications(page).getByText(`${soc2.name} activated.`)).toBeVisible();
   await expect(notifications(page).getByRole("link", { name: "View", exact: true })).toHaveAttribute(
     "href",
@@ -3133,7 +3174,7 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   );
 
   // A 404 from ?preview=true renders a non-retryable unavailable state without firing a workspace access failure.
-  await table.getByRole("link", { name: gdpr.name, exact: true }).click();
+  await table.getByRole("button", { name: `View ${gdpr.name}`, exact: true }).press("Enter");
   const gdprPeek = page.getByRole("dialog", { name: gdpr.name, exact: true });
   await expect(gdprPeek).toBeVisible();
   await expect(gdprPeek.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();

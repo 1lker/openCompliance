@@ -349,7 +349,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   ]);
   await revokedButton.click();
   await expect(page).toHaveURL("/evidence?check=private");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByText("Alpha internal check")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
@@ -371,7 +371,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await startLeakWatch("/evidence?check=private", ["Alpha internal check", "Download evidence"]);
   await page.goBack();
   await expect(page).toHaveURL("/evidence?check=private");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
   const checksBeforeForward = checksGets;
