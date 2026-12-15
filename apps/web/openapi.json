@@ -63724,6 +63724,383 @@
         "x-required-capability": "public"
       }
     },
+    "/api/questionnaire-answers": {
+      "get": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "listQuestionnaireAnswers",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to look for in the question and the answer, as in a web search.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 entries of the answer library, newest first, that match the search when one is given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The answer library could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "createQuestionnaireAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuestionnaireAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entry this requestId already added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Entry added to the answer library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question or answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/{id}": {
+      "put": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "reviseQuestionnaireAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Answer library entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseQuestionnaireAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Entry changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question or answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entry unavailable in this scope or archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry changed since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/{id}/archive": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "archiveQuestionnaireAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Answer library entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveQuestionnaireAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Entry archived"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entry unavailable in this scope or already archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry changed since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Entry could not be archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/recovery/drills": {
       "get": {
         "tags": [
@@ -66028,6 +66405,675 @@
           }
         },
         "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      }
+    },
+    "/api/security-questionnaires": {
+      "get": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "listSecurityQuestionnaires",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only questionnaires in this status.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SecurityQuestionnaireStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 security questionnaires, newest first, with their progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnairePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaires could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "createSecurityQuestionnaire",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSecurityQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The questionnaire this requestId already created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Questionnaire created with its questions in file order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different questionnaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}": {
+      "get": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "readSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The questionnaire with its questions in file order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/complete": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "completeSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSecurityQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Questionnaire completed and locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already completed (questionnaire_completed), or an answer is not approved (questionnaire_not_ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/export": {
+      "get": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "exportSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every question in file order with its section and its approved answer, as CSV; a question whose answer is not approved has an empty answer",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/questions/{position}": {
+      "put": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "answerSecurityQuestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "description": "The question's place in the file, from 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerSecurityQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Answer saved; the questionnaire as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid answer, or approving no answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Questionnaire, question or library entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The questionnaire is completed (questionnaire_completed), or the question changed since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Answer could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/suggestions": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "suggestSecurityAnswers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestSecurityAnswers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every question with no answer that the answer library or an in-force policy matches now holds a suggestion; the questionnaire as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The questionnaire is completed (questionnaire_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Suggestions could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/session": {
@@ -77337,6 +78383,56 @@
           }
         }
       },
+      "AnswerSecurityQuestion": {
+        "type": "object",
+        "description": "Saves one answer: new text, a library entry's text, or no answer.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "approved"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The answer text. Empty or absent clears the answer; ignored when libraryAnswerId is set."
+          },
+          "approved": {
+            "type": "boolean",
+            "description": "Approve the answer as ready to send."
+          },
+          "libraryAnswerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Use this library entry's answer."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question's revision the answer was written against."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnswerSourceKind": {
+        "type": "string",
+        "description": "Where an answer came from, when it did not start with a person.",
+        "enum": [
+          "library",
+          "policy"
+        ]
+      },
       "AnswerTierQuestions": {
         "allOf": [
           {
@@ -78181,6 +79277,28 @@
             }
           }
         ]
+      },
+      "ArchiveQuestionnaireAnswer": {
+        "type": "object",
+        "description": "Archives an entry: suggestions no longer use it, and answers taken from it still name it.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Art34ExemptionBasis": {
         "type": "string",
@@ -87945,6 +89063,23 @@
         },
         "additionalProperties": false
       },
+      "CompleteSecurityQuestionnaire": {
+        "type": "object",
+        "description": "Completes a questionnaire whose every answer is approved.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConditionOperator": {
         "type": "string",
         "enum": [
@@ -93086,6 +94221,35 @@
         },
         "additionalProperties": false
       },
+      "CreateQuestionnaireAnswer": {
+        "type": "object",
+        "description": "Adds an entry to the answer library.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateRiskAssessmentSnapshot": {
         "type": "object",
         "required": [
@@ -93210,6 +94374,48 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSecurityQuestionnaire": {
+        "type": "object",
+        "description": "Uploads a questionnaire file and splits it into its questions.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "requester",
+          "file"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "file": {
+            "type": "string",
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "string",
+            "description": "The customer or prospect who sent it."
+          },
+          "title": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -104065,6 +105271,11 @@
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
           "qualys_vmdr_run_in_progress",
+          "questionnaire_completed",
+          "questionnaire_file_unreadable",
+          "questionnaire_has_no_questions",
+          "questionnaire_not_ready",
+          "questionnaire_text_too_long",
           "rate_limited",
           "rationale_required",
           "reason_required",
@@ -144685,6 +145896,83 @@
         },
         "additionalProperties": false
       },
+      "QuestionnaireAnswer": {
+        "type": "object",
+        "description": "One entry of the answer library.",
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "revision",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by every edit; an edit is saved against the revision it was read at."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "QuestionnaireAnswerPage": {
+        "type": "object",
+        "description": "A page of library entries, newest first.",
+        "required": [
+          "access",
+          "answers",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireAnswer"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "QuestionnaireAnswerResponse": {
+        "type": "object",
+        "description": "One library entry.",
+        "required": [
+          "access",
+          "answer"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/QuestionnaireAnswer"
+          }
+        }
+      },
       "QuestionnaireDraftAnswer": {
         "oneOf": [
           {
@@ -152832,6 +154120,37 @@
         },
         "additionalProperties": false
       },
+      "ReviseQuestionnaireAnswer": {
+        "type": "object",
+        "description": "Changes an entry's question and answer.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The entry's revision the change was written against."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReviseScopeEntry": {
         "type": "object",
         "required": [
@@ -155401,6 +156720,288 @@
           "unknown",
           "not_recorded"
         ]
+      },
+      "SecurityQuestion": {
+        "type": "object",
+        "description": "One question of a questionnaire with its answer.",
+        "required": [
+          "position",
+          "section",
+          "question",
+          "answer",
+          "state",
+          "source",
+          "sourceAnswerId",
+          "sourcePolicyId",
+          "sourcePolicyRevision",
+          "sourceTitle",
+          "revision",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question's place in the file, from 1."
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by every change; an answer is saved against the revision it was read at."
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerSourceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceAnswerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library entry the answer came from."
+          },
+          "sourcePolicyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The policy the answer came from, with the in-force revision it was taken from."
+          },
+          "sourcePolicyRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "sourceTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library entry's question, or the policy revision's title."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SecurityQuestionState"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SecurityQuestionState": {
+        "type": "string",
+        "description": "Where one question's answer stands.",
+        "enum": [
+          "open",
+          "suggested",
+          "drafted",
+          "approved"
+        ]
+      },
+      "SecurityQuestionnaire": {
+        "type": "object",
+        "description": "One questionnaire with its progress.",
+        "required": [
+          "id",
+          "title",
+          "requester",
+          "dueOn",
+          "createdBy",
+          "createdAt",
+          "status",
+          "completedBy",
+          "completedAt",
+          "questionCount",
+          "approvedCount",
+          "suggestedCount",
+          "overdue"
+        ],
+        "properties": {
+          "approvedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Still open after its due date (UTC)."
+          },
+          "questionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requester": {
+            "type": "string",
+            "description": "The customer or prospect who sent it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SecurityQuestionnaireStatus"
+          },
+          "suggestedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Suggested answers still waiting for a person."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SecurityQuestionnaireDetail": {
+        "type": "object",
+        "description": "One questionnaire with its questions in file order.",
+        "required": [
+          "access",
+          "questionnaire",
+          "questions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/SecurityQuestionnaire"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityQuestion"
+            }
+          }
+        }
+      },
+      "SecurityQuestionnairePage": {
+        "type": "object",
+        "description": "A page of questionnaires, newest first.",
+        "required": [
+          "access",
+          "questionnaires",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "questionnaires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityQuestionnaire"
+            }
+          }
+        }
+      },
+      "SecurityQuestionnaireStatus": {
+        "type": "string",
+        "description": "Whether a questionnaire is still being answered or was completed and sent.",
+        "enum": [
+          "open",
+          "completed"
+        ]
+      },
+      "SecurityQuestionnaireSuggestions": {
+        "type": "object",
+        "description": "The questionnaire after suggestions, with how many questions they filled.",
+        "required": [
+          "access",
+          "questionnaire",
+          "questions",
+          "filled"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "filled": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Questions this call filled."
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/SecurityQuestionnaire"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityQuestion"
+            }
+          }
+        }
       },
       "SecurityTxtSignal": {
         "type": "object",
@@ -160629,6 +162230,23 @@
           }
         ],
         "description": "What a submission proposes as evidence. It becomes control evidence only when a reviewer\naccepts it."
+      },
+      "SuggestSecurityAnswers": {
+        "type": "object",
+        "description": "Fills every question with no answer from the library and in-force policies.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "SuggestedExclusion": {
         "type": "object",

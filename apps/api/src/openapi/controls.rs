@@ -3,7 +3,8 @@
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
     evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
-    people_register, prowler_imports, restore_drills, training, vulnerabilities,
+    people_register, prowler_imports, restore_drills, security_questionnaires, training,
+    vulnerabilities,
 };
 
 define_openapi! {
@@ -216,6 +217,17 @@ define_openapi! {
         change_records::csv_import::preview,
         change_records::csv_import::commit,
         change_records::automation::record,
+        security_questionnaires::list,
+        security_questionnaires::create,
+        security_questionnaires::read,
+        security_questionnaires::answer,
+        security_questionnaires::suggest,
+        security_questionnaires::complete,
+        security_questionnaires::export,
+        security_questionnaires::library::list,
+        security_questionnaires::library::create,
+        security_questionnaires::library::revise,
+        security_questionnaires::library::archive,
         vulnerabilities::list,
         vulnerabilities::create,
         vulnerabilities::detail,
