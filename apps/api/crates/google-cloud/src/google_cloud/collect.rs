@@ -27,6 +27,9 @@ const POLICY_VERSION: u8 = 3;
 /// Security Command Center v2 AIP-160 query filter for active, unmuted vulnerability findings.
 pub(crate) const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
 
+/// Security Command Center v2 AIP-160 query filter for active, unmuted threat findings.
+pub(crate) const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22THREAT%22";
+
 /// Cloud Logging v2 filter targeting application control channels:
 /// - Google Cloud Ops Agent Windows Event Log receiver (`logs/windows_event_log` with
 ///   `jsonPayload.Channel` matching CodeIntegrity or AppLocker)
@@ -334,6 +337,8 @@ pub struct Snapshot {
     pub(crate) essential_contacts: Listing,
     /// The project's Security Command Center services with their effective enablement state.
     pub(crate) scc_services: Listing,
+    /// Active, unmuted Security Command Center v2 `THREAT` findings.
+    pub(crate) scc_threat_findings: Listing,
 }
 
 impl Snapshot {
@@ -391,6 +396,7 @@ impl Snapshot {
             bq_dataset_details: Vec::new(),
             essential_contacts: Listing::default(),
             scc_services: Listing::default(),
+            scc_threat_findings: Listing::default(),
         }
     }
 
@@ -1665,6 +1671,17 @@ pub async fn snapshot(
     )
     .await;
 
+    // Security Command Center v2 threat findings from Event, VM, and Container Threat Detection.
+    let scc_threat_findings = list_all(
+        fetch,
+        &format!(
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"
+        ),
+        "listFindingsResults",
+        TokenScope::Platform,
+    )
+    .await;
+
     Snapshot {
         project,
         iam_policy,
@@ -1716,6 +1733,7 @@ pub async fn snapshot(
         bq_dataset_details,
         essential_contacts,
         scc_services,
+        scc_threat_findings,
     }
 }
 

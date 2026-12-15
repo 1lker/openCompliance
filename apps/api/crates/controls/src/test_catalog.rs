@@ -228,6 +228,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     gcp::CATALOG_BQ_DATASET_NOT_PUBLIC,
     gcp::CATALOG_ESSENTIAL_CONTACTS_SECURITY,
     gcp::CATALOG_SCC_THREAT_DETECTION_ENABLED,
+    gcp::CATALOG_SCC_THREAT_FINDINGS_TRIAGED,
     CatalogRule {
         rule: slack::ADMINS_TWO_FACTOR,
         resource_scope: "Active owners and admins of the connected Slack workspace.",

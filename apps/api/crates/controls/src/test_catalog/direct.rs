@@ -2133,6 +2133,7 @@ mod tests {
                 "google-cloud.unsupported-online-service-runtimes",
                 &["ISM-1905"],
             ),
+            ("google-cloud.scc-threat-findings-triaged", &["ISM-1228"]),
         ];
 
         let mut aws_gcp_e8 = BTreeSet::new();
@@ -2160,6 +2161,10 @@ mod tests {
         assert!(
             !direct_codes("aws-security-findings-timely-triage")
                 .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+        assert_eq!(
+            direct_codes("google-cloud.scc-threat-findings-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
         );
         for log_protection_rule in [
             "aws-cloudtrail-log-protection",
