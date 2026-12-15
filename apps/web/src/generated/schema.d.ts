@@ -9757,6 +9757,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog/{ruleId}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeTestOwner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog/{ruleId}/settings/{parameter}": {
         parameters: {
             query?: never;
@@ -13761,6 +13777,11 @@ export interface components {
             access: components["schemas"]["Member"];
             nextAfter: string | null;
             systems: components["schemas"]["ChangeSystemChoice"][];
+        };
+        /** @description Request body for `PUT /api/test-catalog/{ruleId}/owner`. */
+        ChangeTestOwner: {
+            /** @description A member who may own remediation work; null returns the test to its main control's owner. */
+            ownerMemberId: string | null;
         };
         /** @enum {string} */
         ChangeType: "standard" | "normal" | "emergency";
@@ -34887,6 +34908,31 @@ export interface components {
             ruleVersion: string;
             title: string;
         };
+        /** @description A test's owner and where the owner comes from. */
+        TestOwner: {
+            /** Format: date-time */
+            chosenAt: string | null;
+            chosenBy: components["schemas"]["PersonRef"] | null;
+            control: components["schemas"]["TestOwnerControl"] | null;
+            person: components["schemas"]["PersonRef"];
+            source: components["schemas"]["TestOwnerSource"];
+        };
+        /** @description The control whose owner owns a test. */
+        TestOwnerControl: {
+            controlId: string;
+            title: string;
+        };
+        /** @description A test's owner after a change. */
+        TestOwnerResponse: {
+            access: components["schemas"]["Member"];
+            owner: components["schemas"]["TestOwner"] | null;
+            ruleId: string;
+        };
+        /**
+         * @description Where a test's owner comes from.
+         * @enum {string}
+         */
+        TestOwnerSource: "chosen" | "control";
         /** @description Inclusive provider-documented numeric bounds for a `days`, `count`, `hours`, or `range` parameter. */
         TestParameterBounds: {
             /** Format: int32 */
@@ -34946,30 +34992,6 @@ export interface components {
             identifier: string;
             title: string;
         };
-        /** @description A test's owner and where the owner comes from. */
-        TestOwner: {
-            chosenAt: string | null;
-            /** @description Who chose the owner, and when; none while the main control's owner owns the test. */
-            chosenBy: null | components["schemas"]["PersonRef"];
-            /** @description The test's main control, when it has one; its owner owns the test unless another was chosen. */
-            control: null | components["schemas"]["TestOwnerControl"];
-            person: components["schemas"]["PersonRef"];
-            source: components["schemas"]["TestOwnerSource"];
-        };
-        /** @description The control whose owner owns a test. */
-        TestOwnerControl: {
-            controlId: string;
-            title: string;
-        };
-        /** @description A test's owner after a change. */
-        TestOwnerResponse: {
-            access: components["schemas"]["Member"];
-            /** @description None when the test has no main control and no chosen owner. */
-            owner: null | components["schemas"]["TestOwner"];
-            ruleId: string;
-        };
-        /** @description Where a test's owner comes from. */
-        TestOwnerSource: "chosen" | "control";
         TestRuleDetail: {
             access?: components["schemas"]["Member"] | null;
             /** @description Controls that pin one of the rule's checks as evidence. */
@@ -89121,6 +89143,78 @@ export interface operations {
                 };
             };
             /** @description The rule could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeTestOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule identifier, such as github.change-approval */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeTestOwner"];
+            };
+        };
+        responses: {
+            /** @description The test's owner after the change: the chosen member, or the main control's owner when none is chosen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestOwnerResponse"];
+                };
+            };
+            /** @description Invalid owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such test, or the owner may not own remediation work in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The owner could not be changed */
             500: {
                 headers: {
                     [name: string]: unknown;
