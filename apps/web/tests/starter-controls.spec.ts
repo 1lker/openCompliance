@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
+import { expectBlockedWithDescribedReason } from "./support/submitReason";
 import { widePanelCap } from "./support/widePanelCap";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -238,6 +239,32 @@ test("keeps the same request ID when creation is retried after a failure", async
   await expect(drawer.getByText("5 controls created")).toBeVisible();
   expect(requestIds).toHaveLength(2);
   expect(requestIds[1]).toBe(requestIds[0]);
+});
+
+test("Back waits while a refused create holds the drawer, and a retry that saves goes on", async ({ page }) => {
+  await mockWorkspace(page);
+  let refused = true;
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { entryIds: string[] };
+    if (refused) return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    return route.fulfill({ status: 200, json: { access: operator, adoption: adoption(body.entryIds) } });
+  });
+  await page.goto("/?view=frameworks");
+  await expect(page.getByRole("table")).toBeVisible();
+  await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+
+  await expect(drawer.getByRole("alert").filter({ hasText: "permission" })).toBeVisible();
+  await expectBlockedWithDescribedReason(drawer.getByRole("button", { name: "Back", exact: true }));
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+
+  refused = false;
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+  await expect(drawer.getByText("5 controls created")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
 });
 
 test("imports a control list and lists row problems when it is malformed", async ({ page }) => {
