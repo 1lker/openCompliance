@@ -41717,6 +41717,146 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/me/notifications/preferences": {
+      "get": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "getMyNotificationPreferences",
+        "responses": {
+          "200": {
+            "description": "The signed-in member's notification choices for the kinds of events that can reach them, and their digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNotificationPreferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Notification choices could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "put": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "putMyNotificationPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationPreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Notification choices saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyNotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown, repeated or out-of-role category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Notification choices could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/members": {
       "get": {
         "tags": [
@@ -44665,6 +44805,146 @@
           },
           "500": {
             "description": "The delivery log could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/defaults": {
+      "get": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "getWorkspaceNotificationDefaults",
+        "responses": {
+          "200": {
+            "description": "What members get for each kind of event until they choose for themselves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotificationDefaults"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Workspace notification defaults could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "notifications::preferences"
+        ],
+        "operationId": "putWorkspaceNotificationDefaults",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceNotificationDefaultsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace notification defaults saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotificationDefaults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown or repeated category",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Workspace notification defaults could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -82638,6 +82918,24 @@
           }
         }
       },
+      "Choice": {
+        "type": "string",
+        "description": "How events of one kind reach a member.",
+        "enum": [
+          "immediate",
+          "digest",
+          "off"
+        ]
+      },
+      "ChoiceSource": {
+        "type": "string",
+        "description": "Whose choice applied to a message.",
+        "enum": [
+          "member",
+          "workspace",
+          "role"
+        ]
+      },
       "CitationState": {
         "type": "string",
         "description": "Whether every citation points to a source the model was given.",
@@ -92109,6 +92407,20 @@
             "type": "string",
             "description": "`email`, `webhook`, `slack` or `teams`."
           },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recipient's choice that caused this message: `immediate`, `digest` or `off` (a\nsuppressed message the member turned off). Null for workspace alerts and tests."
+          },
+          "choiceSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose choice it was: `member`, `workspace` (the workspace default) or `role` (the\nproduct's default for the member's role)."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -92204,6 +92516,15 @@
           "android",
           "chromeos",
           "other"
+        ]
+      },
+      "DigestCadence": {
+        "type": "string",
+        "description": "How often a member's digest is sent.",
+        "enum": [
+          "daily",
+          "weekly",
+          "off"
         ]
       },
       "DigitaloceanAppDomain": {
@@ -123655,6 +123976,80 @@
           }
         }
       },
+      "MyNotificationChoice": {
+        "type": "object",
+        "description": "How one kind of event reaches the member.",
+        "required": [
+          "category",
+          "choice",
+          "source",
+          "defaultChoice"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          },
+          "defaultChoice": {
+            "$ref": "#/components/schemas/Choice",
+            "description": "What applies when the member has no choice of their own."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChoiceSource",
+            "description": "`member` when the member chose it; otherwise whose default applies."
+          }
+        }
+      },
+      "MyNotificationPreferences": {
+        "type": "object",
+        "description": "The member's notification choices: only the kinds of events that can reach their role.",
+        "required": [
+          "access",
+          "categories",
+          "digest",
+          "digestHourUtc",
+          "weeklyDigestDay",
+          "emailConfigured",
+          "hasContactEmail"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyNotificationChoice"
+            }
+          },
+          "digest": {
+            "$ref": "#/components/schemas/DigestCadence",
+            "description": "How often the member's digest of due work and chosen updates is sent."
+          },
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour from which digests are sent.",
+            "minimum": 0
+          },
+          "emailConfigured": {
+            "type": "boolean",
+            "description": "True when the server can send email."
+          },
+          "hasContactEmail": {
+            "type": "boolean",
+            "description": "True when the member has a contact email on file."
+          },
+          "weeklyDigestDay": {
+            "type": "integer",
+            "format": "int32",
+            "description": "ISO weekday (`1` = Monday) of the weekly digest.",
+            "minimum": 0
+          }
+        }
+      },
       "MyTraining": {
         "type": "object",
         "description": "A training assigned to the signed-in member.",
@@ -124714,6 +125109,22 @@
           "engagement_access",
           "work_digest"
         ]
+      },
+      "NotificationChoiceInput": {
+        "type": "object",
+        "required": [
+          "category",
+          "choice"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          }
+        },
+        "additionalProperties": false
       },
       "NotificationDecision": {
         "type": "string",
@@ -158725,6 +159136,26 @@
         },
         "additionalProperties": false
       },
+      "UpdateMyNotificationPreferencesRequest": {
+        "type": "object",
+        "required": [
+          "categories",
+          "digest"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationChoiceInput"
+            },
+            "description": "Choices for some or all of the member's categories; a category left out keeps its choice."
+          },
+          "digest": {
+            "$ref": "#/components/schemas/DigestCadence"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateNotificationDestinationRequest": {
         "type": "object",
         "properties": {
@@ -159319,6 +159750,21 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateWorkspaceNotificationDefaultsRequest": {
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationChoiceInput"
+            }
           }
         },
         "additionalProperties": false
@@ -162877,6 +163323,46 @@
           "displayName": {
             "type": "string",
             "description": "The name saved, as stored."
+          }
+        }
+      },
+      "WorkspaceNotificationDefault": {
+        "type": "object",
+        "description": "The workspace default for one kind of event.",
+        "required": [
+          "category",
+          "choice",
+          "productDefault"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          },
+          "productDefault": {
+            "$ref": "#/components/schemas/Choice",
+            "description": "The product's default, which applies when the workspace sets none."
+          }
+        }
+      },
+      "WorkspaceNotificationDefaults": {
+        "type": "object",
+        "description": "What members get for each kind of event until they choose for themselves.",
+        "required": [
+          "access",
+          "categories"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceNotificationDefault"
+            }
           }
         }
       },

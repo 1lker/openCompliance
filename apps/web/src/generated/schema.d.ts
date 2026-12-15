@@ -6533,6 +6533,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyNotificationPreferences"];
+        put: operations["putMyNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -6899,6 +6915,22 @@ export interface paths {
         };
         get: operations["listNotificationDeliveries"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceNotificationDefaults"];
+        put: operations["putWorkspaceNotificationDefaults"];
         post?: never;
         delete?: never;
         options?: never;
@@ -13844,6 +13876,16 @@ export interface components {
             label: string;
         };
         /**
+         * @description How events of one kind reach a member.
+         * @enum {string}
+         */
+        Choice: "immediate" | "digest" | "off";
+        /**
+         * @description Whose choice applied to a message.
+         * @enum {string}
+         */
+        ChoiceSource: "member" | "workspace" | "role";
+        /**
          * @description Whether every citation points to a source the model was given.
          * @enum {string}
          */
@@ -16704,6 +16746,16 @@ export interface components {
             attempts: number;
             /** @description `email`, `webhook`, `slack` or `teams`. */
             channel: string;
+            /**
+             * @description The recipient's choice that caused this message: `immediate`, `digest` or `off` (a
+             *     suppressed message the member turned off). Null for workspace alerts and tests.
+             */
+            choice?: string | null;
+            /**
+             * @description Whose choice it was: `member`, `workspace` (the workspace default) or `role` (the
+             *     product's default for the member's role).
+             */
+            choiceSource?: string | null;
             /** Format: date-time */
             createdAt: string;
             /**
@@ -16747,6 +16799,11 @@ export interface components {
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /**
+         * @description How often a member's digest is sent.
+         * @enum {string}
+         */
+        DigestCadence: "daily" | "weekly" | "off";
         DigitaloceanAppDomain: {
             /** Format: date-time */
             certificateExpiresAt: string | null;
@@ -25124,6 +25181,36 @@ export interface components {
             notAfter?: string | null;
             subject?: string | null;
         };
+        /** @description How one kind of event reaches the member. */
+        MyNotificationChoice: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+            /** @description What applies when the member has no choice of their own. */
+            defaultChoice: components["schemas"]["Choice"];
+            /** @description `member` when the member chose it; otherwise whose default applies. */
+            source: components["schemas"]["ChoiceSource"];
+        };
+        /** @description The member's notification choices: only the kinds of events that can reach their role. */
+        MyNotificationPreferences: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["MyNotificationChoice"][];
+            /** @description How often the member's digest of due work and chosen updates is sent. */
+            digest: components["schemas"]["DigestCadence"];
+            /**
+             * Format: int32
+             * @description UTC hour from which digests are sent.
+             */
+            digestHourUtc: number;
+            /** @description True when the server can send email. */
+            emailConfigured: boolean;
+            /** @description True when the member has a contact email on file. */
+            hasContactEmail: boolean;
+            /**
+             * Format: int32
+             * @description ISO weekday (`1` = Monday) of the weekly digest.
+             */
+            weeklyDigestDay: number;
+        };
         /** @description A training assigned to the signed-in member. */
         MyTraining: {
             /** Format: date */
@@ -25419,6 +25506,10 @@ export interface components {
          * @enum {string}
          */
         NotificationCategory: "auditor_follow_ups" | "assignments" | "approvals" | "due_reminders" | "failed_checks" | "connector_health" | "engagement_access" | "work_digest";
+        NotificationChoiceInput: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+        };
         /** @enum {string} */
         NotificationDecision: "pending" | "notify" | "not_required";
         NotificationDeliveryDetail: {
@@ -35228,6 +35319,11 @@ export interface components {
             title?: string | null;
             workspaceId: string;
         };
+        UpdateMyNotificationPreferencesRequest: {
+            /** @description Choices for some or all of the member's categories; a category left out keeps its choice. */
+            categories: components["schemas"]["NotificationChoiceInput"][];
+            digest: components["schemas"]["DigestCadence"];
+        };
         UpdateNotificationDestinationRequest: {
             enabled?: boolean | null;
             events?: components["schemas"]["NotificationCategory"][] | null;
@@ -35413,6 +35509,9 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        UpdateWorkspaceNotificationDefaultsRequest: {
+            categories: components["schemas"]["NotificationChoiceInput"][];
         };
         UpdateWorkspaceNotificationSettingsRequest: {
             /**
@@ -36397,6 +36496,18 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The name saved, as stored. */
             displayName: string;
+        };
+        /** @description The workspace default for one kind of event. */
+        WorkspaceNotificationDefault: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+            /** @description The product's default, which applies when the workspace sets none. */
+            productDefault: components["schemas"]["Choice"];
+        };
+        /** @description What members get for each kind of event until they choose for themselves. */
+        WorkspaceNotificationDefaults: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["WorkspaceNotificationDefault"][];
         };
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
@@ -70263,6 +70374,131 @@ export interface operations {
             };
         };
     };
+    getMyNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's notification choices for the kinds of events that can reach them, and their digest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNotificationPreferences"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Notification choices could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putMyNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMyNotificationPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Notification choices saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNotificationPreferences"];
+                };
+            };
+            /** @description Unknown, repeated or out-of-role category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Notification choices could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listWorkspaceMembers: {
         parameters: {
             query?: {
@@ -72422,6 +72658,131 @@ export interface operations {
                 };
             };
             /** @description The delivery log could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getWorkspaceNotificationDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What members get for each kind of event until they choose for themselves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotificationDefaults"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace notification defaults could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putWorkspaceNotificationDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceNotificationDefaultsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace notification defaults saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotificationDefaults"];
+                };
+            };
+            /** @description Unknown or repeated category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace notification defaults could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
