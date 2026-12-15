@@ -317,7 +317,7 @@ export default function Gallery() {
           </Specimen>
         </Group>
 
-        <Group id="gallery-full-page-states" title="Full-page states (preview)">
+        <Group id="gallery-full-page-states" title="Full-page states">
           <Specimen id="full-page-not-found" label="Not found">
             <FullPageState kind="not-found" headingLevel={2} home={{ href: "#", label: "Go to Home" }} />
           </Specimen>

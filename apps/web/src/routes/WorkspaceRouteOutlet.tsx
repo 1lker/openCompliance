@@ -49,11 +49,12 @@ export function ViewUnavailable({ access, view, refused }: {
   ) : (
     <FullPageState
       kind="no-access"
+      isAlert
       headingLevel={2}
-      title="You do not have access to this page"
+      title="View unavailable"
       description={meets(access, "workspace_administration:workspace")
-        ? "Your role in this workspace does not include this page."
-        : "Your role in this workspace does not include this page. An administrator of this workspace can change your role."}
+        ? "Your role in this workspace does not include this view."
+        : "Your role in this workspace does not include this view. An administrator of this workspace can change your role."}
       home={view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` }}
     />
   );

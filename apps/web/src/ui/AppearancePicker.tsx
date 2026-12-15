@@ -6,23 +6,12 @@ import { PeekBlock } from "./overlay/PeekBlock";
 import "./appearance-picker.css";
 
 /**
- * The Appearance dialog (preview): the account menu's Appearance choices drawn as cards with a small picture of the
- * app in each theme, as the reference's Settings > Appearance does. Mode and accent apply at once, with the theme
- * reveal; the extra presets are pictures only, so the product owner can judge them before any is built.
+ * The Appearance dialog: the account menu's Appearance choices drawn as cards with a small picture of the app in each
+ * theme. Mode and accent apply at once, with the theme reveal.
  */
 
 export type PickerChoice = { value: string; label: string };
 export type AccentChoice = PickerChoice & { color: string };
-export type ThemePreset = {
-  id: string;
-  label: string;
-  /** What sets it apart, in a few words. */
-  note: string;
-  fontFamily: string;
-  /** Corner radius of the preview's controls and frame, as a CSS length. */
-  radius: string;
-  accent: string;
-};
 
 let dialogOpen = false;
 const listeners = new Set<() => void>();
@@ -45,17 +34,14 @@ export function useAppearanceDialogOpen(): [boolean, () => void] {
 }
 
 /** A small picture of a workspace page: rail, title, a button and three rows, in the colours it is given. */
-function Thumb({ scheme, accent, preset }: { scheme: "light" | "dark" | "system"; accent?: string; preset?: ThemePreset }) {
-  const vars = {
-    ...(accent ? { "--oc-thumb-accent": accent } : {}),
-    ...(preset ? { "--oc-thumb-accent": preset.accent, "--oc-thumb-radius": preset.radius, "--oc-thumb-font": preset.fontFamily } : {}),
-  } as CSSProperties;
+function Thumb({ scheme, accent }: { scheme: "light" | "dark" | "system"; accent?: string }) {
+  const vars = (accent ? { "--oc-thumb-accent": accent } : {}) as CSSProperties;
   return (
     <span className="oc-thumb" data-scheme={scheme} style={vars} aria-hidden="true">
       <span className="oc-thumb-half">
         <span className="oc-thumb-rail"><i /><i /><i /><i /></span>
         <span className="oc-thumb-page">
-          <span className="oc-thumb-title">{preset ? "Aa" : ""}</span>
+          <span className="oc-thumb-title" />
           <span className="oc-thumb-button" />
           <span className="oc-thumb-row" /><span className="oc-thumb-row" /><span className="oc-thumb-row" />
         </span>
@@ -136,7 +122,6 @@ export function AppearanceDialog({
   accents,
   accent,
   onAccentChange,
-  presets,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -146,7 +131,6 @@ export function AppearanceDialog({
   accents: readonly AccentChoice[];
   accent: string;
   onAccentChange: (accent: string) => void;
-  presets: readonly ThemePreset[];
 }) {
   const accentColor = accents.find((choice) => choice.value === accent)?.color;
   return (
@@ -170,20 +154,6 @@ export function AppearanceDialog({
           onChange={onAccentChange}
           render={(choice) => <Thumb scheme={mode === "dark" ? "dark" : "light"} accent={choice.color} />}
         />
-      </PeekBlock>
-      <PeekBlock title="Theme presets">
-        <Text color="secondary">Not built yet. Each one would change the typeface and corners as well as the colour.</Text>
-        <div className="oc-choice-cards" data-size="md" role="list" aria-label="Theme presets">
-          {presets.map((preset) => (
-            <span key={preset.id} role="listitem" className="oc-choice-card" data-static="true">
-              <Thumb scheme={mode === "dark" ? "dark" : "light"} preset={preset} />
-              <span className="oc-choice-card-label oc-choice-card-label-stacked">
-                <Text as="span" type="label">{preset.label}</Text>
-                <Text as="span" type="supporting" color="secondary">{preset.note}</Text>
-              </span>
-            </span>
-          ))}
-        </div>
       </PeekBlock>
     </InfoDialog>
   );

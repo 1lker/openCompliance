@@ -8,7 +8,7 @@ import { Identifier } from "../Identifier";
 import "../ui.css";
 
 /**
- * PREVIEW (shadcn catalog 06). A whole-page state for a page that cannot show anything: an address that matches no
+ * A whole-page state for a page that cannot show anything: an address that matches no
  * page, a first load that failed, a page the reader's role does not include. It takes the place of the page's body,
  * centred in the content area, and keeps OC's quiet voice: a muted mark, one title, at most two short sentences and at
  * most two actions. A failed load also shows the server's request reference, which the server writes to its log, so an
@@ -33,6 +33,8 @@ export type FullPageStateProps = {
   grantedBy?: string;
   /** The title's place in the page outline; 1 when the state is the whole page, 2 under the page's own heading. */
   headingLevel?: 1 | 2;
+  /** Announces the state to screen readers as it appears (`role="alert"`), for a state that replaces a page the reader asked for. */
+  isAlert?: boolean;
 };
 
 const MARKS: Record<FullPageStateKind, ReactNode> = {
@@ -80,6 +82,7 @@ export function FullPageState({
   reference,
   grantedBy,
   headingLevel = 1,
+  isAlert = false,
 }: FullPageStateProps) {
   const fallback = defaults(kind, grantedBy);
   const canGoBack = typeof window !== "undefined" && window.history.length > 1;
@@ -97,7 +100,7 @@ export function FullPageState({
     </>
   );
   return (
-    <div className="oc-full-page-state" data-kind={kind}>
+    <div className="oc-full-page-state" data-kind={kind} role={isAlert ? "alert" : undefined}>
       <VStack gap={4} hAlign="center">
         <EmptyState
           headingLevel={headingLevel}

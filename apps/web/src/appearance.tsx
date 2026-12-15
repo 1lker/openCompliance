@@ -17,7 +17,6 @@ import {
   AppearanceDialog,
   openAppearanceDialog,
   useAppearanceDialogOpen,
-  type ThemePreset,
 } from "./ui/AppearancePicker";
 import type { ShellCommand } from "./ui/CommandMenu";
 import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
@@ -570,7 +569,7 @@ export function AppearanceMenuItems({
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
-  /** Adds `Show previews…`, which opens the Appearance dialog (preview; the signed-in account menu only). */
+  /** Adds `Show previews…`, which opens the Appearance dialog (the signed-in account menu only). */
   showPreviews?: boolean;
 }) {
   return (
@@ -613,17 +612,7 @@ export function AppearanceMenuItems({
   );
 }
 
-/**
- * Extra theme presets the Appearance dialog pictures (preview only, not built): each would be its own `defineTheme`
- * with a typeface and corner scale of its own, beside the accents.
- */
-const themePresets: readonly ThemePreset[] = [
-  { id: "sharp", label: "Sharp", note: "System sans, small corners", fontFamily: "ui-sans-serif, system-ui, sans-serif", radius: "2px", accent: "light-dark(#1d4ed8, #60a5fa)" },
-  { id: "editorial", label: "Editorial", note: "Serif titles, soft corners", fontFamily: "ui-serif, Georgia, serif", radius: "10px", accent: "light-dark(#9a3412, #fdba74)" },
-  { id: "terminal", label: "Terminal", note: "Monospace, square", fontFamily: "ui-monospace, SFMono-Regular, monospace", radius: "0px", accent: "light-dark(#0f766e, #5eead4)" },
-];
-
-/** The Appearance dialog, opened from the account menu's Appearance (preview). Mounted once by the workspace shell. */
+/** The Appearance dialog, opened from the account menu's Appearance. Mounted once by the workspace shell. */
 export function AppearanceDialogHost() {
   const [isOpen, close] = useAppearanceDialogOpen();
   const { appearance, setAppearance } = useAppearance();
@@ -644,7 +633,6 @@ export function AppearanceDialogHost() {
       onAccentChange={(accent) => {
         if (isAccent(accent)) setAppearance((current) => ({ ...current, accent }));
       }}
-      presets={themePresets}
     />
   );
 }

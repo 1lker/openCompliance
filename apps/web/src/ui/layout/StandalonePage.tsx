@@ -55,7 +55,7 @@ export function SignInFrame({
           <VStack gap={2} className="oc-sign-in-brand-copy">
             <Text as="p" type="large">Compliance, automated, on your own servers.</Text>
             <Text as="p" color="secondary" className="oc-sign-in-brand-detail">
-              Evidence from the systems you already use, checked against SOC 2, ISO 27001, GDPR and 19 more frameworks.
+              Evidence from the systems you already use, checked against SOC 2, ISO 27001, GDPR and more.
             </Text>
           </VStack>
           <Text type="supporting" color="secondary" className="oc-sign-in-brand-foot">Open source · Self-hosted · Apache 2.0</Text>

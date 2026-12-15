@@ -29,7 +29,7 @@ export type ShellCommand = {
   run: () => void;
 };
 
-/** A record the menu found for the typed words (preview): it opens like a click on its row in the register. */
+/** A record the menu found for the typed words: it opens like a click on its row in the register. */
 export type RecordCommand = {
   id: string;
   label: string;

@@ -86,7 +86,7 @@ const kinds: readonly Kind[] = [
 ];
 
 /**
- * Record search for the command menu (preview): asks each register the member may open for records matching the
+ * Record search for the command menu: asks each register the member may open for records matching the
  * typed words, through the same list endpoints and `q` / `search` parameters the registers' own search boxes use, and
  * lists a few of each kind under its register's name. A kind that fails or is refused is left out; the pages and
  * commands still show. Answers are cached per session scope for half a minute, so retyping a word does not ask again.

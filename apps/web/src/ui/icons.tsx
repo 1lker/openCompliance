@@ -58,9 +58,6 @@ import {
   Undo2,
   Unplug,
   Users,
-  TrendingDown,
-  TrendingUp,
-  MoveRight,
 } from "lucide-react";
 
 const iconProps = { size: "1em", "aria-hidden": true } as const;
@@ -132,9 +129,6 @@ const ocIcons = {
   "oc:themeDark": <Moon {...iconProps} />,
   "oc:themeSystem": <Monitor {...iconProps} />,
   "oc:sidebar": <PanelLeft {...iconProps} />,
-  "oc:trendUp": <TrendingUp {...iconProps} />,
-  "oc:trendDown": <TrendingDown {...iconProps} />,
-  "oc:trendFlat": <MoveRight {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
 } as const;
 

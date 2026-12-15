@@ -780,7 +780,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-block: var(--spacing-3);
 }
 
-/* PREVIEW (catalog 08): the text bars are sized in % of this column, which had no width of its own and drew nothing. */
+/* The text bars are sized in % of this column, which had no width of its own and drew nothing. */
 .oc-skeleton-row > :first-child {
   flex: 1;
   min-inline-size: 0;
@@ -790,7 +790,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-inline-size: 0;
 }
 
-/* Sign-in brand panel (preview): from 1024 px the start side of the window; narrower, one line in the top bar. */
+/* Sign-in brand panel: from 1024 px the start side of the window; narrower, one line in the top bar. */
 .oc-sign-in-split {
   display: flex;
   flex-direction: column;
@@ -1802,7 +1802,7 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * PREVIEW (shadcn catalog 06): a whole-page state (FullPageState) sits in the middle of the content area, a third of
+ * A whole-page state (FullPageState) sits in the middle of the content area, a third of
  * the way down, so it reads as the page and not as a line above an empty list.
  */
 .oc-full-page-state {

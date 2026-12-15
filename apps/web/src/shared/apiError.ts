@@ -11,7 +11,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly payload?: unknown,
-    /** The server's `x-request-id` for the failed request, which its log carries (PREVIEW catalog 06). */
+    /** The server's `x-request-id` for the failed request, which its log carries. */
     readonly requestId?: string,
   ) {
     super(`Evidence request failed (HTTP ${status})`);

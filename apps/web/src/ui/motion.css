@@ -65,7 +65,7 @@ html[data-oc-theme-transition]::view-transition-new(root) {
 }
 
 /*
- * PREVIEW (shadcn catalog 08): loading placeholders breathe. The whole placeholder dims together (one wave, not a
+ * Loading placeholders breathe. The whole placeholder dims together (one wave, not a
  * stagger), slowly, and only after a short wait so a quick load never flickers. Reduced motion stops it below.
  */
 @keyframes oc-skeleton-pulse {

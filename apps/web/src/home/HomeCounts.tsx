@@ -10,7 +10,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, StatCard, StatTile, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, Region, RingStatCard, StatTile, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -19,7 +19,6 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
-import { checkResultHistory } from "./previewFixtures";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -150,10 +149,9 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
   );
 }
 
-/** PREVIEW (catalog 03): the ring variant: checks passing of all checks, with the rest named beside it. */
+/** Checks passing of all checks as a ring, with the other results named beside it. */
 function ChecksPassingCard({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
   const { total, passed, failed, insufficientEvidence } = overview;
-  const history = checkResultHistory("passed", passed);
   const rest = [
     failed > 0 && `${failed} failed`,
     insufficientEvidence > 0 && `${insufficientEvidence} insufficient evidence`,
@@ -162,15 +160,13 @@ function ChecksPassingCard({ access, overview }: { access: WorkspaceAccess; over
     ? {}
     : { href: workspaceHref("evidence", { result: "passed" }), linkLabel: `Checks passing: ${passed} of ${total}` };
   return (
-    <StatCard
-      variant="ring"
+    <RingStatCard
       {...link}
       label={<Text color="secondary">Checks passing</Text>}
       ring={{ value: passed, max: total, centre: `${passed} of ${total}`, caption: "passing", label: `Checks passing: ${passed} of ${total}` }}
       context={rest.length > 0
         ? rest.map((fact) => <Text key={fact} color="secondary">{fact}</Text>)
         : <Text color="secondary">Every check passes</Text>}
-      delta={{ change: passed - (history.at(-2) ?? passed), period: "vs 7 days ago", goodWhen: "up" }}
     />
   );
 }
@@ -234,7 +230,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
             <ChecksPassingCard access={access} overview={overview} />
           </TileGrid>
         )}
-        {overview && hasChecks ? <CheckCounts access={access} overview={overview} withTrend /> : <NoChecks access={access} />}
+        {overview && hasChecks ? <CheckCounts access={access} overview={overview} /> : <NoChecks access={access} />}
         {showsFrameworks ? (
           <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} extra={nextAudit} />
         ) : nextAudit && <TileGrid maxColumns={3} aria-label="Readiness">{nextAudit}</TileGrid>}

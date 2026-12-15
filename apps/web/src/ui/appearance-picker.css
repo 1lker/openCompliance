@@ -1,4 +1,4 @@
-/* Appearance dialog (preview): choice cards with a small picture of the app in each theme. */
+/* Appearance dialog: choice cards with a small picture of the app in each theme. */
 .oc-choice-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -31,11 +31,7 @@
   transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-.oc-choice-card[data-static="true"] {
-  cursor: default;
-}
-
-.oc-choice-card:not([data-static="true"]):hover {
+.oc-choice-card:hover {
   border-color: var(--color-border-emphasized);
 }
 
@@ -59,23 +55,15 @@
   min-inline-size: 0;
 }
 
-.oc-choice-card-label-stacked {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-}
-
 /* The picture: Astryx colour tokens are light-dark() pairs, so a colour scheme on the picture draws it in that mode. */
 .oc-thumb {
   --oc-thumb-accent: var(--color-text-primary);
   --oc-thumb-radius: var(--radius-inner);
-  --oc-thumb-font: inherit;
   position: relative;
   display: flex;
   aspect-ratio: 16 / 10;
   overflow: hidden;
   border-radius: var(--radius-inner);
-  font-family: var(--oc-thumb-font);
 }
 
 .oc-thumb[data-scheme="light"] .oc-thumb-half { color-scheme: light; }
@@ -135,13 +123,6 @@
   min-block-size: var(--spacing-1-5);
   border-radius: var(--radius-full);
   background: var(--color-text-primary);
-}
-
-.oc-thumb-title:not(:empty) {
-  inline-size: auto;
-  min-block-size: 0;
-  background: none;
-  font-weight: var(--font-weight-medium);
 }
 
 .oc-thumb-button {

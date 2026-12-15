@@ -513,6 +513,7 @@ export default function ControlRegister({
         <Page type="register" description="">
           <FullPageState
             kind="load-failed"
+            isAlert
             headingLevel={2}
             title="Could not load controls"
             description="The server did not answer in time. Nothing was changed; try again in a moment."

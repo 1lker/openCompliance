@@ -72,4 +72,4 @@ export {
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";
-export { DeltaText, StatCard, type StatDelta } from "./StatCard";
+export { ProgressRing, RingStatCard } from "./RingStatCard";

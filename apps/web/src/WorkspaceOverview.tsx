@@ -5,8 +5,7 @@ import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { workspaceHref } from "./routes/paths";
 import { DateText } from "./ui/DateText";
-import { checkResultHistory } from "./home/previewFixtures";
-import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction, StatCard, StatTile, TileGrid } from "./ui/layout";
+import { DividerRows, InlineFacts, ItemLines, MachineText, Region, RowWithAction, StatTile, TileGrid } from "./ui/layout";
 import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import "./ui/icons";
@@ -54,12 +53,7 @@ const resultWords: Record<CheckStatus, string> = {
 };
 
 /** Check results as stat tiles, each with the total it is part of; the whole tile opens the Evidence list filtered to that result. */
-export function CheckCounts({ access, overview, withTrend = false }: {
-  access?: WorkspaceAccess | null;
-  overview: Overview;
-  /** PREVIEW: draw each result as a `StatCard` with its change over 7 days and an 8-week sparkline (sample history). */
-  withTrend?: boolean;
-}) {
+export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | null; overview: Overview }) {
   const { total, failed, insufficientEvidence, passed } = overview;
   const notApplicable = Math.max(0, total - failed - insufficientEvidence - passed);
   const counts: ResultCount[] = [
@@ -74,25 +68,6 @@ export function CheckCounts({ access, overview, withTrend = false }: {
     <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
       {counts.map(({ result, count }) => {
         const label = <ResultLabel result={result} count={count} />;
-        if (withTrend) {
-          const history = checkResultHistory(result, count);
-          const link = canOpenEvidence
-            ? { href: workspaceHref("evidence", { result }), linkLabel: `${resultWords[result]}: ${count} of ${total} ${noun}` }
-            : {};
-          return (
-            <StatCard
-              key={result}
-              {...link}
-              label={label}
-              value={count}
-              unit={`of ${total} ${noun}`}
-              delta={{ change: count - (history.at(-2) ?? count), period: "vs 7 days ago", goodWhen: result === "passed" ? "up" : "down" }}
-              trend={history}
-              trendMax={total}
-              trendLabel={`${resultWords[result]}, last 8 weeks: ${history.join(", ")}`}
-            />
-          );
-        }
         const value = <CountText count={count} total={total} noun={noun} />;
         return canOpenEvidence ? (
           <StatTile

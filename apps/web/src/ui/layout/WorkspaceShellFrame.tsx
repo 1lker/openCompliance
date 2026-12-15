@@ -670,7 +670,7 @@ export function WorkspaceShellFrame({
    * use; without it there is no command menu.
    */
   commands?: readonly ShellCommand[];
-  /** Finds records for the command menu's typed words (preview); without it the menu lists pages and commands only. */
+  /** Finds records for the command menu's typed words; without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
