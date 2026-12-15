@@ -169,14 +169,6 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
 
   return (
     <ContentStack>
-      {!current.singleSignOn && (
-        <Banner
-          status="warning"
-          role="status"
-          title="Connectors need single sign-on"
-          description={`${label} starts once this server signs people in with your identity provider. You can save its settings now.`}
-        />
-      )}
       {current.refusal && (
         <Banner
           status="error"

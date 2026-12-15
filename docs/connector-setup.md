@@ -2,7 +2,7 @@
 
 An Open Compliance installation owns its provider registrations, credentials, and data scopes. Start with the connector's supported operations and request access to the fewest resources and read scopes needed by the selected checks.
 
-When the server refuses a connector's settings (a missing or malformed setting, an unreadable secret file, no shared sign-in, or the public demo), that connector stays off and everything else starts: the server and every other connector run, the startup log has one warning that names the connector and the setting at fault, never its value, and **Setup check** and `check-deployment --live` report the connector as failed with the reason. Fix the setting and recreate the application service to turn the connector on.
+When the server refuses a connector's settings (a missing or malformed setting, an unreadable secret file, or the public demo), that connector stays off and everything else starts: the server and every other connector run, the startup log has one warning that names the connector and the setting at fault, never its value, and **Setup check** and `check-deployment --live` report the connector as failed with the reason. Fix the setting and recreate the application service to turn the connector on.
 
 ## Connect from the app
 
@@ -13,7 +13,7 @@ Every connector can be connected from its own page. An administrator opens the c
 - writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory), and points the connector's `_FILE` setting at it;
 - loads its connectors again, without a restart. If it refuses the settings, the connector's page says why.
 
-A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors still need [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc), and the public demo refuses them.
+A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. The public demo refuses connectors. Where a section below says a connector needs shared OIDC sign-in, that no longer stops it.
 
 An administrator can also **Turn off** any connector. Its settings then read as unset, whether they were saved in the app or set in the environment, and its tests stop running until it is turned on again. Saving settings, turning a connector off and turning it on are recorded in **Activity**.
 
@@ -27,7 +27,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 
 ### Before either connector
 
-1. Both connectors refuse to start without shared sign-in. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`.
+1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`.
 2. Start Open Compliance (`docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d`), link your identity as an operator of the `default` workspace with `link-oidc-identity`, and sign in.
 3. Add at least one system to **Program scope**: every repository you collect is mapped to a scope entry.
 4. Open **Connectors**. GitHub and Google Workspace both read **Not connected**.

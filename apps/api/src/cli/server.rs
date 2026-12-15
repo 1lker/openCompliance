@@ -144,7 +144,8 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
                 access.oidc = Some(policy);
                 Arc::new(provider)
             });
-        let github = github_routes::configure(&access, access.oidc.is_some());
+        // Connectors start without shared sign-in (see `cli::schedulers`).
+        let github = github_routes::configure(&access, true);
         let github_refused = github.is_err();
         (
             oidc,
@@ -155,7 +156,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     if let Some(connection) = github.as_deref() {
         github_inventory::load_at_startup(&pool, connection).await?;
     }
-    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, access.oidc.is_some());
+    let hr_connectors = open_compliance_hr::load_hr_connectors(&access, true);
     open_compliance_hr::register_configured_hr_providers(&hr_connectors);
     if seed_demo {
         checks::seed_demo(&pool).await?;

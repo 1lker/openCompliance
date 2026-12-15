@@ -22,7 +22,7 @@ export const SERVER_STEPS_LABEL = "Set it up on the server instead";
 
 /** Why the example workspace offers no steps: its server signs in with the example roster, which no connector accepts. */
 const EXAMPLE_ADVICE =
-  "The example workspace cannot connect a real account. Turn it on in your own workspace, on a server that uses single sign-on.";
+  "The example workspace cannot connect a real account. Connect it in your own workspace.";
 
 /**
  * The one state of a connection page whose connector the server is not set up for (DESIGN.md pattern 18,

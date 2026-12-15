@@ -610,8 +610,9 @@ test("an operator sees how to turn an unconnected connector on, with the server'
 
   const steps = await openTurnOnSteps(page);
   const list = steps.getByRole("list", { name: "Steps to turn on Slack" });
-  // Without shared sign-in on the server, setting it up is one more step: six in all.
-  await expect(list.getByRole("listitem")).toHaveCount(6);
+  // Connectors no longer need shared sign-in, so a server without it gets no step for it: five in all.
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list).not.toContainText("single sign-on");
   // The address the server builds, not the one this browser happens to use.
   await expect(steps).toContainText("https://compliance.example.com/api/connectors/slack/callback");
   // One overlay line for each kind of Slack credentials, and the encryption secret's.
@@ -630,7 +631,7 @@ test("on a server that answers on HTTP, Slack's steps offer only the token and n
   await page.goto(slack.path);
 
   const steps = await openTurnOnSteps(page);
-  await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(5);
+  await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(4);
   await expect(steps).toContainText("-f deploy/compose/slack-token.yaml");
   await expect(steps).not.toContainText("deploy/compose/slack.yaml");
   await expect(steps).not.toContainText("/callback");
@@ -655,7 +656,7 @@ test("a server the one-step install set up gets its settings file, the OC_CONNEC
   await expect(steps).not.toContainText("compose.encryption-secret.yaml");
 });
 
-test("the steps leave out single sign-on once the server uses it, and a connector without sign-in approval has no redirect address", async ({ page }) => {
+test("a connector without sign-in approval has no redirect address, and AWS needs no secret file", async ({ page }) => {
   await mockOperatorBase(page);
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
@@ -675,7 +676,7 @@ test("the steps leave out single sign-on once the server uses it, and a connecto
   await expect(steps).not.toContainText("/callback");
 });
 
-test("the single sign-on step stays when the server cannot say how it signs people in", async ({ page }) => {
+test("the steps never ask for single sign-on, even when the server cannot say how it signs people in", async ({ page }) => {
   await mockOperatorBase(page);
   await page.route("**/api/authentication", (route) => route.fulfill({ status: 500, json: { error: "internal" } }));
   await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
@@ -684,8 +685,8 @@ test("the single sign-on step stays when the server cannot say how it signs peop
   await page.goto(aws.path);
 
   const list = (await openTurnOnSteps(page)).getByRole("list", { name: "Steps to turn on AWS" });
-  await expect(list.getByRole("listitem")).toHaveCount(5);
-  await expect(list.getByRole("listitem").first()).toContainText("single sign-on");
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect(list).not.toContainText("single sign-on");
 });
 
 test("the example workspace offers no server steps", async ({ page }) => {

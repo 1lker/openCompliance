@@ -107,7 +107,9 @@ pub(super) async fn start_and_layer(
 ) -> Result<(Router, BackgroundTasks), Box<dyn Error>> {
     let (rippling, bamboohr, deel) = hr_connectors;
     // A connector whose settings are refused stays off; the server and the others start.
-    let oidc = state.oidc.is_some();
+    // Connectors start without shared sign-in: an administrator connects them from the app on any
+    // server (the connector settings routes admit administrators only).
+    let oidc = true;
     let scheduler = if github_routes::connection(state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))

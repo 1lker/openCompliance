@@ -4,7 +4,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { Region, Rows } from "../ui/layout";
 import { providerDisplay } from "./providerDisplay";
 import {
@@ -31,20 +30,18 @@ function Code({ code }: { code: string }) {
 
 /**
  * The steps that turn a connector on, for an operator of a private workspace whose server does not have it yet:
- * shared sign-in when the server lacks it, the provider's read-only credentials, the redirect address the server
+ * the provider's read-only credentials, the redirect address the server
  * builds from its own origin where the provider asks for one, then what the server needs. A server set up by the
  * one-step cloud install gets the secret file's place, the `OC_CONNECTORS` line and `sudo opencompliance update`; a
  * server run from hand-written Compose files gets the Compose files to add to the ones it already starts with (never a
  * whole command, which would drop the files it uses today). A connector with several kinds of credentials lists one
- * line per kind, each with what it is for. The list waits for both answers, so it never renumbers, and keeps the
- * sign-in step when the server could not say whether it signs people in with it. The setting names stay in the setup
+ * line per kind, each with what it is for. The list waits for the server's answer, so it never renumbers. The setting names stay in the setup
  * guide; this page names only what a person copies.
  */
 export function ConnectorTurnOnSteps({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
   const label = providerDisplay[provider].label;
-  const authentication = useQuery(authenticationQueryOptions(access));
   const server = useQuery(serverSetupQueryOptions(access));
-  if (authentication.isPending || server.isPending) return null;
+  if (server.isPending) return null;
 
   const origin = server.data?.origin ?? (typeof window === "undefined" ? "" : window.location.origin);
   const hostInstall = server.data?.hostInstall === true;
@@ -58,9 +55,6 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
   return (
     <Region title={TURN_ON_TITLE}>
       <Rows listStyle="decimal" aria-label={`Steps to turn on ${label}`}>
-        {authentication.data !== true && (
-          <Step label="Set up single sign-on (OpenID Connect) for this server. Every connector needs it." />
-        )}
         <Step
           label={refused
             ? `${label} sends people back only to an HTTPS address, and this server answers on HTTP. Create a ${label} token instead, as the setup guide describes.`
