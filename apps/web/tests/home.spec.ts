@@ -282,7 +282,7 @@ test("links the waiting audit count to the open requests, excluding sent and clo
   await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ json: { access: operator, requests } }));
   await page.goto("/");
   await expect(queue(page).getByRole("link", { name: "3 audit requests waiting" }))
-    .toHaveAttribute("href", "/audit-engagements?engagement=eng-1&section=requests");
+    .toHaveAttribute("href", "/audits/engagements?engagement=eng-1&section=requests");
   await expect(queueRows(page).filter({ hasText: "Annual review" })).toContainText("1 overdue");
 });
 
