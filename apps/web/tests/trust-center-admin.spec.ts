@@ -113,6 +113,10 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       ndaText: null,
       ndaVersion: null,
       accessDays: 30,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
+      autoApproveDomains: [],
     },
     documents,
     publishedCount,
@@ -120,6 +124,7 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
     subprocessors: [],
     frameworks: [],
     pendingRequestCount: 0,
+    emailAvailable: false,
     ...overrides,
   };
 }
@@ -897,6 +902,10 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
     ndaText: null,
     ndaVersion: null,
     accessDays: 30,
+    contactEmail: null,
+    privacyUrl: null,
+    links: [],
+    autoApproveDomains: [],
   };
   const updates: unknown[] = [];
 
@@ -962,6 +971,10 @@ test("edits Trust Center heading and summary from its section dialog with valida
     ndaText: null,
     ndaVersion: null,
     accessDays: 30,
+    contactEmail: null,
+    privacyUrl: null,
+    links: [],
+    autoApproveDomains: [],
   };
   let failFirstServerUpdate = true;
   const updates: UpdateTrustCenterSettingsBody[] = [];
@@ -1001,6 +1014,9 @@ test("edits Trust Center heading and summary from its section dialog with valida
         subprocessors: [],
         frameworks: [],
         ndaRequired: false,
+        contactEmail: null,
+        privacyUrl: null,
+        links: [],
       } satisfies components["schemas"]["PublicTrustCenter"],
     }),
   );
@@ -1539,6 +1555,10 @@ test("shows error with Retry instead of an empty match message when publish draw
           ndaText: null,
           ndaVersion: null,
           accessDays: 30,
+          contactEmail: null,
+          privacyUrl: null,
+          links: [],
+          autoApproveDomains: [],
         },
       }),
     }),

@@ -1,4 +1,4 @@
-//! Reads the entries of a ZIP archive (a C5 archive or an Excel workbook) within fixed bounds,
+//! Reads the entries of a ZIP archive (C5, Excel or EPUB) within fixed bounds,
 //! so a crafted archive cannot exhaust memory.
 
 use std::io::{Cursor, Read};

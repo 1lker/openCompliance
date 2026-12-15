@@ -2,7 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
-import type { MouseEvent } from "react";
+import { useCallback, useRef, type MouseEvent } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { isPlainLinkClick } from "../plainLinkClick";
 
@@ -80,27 +80,16 @@ export function Pager(props: PagerProps) {
   const hasPrevious = page > 1;
   const hasNext = hasMore === true || (last !== undefined && page < last);
   const range = pagerRange(props);
-  const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => {
-    const href = enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined;
-    return (
-      <IconButton
-        label={name}
-        tooltip={name}
-        icon={<Icon icon={icon} size="sm" />}
-        variant="ghost"
-        size={narrow ? "md" : "sm"}
-        isDisabled={!enabled || isDisabled}
-        href={href}
-        onClick={onChange ? (event: MouseEvent) => {
-          if (href !== undefined) {
-            if (!isPlainLinkClick(event)) return;
-            event.preventDefault();
-          }
-          onChange(target);
-        } : undefined}
-      />
-    );
-  };
+  const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => (
+    <PagerStep
+      name={name}
+      icon={icon}
+      narrow={narrow}
+      isDisabled={!enabled || isDisabled === true}
+      href={enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined}
+      onPage={onChange ? () => onChange(target) : undefined}
+    />
+  );
   return (
     <HStack gap={3} vAlign="center" justify={range ? "between" : "end"}>
       {range && <Text type="supporting" color="secondary" hasTabularNumbers role="status">{range}</Text>}
@@ -109,5 +98,56 @@ export function Pager(props: PagerProps) {
         {step(page + 1, "Next page", "chevronRight", hasNext)}
       </HStack>
     </HStack>
+  );
+}
+
+/**
+ * A step swaps between a link and a disabled button while a page loads or at either end, and React replaces the
+ * element. The ref cleanup runs before the old node leaves, so a step that held focus hands it to its replacement when
+ * focus fell to the page; focus moved elsewhere is never pulled back.
+ */
+function useFocusAcrossSwap() {
+  const focused = useRef<HTMLElement | null>(null);
+  return useCallback((node: HTMLButtonElement | null) => {
+    if (node === null) return undefined;
+    const outgoing = focused.current;
+    focused.current = null;
+    const fell = document.activeElement === null || document.activeElement === document.body;
+    if (outgoing !== null && outgoing !== node && !outgoing.isConnected && fell) node.focus();
+    return () => {
+      focused.current = document.activeElement === node ? node : null;
+    };
+  }, []);
+}
+
+type PagerStepProps = {
+  name: string;
+  icon: "chevronLeft" | "chevronRight";
+  narrow: boolean;
+  isDisabled: boolean;
+  href: string | undefined;
+  onPage: (() => void) | undefined;
+};
+
+function PagerStep({ name, icon, narrow, isDisabled, href, onPage }: PagerStepProps) {
+  const ref = useFocusAcrossSwap();
+  return (
+    <IconButton
+      ref={ref}
+      label={name}
+      tooltip={name}
+      icon={<Icon icon={icon} size="sm" />}
+      variant="ghost"
+      size={narrow ? "md" : "sm"}
+      isDisabled={isDisabled}
+      href={href}
+      onClick={onPage ? (event: MouseEvent) => {
+        if (href !== undefined) {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+        }
+        onPage();
+      } : undefined}
+    />
   );
 }

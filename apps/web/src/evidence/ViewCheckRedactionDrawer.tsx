@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,7 +12,7 @@ import { isRecord } from "../shared/decoders";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, FoldedRows, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -248,17 +247,14 @@ export function ViewCheckRedactionDrawer({
 
           {!query.isPending && !tombstoned && !unavailable && !query.isError && query.data && (
             <ContentStack>
-              <Collapsible
-                defaultIsOpen={false}
-                trigger={<Text as="span" type="label">Redacted JSON</Text>}
-              >
+              <FoldedRows label="Redacted JSON">
                 <CodeBlock
                   title={query.data.fileName}
                   language="json"
                   isWrapped
                   code={query.data.text}
                 />
-              </Collapsible>
+              </FoldedRows>
             </ContentStack>
           )}
         </>

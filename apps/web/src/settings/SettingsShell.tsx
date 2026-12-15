@@ -42,8 +42,8 @@ function settingsItem(): HTMLElement | null {
  * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
-  const { access, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = view === "settings" ? undefined : settingsSectionForView(view);
+  const { access, search, onNavigateSearch } = useWorkspaceRoute();
+  const currentSection = view === "settings" ? undefined : settingsSectionForView(view, search);
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 

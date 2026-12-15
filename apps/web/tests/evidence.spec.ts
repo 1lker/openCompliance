@@ -159,7 +159,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(filteredChecks).not.toContainText(incompleteCheck.title);
 
   await page.goto("/?view=evidence&check=missing");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
   await expect(page).toHaveURL(/\/evidence$/);

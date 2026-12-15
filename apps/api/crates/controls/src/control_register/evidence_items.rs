@@ -478,9 +478,10 @@ pub fn latest_covering_evidence_on_sql(
     control_revision_expr: &str,
     before: Option<&str>,
 ) -> String {
+    let applicable_pin = super::APPLICABLE_PIN;
     let doc_before = before.map_or_else(String::new, |cutoff| {
         format!(
-            "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND p.pinned_at < {cutoff}))"
+            "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND pin.pinned_at < {cutoff}))"
         )
     });
     let covering_check = covering_check_sql(
@@ -492,10 +493,11 @@ pub fn latest_covering_evidence_on_sql(
     );
     format!(
         "GREATEST(
-            (SELECT max(p.evidence_on)
+            (SELECT max(pin.evidence_on)
              FROM control_evidence_item_documents l
-             JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-             WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}),
+             JOIN control_document_pins pin ON (pin.workspace_id, pin.id) = (l.workspace_id, l.pin_id)
+             WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}
+               AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
              WHERE {covering_check})

@@ -152,9 +152,9 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(created).toContainText("Active");
   await expect(created.locator(`time[datetime="${writes[0]!.inScopeFrom}"]`)).toBeVisible();
   const scopePages = page.getByRole("navigation", { name: "Scope entry pages" });
-  await scopePages.getByRole("button", { name: "Go to next page" }).press("Enter");
+  await scopePages.getByRole("button", { name: "Next page" }).press("Enter");
   await expect(rows.getByRole("row").filter({ hasText: entity.name })).toContainText("Organizational entity");
-  await scopePages.getByRole("button", { name: "Go to previous page" }).click();
+  await scopePages.getByRole("button", { name: "Previous page" }).click();
   await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("Environment");
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([environment.id]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
@@ -279,7 +279,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   const rows = section.getByRole("list", { name: "Control scope assignments" });
   await expect(rows).toContainText(environment.name);
   expect(catalogCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(rows).toContainText(entity.name);
   await expect(rows).not.toContainText(environment.name);
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
@@ -330,13 +330,13 @@ test("unassigning the last row of a later page moves back to the page before it"
   const section = await openControl(page);
   const rows = section.getByRole("list", { name: "Control scope assignments" });
   await expect(rows).toContainText(environment.name);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(rows).toContainText(entity.name);
   await rows.getByRole("button", { name: `Unassign ${entity.name}`, exact: true }).click();
   await expect(rows).toContainText(environment.name);
   await expect(rows).not.toContainText(entity.name);
-  await expect(section.getByRole("button", { name: "Go to previous page" })).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Go to next page" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Previous page" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Next page" })).toHaveCount(0);
 });
 
 test("clears program scope on a mismatched or missing actor and blocks anonymous, demo and restricted reads", async ({ page }) => {
@@ -357,7 +357,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
   for (const absent of [false, true]) {
     omitAccess = absent;
     await expect(page.getByRole("table", { name: "Scope entries" })).toContainText(environment.name);
-    await page.getByRole("navigation", { name: "Scope entry pages" }).getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("navigation", { name: "Scope entry pages" }).getByRole("button", { name: "Next page" }).click();
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Scope entries" })).toHaveCount(0);
     await expect(page.getByText(system.name, { exact: true })).toHaveCount(0);
@@ -483,14 +483,14 @@ test("an assignment the server already holds leaves the page on screen as it is 
   const section = await openControl(page);
   const rows = section.getByRole("list", { name: "Control scope assignments" });
   await expect(rows).toContainText(environment.name);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(rows).toContainText(entity.name);
   // The assignment is on the first page: a 200 moves no rows, so the second page stays on screen.
   await assign(section, environment.name);
   await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
   await expect(rows).toContainText(entity.name);
   await expect(rows).not.toContainText(environment.name);
-  await section.getByRole("button", { name: "Go to previous page" }).click();
+  await section.getByRole("button", { name: "Previous page" }).click();
   await expect(rows).toContainText(environment.name);
   // The answer to the write read nothing: only the walk between pages did.
   expect(cursors).toEqual([null, historical.id, null]);
@@ -498,7 +498,7 @@ test("an assignment the server already holds leaves the page on screen as it is 
   // The first page holds the assignment, so the same answer changes the row in place and reads nothing.
   await assign(section, environment.name);
   await expect(rows).toContainText(environment.name);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(rows).toContainText(entity.name);
   expect(cursors).toEqual([null, historical.id, null, historical.id]);
   expect(writes.map(({ scopeEntryId }) => scopeEntryId)).toEqual([environment.id, environment.id]);

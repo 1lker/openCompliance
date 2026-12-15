@@ -5,11 +5,11 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
-  CursorPagination,
   InlineFacts,
   ItemLines,
   MachineText,
@@ -21,6 +21,7 @@ import {
 } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
@@ -265,9 +266,11 @@ export default function MigrationsView({
 
   const isPaged = list.page > 1 || list.hasMore;
   const pagination = isPaged ? (
-    <CursorPagination
+    <Pager
       label="Import pages"
       page={list.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={count}
       hasMore={list.hasMore}
       isDisabled={!list.settled}
       onChange={list.goTo}

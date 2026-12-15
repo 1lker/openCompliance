@@ -17,6 +17,11 @@ type EmptyStateBase = {
    * for a search that matched nothing. Never a button that repeats the page's primary. Pass a ghost `Button` or a `Link`.
    */
   action?: ReactNode;
+  /**
+   * The outline level of the line, which is a heading so a screen reader can jump to it. It looks the same at every
+   * level: the size and ink of the line do not change. Pick the level below the heading the state sits under.
+   */
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
 };
 
 export type EmptyStateProps = EmptyStateBase & (
@@ -47,13 +52,14 @@ export type EmptyStateProps = EmptyStateBase & (
 /**
  * The one empty state (DESIGN.md 4.5): a single quiet line where the first row would be, start-aligned on the
  * content line, with at most one action. No illustration, no icon, no box, no paragraph about the product. The line
- * is a live `status` region so a search that finds nothing is announced.
+ * is a heading (`headingLevel`, h3 by default) inside a live `status` region, so a search that finds nothing is
+ * announced and the state can be reached by heading.
  *
  * Show it only after loading finished and without an error: an empty answer is not a failed one (`PageFailure`), and a
  * region the reader cannot act on while empty is hidden by its caller instead of drawn empty.
  */
 export function EmptyState(props: EmptyStateProps) {
-  const { variant, placement = "page", action } = props;
+  const { variant, placement = "page", action, headingLevel = 3 } = props;
   const line = props.variant === "no-results"
     ? props.children ?? NO_RESULTS_LINE
     : props.variant === "no-permission"
@@ -63,7 +69,9 @@ export function EmptyState(props: EmptyStateProps) {
   return (
     <HStack gap={3} vAlign="center" wrap="wrap" data-oc-empty-state={variant}>
       <VStack gap={0} role="status">
-        <Text color={placement === "region" ? "secondary" : "primary"}>{line}</Text>
+        <Text as="div" role="heading" aria-level={headingLevel} color={placement === "region" ? "secondary" : "primary"}>
+          {line}
+        </Text>
         {hint !== undefined && hint !== null && hint !== false && <Text color="secondary">{hint}</Text>}
       </VStack>
       {action}

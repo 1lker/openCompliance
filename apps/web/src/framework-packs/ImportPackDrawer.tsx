@@ -66,13 +66,18 @@ export const problemText: Record<PackProblem["code"], string> = {
   unreadable_publisher_file: "This is not the publisher's file in a form Open Compliance reads",
 };
 
-type FileFormat = "csv" | "json" | "bsi_c5" | "vda_isa";
+type Publisher = Extract<ImportSource, { format: "publisher" }>["publisher"];
+type FileFormat = "csv" | "json" | Publisher;
 
 /** Publisher files, read as the publisher ships them. Their licences let a workspace use them but not let us ship them. */
-const publisherFiles: Record<"bsi_c5" | "vda_isa", { accept: string; description: string }> = {
+const publisherFiles: Record<Publisher, { accept: string; description: string }> = {
   bsi_c5: {
     accept: ".zip,application/zip",
     description: "The BSI's machine-readable C5 archive (C5_machine_readable.zip), unchanged, as downloaded from bsi.bund.de. Its content stays in this workspace.",
+  },
+  iso_iec_42001: {
+    accept: ".epub,application/epub+zip",
+    description: "Choose your licensed English ISO/IEC 42001:2023 EPUB. Only clauses 4 to 10 are imported. Annexes are excluded. The content stays in this workspace.",
   },
   vda_isa: {
     accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -80,8 +85,8 @@ const publisherFiles: Record<"bsi_c5" | "vda_isa", { accept: string; description
   },
 };
 
-function isPublisherFormat(format: FileFormat): format is "bsi_c5" | "vda_isa" {
-  return format === "bsi_c5" || format === "vda_isa";
+function isPublisherFormat(format: string): format is Publisher {
+  return Object.hasOwn(publisherFiles, format);
 }
 
 /** Base64 of a file's bytes, in chunks small enough for String.fromCharCode. */
@@ -186,7 +191,9 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
     }
   }
 
-  const missing = !file ? "Choose a file to check." : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
+  const missing = !file ? "Choose a file to check."
+    : format === "iso_iec_42001" && file.size >= 1.5 * 1024 * 1024 ? "Choose an EPUB smaller than 1.5 MiB."
+    : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
     ? "Fill in the framework details." : "";
   const valid = preview && preview.problems.length === 0;
 
@@ -198,7 +205,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
       <RadioList label="File format" value={format} orientation="horizontal" isDisabled={busy}
         onChange={(value) => {
-          setFormat(value === "json" || value === "bsi_c5" || value === "vda_isa" ? value : "csv");
+          setFormat(value === "json" || isPublisherFormat(value) ? value : "csv");
           setFile(null);
           changed();
         }}>
@@ -206,6 +213,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
         <RadioListItem value="json" label="Pack file (JSON)" />
         <RadioListItem value="bsi_c5" label="BSI C5 archive" />
         <RadioListItem value="vda_isa" label="VDA ISA workbook" />
+        <RadioListItem value="iso_iec_42001" label="ISO/IEC 42001 EPUB" />
       </RadioList>
       <FileInput key={openSession} label="File" value={file} isDisabled={busy}
         accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}

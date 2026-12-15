@@ -2,6 +2,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState, type RefObject } from "react";
+import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -17,6 +18,7 @@ export default function PolicyDraftForm({
   onSave,
   onCancel,
   returnFocusFallbackRef,
+  placeholders,
 }: {
   initial?: PolicyRevision;
   mode?: "create" | "edit" | "revise";
@@ -27,6 +29,8 @@ export default function PolicyDraftForm({
   onSave: (draft: PolicyDraft, change?: PolicyChange) => void;
   onCancel: () => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  /** Every placeholder the shipped templates declare; the ones still in the text are marked and counted. */
+  placeholders?: readonly string[];
 }) {
   const initialChangeClass = mode === "edit" ? initial?.change?.class : undefined;
   const initialChangeReason = mode === "edit" ? (initial?.change?.reason ?? "") : "";
@@ -75,7 +79,7 @@ export default function PolicyDraftForm({
       : "New policy";
 
   return (
-    <FormDrawer title={drawerTitle}
+    <FormDrawer title={drawerTitle} size="wide"
       submitLabel="Save draft" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={
@@ -88,7 +92,7 @@ export default function PolicyDraftForm({
         onChange={(value) => { setTitle(value); setErrors((current) => ({ ...current, title: undefined })); }}
         onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` })); }}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
-      <TextArea label="Policy text" value={content} rows={12} isDisabled={busy}
+      <MarkdownEditor label="Policy text" value={content} rows={12} isDisabled={busy} placeholders={placeholders}
         onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
         onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
         status={errors.content ? { type: "error", message: errors.content } : undefined} />

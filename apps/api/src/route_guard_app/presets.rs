@@ -211,6 +211,49 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
     .await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
 
+    let form = |id: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"omar","requestId":"minutes",
+            "evidence":{"evidenceOn":"2026-01-01","controls":[{"id":id,"revision":1}],
+                "answers":{"kind":"not_applicable","form":"board_minutes","reason":"No meeting"}}
+        })
+    };
+    let path = "/api/evidence-forms";
+    assert_eq!(
+        call(&app, Method::POST, path, &owner, Some(form(&other))).await,
+        wrong_role()
+    );
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign_manager = sign_in_as(
+        &pool,
+        &app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+        &[],
+    )
+    .await;
+    let foreign = control(
+        &app,
+        &foreign_workspace,
+        ("priya", &foreign_manager),
+        "priya",
+    )
+    .await;
+    let missing = send(
+        &app,
+        Method::POST,
+        path,
+        &owner,
+        Some(form("9223372036854775807")),
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        send(&app, Method::POST, path, &owner, Some(form(&foreign))).await,
+        missing
+    );
+
     // Reads the other control, and is refused changing it or adding evidence to it.
     let (status, read) = call(
         &app,
@@ -977,6 +1020,7 @@ const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const KANDJI: &str = "/api/connectors/kandji";
 const FLEET: &str = "/api/connectors/fleet";
+const ASSETS: &str = "/api/assets";
 const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
 const BITBUCKET: &str = "/api/connectors/bitbucket";
 const GITLAB: &str = "/api/connectors/gitlab";
@@ -1023,7 +1067,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 181] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 184] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1172,6 +1216,9 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 181] = [
     (Preset::Administrator, "GET", FLEET, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", FLEET, Pinned::Refused),
     (Preset::Contributor, "GET", FLEET, Pinned::Refused),
+    (Preset::Administrator, "GET", ASSETS, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", ASSETS, Pinned::Admitted),
+    (Preset::Contributor, "GET", ASSETS, Pinned::Refused),
     // And Azure DevOps.
     (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
     (

@@ -354,6 +354,14 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
             pair("remediation_task", &task_a_id),
         ]
     );
+    for item in work_a["groups"]["waiting"]["items"].as_array().unwrap() {
+        if item["id"] == "org-a-failed" || item["id"] == "org-a-insufficient" {
+            assert_eq!(
+                item["checkAccount"],
+                json!({"provider": "github", "targetId": "9001", "targetName": "northwind"})
+            );
+        }
+    }
     let (status, marcus_work_a) = call(&app_a, MY_WORK, Some(&marcus), None).await;
     assert_eq!(status, StatusCode::OK, "{marcus_work_a}");
     assert!(
@@ -416,6 +424,10 @@ async fn organization_results_stop_raising_work_attention_and_remediation_after_
     assert_eq!(
         page_rows(&waiting_page_b),
         [pair("failed_check", "repo-failed")]
+    );
+    assert_eq!(
+        waiting_page_b["group"]["items"][0]["checkAccount"]["provider"],
+        "github"
     );
     let (status, overdue_page_b) = call(&app_b, "/api/my-work/overdue", Some(&priya), None).await;
     assert_eq!(status, StatusCode::OK, "{overdue_page_b}");

@@ -111,6 +111,8 @@ const activeIsoPack: PackSummary = {
 };
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
+  await page.route("**/api/iso-27001/registers*", route =>
+    route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -2491,7 +2493,7 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(clausesRegion.getByRole("link", { name: /Internal audits & reviews/ })).toHaveAttribute("href", "/audits/internal");
   await expect(clausesRegion.getByRole("link", { name: /Corrective actions/ })).toHaveAttribute(
     "href",
-    "/audits/internal?section=corrective-actions",
+    "/corrective-actions",
   );
 
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
@@ -3254,4 +3256,113 @@ test("omits the stale-data refresh notice when a refetched engagement filter ret
   await expect(main.locator(".astryx-banner")).toHaveCount(1);
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(main.getByLabel("ISO 27001 ISMS summary")).toHaveCount(0);
+});
+
+test("ISMS registers recover from a failed load and save a reviewed revision", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members*", route =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  let fail = true;
+  const writes: Record<string, unknown>[] = [];
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers**", route => {
+    const request = route.request();
+    if (fail) {
+      fail = false;
+      return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+    }
+    if (request.method() === "GET") {
+      const params = new URL(request.url()).searchParams;
+      const rows = params.has("history") ? records : records.slice(0, 1);
+      return route.fulfill({ json: { access: operator, records: rows, hasMore: false } });
+    }
+    const body = request.postDataJSON();
+    writes.push(body);
+    const revision = records.length + 1;
+    records.unshift({
+      ...body, id: "45", overdue: false, revision, actor: priya, owner: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
+    });
+    return route.fulfill({ json: { access: operator, id: "45", revision } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=metrics");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("No records yet", { exact: true })).toBeVisible();
+  const add = page.getByRole("button", { name: "Add metric", exact: true });
+  await add.click();
+  const form = page.getByRole("dialog", { name: "Add metric" });
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await add.click();
+  await form.getByLabel("Metric", { exact: true }).fill("Response time");
+  await form.getByLabel("Data source, calculation and frequency").fill("Monthly mean from tickets");
+  await form.getByLabel("Target and how results are evaluated").fill("Under two hours");
+  await form.getByLabel("Next review").fill("2027-04-01");
+  await form.getByRole("button", { name: "Add metric", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Response time" });
+  await history.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit metric" });
+  await edit.getByLabel("Metric", { exact: true }).fill("First response time");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  const updated = page.getByRole("dialog", { name: "First response time" });
+  await updated.getByRole("button", { name: "Review", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Review metric" });
+  await review.getByLabel("Review findings and decision").fill("Keep the target");
+  await review.getByRole("button", { name: "Record review" }).click();
+  await expect(updated).toContainText("Keep the target");
+  expect(writes).toHaveLength(3);
+  expect(writes[0]).toMatchObject({ kind: "metrics", ownerMemberId: operator.memberId, reviewOn: "2027-04-01" });
+  expect(writes[1]).toMatchObject({ expectedRevision: 1, title: "First response time" });
+  expect(writes[2]).toMatchObject({ expectedRevision: 2, reviewNote: "Keep the target" });
+  expect(new Set(writes.map(write => write.requestId)).size).toBe(3);
+  await expect(page).toHaveURL(/peek=45/);
+  await page.reload();
+  await expect(updated).toContainText("Keep the target");
+  await page.goBack();
+  await expect(updated).toHaveCount(0);
+  await expect(page.getByText("First response time", { exact: true })).toBeVisible();
+});
+
+test("clause links reset register filters and keep list and history pages on reload", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const readiness = baseReadinessResponse(operator);
+  const clause = readiness.clauses.find(row => row.clause === "9")!;
+  clause.links.push({ label: "Measurement metrics", view: "iso27001-register", section: "metrics", count: 31 });
+  await page.route("**/api/iso-27001/readiness*", route => route.fulfill({ json: readiness }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/iso-27001/registers**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const history = params.has("history");
+    const first = params.get("page") === "0";
+    const record = {
+      kind: "metrics", id: history || !first ? "45" : "46", title: history && !first ? "Old target" : "Review time",
+      revision: history && !first ? 1 : 31, status: "active", owner: priya, actor: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2026-11-01", overdue: true,
+      details: "Average hours", response: "Review monthly", reviewNote: null,
+    };
+    const rows = params.get("kind") === "metrics" ? [record] : [];
+    return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
+  });
+  await page.goto("/iso-27001?section=clauses&tab=roles&q=lead&state=draft");
+  await page.getByRole("link", { name: "Measurement metrics (31)" }).click();
+  await expect(page).toHaveURL(/tab=metrics/);
+  await expect(page).not.toHaveURL(/[?&](q|state)=/);
+  const region = page.getByRole("region", { name: "ISMS registers" });
+  await region.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(region).toContainText("Overdue");
+  await region.getByText("Review time", { exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2&peek=45&historyPage=2/);
+  await page.reload();
+  await panel.getByText("Show full revision").click();
+  await expect(panel).toContainText("Old target");
 });

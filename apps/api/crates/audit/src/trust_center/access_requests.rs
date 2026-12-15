@@ -8,7 +8,7 @@
 //! and the operator can revoke a grant or issue a fresh link at any time.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
     response::Response,
@@ -18,13 +18,14 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{MAX_ACCESS_DAYS, bind_actor, record_download};
+use super::{MAX_ACCESS_DAYS, bind_actor, extras, record_download};
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
+    outbound_mail::Mailer,
     people::{PersonRef, person_json},
     valid_id,
     validation::{optional_text, single_line_text, valid_email},
@@ -95,6 +96,9 @@ pub struct TrustCenterAccessRequest {
     decided_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     decided_by: Option<PersonRef>,
+    /// The work domain that approved the request on arrival; null when a member decided it.
+    #[schema(required = true)]
+    auto_approved_domain: Option<String>,
     #[schema(required = true)]
     decline_reason: Option<String>,
     #[schema(required = true)]
@@ -255,6 +259,7 @@ struct StoredRequest {
     decided_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     decided_by: Option<PersonRef>,
+    auto_approved_domain: Option<String>,
     decline_reason: Option<String>,
     expires_at: Option<DateTime<Utc>>,
     link_issued_at: Option<DateTime<Utc>>,
@@ -293,6 +298,7 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
             requested_at: row.requested_at,
             decided_at: row.decided_at,
             decided_by: row.decided_by,
+            auto_approved_domain: row.auto_approved_domain,
             decline_reason: row.decline_reason,
             expires_at: row.expires_at,
             link_issued_at: row.link_issued_at,
@@ -312,7 +318,8 @@ fn request_select_sql() -> String {
     format!(
         "SELECT r.id, r.requester_name, r.requester_email, r.organisation, r.purpose, r.status,
                 (r.status = 'approved' AND r.expires_at <= statement_timestamp()) AS expired,
-                r.requested_at, r.decided_at, {decided_by} AS decided_by, r.decline_reason,
+                r.requested_at, r.decided_at, {decided_by} AS decided_by,
+                r.auto_approved_domain, r.decline_reason,
                 r.expires_at, r.link_issued_at, r.nda_version, r.nda_accepted_at,
                 r.nda_accepted_name, r.revoked_at, {revoked_by} AS revoked_by,
                 coalesce((
@@ -764,6 +771,7 @@ fn public_slug(state: &AppState, slug: &str) -> Result<(), AppError> {
 pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<CreateAccessRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AccessRequestReceived>), AppError> {
     public_slug(&state, &slug)?;
@@ -894,11 +902,159 @@ pub async fn create(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    let approval = match &mailer {
+        Some(_) => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
+        None => None,
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
+    if let (Some(Extension(mailer)), Some(approval)) = (mailer, approval) {
+        let link = access_url(&state.access, &slug, &approval.token);
+        let (subject, body) = approval_message(&name, &approval, &link);
+        if mailer.send(&email, subject, body).await.is_err() {
+            // The visitor never received the link: the request waits for a member instead.
+            return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
+        }
+    }
     Ok((
         StatusCode::ACCEPTED,
         Json(AccessRequestReceived { received: true }),
     ))
+}
+
+/// A request approved on arrival, with the link's token, which is never stored.
+struct DomainApproval {
+    token: String,
+    digest: [u8; 32],
+    title: String,
+    expires_at: DateTime<Utc>,
+    nda: bool,
+}
+
+/// Approves the waiting request `id` when the requester's address is at one of the Trust
+/// Center's approved work domains, exactly as a member's approval would, with the default length
+/// and the terms in force.
+async fn approve_by_domain(
+    connection: &mut PgConnection,
+    slug: &str,
+    id: &str,
+    email: &str,
+) -> Result<Option<DomainApproval>, AppError> {
+    let settings: Option<(String, Vec<String>, i32, Option<i32>)> = sqlx::query_as(
+        "SELECT title, auto_approve_domains, access_days, nda_version
+         FROM trust_center_settings WHERE workspace_id = $1",
+    )
+    .bind(slug)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some((title, domains, days, nda_version)) = settings else {
+        return Ok(None);
+    };
+    let Some(domain) = extras::approved_domain(email, &domains) else {
+        return Ok(None);
+    };
+    sqlx::query(
+        "UPDATE trust_center_access_request_documents rd
+         SET document_id = t.document_id,
+             document_version = t.document_version,
+             content_digest = t.content_digest
+         FROM trust_center_documents t
+         WHERE (t.workspace_id, t.id) = (rd.workspace_id, rd.trust_center_document_id)
+           AND rd.workspace_id = $1 AND rd.request_id = $2
+           AND t.withdrawn_at IS NULL",
+    )
+    .bind(slug)
+    .bind(id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    let (token, digest) = new_token()?;
+    let expires_at: DateTime<Utc> = sqlx::query_scalar(
+        "UPDATE trust_center_access_requests
+         SET status = 'approved',
+             auto_approved_domain = $3,
+             decided_at = statement_timestamp(),
+             expires_at = statement_timestamp() + make_interval(days => $4),
+             token_digest = $5,
+             link_issued_at = statement_timestamp(),
+             nda_version = $6
+         WHERE workspace_id = $1 AND id = $2 AND status = 'pending'
+         RETURNING expires_at",
+    )
+    .bind(slug)
+    .bind(id)
+    .bind(domain)
+    .bind(days)
+    .bind(digest.as_slice())
+    .bind(nda_version)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(Some(DomainApproval {
+        token,
+        digest,
+        title,
+        expires_at,
+        nda: nda_version.is_some(),
+    }))
+}
+
+/// Puts a request approved by domain back to waiting when its link could not be emailed, unless
+/// a member has acted on it since.
+async fn return_to_pending(
+    state: &AppState,
+    slug: &str,
+    id: &str,
+    digest: &[u8; 32],
+) -> Result<(), AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let reset = sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET status = 'pending', auto_approved_domain = NULL, decided_at = NULL,
+             expires_at = NULL, token_digest = NULL, link_issued_at = NULL, nda_version = NULL
+         WHERE workspace_id = $1 AND id = $2 AND status = 'approved' AND token_digest = $3
+           AND auto_approved_domain IS NOT NULL AND nda_accepted_at IS NULL",
+    )
+    .bind(slug)
+    .bind(id)
+    .bind(digest.as_slice())
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    if reset.rows_affected() == 1 {
+        sqlx::query(
+            "UPDATE trust_center_access_request_documents
+             SET document_id = NULL, document_version = NULL, content_digest = NULL
+             WHERE workspace_id = $1 AND request_id = $2",
+        )
+        .bind(slug)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)
+}
+
+/// The subject and plain-text body of the email that carries a link approved by domain.
+fn approval_message(name: &str, approval: &DomainApproval, link: &str) -> (String, String) {
+    let expires = approval.expires_at.format("%-d %B %Y");
+    let terms = if approval.nda {
+        " You will be asked to accept the confidentiality terms before the first download."
+    } else {
+        ""
+    };
+    (
+        format!("Your access to {}", approval.title),
+        format!(
+            "Hello {name},\n\nYou can now open the documents you asked for on {title}. The link works until {expires}.{terms}\n\n{link}\n\nIf you did not ask for these documents, you can ignore this email.\n",
+            title = approval.title,
+        ),
+    )
 }
 
 #[derive(FromRow)]
@@ -1176,6 +1332,25 @@ pub async fn download(
 mod tests {
     use super::super::TrustCenterDocumentAccess;
     use super::*;
+
+    #[test]
+    fn the_approval_email_names_the_page_the_end_and_the_terms() {
+        let approval = DomainApproval {
+            token: "t".to_owned(),
+            digest: [0; 32],
+            title: "Acme Trust Center".to_owned(),
+            expires_at: DateTime::parse_from_rfc3339("2027-01-14T10:00:00Z")
+                .unwrap()
+                .with_timezone(&Utc),
+            nda: true,
+        };
+        let (subject, body) =
+            approval_message("Ana", &approval, "https://oc.example/trust/acme/access/t");
+        assert_eq!(subject, "Your access to Acme Trust Center");
+        assert!(body.contains("https://oc.example/trust/acme/access/t"));
+        assert!(body.contains("14 January 2027"));
+        assert!(body.contains("confidentiality terms"));
+    }
 
     #[test]
     fn request_ids_are_32_lowercase_hex() {

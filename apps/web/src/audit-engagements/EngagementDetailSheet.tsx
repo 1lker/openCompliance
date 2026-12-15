@@ -56,6 +56,7 @@ import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { OPINION_FACT } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
 import { readinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
@@ -1691,6 +1692,7 @@ export function EngagementDetailSheet({
     pinnedPolicies.length > 0 ? pluralCount(pinnedPolicies.length, "policy", "policies") : false,
     pinnedPolicyRosters.length > 0 ? pluralCount(pinnedPolicyRosters.length, "policy roster") : false,
     detail.risks && detail.risks.length > 0 ? pluralCount(detail.risks.length, "risk") : false,
+    detail.vendorIds && detail.vendorIds.length > 0 ? pluralCount(detail.vendorIds.length, "vendor") : false,
     govRecordCount > 0 ? pluralCount(govRecordCount, "governance record") : false,
     scopeCount > 0 ? pluralCount(scopeCount, "scope entry", "scope entries") : false,
     assuranceChangeCount > 0 ? pluralCount(assuranceChangeCount, "assurance change") : false,
@@ -1969,6 +1971,9 @@ export function EngagementDetailSheet({
                   tone="body"
                   items={includedRecordParts.length > 0 ? includedRecordParts : ["None selected yet"]}
                 />
+              </MetadataListItem>
+              <MetadataListItem label="Audit opinion">
+                <Text>{OPINION_FACT}</Text>
               </MetadataListItem>
               {restrictedClasses.length > 0 && (
                 <MetadataListItem label="Export restrictions">

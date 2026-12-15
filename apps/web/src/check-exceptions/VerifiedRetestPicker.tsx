@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +10,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { findRemediationForCheck } from "../remediation/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
-import { Facts, PageFailure, TightStack } from "../ui/layout";
+import { Facts, MachineText, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckTimestamp } from "../WorkspaceOverview";
@@ -172,10 +171,10 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       )}
       {state.kind === "ready" && (
         <Facts placement="peek">
-          <MetadataListItem label="Remediation"><Code>{state.candidate.id}</Code></MetadataListItem>
-          <MetadataListItem label="Proof check"><Code>{state.candidate.proof.checkId}</Code></MetadataListItem>
+          <MetadataListItem label="Remediation"><MachineText>{state.candidate.id}</MachineText></MetadataListItem>
+          <MetadataListItem label="Proof check"><MachineText>{state.candidate.proof.checkId}</MachineText></MetadataListItem>
           {state.candidate.proof.runId && (
-            <MetadataListItem label="Scheduled run"><Code>{state.candidate.proof.runId}</Code></MetadataListItem>
+            <MetadataListItem label="Scheduled run"><MachineText>{state.candidate.proof.runId}</MachineText></MetadataListItem>
           )}
           <MetadataListItem label="Observed"><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
           <MetadataListItem label="Verified by">

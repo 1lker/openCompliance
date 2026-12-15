@@ -166,6 +166,107 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         .status(),
         StatusCode::FORBIDDEN,
     );
+    let templates = format!("{FINDINGS}/message-templates");
+    let template = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": "reply-one",
+        "title": "Scope confirmation", "message": "Please confirm the scope."
+    });
+    assert_eq!(
+        call(&app, &templates, &auditor, Some(template.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, saved) = call(&app, &templates, &operator, Some(template.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        call(&app, &templates, &operator, Some(template.clone())).await,
+        (StatusCode::OK, saved.clone())
+    );
+    assert_eq!(
+        call(&app, &templates, &auditor, None).await,
+        (StatusCode::OK, json!([saved]))
+    );
+    assert_eq!(
+        call(&app, &templates, &foreign, None).await,
+        (StatusCode::OK, json!([]))
+    );
+
+    let item = format!("{templates}/{}", saved["id"].as_str().unwrap());
+    let mut change = template.clone();
+    change["requestId"] = json!("reply-two");
+    change["revision"] = json!(1);
+    change["message"] = json!("Please confirm the new scope.");
+    assert_eq!(
+        call(&app, &templates, &operator, Some(change.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut foreign_change = change.clone();
+    foreign_change["workspaceId"] = json!(other_workspace);
+    for method in ["PUT", "DELETE"] {
+        let send = |path: String, cookie: &str, body: &Value| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(
+            send(item.clone(), &auditor, &change)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        for path in [item.clone(), format!("{templates}/missing")] {
+            let response = send(path, &foreign, &foreign_change).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert_eq!(
+                to_bytes(response.into_body(), 1024).await.unwrap(),
+                r#"{"error":"not_found"}"#
+            );
+        }
+    }
+    let (status, updated) = edit(&app, &item, &operator, change.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["revision"], 2);
+    assert_eq!(updated["message"], change["message"]);
+    assert_eq!(
+        edit(&app, &item, &operator, change.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    for (revision, expected) in [(1, StatusCode::CONFLICT), (2, StatusCode::NO_CONTENT)] {
+        change["revision"] = json!(revision);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::delete(&item)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, &operator)
+                    .body(Body::from(change.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+    assert_eq!(
+        call(&app, &templates, &operator, Some(template)).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(call(&app, &templates, &auditor, None).await.1, json!([]));
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'operator' AND kind LIKE 'finding_template_%'")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(events, 3);
+
     let mut invalid_roles = create.clone();
     invalid_roles["testerMemberId"] = json!("foreign-tester");
     let missing = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -203,6 +304,40 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let id = finding["id"].as_str().unwrap().to_owned();
     let detail = format!("{FINDINGS}/{id}");
     let reports = format!("{detail}/reports");
+    let mut regression = create.clone();
+    regression["regressionOf"] = json!(id);
+    regression["testerMemberId"] = json!("other-tester");
+    regression["requestId"] = json!("recurring");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut malformed = regression.clone();
+    malformed["regressionOf"] = json!("\0");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(malformed)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&app, FINDINGS, &tester, Some(regression.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let mut foreign_regression = regression.clone();
+    foreign_regression["workspaceId"] = json!(other_workspace);
+    foreign_regression["testerMemberId"] = json!("foreign-tester");
+    foreign_regression["remediationOwnerMemberId"] = json!("operator");
+    let mut absent = foreign_regression.clone();
+    absent["regressionOf"] = json!("missing");
+    assert_eq!(
+        call(&app, FINDINGS, &foreign, Some(foreign_regression)).await,
+        missing
+    );
+    assert_eq!(call(&app, FINDINGS, &foreign, Some(absent)).await, missing);
+
     for (cookie, refused) in [
         (&auditor, &wrong_role),
         (&foreign, &missing),
@@ -321,6 +456,32 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, "/api/check-summaries", &auditor, None).await.1["checks"][0]["id"],
         "private"
     );
+
+    let (status, child) = call(&app, FINDINGS, &operator, Some(regression.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{child}");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression.clone())).await,
+        (StatusCode::OK, child.clone())
+    );
+    regression["regressionOf"] = Value::Null;
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression)).await.0,
+        StatusCode::CONFLICT
+    );
+    let child_path = format!("{FINDINGS}/{}", child["id"].as_str().unwrap());
+    let earlier = call(&app, &child_path, &operator, None).await.1;
+    assert_eq!(earlier["recurrences"][0]["id"], id);
+    assert_eq!(earlier["recurrences"][0]["earlier"], true);
+    assert_eq!(
+        call(&app, &detail, &operator, None).await.1["recurrences"][0]["id"],
+        child["id"]
+    );
+    for (path, cookie) in [(&child_path, &other_tester), (&detail, &tester)] {
+        let (status, visible) = call(&app, path, cookie, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(visible.get("recurrences").is_none());
+        assert!(visible.get("regressionOf").is_none());
+    }
 
     crate::members::codes::revoke(&pool, &workspace, "tester")
         .await
@@ -726,6 +887,8 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids_of(&tester_hit), ["f-051"]);
     assert_eq!(tester_hit["total"], 1);
+    assert_eq!(tester_hit["access"]["workspaceId"], workspace);
+    assert_eq!(tester_hit["access"]["memberId"], "tester");
 
     let (status, tester_unassigned) =
         call(&app, &format!("{FINDINGS}?q=qux-99"), &tester, None).await;
@@ -738,6 +901,24 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids_of(&other_tester_res), Vec::<String>::new());
     assert_eq!(other_tester_res["total"], 0);
+
+    // Searching does not count as viewing a finding. Opening the result does.
+    let reads = "SELECT external_finding_id FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'external_finding_read'";
+    let before = sqlx::query_scalar::<_, Option<String>>(reads)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(before.is_empty());
+    let (status, _) = call(&app, &format!("{FINDINGS}/f-051"), &tester, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let after = sqlx::query_scalar::<_, Option<String>>(reads)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after, [Some("f-051".to_owned())]);
 
     // Invalid filter queries return 400 invalid_request.
     let too_long_q = "a".repeat(161);

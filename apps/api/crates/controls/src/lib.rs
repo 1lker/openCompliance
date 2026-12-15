@@ -3,6 +3,7 @@
 //! external findings and the test catalogue. It uses `core`, `connectors`, the GitHub client and
 //! every connector crate whose rules the catalogue lists.
 
+pub mod ai_drafting;
 pub mod change_records;
 pub mod check_drafts;
 pub mod check_review;
@@ -11,14 +12,17 @@ pub mod connector_record;
 pub mod control_register;
 pub mod custom_rules;
 pub mod evidence_documents;
+pub mod evidence_forms;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
+pub mod isms_registers;
 pub mod offboarding;
 pub mod people_register;
 pub mod prowler_imports;
 pub mod restore_drills;
 mod routes;
+pub mod security_questionnaires;
 pub mod test_catalog;
 pub mod training;
 pub mod vulnerabilities;

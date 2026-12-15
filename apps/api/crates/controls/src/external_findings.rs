@@ -29,6 +29,7 @@ use crate::{
 };
 
 pub mod report_files;
+pub mod templates;
 
 use report_files::ReportFile;
 
@@ -97,6 +98,8 @@ pub struct CreateFinding {
     scope: String,
     tester_member_id: String,
     remediation_owner_member_id: String,
+    /// Start a new occurrence of a resolved or verified finding.
+    regression_of: Option<String>,
 }
 
 /// The fields of a finding that change; a field left out keeps its value, and no field is null. Title and scope
@@ -229,6 +232,9 @@ impl RecordReport {
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
+    // Used for retry matching only. History checks access to each linked finding.
+    #[serde(skip)]
+    regression_of: Option<String>,
     id: String,
     workspace_id: String,
     title: String,
@@ -282,7 +288,8 @@ impl NamesPeople for Finding {
 
 impl Finding {
     fn matches(&self, input: &CreateFinding) -> bool {
-        self.title == input.title
+        self.regression_of == input.regression_of
+            && self.title == input.title
             && self.scope == input.scope
             && self.tester_member_id == input.tester_member_id
             && self.remediation_owner_member_id == input.remediation_owner_member_id
@@ -344,6 +351,8 @@ pub struct FindingDetails {
     #[serde(flatten)]
     finding: Finding,
     reports: Vec<Report>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    recurrences: Vec<FindingRecurrence>,
     next_before_revision: Option<i32>,
     /// Limits for attaching the original report file; null when private document storage is
     /// not configured, so only the custodian reference can be recorded.
@@ -382,6 +391,7 @@ fn parse_status_filter(raw: Option<&str>) -> Result<Option<Vec<String>>, AppErro
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingPage {
+    access: Member,
     findings: Vec<Finding>,
     total: i64,
     next_after: Option<String>,
@@ -464,10 +474,11 @@ pub async fn list(
     } else {
         None
     };
-    event(&mut tx, &member, "external_finding_read", None).await?;
+    // Search suggestions also use this list. Only opening a finding records a read.
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, &mut findings);
     Ok(Json(FindingPage {
+        access: member,
         findings,
         total,
         next_after,
@@ -497,7 +508,13 @@ pub async fn create(
     input.binding.authorize(&member)?;
     input.title = text(&input.title, TITLE_MAX)?;
     input.scope = text(&input.scope, TEXT_MAX)?;
-    if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
+    if input
+        .regression_of
+        .as_deref()
+        .is_some_and(|id| !valid_id(id))
+        || !valid_id(&input.tester_member_id)
+        || !valid_id(&input.remediation_owner_member_id)
+    {
         return Err(invalid());
     }
     let finding = sqlx::query_as::<_, Finding>(sqlx::AssertSqlSafe(format!(
@@ -513,6 +530,9 @@ pub async fn create(
     if let Some(finding) = finding {
         return retry_finding(tx, finding, &input).await;
     }
+    if let Some(previous) = &input.regression_of {
+        require_remediated(&mut tx, &member, previous).await?;
+    }
     for (id, role) in [
         (&input.tester_member_id, Role::Tester),
         (&input.remediation_owner_member_id, Role::Operator),
@@ -522,8 +542,8 @@ pub async fn create(
     let finding = sqlx::query_as::<_, Finding>(
         concat!(
             "INSERT INTO external_findings AS f
-            (workspace_id, created_by_member_id, request_id, title, scope, tester_member_id, remediation_owner_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+            (workspace_id, created_by_member_id, request_id, title, scope, tester_member_id, remediation_owner_member_id, regression_of)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING *, ",
             finding_people!(),
             ", NULL::external_report_outcome AS latest_outcome"
@@ -536,6 +556,7 @@ pub async fn create(
     .bind(&input.scope)
     .bind(&input.tester_member_id)
     .bind(&input.remediation_owner_member_id)
+    .bind(&input.regression_of)
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_input)?;
@@ -571,6 +592,52 @@ pub async fn create(
     .await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok((StatusCode::CREATED, Json(finding)))
+}
+
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FindingRecurrence {
+    id: String,
+    title: String,
+    earlier: bool,
+    recorded_at: DateTime<Utc>,
+}
+
+async fn require_remediated(
+    connection: &mut PgConnection,
+    member: &Member,
+    previous: &str,
+) -> Result<(), AppError> {
+    // Serialize against report appends, then read the latest committed outcome.
+    scoped_finding(connection, member, previous, true).await?;
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT COALESCE((
+            SELECT outcome = 'resolved' FROM external_finding_reports
+            WHERE workspace_id = $1 AND finding_id = $2 ORDER BY revision_number DESC LIMIT 1
+         ), false) OR EXISTS (
+            SELECT 1 FROM remediation_tasks task
+            WHERE task.workspace_id = $1 AND task.source_kind = 'external_finding'
+              AND task.source_id = $2 AND task.verified_at IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM external_finding_reports r WHERE r.workspace_id = $1
+                  AND r.finding_id = $2 AND r.recorded_at > task.verified_at
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM remediation_tasks newer WHERE newer.workspace_id = $1
+                  AND newer.source_kind = 'external_finding' AND newer.source_id = $2
+                  AND newer.verified_at IS NULL
+              )
+         )",
+    )
+    .bind(&member.workspace_id)
+    .bind(previous)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)?;
+    if !eligible {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 async fn retry_finding(
@@ -630,6 +697,22 @@ pub async fn read(
     } else {
         None
     };
+    let recurrences = sqlx::query_as::<_, FindingRecurrence>(sqlx::AssertSqlSafe(format!(
+        "SELECT f.id, f.title, COALESCE(f.id = $4, false) AS earlier,
+                CASE WHEN f.id = $4 THEN $6 ELSE f.created_at END AS recorded_at
+         FROM external_findings f WHERE {FINDING_SCOPE}
+           AND (f.id = $4 OR f.regression_of = $5)
+         ORDER BY recorded_at DESC, f.id"
+    )))
+    .bind(&member.workspace_id)
+    .bind(member.is_operator())
+    .bind(&member.member_id)
+    .bind(&finding.regression_of)
+    .bind(&id)
+    .bind(finding.created_at)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
     event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, [&mut finding]);
@@ -637,6 +720,7 @@ pub async fn read(
     let report_file_limits = evidence_documents::offered(&state, limits);
     Ok(Json(FindingDetails {
         finding,
+        recurrences,
         reports,
         next_before_revision,
         report_file_limits,

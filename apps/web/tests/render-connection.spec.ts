@@ -544,7 +544,7 @@ test("disconnects Render through the header menu confirmation and keeps recorded
   await page.goto("/render");
   const menu = page.getByRole("button", { name: "Render connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: /Disconnect/ });

@@ -65,6 +65,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
   },
+  assets: { route: "GET /api/assets", requires: "workspace_administration:workspace | program_management:workspace" },
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   "prowler-scans": {
     route: "GET /api/prowler-imports",
@@ -74,9 +75,11 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
+  questionnaires: { route: "GET /api/security-questionnaires", requires: "program_management:workspace" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },
+  "program-profile": { route: "GET /api/program/profile", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
   people: { route: "GET /api/program/people", requires: "program_management:workspace" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
@@ -146,6 +149,7 @@ export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
+  aiDrafting: { route: "GET /api/ai-drafting/settings", requires: "workspace_administration:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
   notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },

@@ -6,6 +6,7 @@
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
     "ai_assistant_read",
+    "ai_drafting_settings_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -47,12 +48,26 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("finding_template_created", "Message template created"),
+    ("finding_template_updated", "Message template updated"),
+    ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_drafting_settings_read", "AI drafting settings viewed"),
+    ("ai_drafting_settings_saved", "AI drafting settings saved"),
+    (
+        "ai_drafting_test_requested",
+        "AI drafting connection test requested",
+    ),
+    ("ai_policy_draft_requested", "Policy draft requested"),
+    (
+        "ai_answer_requested",
+        "Security answer suggestion requested",
+    ),
     (
         "ai_assistant_access_changed",
         "AI assistant access turned on or off",
@@ -294,6 +309,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_turned_off", "Connector turned off"),
     ("connector_turned_on", "Connector turned on"),
     ("gdpr_profile_updated", "GDPR role updated"),
+    ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
     (
@@ -559,6 +575,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("asset_recorded", "Asset recorded"),
+    ("asset_updated", "Asset updated"),
+    ("asset_retired", "Asset retired"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -689,6 +708,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("isms_register_recorded", "ISMS register recorded"),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
@@ -900,26 +920,37 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0273_fleet_connector.sql");
+        include_str!("../../../../migrations/0309_custom_framework_editor.sql");
+    const LAST_LITERAL_CHECK: &str =
+        include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
+        // 0309 extends the live constraint. Cover the inherited list and its new arguments.
+        let migration = LAST_LITERAL_CHECK;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
         let body = &migration[start..];
         let open = body.find("IN (").expect("IN clause") + 4;
         let close = body[open..].find("));").expect("closing parens");
-        let list = &body[open..open + close];
+        let additions = LATEST_ACCESS_EVENTS_MIGRATION
+            .split_once("previous_check,")
+            .expect("dynamic check arguments")
+            .1
+            .split_once(");")
+            .expect("end of format call")
+            .0;
+        let list = format!("{},{}", &body[open..open + close], additions);
         let mut db_kinds = BTreeSet::new();
-        let mut rest = list;
+        let mut rest = list.as_str();
         while let Some(first) = rest.find('\'') {
             rest = &rest[first + 1..];
             let end = rest.find('\'').expect("closing quote");
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
+        assert_eq!(db_kinds.len(), 383);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

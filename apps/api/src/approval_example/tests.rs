@@ -340,6 +340,44 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_request_list_shows_ready_stale_and_not_applicable_requests() {
+    let (pool, _turn) = shared_example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let operator = session_cookie(&switch_to(&app, None, roster::OPERATOR).await);
+    let list = json_body(
+        send(
+            &app,
+            "GET",
+            "/api/audit-request-lists/soc2-security",
+            Some(&operator),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let readiness = |id: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|request| request["id"] == id)
+            .unwrap()["readiness"]
+            .clone()
+    };
+    // Evidence ages only forward, so these hold whatever the clock says.
+    assert_eq!(readiness("emergency-changes"), "not_applicable");
+    assert_eq!(readiness("vulnerability-scans"), "stale");
+    assert_ne!(readiness("physical-security"), "missing");
+    assert!(list["counts"]["notApplicable"].as_u64().unwrap() >= 1);
+    assert!(list["counts"]["stale"].as_u64().unwrap() >= 1);
+    assert!(
+        list["counts"]["ready"].as_u64().unwrap() + list["counts"]["dueSoon"].as_u64().unwrap()
+            >= 1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_example_role_starts_with_assigned_content() {
     let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
@@ -744,7 +782,12 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 51] = [
+const SEEDED_TABLES: [&str; 58] = [
+    "vulnerabilities",
+    "incidents",
+    "change_records",
+    "trust_center_documents",
+    "program_policy_publications",
     "vendor_signal_domains",
     "framework_packs",
     "framework_pack_activations",
@@ -770,6 +813,8 @@ const SEEDED_TABLES: [&str; 51] = [
     "evidence_documents",
     "evidence_document_versions",
     "control_document_pins",
+    "control_evidence_item_revisions",
+    "control_evidence_item_documents",
     "program_applicability_statements",
     "applicability_statement_entries",
     "applicability_statement_receipt_links",
@@ -826,6 +871,15 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
         crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
     );
     content::seed(&state).await.unwrap();
+    for (table, minimum) in [
+        ("vulnerabilities", 3),
+        ("incidents", 2),
+        ("change_records", 2),
+        ("trust_center_documents", 2),
+        ("program_policy_publications", 7),
+    ] {
+        assert!(workspace_count(&pool, table).await >= minimum, "{table}");
+    }
     let first = seeded_counts(&pool).await;
     super::seed(&pool, None).await.unwrap();
     content::seed(&state).await.unwrap();
@@ -904,6 +958,23 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     );
     assert!(active.iter().all(|pack| pack["origin"] == "shipped"));
 
+    for pack in active {
+        let figure = &pack["readiness"];
+        let percent = figure["percent"].as_i64().unwrap();
+        assert!(
+            (1..100).contains(&percent),
+            "{}: {figure}",
+            pack["framework"]
+        );
+    }
+    let trust = get(&app, &operator, "/api/trust-center").await;
+    for access in ["public", "on_request"] {
+        assert!(
+            items(&trust, "documents")
+                .iter()
+                .any(|row| row["access"] == access && row["status"] == "published")
+        );
+    }
     let controls = get(&app, &operator, "/api/controls").await;
     assert!(!items(&controls, "controls").is_empty());
     let adopted: i64 = sqlx::query_scalar(
@@ -930,7 +1001,7 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/program/scope").await, "entries").len(),
-        4
+        5
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/vendors").await, "vendors").len(),

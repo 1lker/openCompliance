@@ -14,12 +14,12 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { ApiError, type WorkspaceAccess } from "../api";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   DetailRegion,
   type FactItem,
   Facts,
@@ -43,6 +43,7 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -280,9 +281,11 @@ function TimelineTab({
         </Rows>
       )}
       {(pageNumber > 1 || nextBefore !== null) && (
-        <CursorPagination
+        <Pager
           label="Timeline pages"
           page={pageNumber}
+          pageSize={REGISTER_PAGE_SIZE}
+          itemCount={entries.length}
           hasMore={nextBefore !== null}
           isDisabled={pagedQuery.isFetching}
           onChange={goToPage}
@@ -951,9 +954,11 @@ function ActivityTab({
           narrowColumns={narrowColumns}
           verticalAlign="middle"
           pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
-            <CursorPagination
+            <Pager
               label="Activity pages"
               page={pageNumber}
+              pageSize={REGISTER_PAGE_SIZE}
+              itemCount={events.length}
               hasMore={page?.nextBefore !== null}
               isDisabled={query.isFetching}
               onChange={(target) => {

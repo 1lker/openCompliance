@@ -7,6 +7,7 @@ pub mod config;
 pub mod destinations;
 mod fanout;
 pub mod inbox;
+pub mod mailer;
 pub mod message;
 pub mod preferences;
 pub mod routes;
