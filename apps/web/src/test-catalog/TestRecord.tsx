@@ -372,14 +372,15 @@ function Mappings({
     key: "title",
     header: "Control",
     renderCell: (control) => {
+      // A reviewer reads both answers: which test version the control names, and whether it pins a revision.
       const named = [
-        control.ruleVersion ? versionLabel(control.ruleVersion) : null,
-        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : null,
-      ].filter((fact): fact is string => fact !== null);
+        control.ruleVersion ? versionLabel(control.ruleVersion) : "Test version not named",
+        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : "Not pinned",
+      ];
       return (
         <ItemLines
           lead={<Link href={control.href}>{control.title}</Link>}
-          supporting={named.length > 0 ? <InlineFacts items={named} /> : undefined}
+          supporting={<InlineFacts items={named} />}
         />
       );
     },

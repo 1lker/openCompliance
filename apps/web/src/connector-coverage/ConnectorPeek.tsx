@@ -72,17 +72,26 @@ function reasonForAllTests(connector: CoverageConnector): string | undefined {
   return reasons.size === 1 ? only : undefined;
 }
 
+/** Whether none of a connector's two or more tests is named by a control or a starter control, said once above them. */
+function noControlForAllTests(connector: CoverageConnector): boolean {
+  return connector.tests.length > 1
+    && connector.tests.every((test) => test.intendedControls.length === 0 && test.starterControls.length === 0);
+}
+
 /**
  * One test summary in three ItemLines layers: lead title link, supporting coverage (with unread
  * scopes directly under partial coverage), and body mapping (controls and supported requirements).
  */
-function Test({ connector, test, hasFrameworks, reasonShownAbove }: {
+function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownAbove }: {
   connector: CoverageConnector;
   test: CoverageTest;
   hasFrameworks: boolean;
   /** The panel already says, once, why none of the connector's tests counts, so the row does not repeat it. */
   reasonShownAbove: boolean;
+  /** The panel already says, once, that no control names any of the connector's tests. */
+  controlsShownAbove: boolean;
 }) {
+  const controls = controlsShownAbove ? [] : [<TestControls test={test} />];
   const showUnreadScopes = !test.covers
     && !CONNECTOR_STATES[connector.state].notCounted
     && test.unreadScopes.length > 0;
@@ -99,15 +108,17 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove }: {
       ) : (
         <InlineFacts
           items={reasonShownAbove
-            ? [<TestControls test={test} />]
-            : [<TestCoverage connector={connector} test={test} />, <TestControls test={test} />]}
+            ? controls
+            : [<TestCoverage connector={connector} test={test} />, ...controls]}
         />
       )}
       body={showUnreadScopes ? (
         <TightStack>
-          <Text type="supporting" color="secondary">
-            <TestControls test={test} />
-          </Text>
+          {!controlsShownAbove && (
+            <Text type="supporting" color="secondary">
+              <TestControls test={test} />
+            </Text>
+          )}
           <TestRequirements test={test} hasFrameworks={hasFrameworks} />
         </TightStack>
       ) : (
@@ -138,6 +149,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   // screen and Workspace settings, so only it is offered them.
   const administers = !lacksViewCapability(access, "connectors");
   const sharedReason = reasonForAllTests(connector);
+  const noControl = noControlForAllTests(connector);
   return (
     <PeekPanel
       title={label}
@@ -182,6 +194,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         )}
       >
         {sharedReason && <Text color="secondary">{sharedReason}</Text>}
+        {noControl && <Text color="secondary">No control names these tests.</Text>}
         <DividerRows>
           {connector.tests.map((test) => (
             <Test
@@ -190,6 +203,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
               test={test}
               hasFrameworks={hasFrameworks}
               reasonShownAbove={sharedReason !== undefined}
+              controlsShownAbove={noControl}
             />
           ))}
         </DividerRows>

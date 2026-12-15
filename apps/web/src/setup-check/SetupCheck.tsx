@@ -612,7 +612,7 @@ export default function SetupCheck({
                   ? [{
                     label: "Connectors",
                     value: (
-                      <Link href={views.connectors.href}>
+                      <Link href={views.connectors.href} hasUnderline>
                         {connectorSummary(shown.probes)}
                       </Link>
                     ),
