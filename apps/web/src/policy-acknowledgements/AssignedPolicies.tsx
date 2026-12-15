@@ -5,6 +5,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -293,6 +294,7 @@ export default function AssignedPolicies({
             </EmptyState>
           )}
           <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
             isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
             failure={model.pageRead === "error"
               ? { title: "Could not load this page of assignments.", onRetry: model.retryPage }

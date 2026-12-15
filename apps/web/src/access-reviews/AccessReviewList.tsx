@@ -7,6 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { ContentStack, EmptyState, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { personFact } from "../ui/Person";
@@ -153,6 +154,7 @@ export default function AccessReviewList({
             isOneColumnList
             pagination={(
               <RecordPages label="Access review pages" page={records.pageNumber} hasMore={records.hasNext}
+                pageSize={REGISTER_PAGE_SIZE} itemCount={reviews.length}
                 isDisabled={records.busy} onChange={records.goTo}
                 failure={records.pageFailed
                   ? { title: "Could not load this page of access reviews.", onRetry: records.retryPage, isRetrying: records.busy }

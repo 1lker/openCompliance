@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -215,6 +216,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             page={vm.pageNumber}
             pagination={(
               <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
+                pageSize={REGISTER_PAGE_SIZE} itemCount={value.documents.length}
                 isDisabled={vm.pagingBusy} onChange={vm.goToPage}
                 failure={vm.pageFailed
                   ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }

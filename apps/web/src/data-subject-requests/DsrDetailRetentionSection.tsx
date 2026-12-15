@@ -15,13 +15,12 @@ import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
 import { EVIDENCE_CLASS_LABELS, formatHolders } from "../evidence-retention/types";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
-import { RETENTION_RECORD_ID_MAX, TEXT_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, RETENTION_RECORD_ID_MAX, TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import {
   ContentStack,
-  CursorPagination,
   Facts,
   InlineFact,
   InlineFacts,
@@ -35,6 +34,7 @@ import {
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, personName } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { truncateMiddle } from "../ui/truncate";
@@ -594,9 +594,11 @@ export function DsrDetailRetentionSection({
                   </Rows>
                 )}
                 {(pageNumber > 1 || nextBefore !== null) && (
-                  <CursorPagination
+                  <Pager
                     label="Audit trail pages"
                     page={pageNumber}
+                    pageSize={REGISTER_PAGE_SIZE}
+                    totalItems={totalEvents}
                     hasMore={nextBefore !== null}
                     onChange={handlePageChange}
                   />

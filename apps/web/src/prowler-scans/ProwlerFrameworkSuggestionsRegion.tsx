@@ -10,12 +10,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import type { Control } from "../controls/transport";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   ItemLines,
@@ -27,6 +27,7 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CHANGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
@@ -637,9 +638,11 @@ export function ProwlerFrameworkSuggestionsRegion({
             verticalAlign="top"
             emptyState={emptyState}
             pagination={showPagination ? (
-              <CursorPagination
+              <Pager
                 label="Framework suggestion pages"
                 page={suggestions.pageNumber}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={rows.length}
                 hasMore={suggestions.hasMore}
                 isDisabled={!suggestions.settled}
                 onChange={suggestions.goTo}

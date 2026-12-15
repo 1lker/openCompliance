@@ -5,10 +5,10 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
 import {
-  CursorPagination,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -25,6 +25,7 @@ import {
 import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { ServerCapabilityNotSetUp, serverCapabilityGuideHref } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -428,12 +429,13 @@ function DeliveryLog({
         />
       )}
       {(after !== null || nextAfter !== null) && (
-        <CursorPagination
+        <Pager
           label="Delivery log pages"
           page={pageNumber}
+          pageSize={REGISTER_PAGE_SIZE}
+          itemCount={count}
           hasMore={nextAfter !== null}
           isDisabled={loading}
-          onChange={() => undefined}
           getPageHref={getPageHref}
         />
       )}

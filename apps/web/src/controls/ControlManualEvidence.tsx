@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -241,6 +242,7 @@ export default function ControlManualEvidence({
         </EmptyState>
       )}
       <RecordPages label="Manual evidence pages" page={vm.list.page} hasMore={vm.list.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={vm.page?.evidence.length ?? 0}
         isDisabled={vm.listBusy} onChange={vm.list.goTo}
         failure={vm.list.failedPage !== null && vm.list.failedPage > 1
           ? { title: "Could not load more manual evidence.", onRetry: vm.list.retry, isRetrying: vm.listBusy }

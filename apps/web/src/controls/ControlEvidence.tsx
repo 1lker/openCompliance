@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
 import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
@@ -169,6 +170,7 @@ export default function ControlEvidence({
         </EmptyState>
       )}
       <RecordPages label="Linked check pages" page={vm.list.page} hasMore={vm.list.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={vm.page?.links.length ?? 0}
         isDisabled={vm.listBusy} onChange={vm.list.goTo}
         failure={vm.list.failedPage !== null && vm.list.failedPage > 1
           ? { title: "Could not load more linked checks.", onRetry: vm.list.retry, isRetrying: vm.listBusy }

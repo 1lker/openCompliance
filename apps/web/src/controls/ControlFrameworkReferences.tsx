@@ -10,6 +10,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { invalidatePackReads } from "../framework-packs/queries";
 import { mapControl, unmapControl, type PackKey } from "../framework-packs/transport";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -468,6 +469,7 @@ export default function ControlFrameworkReferences({
             </Rows>
           )}
           <RecordPages label="External reference pages" page={vm.list.page} hasMore={vm.list.hasMore}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={citations.length}
             isDisabled={listBusy || vm.busy || vm.formOpen} onChange={vm.list.goTo}
             failure={pagedFailure
               ? { title: "Could not load more external references.", onRetry: vm.list.retry, isRetrying: listBusy }

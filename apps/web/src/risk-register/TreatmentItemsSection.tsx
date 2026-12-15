@@ -20,7 +20,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
-import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -747,6 +747,7 @@ export default function TreatmentItemsSection({
         </Region>
       )}
       <RecordPages label="Treatment item pages" page={list.pageNumber} hasMore={list.hasNext}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={items?.length ?? 0}
         isDisabled={busy || drawerState.open || list.busy} onChange={list.goTo}
         failure={list.pageFailed
           ? { title: "Could not load more treatment plan items.", onRetry: list.retryPage, isRetrying: list.busy }

@@ -752,3 +752,6 @@ export async function getMigrationReport(
   if (report.import.id !== importId) throw new ControlScopeError();
   return report;
 }
+
+/** Migrated records and unresolved items the server returns on one report page (`DEFAULT_REPORT_PAGE_SIZE` in `platform_migration/constants.rs`). */
+export const MIGRATION_REPORT_PAGE_SIZE = 200;

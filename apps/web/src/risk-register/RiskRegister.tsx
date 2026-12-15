@@ -15,7 +15,7 @@ import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
@@ -612,6 +612,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   // only the asked page is read; they leave an open peek, as another page holds other risks.
   const pager = (
     <RecordPages label="Risk pages" page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
+      pageSize={REGISTER_PAGE_SIZE} itemCount={items.length}
       onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target, facets }), { replace: true, settled: true })}
       failure={records.pageFailed
         ? { title: "Could not load this page of risks.", onRetry: records.retryPage, isRetrying: records.busy }

@@ -16,6 +16,7 @@ import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { listControlPolicies, type PolicyControlLink } from "../policies/linksTransport";
 import { policyLinkKeys, useLinkQuery } from "../policies/queries";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -505,6 +506,7 @@ export default function ControlEvidenceItems({
         </Rows>
       )}
       <RecordPages label="Evidence item pages" page={list.pageNumber} hasMore={list.hasNext}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={items.length}
         isDisabled={busy || list.busy} onChange={list.goTo}
         failure={list.pageFailed
           ? { title: "Could not load more evidence items.", onRetry: list.retryPage, isRetrying: list.busy }

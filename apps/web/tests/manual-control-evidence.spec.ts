@@ -175,10 +175,10 @@ test("records only document metadata in a FormDrawer with a stable retry and ret
   await expect(detailDrawer.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
   await expect(detailDrawer.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
   await detailDrawer.getByRole("button", { name: "Close" }).click();
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(section.getByRole("listitem").filter({ hasText: historical.title })).toBeVisible();
   await expect(record).toHaveCount(0);
-  await section.getByRole("button", { name: "Go to previous page" }).click();
+  await section.getByRole("button", { name: "Previous page" }).click();
   await expect(record).toBeVisible();
 });
 
