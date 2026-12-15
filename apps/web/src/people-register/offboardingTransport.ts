@@ -12,22 +12,22 @@ type Schemas = components["schemas"];
 type Checklist = {
   kind: "checklist";
   owner: Schemas["PersonRef"];
+  ownerEligible: boolean;
   dueOffsetDays: number;
   evidenceRequired: boolean;
 };
 type AccessKind = Exclude<Schemas["OffboardingSystemKind"], "checklist">;
-type Definition = Checklist | { kind: AccessKind };
+type Definition = Checklist | { kind: AccessKind; evidenceRequired: true; owner: null; ownerEligible: null; dueOffsetDays: null };
 export type OffboardingRecord = Omit<Schemas["OffboardingRecord"], "items"> & { items: OffboardingItem[] };
-export type OffboardingItem = Omit<Schemas["OffboardingItem"], "kind"> &
-  ((Checklist & { deadlineOn: string }) | { kind: AccessKind; deadlineOn?: string });
+export type OffboardingItem = Schemas["OffboardingItem"] & Definition;
 export type OffboardingState = Schemas["OffboardingState"];
-export type OffboardingSystem = Omit<Schemas["OffboardingSystem"], "kind"> & Definition;
+export type OffboardingSystem = Schemas["OffboardingSystem"] & Definition;
 export type OffboardingConnector = Schemas["OffboardingConnector"];
 export type OffboardingSettings = Schemas["OffboardingSettings"];
 export type OffboardingSummary = Schemas["OffboardingSummary"];
 export type NewSystem = { name: string } & (
   | { kind: "system" | "shared_account" }
-  | (Omit<Checklist, "owner"> & { ownerMemberId: string })
+  | (Omit<Checklist, "owner" | "ownerEligible"> & { ownerMemberId: string })
 );
 
 export type OffboardingQuery = { period: LeaverPeriod; state: LeaverStateFilter; page: number };
@@ -69,8 +69,9 @@ function isCount(value: unknown, keys: readonly string[]): boolean {
 }
 
 function isDefinition(value: Record<string, unknown>): boolean {
-  if (value.kind !== "checklist") return isOneOf(KINDS, value.kind) && value.evidenceRequired !== false;
-  return isRecord(value.owner) && isNonBlankString(value.owner.id) && isPersonOf(value.owner, value.owner.id)
+  if (value.kind !== "checklist") return isOneOf(KINDS, value.kind) && value.evidenceRequired === true
+    && value.owner === null && value.ownerEligible === null && value.dueOffsetDays === null;
+  return typeof value.ownerEligible === "boolean" && isRecord(value.owner) && isNonBlankString(value.owner.id) && isPersonOf(value.owner, value.owner.id)
     && isNonNegativeSafeInteger(value.dueOffsetDays) && value.dueOffsetDays <= 365
     && typeof value.evidenceRequired === "boolean";
 }
@@ -84,12 +85,20 @@ function isConfirmation(value: unknown, optional: boolean): boolean {
 
 function isItem(value: unknown): value is OffboardingItem {
   return isRecord(value) && isNonBlankString(value.key) && isDefinition(value) && isNonBlankString(value.name)
-    && ((value.kind !== "checklist" && value.deadlineOn === undefined) || isControlDate(value.deadlineOn))
+    && isControlDate(value.deadlineOn)
     && isNullable(value.targetName, isNonBlankString) && isNullable(value.systemId, isId)
     && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
     && isNullable(value.removedOn, isControlDate) && isNullable(value.observedAt, isTimestamp)
     && isNullable(value.observedCheckId, isNonBlankString) && isNullable(value.lastActiveAt, isTimestamp)
-    && (value.confirmation === null || isConfirmation(value.confirmation, value.evidenceRequired === false));
+    && (value.confirmation === null || isConfirmation(value.confirmation, value.evidenceRequired === false))
+    && (value.kind !== "checklist" || validChecklistEvidence(value));
+}
+
+function validChecklistEvidence(item: Record<string, unknown>): boolean {
+  if (item.state === "late" || item.state === "on_time") {
+    return item.evidence === "confirmed" && isRecord(item.confirmation) && item.removedOn === item.confirmation.removedOn;
+  }
+  return item.evidence === "not_verified" && item.confirmation === null && item.removedOn === null;
 }
 
 function isOffboardingRecord(value: unknown): value is OffboardingRecord {

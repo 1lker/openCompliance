@@ -44,17 +44,20 @@ const PERIOD_OPTIONS = [
   { value: "last_year", label: "Last year" },
 ];
 
-const STATE_OPTIONS = [
+const stateOptions = (checklist: boolean) => [
   { value: "all", label: "Every state" },
-  { value: "unresolved", label: "Incomplete" },
+  { value: "unresolved", label: checklist ? "Incomplete" : "Not removed yet" },
   { value: "overdue", label: "Overdue" },
-  { value: "late", label: "Late" },
-  { value: "on_time", label: "On time" },
+  { value: "late", label: checklist ? "Late" : "Removed late" },
+  { value: "on_time", label: checklist ? "On time" : "Removed on time" },
 ];
 
-function nextDeadline(record: OffboardingRecord): string {
-  return record.items.filter((item) => item.state === "open")
-    .map((item) => item.deadlineOn ?? record.deadlineOn).sort()[0] ?? record.deadlineOn;
+function leaverProgress(record: OffboardingRecord) {
+  const due = record.items.filter((item) => item.state === "open" || item.state === "overdue")
+    .map((item) => item.deadlineOn).sort()[0];
+  return due
+    ? <InlineFacts items={[removalText(record), <Fragment key="due">Due <DateText value={due} /></Fragment>]} />
+    : removalText(record);
 }
 
 /**
@@ -127,9 +130,7 @@ export default function LeaverList({
           record.person.department,
         ]} />}
         metaTitle={[record.person.email, record.person.department].filter(Boolean).join(" · ")}
-        date={record.state === "open"
-          ? <InlineFacts items={[removalText(record), <Fragment key="due">Due <DateText value={nextDeadline(record)} /></Fragment>]} />
-          : removalText(record)}
+        date={leaverProgress(record)}
       />
     ),
   }];
@@ -143,7 +144,7 @@ export default function LeaverList({
             { id: "overdue", label: <Text color="secondary">Overdue</Text>, count: data.summary.overdue, ...showState("overdue") },
             { id: "open", label: <Text color="secondary">Not due yet</Text>, count: data.summary.open, ...showState("open") },
             { id: "late", label: <Text color="secondary">{hasChecklist ? "Late" : "Removed late"}</Text>, count: data.summary.late, ...showState("late") },
-            { id: "on_time", label: <Text color="secondary">{hasChecklist ? "Completed on time" : "Removed on time"}</Text>, count: data.summary.onTime, ...showState("on_time") },
+            { id: "on_time", label: <Text color="secondary">{hasChecklist ? "On time" : "Removed on time"}</Text>, count: data.summary.onTime, ...showState("on_time") },
           ]}
         />
       )}
@@ -162,13 +163,17 @@ export default function LeaverList({
         <FilterSelector
           label="State"
           isLabelHidden
-          options={STATE_OPTIONS}
+          options={stateOptions(Boolean(hasChecklist))}
           value={route.leaverState}
           defaultValue="all"
           onChange={(value) => onNavigate({ leaverState: isLeaverState(value) ? value : "all", ...FIRST_PAGE })}
         />
       </FilterBar>
 
+      {query.isError && data && (
+        <PageFailure kind="refresh" title="Could not refresh leavers." loadedAt={query.dataUpdatedAt || undefined}
+          isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
+      )}
       {query.isPending ? (
         <RegionSkeleton label="Loading leavers" rows={6} />
       ) : query.isError && !data ? (
@@ -185,17 +190,13 @@ export default function LeaverList({
           </EmptyState>
         ) : (
           <EmptyState variant="first-use"
-            action={<Button label="Offboarding settings" variant="secondary" onClick={onOpenSetup} />}>
+            action={<Button label={hasChecklist ? "Offboarding settings" : "Systems & deadline"} variant="secondary" onClick={onOpenSetup} />}>
             When someone leaves the directory, through the HR roster or the workspace, they appear here with each
-            access removal and checklist item.
+            {hasChecklist ? "access removal and checklist item." : "system their access must be removed from and the proof that it was."}
           </EmptyState>
         )
       ) : (
         <>
-          {query.isError && (
-            <PageFailure kind="refresh" title="Could not refresh leavers." loadedAt={query.dataUpdatedAt || undefined}
-              isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
-          )}
           <RegisterTable
             kind="records"
             aria-label="Leavers"
@@ -217,6 +218,7 @@ export default function LeaverList({
             access={access}
             record={peeked}
             removalDays={data?.settings.removalDays}
+            checklistConfigured={Boolean(hasChecklist)}
             loading={query.isPending}
             onClose={() => open(null)}
             onPrevious={peekIndex > 0 ? () => open(records[peekIndex - 1]?.id ?? null) : undefined}

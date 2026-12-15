@@ -17,6 +17,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { InlineFacts, Rows, RowSummary } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -34,7 +35,7 @@ import { peopleKeys } from "./queries";
 type Opened = { kind: "days" } | { kind: "add" } | { kind: "archive"; system: OffboardingSystem };
 
 export function deadlineText(days: number): string {
-  if (days === 0) return "Due on the end date";
+  if (days === 0) return "By the end of the end date";
   return `Within ${days === 1 ? "1 day" : `${days} days`} of the end date`;
 }
 
@@ -75,6 +76,7 @@ export default function OffboardingSetupDrawer({
   const [error, setError] = useState("");
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
+  const hasChecklist = systems.some((system) => system.kind === "checklist");
   const active = systems.filter((system) => !system.archivedAt);
 
   const close = () => { if (!running.current) { setOpened(null); setError(""); } };
@@ -124,14 +126,14 @@ export default function OffboardingSetupDrawer({
   return (
     <>
       <InfoDrawer
-        title="Offboarding settings"
-        subtitle="Access removal and checklist items for every leaver"
+        title={hasChecklist ? "Offboarding settings" : "Systems & deadline"}
+        subtitle={hasChecklist ? "Access removal and checklist items" : "What every leaver's access is checked against"}
         isOpen={isOpen && opened === null}
         isBusy={busy}
         onClose={onClose}
       >
         <PeekBlock
-          title="Access deadline"
+          title={hasChecklist ? "Access deadline" : "Deadline"}
           actions={settings && (
             <Button label="Change" variant="secondary"
               onClick={() => { setDays(String(settings.removalDays)); setError(""); setOpened({ kind: "days" }); }} />
@@ -173,18 +175,20 @@ export default function OffboardingSetupDrawer({
         >
           {active.length === 0 ? (
             <Text color="secondary">
-              Track accounts without a connector, shared credentials and tasks such as returning a laptop or badge.
+              Add the systems without a connector that people have accounts in, such as payroll or the office door system,
+              and shared accounts whose passwords must change when someone leaves. Each leaver then needs a confirmation for
+              each one.
             </Text>
           ) : (
-            <Rows aria-label="Tracked by hand">
+            <Rows aria-label={hasChecklist ? "Tracked by hand" : "Systems tracked by hand"}>
               {active.map((system) => (
                 <RowSummary
                   key={system.id}
                   title={<Text><bdi>{system.name}</bdi></Text>}
                   meta={<InlineFacts items={system.kind === "checklist"
                     ? [`Owner ${personFact(system.owner)}`, deadlineText(system.dueOffsetDays),
-                      system.evidenceRequired ? "Evidence required" : "Evidence optional"]
-                    : [system.kind === "shared_account" ? "Rotate credentials" : "Remove the account"]} />}
+                      system.ownerEligible ? null : "Owner no longer eligible", system.evidenceRequired ? "Evidence required" : "Evidence optional"]
+                    : [system.kind === "shared_account" ? "Shared account: rotate credentials" : "Remove the account"]} />}
                   menu={<MoreMenu alignment="end" label={`Actions for ${system.name}`}
                     items={[{ label: "Archive", onClick: () => { setError(""); setOpened({ kind: "archive", system }); } }]} />}
                   keepsMenuSlot
@@ -218,21 +222,25 @@ export default function OffboardingSetupDrawer({
       </OverlayPresence>
 
       <OverlayPresence value={opened?.kind === "add" ? true : null}>
-        <FormDialog
+        <FormDrawer
+          isDirty={Boolean(name || ownerMemberId || offset !== "0" || !required || kind === "shared_account")}
           title={checklist ? "Add checklist item" : "Add a system"}
           onClose={close}
           onSubmit={() => run(create, checklist ? "Checklist item added." : "System added.",
-            (code) => code === "offboarding_system_name_taken" ? "Another item has this name."
-              : code === "offboarding_system_limit" ? "Archive an item before adding another." : "Could not add the item. Try again.")}
+            (code) => {
+              if (code === "offboarding_system_name_taken") return checklist ? "Another item has this name." : "Another system has this name.";
+              if (code === "offboarding_system_limit") return checklist ? "Archive an item before adding another." : "Archive a system before adding another.";
+              return checklist ? "Could not add the item. Try again." : "Could not add the system. Try again.";
+            })}
           submitLabel={checklist ? "Add checklist item" : "Add system"}
           isSubmitting={busy}
-          disabledReason={!name.trim() ? "Enter a name."
+          disabledReason={!name.trim() ? checklist ? "Enter a name." : "Name the system."
             : name.trim().length > TITLE_MAX ? `Keep the name to ${TITLE_MAX} characters.`
               : checklist && !ownerMemberId ? "Choose an owner."
                 : checklist && !(dueOffsetDays >= 0 && dueOffsetDays <= 365) ? "Enter 0 to 365 days." : undefined}
           error={error || undefined}
         >
-          <TextInput label="Name" placeholder={checklist ? "Laptop return" : "Payroll portal"}
+          <TextInput label="Name" placeholder={checklist ? "Laptop return" : "For example Payroll portal"}
             value={name} onChange={setName} isDisabled={busy} />
           {checklist ? (
             <>
@@ -242,7 +250,7 @@ export default function OffboardingSetupDrawer({
                 description="Enter 0 for the end date itself. Deadlines use UTC." isDisabled={busy} />
               <CheckboxInput label="Require evidence" description="Require a ticket, link or other reference to confirm completion."
                 value={required} onChange={setRequired} isDisabled={busy} />
-              <Text color="secondary">This item also applies to people who already left.</Text>
+              <Text color="secondary">Only new departures are included. The owner coordinates the task. Any program manager except the leaver can confirm it.</Text>
             </>
           ) : (
             <RadioList label="What to confirm" value={kind} isDisabled={busy}
@@ -253,21 +261,24 @@ export default function OffboardingSetupDrawer({
                 description="A shared or service account the person could use." />
             </RadioList>
           )}
-        </FormDialog>
+        </FormDrawer>
       </OverlayPresence>
 
       <OverlayPresence value={opened?.kind === "archive" ? opened.system : null}>
         {(system) => (
           <ConfirmDialog
             title={`Archive ${system.name}?`}
-            description="People who leave after today are no longer checked against it. Confirmations already recorded stay."
+            description={system.kind === "checklist"
+              ? "New departures will no longer include this item. Existing tasks and confirmations stay."
+              : "People who leave after today are no longer checked against it. Confirmations already recorded stay."}
             actionLabel={system.kind === "checklist" ? "Archive item" : "Archive system"}
             actionVariant="destructive"
             isBusy={busy}
             error={error || undefined}
             onClose={close}
-            onConfirm={() => run((signal) => archiveSystem(access, system.id, signal), "Item archived.",
-              () => "Could not archive the item. Try again.")}
+            onConfirm={() => run((signal) => archiveSystem(access, system.id, signal),
+              system.kind === "checklist" ? "Item archived." : "System archived.",
+              () => system.kind === "checklist" ? "Could not archive the item. Try again." : "Could not archive the system. Try again.")}
           />
         )}
       </OverlayPresence>

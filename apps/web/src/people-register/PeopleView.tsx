@@ -75,7 +75,8 @@ export default function PeopleView({
   const primaryAction = route.tab === "trainings"
     ? <Button label="New training" variant="primary" onClick={() => setCreating(true)} />
     : route.tab === "leavers"
-      ? <Button label="Offboarding settings" variant="secondary" onClick={() => setSetupOpen(true)} />
+      ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? "Offboarding settings" : "Systems & deadline"}
+        variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
       : <Button label="Groups & exclusions" variant="secondary" onClick={() => setDirectoryOpen(true)} />;
   const secondaryActions = route.tab === "leavers"
     ? <Button label="Export CSV" variant="secondary" isLoading={exporting} onClick={exportLeavers} />
