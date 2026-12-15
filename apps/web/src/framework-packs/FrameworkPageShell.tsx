@@ -491,7 +491,6 @@ export default function FrameworkPageShell({
           { label: "Frameworks", href: workspaceHref("frameworks") },
           { label: packSummary.name, href: packHref(pack) },
         ]}
-        breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability statements" : undefined}
         areaTabs={activeTab === "applicability" ? undefined : frameworkTabs}
       >
         {activeTab === "applicability" ? (
