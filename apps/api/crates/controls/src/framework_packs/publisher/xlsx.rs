@@ -9,7 +9,7 @@ use quick_xml::{Reader, XmlVersion};
 use super::archive::Archive;
 
 /// Most rows read from one sheet.
-const ROWS_MAX: u32 = 20_000;
+pub(crate) const ROWS_MAX: u32 = 20_000;
 /// Most columns read from one row (A to CV).
 const COLUMNS_MAX: u32 = 100;
 

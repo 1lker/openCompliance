@@ -11,7 +11,9 @@ export const questionnaireKeys = {
     [...questionnaireKeys.all(access), "list", status] as const,
   detail: (access: WorkspaceAccess, id: string) => [...questionnaireKeys.all(access), "detail", id] as const,
   answers: (access: WorkspaceAccess) => [...questionnaireKeys.all(access), "answers"] as const,
-  answerSearch: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), q] as const,
+  answerSearch: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), "list", q] as const,
+  /** One page of library answers for the answer drawer's picker; a plain query, so it never shares the paged list's key. */
+  answerPick: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), "pick", q] as const,
 };
 
 export function questionnaireQuery(access: WorkspaceAccess, id: string) {

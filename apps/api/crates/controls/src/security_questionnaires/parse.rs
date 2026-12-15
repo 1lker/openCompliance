@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::framework_packs::publisher::xlsx::Workbook;
+use crate::framework_packs::publisher::xlsx::{ROWS_MAX, Workbook};
 use crate::limits::{TEXT_MAX, TITLE_MAX};
 
 /// One question as the file lists it.
@@ -62,7 +62,8 @@ pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
         .flexible(true)
         .from_reader(text.as_bytes());
     let mut rows = Vec::new();
-    for record in reader.records() {
+    // A CSV file is read as far as a workbook sheet is: its first `ROWS_MAX` rows.
+    for record in reader.records().take(ROWS_MAX as usize) {
         let record = record.map_err(|_| ParseFailure::Unreadable)?;
         let row: Row = record
             .iter()

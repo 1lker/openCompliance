@@ -67,7 +67,7 @@ export default function AnswerQuestionDrawer({
   const mutation = useRef<AbortController | null>(null);
   const searchBox = useDebouncedSearch("", setSearchText);
   const library = useQuery({
-    queryKey: questionnaireKeys.answerSearch(access, searchText),
+    queryKey: questionnaireKeys.answerPick(access, searchText),
     queryFn: ({ signal }) => listAnswers(access, searchText, null, withRequestTimeout(signal)),
     enabled: searchText !== "",
   });
