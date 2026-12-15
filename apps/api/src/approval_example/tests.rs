@@ -839,8 +839,8 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .unwrap();
     assert!(!label.starts_with("Repository "), "{label}");
     assert_eq!(completeness, "complete");
-    // The audit team's request list shows an accepted, a returned and open requests, two of
-    // them about sampled rows.
+    // The audit team's request list has a request in every state but withdrawn, two of them
+    // about sampled rows.
     let states: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT state, count(*), count(sample_ordinal) FROM audit_engagement_requests
          WHERE workspace_id = $1 GROUP BY state ORDER BY state",
@@ -853,8 +853,10 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
         states,
         [
             ("accepted".to_owned(), 1, 1),
+            ("in_review".to_owned(), 1, 0),
             ("open".to_owned(), 3, 0),
             ("returned".to_owned(), 1, 1),
+            ("submitted".to_owned(), 1, 0),
         ],
     );
 

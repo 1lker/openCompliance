@@ -1,7 +1,8 @@
 //! The approval example's audit request list: what the external auditor asked for and the
 //! operator's answers, so the engagement's Requests tab shows every state. One answer was
-//! accepted, one returned with a reason, one request is past the auditor's date, and two came in
-//! from the auditor's own list. Everything goes through the product's own routes, after the
+//! accepted, one returned with a reason, one waits for the audit team's decision, one answer
+//! waits to be sent, one request is past the auditor's date, and two came in from the auditor's
+//! own list. Everything goes through the product's own routes, after the
 //! populations, so two requests can point at sampled rows.
 
 use std::error::Error;
@@ -190,6 +191,39 @@ pub(super) async fn seed(
             reviewer,
             json!({"thread": "shared",
                    "body": "A screenshot of the review tool is enough if the export is not ready."}),
+        ),
+    )
+    .await?;
+
+    // An answer with the audit team, waiting for its decision.
+    let sent = ask(json!({
+        "title": "Change management procedure in force during the period",
+        "auditorDueOn": today + Duration::days(7),
+    }))
+    .await?;
+    answer(
+        id(&sent)?,
+        "The change management procedure, version approved in October, applied all period.",
+        "Policies: Change management",
+    )
+    .await?;
+
+    // An answer prepared but not sent yet: the second operator's step.
+    let ready = ask(json!({
+        "title": "Backup restore test results",
+        "detail": "The latest restore test and who reviewed it.",
+        "auditorDueOn": today + Duration::days(4),
+    }))
+    .await?;
+    send(
+        app,
+        operator,
+        &format!("{requests}/{}/answers", id(&ready)?),
+        with(
+            operator,
+            json!({"note": "The November restore test passed; the report is attached in the \
+                            evidence library.",
+                   "sourceReference": "Restore test, November"}),
         ),
     )
     .await?;

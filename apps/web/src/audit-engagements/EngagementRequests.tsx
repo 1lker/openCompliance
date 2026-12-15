@@ -27,8 +27,10 @@ import { personName } from "../ui/personName";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { useIsNarrow } from "../ui/breakpoints";
 import { AuditRequestStateText } from "../ui/status/AuditRequestStateText";
-import { DueText } from "../ui/status/DueText";
+import { DueText, type TimeState } from "../ui/status/DueText";
+import type { StatusTextSize } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { auditEngagementKeys } from "./queries";
 import {
@@ -60,6 +62,19 @@ const WAITING_ON_ORGANIZATION = new Set<AuditRequest["state"]>(["open", "in_revi
 function filterOf(request: AuditRequest): Exclude<Filter, "all"> {
   if (WAITING_ON_ORGANIZATION.has(request.state)) return "open";
   return request.state === "submitted" ? "answered" : "closed";
+}
+
+/** Accepted and withdrawn requests are settled: no owner to chase and nothing more to post. */
+function isActive(request: AuditRequest) {
+  return request.state !== "accepted" && request.state !== "withdrawn";
+}
+
+/**
+ * The auditor's date. It always reads "Needed by"; only a missed date becomes a badge, and today
+ * reads "Due today".
+ */
+function NeededBy({ date, state, size }: { date: string; state: TimeState; size?: StatusTextSize }) {
+  return <DueText date={date} state={state === "due_soon" ? "none" : state} prefix="Needed by" size={size} />;
 }
 
 function requestLabel(request: AuditRequest) {
@@ -443,11 +458,15 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
       <Text type="supporting" color="secondary">
         <InlineFacts items={[
           <>Prepared by <PersonNameText name={personName(answer.preparedBy)} /></>,
-          answer.sentAt ? <>sent <DateText value={answer.sentAt} withTime /></> : answer.discardedAt ? "discarded" : "not sent yet",
-          answer.singleOperator ? "sent by its preparer, the only operator" : undefined,
-          answer.decision === "accepted" ? "accepted" : answer.decision === "returned" ? "returned" : undefined,
+          answer.sentAt
+            ? (answer.singleOperator || !answer.sentBy
+              ? <>Sent <DateText value={answer.sentAt} withTime /> by the preparer, the only operator</>
+              : <>Sent by <PersonNameText name={personName(answer.sentBy)} /> <DateText value={answer.sentAt} withTime /></>)
+            : answer.discardedAt ? "Discarded" : "Not sent yet",
         ]} />
       </Text>
+      {answer.decision === "accepted" || answer.decision === "returned"
+        ? <AuditRequestStateText state={answer.decision} /> : null}
       {answer.decision === "returned" && answer.decisionReason && (
         <Text color="secondary">Returned: {answer.decisionReason}</Text>
       )}
@@ -596,9 +615,10 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
             items={[
               { label: "State", value: <AuditRequestStateText state={current.state} /> },
               { label: "Needed by", value: current.auditorDueOn
-                ? <DueText date={current.auditorDueOn} state={current.dueState} /> : undefined },
+                ? <NeededBy date={current.auditorDueOn} state={current.dueState} /> : undefined },
               ...(operator ? [
-                { label: "Owner", value: current.owner ? <Person person={current.owner} inline /> : "Nobody yet" },
+                { label: "Owner", value: current.owner
+                  ? <Person person={current.owner} inline /> : isActive(current) ? "Nobody yet" : undefined },
                 { label: "Internal due", value: current.internalDueOn
                   ? <DueText date={current.internalDueOn} state={current.internalDueState} /> : undefined },
               ] : []),
@@ -628,10 +648,10 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                 )}
               </PeekBlock>
             )}
-            <Thread title="With the audit team" thread="shared" detail={shown} canPost={!locked && current.state !== "withdrawn"}
+            <Thread title="With the audit team" thread="shared" detail={shown} canPost={!locked && isActive(current)}
               onPost={post} busy={write.busy} />
             {operator && (
-              <Thread title="Internal" thread="internal" detail={shown} canPost={!locked} onPost={post} busy={write.busy} />
+              <Thread title="Internal" thread="internal" detail={shown} canPost={!locked && isActive(current)} onPost={post} busy={write.busy} />
             )}
           </>
         )}
@@ -676,7 +696,16 @@ export default function EngagementRequests({ access, engagement, controls, locke
   const operator = access.role === "operator";
   const requests = list.data?.requests ?? [];
   const counts = { open: 0, answered: 0, closed: 0, all: requests.length };
+  const narrow = useIsNarrow();
   for (const request of requests) counts[filterOf(request)] += 1;
+  const filterOptions: { value: Filter; label: string }[] = [
+    { value: "open", label: `${operator ? "Open" : "Waiting"} ${counts.open}` },
+    { value: "answered", label: `${operator ? "With auditor" : "To review"} ${counts.answered}` },
+    { value: "closed", label: `Closed ${counts.closed}` },
+    { value: "all", label: `All ${counts.all}` },
+  ];
+  const chooseFilter = (value: string | null) =>
+    setFilter(value === "answered" || value === "closed" || value === "all" ? value : "open");
   const overdue = requests.filter((request) => request.dueState === "overdue"
     || (operator && request.internalDueState === "overdue")).length;
   const shown = filter === "all" ? requests : requests.filter((request) => filterOf(request) === filter);
@@ -713,13 +742,16 @@ export default function EngagementRequests({ access, engagement, controls, locke
       ) : (
         <ContentStack>
           <InlineRow>
-            <SegmentedControl label="Show requests" value={filter}
-              onChange={(value) => setFilter(value === "answered" || value === "closed" || value === "all" ? value : "open")}>
-              <SegmentedControlItem value="open" label={`${operator ? "Open" : "Waiting"} ${counts.open}`} />
-              <SegmentedControlItem value="answered" label={`${operator ? "With auditor" : "To review"} ${counts.answered}`} />
-              <SegmentedControlItem value="closed" label={`Closed ${counts.closed}`} />
-              <SegmentedControlItem value="all" label={`All ${counts.all}`} />
-            </SegmentedControl>
+            {/* Four counted choices do not fit side by side on a phone, so they become a dropdown there. */}
+            {narrow ? (
+              <Selector label="Show requests" options={filterOptions} value={filter} onChange={chooseFilter} />
+            ) : (
+              <SegmentedControl label="Show requests" value={filter} onChange={chooseFilter}>
+                {filterOptions.map((option) => (
+                  <SegmentedControlItem key={option.value} value={option.value} label={option.label} />
+                ))}
+              </SegmentedControl>
+            )}
             {overdue > 0 && <Text color="secondary" hasTabularNumbers>{plural(overdue, "overdue request")}</Text>}
           </InlineRow>
           {shown.length === 0 ? (
@@ -733,8 +765,10 @@ export default function EngagementRequests({ access, engagement, controls, locke
                   status={<AuditRequestStateText state={request.state} />}
                   meta={(
                     <InlineFacts items={[
-                      request.auditorDueOn ? <DueText date={request.auditorDueOn} state={request.dueState} prefix="Needed by" size="supporting" /> : undefined,
-                      operator ? (request.owner ? <PersonNameText name={personName(request.owner)} /> : "No owner") : undefined,
+                      request.auditorDueOn ? <NeededBy date={request.auditorDueOn} state={request.dueState} size="supporting" /> : undefined,
+                      operator && isActive(request)
+                        ? (request.owner ? <PersonNameText name={personName(request.owner)} /> : "No owner")
+                        : undefined,
                       request.controlTitle ?? undefined,
                       request.sampleLabel ?? undefined,
                       request.messageCount > 0 ? plural(request.messageCount, "message") : undefined,

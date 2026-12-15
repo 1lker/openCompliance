@@ -241,7 +241,7 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     let send = format!("{one}/answers/{answer}/send");
     let (status, refused) = call(&app, &send, &second, Some(by("second"))).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-    assert_eq!(refused["code"], "answer_sender_is_preparer");
+    assert_eq!(refused["error"], "answer_sender_is_preparer");
     let (status, _) = call(
         &app,
         &send,
