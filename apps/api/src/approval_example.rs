@@ -15,6 +15,7 @@ use crate::{
     github_store, members::example_roster as roster, oidc_store,
 };
 
+mod connectors;
 pub(crate) mod content;
 mod program;
 mod program_content;

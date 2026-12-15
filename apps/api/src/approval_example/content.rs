@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, program, program_content as text, roster};
+use super::{WORKSPACE, connectors, program, program_content as text, roster};
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
@@ -31,12 +31,14 @@ pub(super) struct Actor {
 }
 
 /// What the example still lacks. Each part has its own completion marker: the participant's
-/// acknowledgement assignment, the program's evidence request and the document's pin.
+/// acknowledgement assignment, the program's evidence request, the document's pin and the
+/// connectors' recorded health.
 #[derive(Clone, Copy)]
 pub(super) struct Pending {
     pub(super) roles: bool,
     pub(super) program: bool,
     pub(super) document: bool,
+    pub(super) connectors: bool,
 }
 
 impl Pending {
@@ -46,11 +48,12 @@ impl Pending {
             program: !program::seeded(&state.pool).await?,
             document: state.evidence_store.is_some()
                 && !program::document_seeded(&state.pool).await?,
+            connectors: !connectors::seeded(&state.pool).await?,
         })
     }
 
     fn is_empty(self) -> bool {
-        !(self.roles || self.program || self.document)
+        !(self.roles || self.program || self.document || self.connectors)
     }
 }
 
@@ -79,6 +82,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         }
         if pending.document {
             program::seed_document(&app, state, &operator).await?;
+        }
+        // Last, so the role content's engagement selects only the bundled pull requests.
+        if pending.connectors {
+            connectors::seed(&state.pool).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }
