@@ -1,9 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Text } from "@astryxdesign/core/Text";
+import { Link } from "@astryxdesign/core/Link";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { ReactNode } from "react";
-import { InlineFacts, InlineRow, NavigationRoot, Region, Tile, TileGrid } from "../ui/layout";
+import { CatalogueCard, ContentStack, InlineFacts, InlineRow, NavigationRoot, Region, TileGrid } from "../ui/layout";
+import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "../ui/layout/rowClick";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { formatPackEdition, OriginLabel } from "./pack-display";
@@ -84,29 +85,44 @@ export function FrameworkCatalogue({
         ))}
       </InlineRow>
       {packs.length ? (
-        <TileGrid maxColumns={3} aria-label="Available frameworks">
+        <TileGrid maxColumns={2} aria-label="Available frameworks">
           {packs.map((pack) => (
             <NavigationRoot key={packKey(pack)} onClick={(event) => {
-              // Keep the list mounted for the peek. The card's separate Activate button handles its own click.
-              if (!isPlainLinkClick(event) || !(event.target instanceof Element) || !event.target.closest("a")) return;
-              event.preventDefault();
-              onPreview(pack);
+              // Delegate the card surface to the preview link, leaving Activate and text selection alone.
+              if (!isPlainLinkClick(event) || hasActiveTextSelection() || !(event.target instanceof Element)
+                || event.target.closest(INTERACTIVE_ROW_TARGET)) return;
+              const link = event.currentTarget.querySelector("a");
+              link?.focus({ preventScroll: true });
+              link?.click();
             }}>
-              <Tile href={previewHref(pack)} linkLabel={pack.name}>
-                <Mark kind="framework" id={pack.framework}><Text weight="medium">{pack.name}</Text></Mark>
-                <Text color="secondary">{listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements")}</Text>
-                <InlineFacts items={[
-                  formatPackEdition(pack),
-                  pack.mappedRequirementCount > 0
-                    ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
-                    : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
-                  (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
-                ]} />
-                <InlineRow>
-                  <Button label={`Activate ${pack.name}`} variant="secondary"
-                    isDisabled={busy} onClick={() => onActivate(pack)}>Activate</Button>
-                </InlineRow>
-              </Tile>
+              <ContentStack role="group" aria-label={pack.name}>
+                <CatalogueCard
+                  mark={<Mark kind="framework" id={pack.framework} />}
+                  name={pack.name}
+                  meta={(
+                    <Link label={pack.name} href={previewHref(pack)} color="inherit" onClick={(event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      onPreview(pack);
+                    }}>
+                      {formatPackEdition(pack)}
+                    </Link>
+                  )}
+                  description={(
+                    <InlineFacts items={[
+                      listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
+                      pack.mappedRequirementCount > 0
+                        ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
+                        : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
+                      (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
+                    ]} />
+                  )}
+                  action={(
+                    <Button label={`Activate ${pack.name}`} variant="secondary"
+                      isDisabled={busy} onClick={() => onActivate(pack)}>Activate</Button>
+                  )}
+                />
+              </ContentStack>
             </NavigationRoot>
           ))}
         </TileGrid>

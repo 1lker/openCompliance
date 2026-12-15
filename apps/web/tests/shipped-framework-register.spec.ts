@@ -120,7 +120,7 @@ test("framework register identifies official vs Open Compliance identifiers and 
   for (const file of files) {
     const card = page.getByRole("link", { name: file.name, exact: true });
     await expect(card).toBeAttached();
-    const row = card.locator("..");
+    const row = page.getByRole("group", { name: file.name, exact: true });
     const own = file.framework === assigned;
     await expect(row.getByText("Open Compliance identifiers", { exact: true }), file.framework).toHaveCount(own ? 1 : 0);
     await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(0);
