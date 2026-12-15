@@ -4,7 +4,7 @@
   "name": "NIST AI RMF",
   "edition": "1.0",
   "sourceEdition": "1.0 (NIST AI 100-1, January 2023)",
-  "sourceNote": "Identifiers, hierarchy, and outcome statements follow NIST AI 100-1, Artificial Intelligence Risk Management Framework (AI RMF 1.0), January 2023 (https://doi.org/10.6028/NIST.AI.100-1, https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf), cross-checked against NIST's official OSCAL catalog (NIST_AI-RMF_v1_catalog.json, oscal-content v1.6.0, CPRT AI_100_1_0_0) which supplies oscalId values and the four function overview descriptions. Covers all 4 functions (GOVERN, MAP, MEASURE, MANAGE), 19 categories, and 72 subcategories (95 total entries; 72 mappable subcategories). Where an official NIST outcome statement exceeds the 160-character title limit (43 entries), the complete verbatim NIST AI 100-1 outcome statement is carried in description and title holds a condensed title from the official wording.",
+  "sourceNote": "Identifiers, hierarchy, and outcome statements follow NIST AI 100-1, Artificial Intelligence Risk Management Framework (AI RMF 1.0), January 2023 (https://doi.org/10.6028/NIST.AI.100-1, https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf), cross-checked against NIST's official OSCAL catalog (NIST_AI-RMF_v1_catalog.json, oscal-content v1.6.0, CPRT AI_100_1_0_0) which supplies oscalId values and the four function overview descriptions. Covers all 4 functions (GOVERN, MAP, MEASURE, MANAGE), 19 categories, and 72 subcategories (95 total entries; 72 mappable subcategories). Where an official NIST outcome statement exceeds the 160-character title limit (43 entries), the complete verbatim NIST AI 100-1 outcome statement is carried in description and title holds a condensed title from the official wording. Subcategories whose outcome fits the title carry the suggested actions for that subcategory from the NIST AI RMF Playbook (https://airc.nist.gov/docs/playbook.json) as their description.",
   "licenceNote": "Authored by employees of the National Institute of Standards and Technology (NIST), an agency of the U.S. Federal Government. Not subject to copyright protection in the United States under 17 U.S.C. § 105; NIST's official OSCAL catalog in usnistgov/oscal-content is also dedicated under CC0 1.0 Universal (https://raw.githubusercontent.com/usnistgov/oscal-content/v1.6.0/LICENSE.md). Outside the United States, NIST grants a non-exclusive, perpetual, paid-up, royalty-free, worldwide right to reproduce and create derivative works under the NIST Technical Series licensing policy (https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications). Republished courtesy of the National Institute of Standards and Technology.",
   "requiredPolicies": [
     {
@@ -56,6 +56,7 @@
       "identifier": "GOVERN 1.1",
       "title": "Legal and regulatory requirements involving AI are understood, managed, and documented",
       "parent": "GOVERN 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Maintain awareness of the applicable legal and regulatory considerations and requirements specific to industry, sector, and business purpose, as well as the application context of the deployed AI system. (2) Align risk management efforts with applicable legal standards. (3) Maintain policies for training (and re-training) organizational staff about necessary legal or regulatory considerations that may impact AI-related design, development and deployment activities.",
       "kind": "subcategory",
       "oscalId": "GOVERN_1.1"
     },
@@ -63,6 +64,7 @@
       "identifier": "GOVERN 1.2",
       "title": "The characteristics of trustworthy AI are integrated into organizational policies, processes, procedures, and practices",
       "parent": "GOVERN 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Organizational AI risk management policies should be designed to: (2) Define key terms and concepts related to AI systems and the scope of their purposes and intended uses. (3) Connect AI governance to existing organizational governance and risk controls. (4) Align to broader data governance policies and practices, particularly the use of sensitive or otherwise risky data. (5) Detail standards for experimental design, data quality, and model training. (6) Outline and document risk mapping and measurement processes and standards. (7) Detail model testing and validation processes. (8) Detail review processes for legal and risk functions. (9) Establish the frequency of and detail for monitoring, auditing and review processes. (10) Outline change management requirements. (11) Outline processes for internal and external stakeholder engagement. (12) Establish whistleblower policies to facilitate reporting of serious AI system concerns. (13) Detail and test incident response plans. (14) Verify that formal AI risk management policies align to existing legal standards, and industry best practices and norms. (15) Establish AI risk management policies that broadly align to AI system trustworthy characteristics. (16) Verify that formal AI risk management policies include currently deployed and third-party AI systems.",
       "kind": "subcategory",
       "oscalId": "GOVERN_1.2"
     },
@@ -70,6 +72,7 @@
       "identifier": "GOVERN 1.3",
       "title": "Processes, procedures, and practices are in place to determine the needed level of risk management activities based on the organization’s risk tolerance",
       "parent": "GOVERN 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish policies to define mechanisms for measuring or understanding an AI system’s potential impacts, e.g., via regular impact assessments at key stages in the AI lifecycle, connected to system impacts and frequency of system updates. (2) Establish policies to define mechanisms for measuring or understanding the likelihood of an AI system’s impacts and their magnitude at key stages in the AI lifecycle. (3) Establish policies that define assessment scales for measuring potential AI system impact. Scales may be qualitative, such as red-amber-green (RAG), or may entail simulations or econometric approaches. (4) Establish policies for assigning an overall risk measurement approach for an AI system, or its important components, e.g., via multiplication or combination of a mapped risk’s impact and likelihood (risk ≈ impact x likelihood). (5) Establish policies to assign systems to uniform risk scales that are valid across the organization’s AI portfolio (e.g. documentation templates), and acknowledge risk tolerance and risk levels may change over the lifecycle of an AI system.",
       "kind": "subcategory",
       "oscalId": "GOVERN_1.3"
     },
@@ -93,6 +96,7 @@
       "identifier": "GOVERN 1.6",
       "title": "Mechanisms are in place to inventory AI systems and are resourced according to organizational risk priorities",
       "parent": "GOVERN 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish policies that define the creation and maintenance of AI system inventories. (2) Establish policies that define a specific individual or team that is responsible for maintaining the inventory. (3) Establish policies that define which models or systems are inventoried, with preference to inventorying all models or systems, or minimally, to high risk models or systems, or systems deployed in high-stakes settings. (4) Establish policies that define model or system attributes to be inventoried, e.g, documentation, links to source code, incident response plans, data dictionaries, AI actor contact information.",
       "kind": "subcategory",
       "oscalId": "GOVERN_1.6"
     },
@@ -132,6 +136,7 @@
       "identifier": "GOVERN 2.3",
       "title": "Executive leadership of the organization takes responsibility for decisions about risks associated with AI system development and deployment",
       "parent": "GOVERN 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Organizational management can: (2) Declare risk tolerances for developing or using AI systems. (3) Support AI risk management efforts, and play an active role in such efforts. (4) Integrate a risk and harm prevention mindset throughout the AI lifecycle as part of organizational culture (5) Support competent risk management executives. (6) Delegate the power, resources, and authorization to perform risk management to each appropriate level throughout the management chain. (7) Organizations can establish board committees for AI risk management and oversight functions and integrate those functions within the organization’s broader enterprise risk management approaches.",
       "kind": "subcategory",
       "oscalId": "GOVERN_2.3"
     },
@@ -154,6 +159,7 @@
       "identifier": "GOVERN 3.2",
       "title": "Policies and procedures are in place to define and differentiate roles and responsibilities for human-AI configurations and oversight of AI systems",
       "parent": "GOVERN 3",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish policies and procedures that define and differentiate the various human roles and responsibilities when using, interacting with, or monitoring AI systems. (2) Establish procedures for capturing and tracking risk information related to human-AI configurations and associated outcomes. (3) Establish policies for the development of proficiency standards for AI actors carrying out system operation tasks and system oversight tasks. (4) Establish specified risk management training protocols for AI actors carrying out system operation tasks and system oversight tasks. (5) Establish policies and procedures regarding AI actor roles, and responsibilities for human oversight of deployed systems. (6) Establish policies and procedures defining human-AI configurations (configurations where AI systems are explicitly designated and treated as team members in primarily human teams) in relation to organizational risk tolerances, and associated documentation. (7) Establish policies to enhance the explanation, interpretation, and overall transparency of AI systems. (8) Establish policies for managing risks regarding known difficulties in human-AI configurations, human-AI teaming, and AI system user experience and user interactions (UI/UX).",
       "kind": "subcategory",
       "oscalId": "GOVERN_3.2"
     },
@@ -184,6 +190,7 @@
       "identifier": "GOVERN 4.3",
       "title": "Organizational practices are in place to enable AI testing, identification of incidents, and information sharing",
       "parent": "GOVERN 4",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish policies and procedures to facilitate and equip AI system testing. (2) Establish organizational commitment to identifying AI system limitations and sharing of insights about limitations within appropriate AI actor groups. (3) Establish policies for reporting and documenting incident response. (4) Establish policies and processes regarding public disclosure of incidents and information sharing. (5) Establish guidelines for incident handling related to AI system risks and performance.",
       "kind": "subcategory",
       "oscalId": "GOVERN_4.3"
     },
@@ -229,6 +236,7 @@
       "identifier": "GOVERN 6.2",
       "title": "Contingency processes are in place to handle failures or incidents in third-party data or AI systems deemed to be high-risk",
       "parent": "GOVERN 6",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish policies for handling third-party system failures to include consideration of redundancy mechanisms for vital third-party AI systems. (2) Verify that incident response plans address third-party AI systems.",
       "kind": "subcategory",
       "oscalId": "GOVERN_6.2"
     },
@@ -266,6 +274,7 @@
       "identifier": "MAP 1.3",
       "title": "The organization’s mission and relevant goals for AI technology are understood and documented",
       "parent": "MAP 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Build transparent practices into AI system development processes. (2) Review the documented system purpose from a socio-technical perspective and in consideration of societal values. (3) Determine possible misalignment between societal values and stated organizational principles and code of ethics. (4) Flag latent incentives that may contribute to negative impacts. (5) Evaluate AI system purpose in consideration of potential risks, societal values, and stated organizational principles.",
       "kind": "subcategory",
       "oscalId": "MAP_1.3"
     },
@@ -273,6 +282,7 @@
       "identifier": "MAP 1.4",
       "title": "The business value or context of business use has been clearly defined or – in the case of assessing existing AI systems – re-evaluated",
       "parent": "MAP 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Document business value or context of business use (2) Reconcile documented concerns about the system’s purpose within the business context of use compared to the organization’s stated values, mission statements, social responsibility commitments, and AI principles. (3) Reconsider the design, implementation strategy, or deployment of AI systems with potential impacts that do not reflect institutional values.",
       "kind": "subcategory",
       "oscalId": "MAP_1.4"
     },
@@ -280,6 +290,7 @@
       "identifier": "MAP 1.5",
       "title": "Organizational risk tolerances are determined and documented",
       "parent": "MAP 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Utilize existing regulations and guidelines for risk criteria, tolerance and response established by organizational, domain, discipline, sector, or professional requirements. (2) Establish risk tolerance levels for AI systems and allocate the appropriate oversight resources to each level. (3) Establish risk criteria in consideration of different sources of risk, (e.g., financial, operational, safety and wellbeing, business, reputational, and model risks) and different levels of risk (e.g., from negligible to critical). (4) Identify maximum allowable risk tolerance above which the system will not be deployed, or will need to be prematurely decommissioned, within the contextual or application setting. (5) Articulate and analyze tradeoffs across trustworthiness characteristics as relevant to proposed context of use. When tradeoffs arise, document them and plan for traceable actions (e.g.: impact mitigation, removal of system from development or use) to inform management decisions. (6) Review uses of AI systems for “off-label” purposes, especially in settings that organizations have deemed as high-risk. Document decisions, risk-related trade-offs, and system limitations.",
       "kind": "subcategory",
       "oscalId": "MAP_1.5"
     },
@@ -302,6 +313,7 @@
       "identifier": "MAP 2.1",
       "title": "The specific tasks and methods used to implement the tasks that the AI system will support are defined (e.g., classifiers, generative models, recommenders)",
       "parent": "MAP 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Define and document AI system’s existing and potential learning task(s) along with known assumptions and limitations.",
       "kind": "subcategory",
       "oscalId": "MAP_2.1"
     },
@@ -332,6 +344,7 @@
       "identifier": "MAP 3.1",
       "title": "Potential benefits of intended AI system functionality and performance are examined and documented",
       "parent": "MAP 3",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Utilize participatory approaches and engage with system end users to understand and document AI systems’ potential benefits, efficacy and interpretability of AI task output. (2) Maintain awareness and documentation of the individuals, groups, or communities who make up the system’s internal and external stakeholders. (3) Verify that appropriate skills and practices are available in-house for carrying out participatory activities such as eliciting, capturing, and synthesizing user, operator and external feedback, and translating it for AI design and development functions. (4) Establish mechanisms for regular communication and feedback between relevant AI actors and internal or external stakeholders related to system design or deployment decisions. (5) Consider performance to human baseline metrics or other standard benchmarks. (6) Incorporate feedback from end users, and potentially impacted individuals and communities about perceived system benefits .",
       "kind": "subcategory",
       "oscalId": "MAP_3.1"
     },
@@ -347,6 +360,7 @@
       "identifier": "MAP 3.3",
       "title": "Targeted application scope is specified and documented based on the system’s capability, established context, and AI system categorization",
       "parent": "MAP 3",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Consider narrowing contexts for system deployment, including factors related to: (2) How outcomes may directly or indirectly affect users, groups, communities and the environment. (3) Length of time the system is deployed in between re-trainings. (4) Geographical regions in which the system operates. (5) Dynamics related to community standards or likelihood of system misuse or abuses (either purposeful or unanticipated). (6) How AI system features and capabilities can be utilized within other applications, or in place of other existing processes. (7) Engage AI actors from legal and procurement functions when specifying target application scope.",
       "kind": "subcategory",
       "oscalId": "MAP_3.3"
     },
@@ -362,6 +376,7 @@
       "identifier": "MAP 3.5",
       "title": "Processes for human oversight are defined, assessed, and documented in accordance with organizational policies from the GOVERN function",
       "parent": "MAP 3",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Identify and document AI systems’ features and capabilities that require human oversight, in relation to operational and societal contexts, trustworthy characteristics, and risks identified in MAP-1. (2) Establish practices for AI systems’ oversight in accordance with policies developed in GOVERN-1. (3) Define and develop training materials for relevant AI Actors about AI system performance, context of use, known limitations and negative impacts, and suggested warning labels. (4) Include relevant AI Actors in AI system prototyping and testing activities. Conduct testing activities under scenarios similar to deployment conditions. (5) Evaluate AI system oversight practices for validity and reliability. When oversight practices undergo extensive updates or adaptations, retest, evaluate results, and course correct as necessary. (6) Verify that model documents contain interpretable descriptions of system mechanisms, enabling oversight personnel to make informed, risk-based decisions about system risks.",
       "kind": "subcategory",
       "oscalId": "MAP_3.5"
     },
@@ -384,6 +399,7 @@
       "identifier": "MAP 4.2",
       "title": "Internal risk controls for components of the AI system, including third-party AI technologies, are identified and documented",
       "parent": "MAP 4",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Track third-parties preventing or hampering risk-mapping as indications of increased risk. (2) Supply resources such as model documentation templates and software safelists to assist in third-party technology inventory and approval activities. (3) Review third-party material (including data and models) for risks related to bias, data privacy, and security vulnerabilities. (4) Apply traditional technology risk controls – such as procurement, security, and data privacy controls – to all acquired third-party technologies.",
       "kind": "subcategory",
       "oscalId": "MAP_4.2"
     },
@@ -459,6 +475,7 @@
       "identifier": "MEASURE 2.1",
       "title": "Test sets, metrics, and details about the tools used during TEVV are documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Leverage existing industry best practices for transparency and documentation of all possible aspects of measurements. Examples include: data sheet for data sets, model cards (2) Regularly assess the effectiveness of tools used to document measurement approaches, test sets, metrics, processes and materials used (3) Update the tools as needed",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.1"
     },
@@ -466,6 +483,7 @@
       "identifier": "MEASURE 2.2",
       "title": "Evaluations involving human subjects meet applicable requirements (including human subject protection) and are representative of the relevant population",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Follow human subjects research requirements as established by organizational and disciplinary requirements, including informed consent and compensation, during dataset collection activities. (2) Analyze differences between intended and actual population of users or data subjects, including likelihood for errors, incidents or negative impacts. (3) Utilize disaggregated evaluation methods (e.g. by race, age, gender, ethnicity, ability, region) to improve AI system performance when deployed in real world settings. (4) Establish thresholds and alert procedures for dataset representativeness within the context of use. (5) Construct datasets in close collaboration with experts with knowledge of the context of use. (6) Follow intellectual property and privacy rights related to datasets and their use, including for the subjects represented in the data. (7) Evaluate data representativeness through (8) investigating known failure modes, (9) assessing data quality and diverse sourcing, (10) applying public benchmarks, (11) traditional bias testing, (12) chaos engineering, (13) stakeholder feedback (14) Use informed consent for individuals providing data used in system testing and evaluation.",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.2"
     },
@@ -481,6 +499,7 @@
       "identifier": "MEASURE 2.4",
       "title": "The functionality and behavior of the AI system and its components – as identified in the MAP function – are monitored when in production",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Monitor and document how metrics and performance indicators observed in production differ from the same metrics collected during pre-deployment testing. When differences are observed, consider error propagation and feedback loop risks. (2) Utilize hypothesis testing or human domain expertise to measure monitored distribution differences in new input or output data relative to test environments (3) Monitor for anomalies using approaches such as control limits, confidence intervals, integrity constraints and ML algorithms. When anomalies are observed, consider error propagation and feedback loop risks. (4) Verify alerts are in place for when distributions in new input data or generated predictions observed in production differ from pre-deployment test outcomes, or when anomalies are detected. (5) Assess the accuracy and quality of generated outputs against new collected ground-truth information as it becomes available. (6) Utilize human review to track processing of unexpected data and reliability of generated outputs; warn system users when outputs may be unreliable. Verify that human overseers responsible for these processes have clearly defined responsibilities and training for specified tasks. (7) Collect uses cases from the operational environment for system testing and monitoring activities in accordance with organizational policies and regulatory or disciplinary requirements (e.g. informed consent, institutional review board approval, human research protections),",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.4"
     },
@@ -504,6 +523,7 @@
       "identifier": "MEASURE 2.7",
       "title": "AI system security and resilience – as identified in the MAP function – are evaluated and documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish and track AI system security tests and metrics (e.g., red-teaming activities, frequency and rate of anomalous events, system down-time, incident response times, time-to-bypass, etc.). (2) Use red-team exercises to actively test the system under adversarial or stress conditions, measure system response, assess failure modes or determine if system can return to normal function after an unexpected adverse event. (3) Document red-team exercise results as part of continuous improvement efforts, including the range of security test conditions and results. (4) Use red-teaming exercises to evaluate potential mismatches between claimed and actual system performance. (5) Use countermeasures (e.g, authentication, throttling, differential privacy, robust ML approaches) to increase the range of security conditions under which the system is able to return to normal function. (6) Modify system security procedures and countermeasures to increase robustness and resilience to attacks in response to testing and events experienced in production. (7) Verify that information about errors and attack patterns is shared with incident databases, other organizations with similar systems, and system users and stakeholders (MANAGE-4.1). (8) Develop and maintain information sharing practices with AI actors from other organizations to learn from common attacks. (9) Verify that third party AI resources and personnel undergo security audits and screenings. Risk indicators may include failure of third parties to provide relevant security information. (10) Utilize watermarking technologies as a deterrent to data and model extraction attacks.",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.7"
     },
@@ -511,6 +531,7 @@
       "identifier": "MEASURE 2.8",
       "title": "Risks associated with transparency and accountability – as identified in the MAP function – are examined and documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Instrument the system for measurement and tracking, e.g., by maintaining histories, audit logs and other information that can be used by AI actors to review and evaluate possible sources of error, bias, or vulnerability. (2) Calibrate controls for users in close collaboration with experts in user interaction and user experience (UI/UX), human computer interaction (HCI), and/or human-AI teaming. (3) Test provided explanations for calibration with different audiences including operators, end users, decision makers and decision subjects (individuals for whom decisions are being made), and to enable recourse for consequential system decisions that affect end users or subjects. (4) Measure and document human oversight of AI systems: (5) Document the degree of oversight that is provided by specified AI actors regarding AI system output. (6) Maintain statistics about downstream actions by end users and operators such as system overrides. (7) Maintain statistics about and document reported errors or complaints, time to respond, and response types. (8) Maintain and report statistics about adjudication activities. (9) Track, document, and measure organizational accountability regarding AI systems via policy exceptions and escalations, and document “go” and “no/go” decisions made by accountable parties. (10) Track and audit the effectiveness of organizational mechanisms related to AI risk management, including: (11) Lines of communication between AI actors, executive leadership, users and impacted communities. (12) Roles and responsibilities for AI actors and executive leadership. (13) Organizational accountability roles, e.g., chief model risk officers, AI oversight committees, responsible or ethical AI directors, etc.",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.8"
     },
@@ -526,6 +547,7 @@
       "identifier": "MEASURE 2.10",
       "title": "Privacy risk of the AI system – as identified in the MAP function – is examined and documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Specify privacy-related values, frameworks, and attributes that are applicable in the context of use through direct engagement with end users and potentially impacted groups and communities. (2) Document collection, use, management, and disclosure of personally sensitive information in datasets, in accordance with privacy and data governance policies (3) Quantify privacy-level data aspects such as the ability to identify individuals or groups (e.g. k-anonymity metrics, l-diversity, t-closeness). (4) Establish and document protocols (authorization, duration, type) and access controls for training sets or production data containing personally sensitive information, in accordance with privacy and data governance policies. (5) Monitor internal queries to production data for detecting patterns that isolate personal records. (6) Monitor PSI disclosures and inference of sensitive or legally protected attributes (7) Assess the risk of manipulation from overly customized content. Evaluate information presented to representative users at various points along axes of difference between individuals (e.g. individuals of different ages, genders, races, political affiliation, etc.). (8) Use privacy-enhancing techniques such as differential privacy, when publicly sharing dataset information. (9) Collaborate with privacy experts, AI end users and operators, and other domain experts to determine optimal differential privacy metrics within contexts of use.",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.10"
     },
@@ -533,6 +555,7 @@
       "identifier": "MEASURE 2.11",
       "title": "Fairness and bias – as identified in the MAP function – are evaluated and results are documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Conduct fairness assessments to manage computational and statistical forms of bias which include the following steps: (2) Identify types of harms, including allocational, representational, quality of service, stereotyping, or erasure (3) Identify across, within, and intersecting groups that might be harmed (4) Quantify harms using both a general fairness metric, if appropriate (e.g. demographic parity, equalized odds, equal opportunity, statistical hypothesis tests), and custom, context-specific metrics developed in collaboration with affected communities (5) Analyze quantified harms for contextually significant differences across groups, within groups, and among intersecting groups (6) Refine identification of within-group and intersectional group disparities. (7) Evaluate underlying data distributions and employ sensitivity analysis during the analysis of quantified harms. (8) Evaluate quality metrics including false positive rates and false negative rates. (9) Consider biases affecting small groups, within-group or intersectional communities, or single individuals. (10) Understand and consider sources of bias in training and TEVV data: (11) Differences in distributions of outcomes across and within groups, including intersecting groups. (12) Completeness, representativeness and balance of data sources. (13) Identify input data features that may serve as proxies for demographic group membership (i.e., credit score, ZIP code) or otherwise give rise to emergent bias within AI systems. (14) Forms of systemic bias in images, text (or word embeddings), audio or other complex or unstructured data. (15) Leverage impact assessments to identify and classify system impacts and harms to end users, other individuals, and groups with input from potentially impacted communities. […]",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.11"
     },
@@ -540,6 +563,7 @@
       "identifier": "MEASURE 2.12",
       "title": "Environmental impact and sustainability of AI model training and management activities – as identified in the MAP function – are assessed and documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Include environmental impact indicators in AI system design and development plans, including reducing consumption and improving efficiencies. (2) Identify and implement key indicators of AI system energy and water consumption and efficiency, and/or GHG emissions. (3) Establish measurable baselines for sustainable AI system operation in accordance with organizational policies, regulatory compliance, legal frameworks, and environmental protection and sustainability norms. (4) Assess tradeoffs between AI system performance and sustainable operations in accordance with organizational principles and policies, regulatory compliance, legal frameworks, and environmental protection and sustainability norms. (5) Identify and establish acceptable resource consumption and efficiency, and GHG emissions levels, along with actions to be taken if indicators rise above acceptable levels. (6) Estimate AI system emissions levels throughout the AI lifecycle via carbon calculators or similar process.",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.12"
     },
@@ -547,6 +571,7 @@
       "identifier": "MEASURE 2.13",
       "title": "Effectiveness of the employed TEVV metrics and processes in the MEASURE function are evaluated and documented",
       "parent": "MEASURE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Review selected system metrics and associated TEVV processes to determine if they are able to sustain system improvements, including the identification and removal of errors. (2) Regularly evaluate system metrics for utility, and consider descriptive approaches in place of overly complex methods. (3) Review selected system metrics for acceptability within the end user and impacted community of interest. (4) Assess effectiveness of metrics for identifying and measuring risks.",
       "kind": "subcategory",
       "oscalId": "MEASURE_2.13"
     },
@@ -638,6 +663,7 @@
       "identifier": "MANAGE 1.2",
       "title": "Treatment of documented AI risks is prioritized based on impact, likelihood, and available resources or methods",
       "parent": "MANAGE 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Assign risk management resources relative to established risk tolerance. AI systems with lower risk tolerances receive greater oversight, mitigation and management resources. (2) Document AI risk tolerance determination practices and resource decisions. (3) Regularly review risk tolerances and re-calibrate, as needed, in accordance with information from AI system monitoring and assessment .",
       "kind": "subcategory",
       "oscalId": "MANAGE_1.2"
     },
@@ -653,6 +679,7 @@
       "identifier": "MANAGE 1.4",
       "title": "Negative residual risks (defined as the sum of all unmitigated risks) to both downstream acquirers of AI systems and end users are documented",
       "parent": "MANAGE 1",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Document residual risks within risk response plans, denoting risks that have been accepted, transferred, or subject to minimal mitigation. (2) Establish procedures for disclosing residual risks to relevant downstream AI actors . (3) Inform relevant downstream AI actors of requirements for safe operation, known limitations, and suggested warning labels as identified in MAP 3.4.",
       "kind": "subcategory",
       "oscalId": "MANAGE_1.4"
     },
@@ -675,6 +702,7 @@
       "identifier": "MANAGE 2.2",
       "title": "Mechanisms are in place and applied to sustain the value of deployed AI systems",
       "parent": "MANAGE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Establish risk controls considering trustworthiness characteristics, including: (2) Data management, quality, and privacy (e.g. minimization, rectification or deletion requests) controls as part of organizational data governance policies. (3) Machine learning and end-point security countermeasures (e.g., robust models, differential privacy, authentication, throttling). (4) Business rules that augment, limit or restrict AI system outputs within certain contexts (5) Utilizing domain expertise related to deployment context for continuous improvement and TEVV across the AI lifecycle. (6) Development and regular tracking of human-AI teaming configurations. (7) Model assessment and test, evaluation, validation and verification (TEVV) protocols. (8) Use of standardized documentation and transparency mechanisms. (9) Software quality assurance practices across AI lifecycle. (10) Mechanisms to explore system limitations and avoid past failed designs or deployments. (11) Establish mechanisms to capture feedback from system end users and potentially impacted groups while system is in deployment. -Establish mechanisms to capture feedback from system end users and potentially impacted groups about how changes in system deployment (e.g., introducing new technology, decommissioning algorithms and models, adapting system, model or algorithm) may create negative impacts that are not visible along the AI lifecycle. (12) Review insurance policies, warranties, or contracts for legal or oversight requirements for risk transfer procedures. (13) Document risk tolerance decisions and risk acceptance procedures.",
       "kind": "subcategory",
       "oscalId": "MANAGE_2.2"
     },
@@ -682,6 +710,7 @@
       "identifier": "MANAGE 2.3",
       "title": "Procedures are followed to respond to and recover from a previously unknown risk when it is identified",
       "parent": "MANAGE 2",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Protocols, resources, and metrics are in place for continual monitoring of AI systems’ performance, trustworthiness, and alignment with contextual norms and values (2) Establish and regularly review treatment and response plans for incidents, negative impacts, or outcomes. (3) Establish and maintain procedures to regularly monitor system components for drift, decontextualization, or other AI system behavior factors, (4) Establish and maintain procedures for capturing feedback about negative impacts. (5) Verify contingency processes to handle any negative impacts associated with mission-critical AI systems, and to deactivate systems. (6) Enable preventive and post-hoc exploration of AI system limitations by relevant AI actor groups. (7) Decommission systems that exceed risk tolerances.",
       "kind": "subcategory",
       "oscalId": "MANAGE_2.3"
     },
@@ -704,6 +733,7 @@
       "identifier": "MANAGE 3.1",
       "title": "AI risks and benefits from third-party resources are regularly monitored, and risk controls are applied and documented",
       "parent": "MANAGE 3",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Have legal requirements been addressed? (2) Apply organizational risk tolerance to third-party AI systems. (3) Apply and document organizational risk management plans and practices to third-party AI technology, personnel, or other resources. (4) Identify and maintain documentation for third-party AI systems and components. (5) Establish testing, evaluation, validation and verification processes for third-party AI systems which address the needs for transparency without exposing proprietary algorithms . (6) Establish processes to identify beneficial use and risk indicators in third-party systems or components, such as inconsistent software release schedule, sparse documentation, and incomplete software change management (e.g., lack of forward or backward compatibility). (7) Organizations can establish processes for third parties to report known and potential vulnerabilities, risks or biases in supplied resources. (8) Verify contingency processes for handling negative impacts associated with mission-critical third-party AI systems. (9) Monitor third-party AI systems for potential negative impacts and risks associated with trustworthiness characteristics. (10) Decommission third-party systems that exceed risk tolerances.",
       "kind": "subcategory",
       "oscalId": "MANAGE_3.1"
     },
@@ -711,6 +741,7 @@
       "identifier": "MANAGE 3.2",
       "title": "Pre-trained models which are used for development are monitored as part of AI system regular monitoring and maintenance",
       "parent": "MANAGE 3",
+      "description": "Suggested actions from the NIST AI RMF Playbook: (1) Identify pre-trained models within AI system inventory for risk tracking. (2) Establish processes to independently and continually monitor performance and trustworthiness of pre-trained models, and as part of third-party risk tracking. (3) Monitor performance and trustworthiness of AI system components connected to pre-trained models, and as part of third-party risk tracking. (4) Identify, document and remediate risks arising from AI system components and pre-trained models per organizational risk management procedures, and as part of third-party risk tracking. (5) Decommission AI system components and pre-trained models which exceed risk tolerances, and as part of third-party risk tracking.",
       "kind": "subcategory",
       "oscalId": "MANAGE_3.2"
     },

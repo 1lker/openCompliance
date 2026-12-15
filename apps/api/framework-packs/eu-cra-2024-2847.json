@@ -4,8 +4,8 @@
   "name": "Cyber Resilience Act",
   "edition": "2024-2847",
   "sourceEdition": "2024-2847 (as amended by Reg. (EU) 2025/327 Art. 104)",
-  "sourceNote": "Identifiers and headings follow Regulation (EU) 2024/2847 (OJ L, 2024/2847, 20.11.2024, https://eur-lex.europa.eu/eli/reg/2024/2847/oj), including the amendments made by Article 104 of Regulation (EU) 2025/327 (OJ L, 2025/327, 5.3.2025, https://eur-lex.europa.eu/eli/reg/2025/327/oj), grouped into sections reflecting the Regulation's chapters and annexes. Each item carries the role it applies to, its risk class and the date it applies from: 11 September 2026 for the reporting duties of Article 14 and 11 December 2027 for the rest. Chapter IV, on notification of conformity assessment bodies (from 11 June 2026), binds Member States and those bodies, not the economic operators this pack is for, and is not included. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
-  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); changes from the source texts are limited to the selection of operative provisions, grouping into sections, structured metadata fields and statutory clause extracts where split paragraphs or annex points have no separate headings. Only the texts published in the Official Journal are authentic.",
+  "sourceNote": "Identifiers and headings follow Regulation (EU) 2024/2847 (OJ L, 2024/2847, 20.11.2024, https://eur-lex.europa.eu/eli/reg/2024/2847/oj), including the amendments made by Article 104 of Regulation (EU) 2025/327 (OJ L, 2025/327, 5.3.2025, https://eur-lex.europa.eu/eli/reg/2025/327/oj), grouped into sections reflecting the Regulation's chapters and annexes. Each item carries the role it applies to, its risk class and the date it applies from: 11 September 2026 for the reporting duties of Article 14 and 11 December 2027 for the rest. Chapter IV, on notification of conformity assessment bodies (from 11 June 2026), binds Member States and those bodies, not the economic operators this pack is for, and is not included. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording. Each item’s description carries the provision’s text, as amended by Regulation (EU) 2025/327. Provisions longer than the 2,000-character description limit are shortened at a sentence or clause boundary and marked with “[…]”.",
+  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); changes from the source texts are limited to the selection of operative provisions, grouping into sections, structured metadata fields and statutory clause extracts where split paragraphs or annex points have no separate headings, and provision text in descriptions, shortened where it exceeds the description limit. Only the texts published in the Official Journal are authentic.",
   "requiredPolicies": [
     {
       "policy": "risk-management-policy",
@@ -65,6 +65,7 @@
       "identifier": "ART-4(2)-(3)",
       "title": "Free movement",
       "parent": "S1",
+      "description": "2. At trade fairs, exhibitions, demonstrations or similar events, Member States shall not prevent the presentation or use of a product with digital elements which does not comply with this Regulation, including its prototypes, provided that the product is presented with a visible sign clearly indicating that it does not comply with this Regulation and that it is not to be made available on the market until it does so. 3. Member States shall not prevent the making available on the market of unfinished software which does not comply with this Regulation, provided that the software is made available only for a limited period required for testing purposes with a visible sign clearly indicating that it does not comply with this Regulation and that it will not be available on the market for purposes other than testing.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -73,6 +74,7 @@
       "identifier": "ART-6",
       "title": "Requirements for products with digital elements",
       "parent": "S1",
+      "description": "Products with digital elements shall be made available on the market only where: (a) they meet the essential cybersecurity requirements set out in Part I of Annex I, provided that they are properly installed, maintained, used for their intended purpose or under conditions which can reasonably be foreseen, and, where applicable, the necessary security updates have been installed; and (b) the processes put in place by the manufacturer comply with the essential cybersecurity requirements set out in Part II of Annex I.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,importer,distributor",
       "riskClass": "all"
@@ -81,6 +83,7 @@
       "identifier": "ART-7(1)",
       "title": "Important products with digital elements",
       "parent": "S1",
+      "description": "1. Products with digital elements which have the core functionality of a product category set out in Annex III shall be considered to be important products with digital elements and shall be subject to the conformity assessment procedures referred to in Article 32(2) and (3). The integration of a product with digital elements which has the core functionality of a product category set out in Annex III shall not in itself render the product in which it is integrated subject to the conformity assessment procedures referred to in Article 32(2) and (3).",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_i,important_class_ii"
@@ -89,6 +92,7 @@
       "identifier": "ART-8(1)",
       "title": "Critical products with digital elements",
       "parent": "S1",
+      "description": "1. The Commission is empowered to adopt delegated acts in accordance with Article 61 to supplement this Regulation to determine which products with digital elements that have the core functionality of a product category that is set out in Annex IV to this Regulation are to be required to obtain a European cybersecurity certificate at assurance level at least ‘substantial’ under a European cybersecurity certification scheme adopted pursuant to Regulation (EU) 2019/881, to demonstrate conformity with the essential cybersecurity requirements set out in Annex I to this Regulation or parts thereof, provided that a European cybersecurity certification scheme covering those categories of products with digital elements has been adopted pursuant to Regulation (EU) 2019/881 and is available to manufacturers. Those delegated acts shall specify the required assurance level that shall be proportionate to the level of cybersecurity risk associated with the products with digital elements and shall take account of their intended purpose, including the critical dependency on them by essential entities as referred to in Article 3(1) of Directive (EU) 2022/2555. Before adopting such delegated acts, the Commission shall carry out an assessment of the potential market impact of the envisaged measures and shall carry out consultations with relevant stakeholders, including the European Cybersecurity Certification Group established under Regulation (EU) 2019/881. The assessment shall take into account the readiness and the capacity level of the Member States for the implementation of the relevant European cybersecurity certification scheme. Where no delegated acts as referred to in the first subparagraph of this paragraph have been adopted, products with digital elements which have the core functionality of a product category as set out in Annex IV shall be subject to the conformity assessment procedures referred to in Article 32(3). […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "critical"
@@ -97,6 +101,7 @@
       "identifier": "ART-12(1)-(3)",
       "title": "High-risk AI systems",
       "parent": "S1",
+      "description": "1. Without prejudice to the requirements relating to accuracy and robustness set out in Article 15 of Regulation (EU) 2024/1689, products with digital elements which fall within the scope of this Regulation and which are classified as high-risk AI systems pursuant to Article 6 of that Regulation shall be deemed to comply with the cybersecurity requirements set out in Article 15 of that Regulation where: (a) those products fulfil the essential cybersecurity requirements set out in Part I of Annex I; (b) the processes put in place by the manufacturer comply with the essential cybersecurity requirements set out in Part II of Annex I; and (c) the achievement of the level of cybersecurity protection required under Article 15 of Regulation (EU) 2024/1689 is demonstrated in the EU declaration of conformity issued under this Regulation. 2. For the products with digital elements and cybersecurity requirements referred to in paragraph 1 of this Article, the relevant conformity assessment procedure provided for in Article 43 of Regulation (EU) 2024/1689 shall apply. For the purposes of that assessment, notified bodies which are competent to control the conformity of the high-risk AI systems under Regulation (EU) 2024/1689 shall also be competent to control the conformity of high-risk AI systems which fall within the scope of this Regulation with the requirements set out in Annex I to this Regulation, provided that the compliance of those notified bodies with the requirements laid down in Article 39 of this Regulation has been assessed in the context of the notification procedure under Regulation (EU) 2024/1689. 3. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -112,6 +117,7 @@
       "identifier": "ART-13(1)",
       "title": "Products with digital elements designed, developed and produced in accordance with the essential cybersecurity requirements in Annex I, Part I",
       "parent": "S2",
+      "description": "1. When placing a product with digital elements on the market, manufacturers shall ensure that it has been designed, developed and produced in accordance with the essential cybersecurity requirements set out in Part I of Annex I.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -120,6 +126,7 @@
       "identifier": "ART-13(2)",
       "title": "Undertake an assessment of the cybersecurity risks and take its outcome into account during planning, design, development, production, delivery and maintenance",
       "parent": "S2",
+      "description": "2. For the purpose of complying with paragraph 1, manufacturers shall undertake an assessment of the cybersecurity risks associated with a product with digital elements and take the outcome of that assessment into account during the planning, design, development, production, delivery and maintenance phases of the product with digital elements with a view to minimising cybersecurity risks, preventing incidents and minimising their impact, including in relation to the health and safety of users.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -128,6 +135,7 @@
       "identifier": "ART-13(3)",
       "title": "Document and update the cybersecurity risk assessment during the support period, covering intended purpose, foreseeable use and Annex I applicability",
       "parent": "S2",
+      "description": "3. The cybersecurity risk assessment shall be documented and updated as appropriate during a support period to be determined in accordance with paragraph 8 of this Article. That cybersecurity risk assessment shall comprise at least an analysis of cybersecurity risks based on the intended purpose and reasonably foreseeable use, as well as the conditions of use, of the product with digital elements, such as the operational environment or the assets to be protected, taking into account the length of time the product is expected to be in use. The cybersecurity risk assessment shall indicate whether and, if so in what manner, the security requirements set out in Part I, point (2), of Annex I are applicable to the relevant product with digital elements and how those requirements are implemented as informed by the cybersecurity risk assessment. It shall also indicate how the manufacturer is to apply Part I, point (1), of Annex I and the vulnerability handling requirements set out in Part II of Annex I.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -136,6 +144,7 @@
       "identifier": "ART-13(4)",
       "title": "Include the cybersecurity risk assessment and any justification of non-applicable essential cybersecurity requirements in the technical documentation",
       "parent": "S2",
+      "description": "4. When placing a product with digital elements on the market, the manufacturer shall include the cybersecurity risk assessment referred to in paragraph 3 of this Article in the technical documentation required pursuant to Article 31 and Annex VII. For products with digital elements as referred to in Article 12 and Article 32(5a), which are also subject to other Union legal acts, the cybersecurity risk assessment may be part of the risk assessment required by those Union legal acts. Where certain essential cybersecurity requirements are not applicable to the product with digital elements, the manufacturer shall include a clear justification to that effect in that technical documentation.",
       "appliesFrom": "2027-12-11",
       "amendedBy": "32025R0327",
       "role": "manufacturer",
@@ -145,6 +154,7 @@
       "identifier": "ART-13(5)",
       "title": "Exercise due diligence when integrating components sourced from third parties, including free and open-source software components",
       "parent": "S2",
+      "description": "5. For the purpose of complying with paragraph 1, manufacturers shall exercise due diligence when integrating components sourced from third parties so that those components do not compromise the cybersecurity of the product with digital elements, including when integrating components of free and open-source software that have not been made available on the market in the course of a commercial activity.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -153,6 +163,7 @@
       "identifier": "ART-13(6)",
       "title": "Report vulnerabilities in integrated third-party or open-source components to their manufacturer or maintainer, remediate them and share fixes",
       "parent": "S2",
+      "description": "6. Manufacturers shall, upon identifying a vulnerability in a component, including in an open source-component, which is integrated in the product with digital elements report the vulnerability to the person or entity manufacturing or maintaining the component, and address and remediate the vulnerability in accordance with the vulnerability handling requirements set out in Part II of Annex I. Where manufacturers have developed a software or hardware modification to address the vulnerability in that component, they shall share the relevant code or documentation with the person or entity manufacturing or maintaining the component, where appropriate in a machine-readable format.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -161,6 +172,7 @@
       "identifier": "ART-13(7)",
       "title": "Systematically document relevant cybersecurity aspects concerning products with digital elements, including vulnerabilities, and update the risk assessment",
       "parent": "S2",
+      "description": "7. The manufacturers shall systematically document, in a manner that is proportionate to the nature and the cybersecurity risks, relevant cybersecurity aspects concerning the products with digital elements, including vulnerabilities of which they become aware and any relevant information provided by third parties, and shall, where applicable, update the cybersecurity risk assessment of the products.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -169,6 +181,7 @@
       "identifier": "ART-13(8)",
       "title": "Determine the support period (at least five years unless expected use time is shorter) and ensure effective vulnerability handling per Annex I, Part II",
       "parent": "S2",
+      "description": "8. Manufacturers shall ensure, when placing a product with digital elements on the market, and for the support period, that vulnerabilities of that product, including its components, are handled effectively and in accordance with the essential cybersecurity requirements set out in Part II of Annex I. Manufacturers shall determine the support period so that it reflects the length of time during which the product is expected to be in use, taking into account, in particular, reasonable user expectations, the nature of the product, including its intended purpose, as well as relevant Union law determining the lifetime of products with digital elements. When determining the support period, manufacturers may also take into account the support periods of products with digital elements offering a similar functionality placed on the market by other manufacturers, the availability of the operating environment, the support periods of integrated components that provide core functions and are sourced from third parties as well as relevant guidance provided by the dedicated administrative cooperation group (ADCO) established pursuant to Article 52(15) and the Commission. The matters to be taken into account in order to determine the support period shall be considered in a manner that ensures proportionality. Without prejudice to the second subparagraph, the support period shall be at least five years. Where the product with digital elements is expected to be in use for less than five years, the support period shall correspond to the expected use time. Taking into account ADCO recommendations as referred to in Article 52(16), the Commission may adopt delegated acts in accordance with Article 61 to supplement this Regulation by specifying the minimum support period for specific product categories where the market surveillance data suggests inadequate support periods. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -177,6 +190,7 @@
       "identifier": "ART-13(9)",
       "title": "Ensure each security update made available during the support period remains available for at least 10 years or for the remainder of the support period",
       "parent": "S2",
+      "description": "9. Manufacturers shall ensure that each security update, as referred to in Part II, point (8), of Annex I, which has been made available to users during the support period, remains available after it has been issued for a minimum of 10 years or for the remainder of the support period, whichever is longer.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -185,6 +199,7 @@
       "identifier": "ART-13(10)-(11)",
       "title": "Free user access to the latest substantially modified software version and clear risk notices for public software archives of unsupported versions",
       "parent": "S2",
+      "description": "10. Where a manufacturer has placed subsequent substantially modified versions of a software product on the market, that manufacturer may ensure compliance with the essential cybersecurity requirement set out in Part II, point (2), of Annex I only for the version that it has last placed on the market, provided that the users of the versions that were previously placed on the market have access to the version last placed on the market free of charge and do not incur additional costs to adjust the hardware and software environment in which they use the original version of that product. 11. Manufacturers may maintain public software archives enhancing user access to historical versions. In those cases, users shall be clearly informed in an easily accessible manner about risks associated with using unsupported software.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -193,6 +208,7 @@
       "identifier": "ART-13(12)",
       "title": "Draw up technical documentation, carry out conformity assessment, draw up the EU declaration of conformity and affix the CE marking",
       "parent": "S2",
+      "description": "12. Before placing a product with digital elements on the market, manufacturers shall draw up the technical documentation referred to in Article 31. They shall carry out the chosen conformity assessment procedures as referred to in Article 32 or have them carried out. Where compliance of the product with digital elements with the essential cybersecurity requirements set out in Part I of Annex I and of the processes put in place by the manufacturer with the essential cybersecurity requirements set out in Part II of Annex I has been demonstrated by that conformity assessment procedure, manufacturers shall draw up the EU declaration of conformity in accordance with Article 28 and affix the CE marking in accordance with Article 30.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -201,6 +217,7 @@
       "identifier": "ART-13(13)",
       "title": "Keep the technical documentation and the EU declaration of conformity at the disposal of market surveillance authorities (10 years or support period)",
       "parent": "S2",
+      "description": "13. Manufacturers shall keep the technical documentation and the EU declaration of conformity at the disposal of the market surveillance authorities for at least 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -209,6 +226,7 @@
       "identifier": "ART-13(14)",
       "title": "Ensure procedures are in place for products with digital elements that are part of a series of production to remain in conformity with this Regulation",
       "parent": "S2",
+      "description": "14. Manufacturers shall ensure that procedures are in place for products with digital elements that are part of a series of production to remain in conformity with this Regulation. Manufacturers shall adequately take into account changes in the development and production process or in the design or characteristics of the product with digital elements and changes in the harmonised standards, European cybersecurity certification schemes or common specifications as referred to in Article 27 by reference to which the conformity of the product with digital elements is declared or by application of which its conformity is verified.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -217,6 +235,7 @@
       "identifier": "ART-13(15)",
       "title": "Ensure products with digital elements bear a type, batch or serial number or other element allowing their identification",
       "parent": "S2",
+      "description": "15. Manufacturers shall ensure that their products with digital elements bear a type, batch or serial number or other element allowing their identification, or, where that is not possible, that that information is provided on their packaging or in a document accompanying the product with digital elements.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -225,6 +244,7 @@
       "identifier": "ART-13(16)",
       "title": "Indicate manufacturer name, registered trade name or trademark, postal address, email or other digital contact details and website",
       "parent": "S2",
+      "description": "16. Manufacturers shall indicate the name, registered trade name or registered trademark of the manufacturer, and the postal address, email address or other digital contact details, as well as, where applicable, the website where the manufacturer can be contacted, on the product with digital elements, on its packaging or in a document accompanying the product with digital elements. That information shall also be included in the information and instructions to the user set out in Annex II. The contact details shall be in a language which can be easily understood by users and market surveillance authorities.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -233,6 +253,7 @@
       "identifier": "ART-13(17)",
       "title": "Designate an easily identifiable single point of contact enabling users to communicate directly and rapidly, including to report vulnerabilities",
       "parent": "S2",
+      "description": "17. For the purposes of this Regulation, manufacturers shall designate a single point of contact to enable users to communicate directly and rapidly with them, including in order to facilitate reporting on vulnerabilities of the product with digital elements. Manufacturers shall ensure that the single point of contact is easily identifiable by the users. They shall also include the single point of contact in the information and instructions to the user set out in Annex II. The single point of contact shall allow users to choose their preferred means of communication and shall not limit such means to automated tools.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -241,6 +262,7 @@
       "identifier": "ART-13(18)",
       "title": "Ensure products with digital elements are accompanied by the information and instructions to the user set out in Annex II and kept available for 10 years",
       "parent": "S2",
+      "description": "18. Manufacturers shall ensure that products with digital elements are accompanied by the information and instructions to the user set out in Annex II, in paper or electronic form. Such information and instructions shall be provided in a language which can be easily understood by users and market surveillance authorities. They shall be clear, understandable, intelligible and legible. They shall allow for the secure installation, operation and use of products with digital elements. Manufacturers shall keep the information and instructions to the user set out in Annex II at the disposal of users and market surveillance authorities for at least 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer. Where such information and instructions are provided online, manufacturers shall ensure that they are accessible, user-friendly and available online for at least 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -249,6 +271,7 @@
       "identifier": "ART-13(19)",
       "title": "Clearly specify the end date of the support period (at least month and year) at the time of purchase and notify users upon end of support where feasible",
       "parent": "S2",
+      "description": "19. Manufacturers shall ensure that the end date of the support period referred to in paragraph 8, including at least the month and the year, is clearly and understandably specified at the time of purchase in an easily accessible manner and, where applicable, on the product with digital elements, its packaging or by digital means. Where technically feasible in light of the nature of the product with digital elements, manufacturers shall display a notification to users informing them that their product with digital elements has reached the end of its support period.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -257,6 +280,7 @@
       "identifier": "ART-13(20)",
       "title": "Provide a copy of the EU declaration of conformity or a simplified EU declaration of conformity with the internet address of the full declaration",
       "parent": "S2",
+      "description": "20. Manufacturers shall either provide a copy of the EU declaration of conformity or a simplified EU declaration of conformity with the product with digital elements. Where a simplified EU declaration of conformity is provided, it shall contain the exact internet address at which the full EU declaration of conformity can be accessed.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -265,6 +289,7 @@
       "identifier": "ART-13(21)",
       "title": "Immediately take necessary corrective measures to bring non-conforming products or processes into conformity, or to withdraw or recall the product",
       "parent": "S2",
+      "description": "21. From the placing on the market and for the support period, manufacturers who know or have reason to believe that the product with digital elements or the processes put in place by the manufacturer are not in conformity with the essential cybersecurity requirements set out in Annex I shall immediately take the corrective measures necessary to bring that product with digital elements or the manufacturer’s processes into conformity, or to withdraw or recall the product, as appropriate.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -273,6 +298,7 @@
       "identifier": "ART-13(22)",
       "title": "Provide all information and documentation necessary to demonstrate conformity upon reasoned request from a market surveillance authority and cooperate",
       "parent": "S2",
+      "description": "22. Manufacturers shall, upon a reasoned request from a market surveillance authority, provide that authority, in a language which can be easily understood by that authority, with all the information and documentation, in paper or electronic form, necessary to demonstrate the conformity of the product with digital elements and of the processes put in place by the manufacturer with the essential cybersecurity requirements set out in Annex I. Manufacturers shall cooperate with that authority, at its request, on any measures taken to eliminate the cybersecurity risks posed by the product with digital elements which they have placed on the market.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -281,6 +307,7 @@
       "identifier": "ART-13(23)",
       "title": "Inform relevant market surveillance authorities and, to the extent possible, users before cessation of operations affecting compliance",
       "parent": "S2",
+      "description": "23. A manufacturer that ceases its operations and, as a result, is not able to comply with this Regulation shall inform, before the cessation of operations takes effect, the relevant market surveillance authorities as well as, by any means available and to the extent possible, the users of the relevant products with digital elements placed on the market, of the impending cessation of operations.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -296,6 +323,7 @@
       "identifier": "ART-14(1)",
       "title": "Notify any actively exploited vulnerability simultaneously to the CSIRT designated as coordinator and to ENISA via the single reporting platform",
       "parent": "S3",
+      "description": "1. A manufacturer shall notify any actively exploited vulnerability contained in the product with digital elements that it becomes aware of simultaneously to the CSIRT designated as coordinator, in accordance with paragraph 7 of this Article, and to ENISA. The manufacturer shall notify that actively exploited vulnerability via the single reporting platform established pursuant to Article 16.",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -304,6 +332,7 @@
       "identifier": "ART-14(2)(a)",
       "title": "Early warning notification of an actively exploited vulnerability without undue delay and within 24 hours of awareness",
       "parent": "S3",
+      "description": "2. For the purposes of the notification referred to in paragraph 1, the manufacturer shall submit: … (a) an early warning notification of an actively exploited vulnerability, without undue delay and in any event within 24 hours of the manufacturer becoming aware of it, indicating, where applicable, the Member States on the territory of which the manufacturer is aware that their product with digital elements has been made available;",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -312,6 +341,7 @@
       "identifier": "ART-14(2)(b)",
       "title": "Vulnerability notification without undue delay and within 72 hours of becoming aware of an actively exploited vulnerability",
       "parent": "S3",
+      "description": "2. For the purposes of the notification referred to in paragraph 1, the manufacturer shall submit: … (b) unless the relevant information has already been provided, a vulnerability notification, without undue delay and in any event within 72 hours of the manufacturer becoming aware of the actively exploited vulnerability, which shall provide general information, as available, about the product with digital elements concerned, the general nature of the exploit and of the vulnerability concerned as well as any corrective or mitigating measures taken, and corrective or mitigating measures that users can take, and which shall also indicate, where applicable, how sensitive the manufacturer considers the notified information to be;",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -320,6 +350,7 @@
       "identifier": "ART-14(2)(c)",
       "title": "Final report on an actively exploited vulnerability no later than 14 days after a corrective or mitigating measure is available",
       "parent": "S3",
+      "description": "2. For the purposes of the notification referred to in paragraph 1, the manufacturer shall submit: … (c) unless the relevant information has already been provided, a final report, no later than 14 days after a corrective or mitigating measure is available, including at least the following: (i) a description of the vulnerability, including its severity and impact; (ii) where available, information concerning any malicious actor that has exploited or that is exploiting the vulnerability; (iii) details about the security update or other corrective measures that have been made available to remedy the vulnerability.",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -328,6 +359,7 @@
       "identifier": "ART-14(3)",
       "title": "Notify any severe incident having an impact on the security of the product simultaneously to the CSIRT designated as coordinator and to ENISA",
       "parent": "S3",
+      "description": "3. A manufacturer shall notify any severe incident having an impact on the security of the product with digital elements that it becomes aware of simultaneously to the CSIRT designated as coordinator, in accordance with paragraph 7 of this Article, and to ENISA. The manufacturer shall notify that incident via the single reporting platform established pursuant to Article 16.",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -336,6 +368,7 @@
       "identifier": "ART-14(4)(a)",
       "title": "Early warning notification of a severe incident without undue delay and within 24 hours of becoming aware of it",
       "parent": "S3",
+      "description": "4. For the purposes of the notification referred to in paragraph 3, the manufacturer shall submit: … (a) an early warning notification of a severe incident having an impact on the security of the product with digital elements, without undue delay and in any event within 24 hours of the manufacturer becoming aware of it, including at least whether the incident is suspected of being caused by unlawful or malicious acts, which shall also indicate, where applicable, the Member States on the territory of which the manufacturer is aware that their product with digital elements has been made available;",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -344,6 +377,7 @@
       "identifier": "ART-14(4)(b)",
       "title": "Incident notification without undue delay and within 72 hours of becoming aware of a severe incident",
       "parent": "S3",
+      "description": "4. For the purposes of the notification referred to in paragraph 3, the manufacturer shall submit: … (b) unless the relevant information has already been provided, an incident notification, without undue delay and in any event within 72 hours of the manufacturer becoming aware of the incident, which shall provide general information, where available, about the nature of the incident, an initial assessment of the incident, as well as any corrective or mitigating measures taken, and corrective or mitigating measures that users can take, and which shall also indicate, where applicable, how sensitive the manufacturer considers the notified information to be;",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -352,6 +386,7 @@
       "identifier": "ART-14(4)(c)",
       "title": "Final report on a severe incident within one month after the submission of the incident notification",
       "parent": "S3",
+      "description": "4. For the purposes of the notification referred to in paragraph 3, the manufacturer shall submit: … (c) unless the relevant information has already been provided, a final report, within one month after the submission of the incident notification under point (b), including at least the following: (i) a detailed description of the incident, including its severity and impact; (ii) the type of threat or root cause that is likely to have triggered the incident; (iii) applied and ongoing mitigation measures.",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -360,6 +395,7 @@
       "identifier": "ART-14(6)",
       "title": "Provide an intermediate report on relevant status updates upon request by the CSIRT designated as coordinator",
       "parent": "S3",
+      "description": "6. Where necessary, the CSIRT designated as coordinator initially receiving the notification may request manufacturers to provide an intermediate report on relevant status updates about the actively exploited vulnerability or severe incident having an impact on the security of the product with digital elements.",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -368,6 +404,7 @@
       "identifier": "ART-14(7)",
       "title": "Submit notifications via the electronic notification end-point of the CSIRT designated as coordinator of the Member State of main establishment",
       "parent": "S3",
+      "description": "7. The notifications referred to in paragraphs 1 and 3 of this Article shall be submitted via the single reporting platform referred to in Article 16 using one of the electronic notification end-points referred to in Article 16(1). The notification shall be submitted using the electronic notification end-point of the CSIRT designated as coordinator of the Member State where the manufacturers have their main establishment in the Union and shall be simultaneously accessible to ENISA. (a) the Member State in which the authorised representative acting on behalf of the manufacturer for the highest number of products with digital elements of that manufacturer is established; (b) the Member State in which the importer placing on the market the highest number of products with digital elements of that manufacturer is established; (c) the Member State in which the distributor making available on the market the highest number of products with digital elements of that manufacturer is established; (d) the Member State in which the highest number of users of products with digital elements of that manufacturer are located. For the purposes of this Regulation, a manufacturer shall be considered to have its main establishment in the Union in the Member State where the decisions related to the cybersecurity of its products with digital elements are predominantly taken. If such a Member State cannot be determined, the main establishment shall be considered to be in the Member State where the manufacturer concerned has the establishment with the highest number of employees in the Union. Where a manufacturer has no main establishment in the Union, it shall submit the notifications referred to in paragraphs 1 and 3 using the electronic notification end-point of the CSIRT designated as coordinator in the Member State determined pursuant to the following order and based on the information available to the manufacturer: […]",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -376,6 +413,7 @@
       "identifier": "ART-14(8)",
       "title": "Inform impacted users, and where appropriate all users, of an actively exploited vulnerability or severe incident and available risk mitigation measures",
       "parent": "S3",
+      "description": "8. After becoming aware of an actively exploited vulnerability or a severe incident having an impact on the security of the product with digital elements, the manufacturer shall inform the impacted users of the product with digital elements, and where appropriate all users, of that vulnerability or incident and, where necessary, of any risk mitigation and corrective measures that the users can deploy to mitigate the impact of that vulnerability or incident, where appropriate in a structured, machine-readable format that is easily automatically processable. Where the manufacturer fails to inform the users of the product with digital elements in a timely manner, the notified CSIRTs designated as coordinators may provide such information to the users when considered to be proportionate and necessary for preventing or mitigating the impact of that vulnerability or incident.",
       "appliesFrom": "2026-09-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -391,6 +429,7 @@
       "identifier": "ART-18(1)-(3)",
       "title": "Authorised representatives",
       "parent": "S4",
+      "description": "1. A manufacturer may, by a written mandate, appoint an authorised representative. 2. The obligations laid down in Article 13(1) to (11), Article 13(12), first subparagraph, and Article 13(14) shall not form part of the authorised representative’s mandate. 3. An authorised representative shall perform the tasks specified in the mandate received from the manufacturer. The authorised representative shall provide a copy of the mandate to the market surveillance authorities upon request. The mandate shall allow the authorised representative to do at least the following: (a) keep the EU declaration of conformity referred to in Article 28 and the technical documentation referred to in Article 31 at the disposal of the market surveillance authorities for at least 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer; (b) further to a reasoned request from a market surveillance authority, provide that authority with all the information and documentation necessary to demonstrate the conformity of the product with digital elements; (c) cooperate with the market surveillance authorities, at their request, on any action taken to eliminate the risks posed by a product with digital elements covered by the authorised representative’s mandate.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,authorized_representative",
       "riskClass": "all"
@@ -399,6 +438,7 @@
       "identifier": "ART-19(1)-(2)",
       "title": "Obligations of importers — place only compliant products on the market and verify conformity assessment, documentation, CE marking and Annex II",
       "parent": "S4",
+      "description": "1. Importers shall place on the market only products with digital elements that comply with the essential cybersecurity requirements set out in Part I of Annex I and where the processes put in place by the manufacturer comply with the essential cybersecurity requirements set out in Part II of Annex I. 2. Before placing a product with digital elements on the market, importers shall ensure that: (a) the appropriate conformity assessment procedures as referred to in Article 32 have been carried out by the manufacturer; (b) the manufacturer has drawn up the technical documentation; (c) the product with digital elements bears the CE marking referred to in Article 30 and is accompanied by the EU declaration of conformity referred to in Article 13(20) and the information and instructions to the user as set out in Annex II in a language which can be easily understood by users and market surveillance authorities; (d) the manufacturer has complied with the requirements set out in Article 13(15), (16) and (19). For the purposes of this paragraph, importers shall be able to provide the necessary documents proving the fulfilment of the requirements set out in this Article.",
       "appliesFrom": "2027-12-11",
       "role": "importer",
       "riskClass": "all"
@@ -407,6 +447,7 @@
       "identifier": "ART-19(3)",
       "title": "Obligations of importers — do not place non-conforming products on the market and inform manufacturer and market surveillance authorities of significant risks",
       "parent": "S4",
+      "description": "3. Where an importer considers or has reason to believe that a product with digital elements or the processes put in place by the manufacturer are not in conformity with this Regulation, the importer shall not place the product on the market until that product or the processes put in place by the manufacturer have been brought into conformity with this Regulation. Furthermore, where the product with digital elements presents a significant cybersecurity risk, the importer shall inform the manufacturer and the market surveillance authorities to that effect. Where an importer has reason to believe that a product with digital elements may present a significant cybersecurity risk in light of non-technical risk factors, the importer shall inform the market surveillance authorities to that effect. Upon receipt of such information, the market surveillance authorities shall follow the procedures referred to in Article 54(2).",
       "appliesFrom": "2027-12-11",
       "role": "importer",
       "riskClass": "all"
@@ -415,6 +456,7 @@
       "identifier": "ART-19(4)",
       "title": "Obligations of importers — indicate name, registered trade name or trademark, postal address, email or other digital contact and website",
       "parent": "S4",
+      "description": "4. Importers shall indicate their name, registered trade name or registered trademark, the postal address, email address or other digital contact as well as, where applicable, the website at which they can be contacted on the product with digital elements or on its packaging or in a document accompanying the product with digital elements. The contact details shall be in a language easily understood by users and market surveillance authorities.",
       "appliesFrom": "2027-12-11",
       "role": "importer",
       "riskClass": "all"
@@ -423,6 +465,7 @@
       "identifier": "ART-19(5)",
       "title": "Obligations of importers — take corrective measures, withdraw or recall non-conforming products, and inform manufacturer and authorities of vulnerabilities",
       "parent": "S4",
+      "description": "5. Importers who know or have reason to believe that a product with digital elements which they have placed on the market is not in conformity with this Regulation shall immediately take the corrective measures necessary to ensure that the product with digital elements is brought into conformity with this Regulation, or to withdraw or recall the product, if appropriate. Upon becoming aware of a vulnerability in the product with digital elements, importers shall inform the manufacturer without undue delay about that vulnerability. Furthermore, where the product with digital elements presents a significant cybersecurity risk, importers shall immediately inform the market surveillance authorities of the Member States in which they have made the product with digital elements available on the market to that effect, giving details, in particular, of non-compliance and of any corrective measures taken.",
       "appliesFrom": "2027-12-11",
       "role": "importer",
       "riskClass": "all"
@@ -431,6 +474,7 @@
       "identifier": "ART-19(6)-(7)",
       "title": "Obligations of importers — keep EU declaration of conformity for 10 years, ensure technical documentation access and cooperate with authorities",
       "parent": "S4",
+      "description": "6. Importers shall, for at least 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer, keep a copy of the EU declaration of conformity at the disposal of the market surveillance authorities and ensure that the technical documentation can be made available to those authorities, upon request. 7. Importers shall, further to a reasoned request from a market surveillance authority, provide it with all the information and documentation, in paper or electronic form, necessary to demonstrate the conformity of the product with digital elements with the essential cybersecurity requirements set out in Part I of Annex I as well as of the processes put in place by the manufacturer with the essential cybersecurity requirements set out in Part II of Annex I in a language that can be easily understood by that authority. They shall cooperate with that authority, at its request, on any measures taken to eliminate the cybersecurity risks posed by a product with digital elements, which they have placed on the market.",
       "appliesFrom": "2027-12-11",
       "role": "importer",
       "riskClass": "all"
@@ -439,6 +483,7 @@
       "identifier": "ART-19(8)",
       "title": "Obligations of importers — inform relevant market surveillance authorities and users upon becoming aware that the manufacturer has ceased operations",
       "parent": "S4",
+      "description": "8. Where the importer of a product with digital elements becomes aware that the manufacturer of that product has ceased its operations and, as result, is not able to comply with the obligations laid down in this Regulation, the importer shall inform the relevant market surveillance authorities about this situation, as well as, by any means available and to the extent possible, the users of the products with digital elements placed on the market.",
       "appliesFrom": "2027-12-11",
       "role": "importer",
       "riskClass": "all"
@@ -447,6 +492,7 @@
       "identifier": "ART-20(1)-(2)",
       "title": "Obligations of distributors — act with due care and verify CE marking and manufacturer and importer compliance before making products available",
       "parent": "S4",
+      "description": "1. When making a product with digital elements available on the market, distributors shall act with due care in relation to the requirements set out in this Regulation. 2. Before making a product with digital elements available on the market, distributors shall verify that: (a) the product with digital elements bears the CE marking; (b) the manufacturer and the importer have complied with the obligations set out in Article 13(15), (16), (18), (19) and (20) and Article 19(4), and have provided all necessary documents to the distributor.",
       "appliesFrom": "2027-12-11",
       "role": "distributor",
       "riskClass": "all"
@@ -455,6 +501,7 @@
       "identifier": "ART-20(3)",
       "title": "Obligations of distributors — do not make non-conforming products available and inform manufacturer and authorities of significant cybersecurity risks",
       "parent": "S4",
+      "description": "3. Where a distributor considers or has reason to believe, on the basis of information in its possession, that a product with digital elements or the processes put in place by the manufacturer are not in conformity with the essential cybersecurity requirements set out in Annex I, the distributor shall not make the product with digital elements available on the market until that product or the processes put in place by the manufacturer have been brought into conformity with this Regulation. Furthermore, where the product with digital elements poses a significant cybersecurity risk, the distributor shall inform, without undue delay, the manufacturer and the market surveillance authorities to that effect.",
       "appliesFrom": "2027-12-11",
       "role": "distributor",
       "riskClass": "all"
@@ -463,6 +510,7 @@
       "identifier": "ART-20(4)",
       "title": "Obligations of distributors — ensure corrective measures, withdrawal or recall, and inform manufacturer of vulnerabilities and authorities of significant risks",
       "parent": "S4",
+      "description": "4. Distributors who know or have reason to believe, on the basis of information in their possession, that a product with digital elements, which they have made available on the market, or the processes put in place by its manufacturer are not in conformity with this Regulation shall make sure that the corrective measures necessary to bring that product with digital elements or the processes put in place by its manufacturer into conformity, or to withdraw or recall the product, if appropriate, are taken. Upon becoming aware of a vulnerability in the product with digital elements, distributors shall inform the manufacturer without undue delay about that vulnerability. Furthermore, where the product with digital elements presents a significant cybersecurity risk, distributors shall immediately inform the market surveillance authorities of the Member States in which they have made the product with digital elements available on the market to that effect, giving details, in particular, of the non-compliance and of any corrective measures taken.",
       "appliesFrom": "2027-12-11",
       "role": "distributor",
       "riskClass": "all"
@@ -471,6 +519,7 @@
       "identifier": "ART-20(5)-(6)",
       "title": "Obligations of distributors — provide conformity documentation, cooperate with authorities and inform authorities and users if manufacturer ceases operations",
       "parent": "S4",
+      "description": "5. Distributors shall, further to a reasoned request from a market surveillance authority, provide all the information and documentation, in paper or electronic form, necessary to demonstrate the conformity of the product with digital elements and the processes put in place by its manufacturer with this Regulation in a language that can be easily understood by that authority. They shall cooperate with that authority, at its request, on any measures taken to eliminate the cybersecurity risks posed by a product with digital elements which they have made available on the market. 6. Where the distributor of a product with digital elements becomes aware, on the basis of information in its possession, that the manufacturer of that product has ceased its operations and, as result, is not able to comply with the obligations laid down in this Regulation, the distributor shall inform, without undue delay, the relevant market surveillance authorities about this situation, as well as, by any means available and to the extent possible, the users of the products with digital elements placed on the market.",
       "appliesFrom": "2027-12-11",
       "role": "distributor",
       "riskClass": "all"
@@ -479,6 +528,7 @@
       "identifier": "ART-21",
       "title": "Cases in which obligations of manufacturers apply to importers and distributors",
       "parent": "S4",
+      "description": "An importer or distributor shall be considered to be a manufacturer for the purposes of this Regulation and shall be subject to Articles 13 and 14, where that importer or distributor places a product with digital elements on the market under its name or trademark or carries out a substantial modification of a product with digital elements already placed on the market.",
       "appliesFrom": "2027-12-11",
       "role": "importer,distributor",
       "riskClass": "all"
@@ -487,6 +537,7 @@
       "identifier": "ART-22(1)-(2)",
       "title": "Other cases in which obligations of manufacturers apply",
       "parent": "S4",
+      "description": "1. A natural or legal person, other than the manufacturer, the importer or the distributor, that carries out a substantial modification of a product with digital elements and makes that product available on the market, shall be considered to be a manufacturer for the purposes of this Regulation. 2. The person referred to in paragraph 1 of this Article shall be subject to the obligations set out in Articles 13 and 14 for the part of the product with digital elements that is affected by the substantial modification or, if the substantial modification has an impact on the cybersecurity of the product with digital elements as a whole, for the entire product.",
       "appliesFrom": "2027-12-11",
       "role": "all",
       "riskClass": "all"
@@ -495,6 +546,7 @@
       "identifier": "ART-23(1)-(2)",
       "title": "Identification of economic operators",
       "parent": "S4",
+      "description": "1. Economic operators shall, on request, provide the market surveillance authorities with the following information: (a) the name and address of any economic operator who has supplied them with a product with digital elements; (b) where available, the name and address of any economic operator to whom they have supplied a product with digital elements. 2. Economic operators shall be able to present the information referred to in paragraph 1 for 10 years after they have been supplied with the product with digital elements and for 10 years after they have supplied the product with digital elements.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,importer,distributor",
       "riskClass": "all"
@@ -503,6 +555,7 @@
       "identifier": "ART-24(1)",
       "title": "Obligations of open-source software stewards — put in place and document a verifiable cybersecurity policy for secure development and vulnerability handling",
       "parent": "S4",
+      "description": "1. Open-source software stewards shall put in place and document in a verifiable manner a cybersecurity policy to foster the development of a secure product with digital elements as well as an effective handling of vulnerabilities by the developers of that product. That policy shall also foster the voluntary reporting of vulnerabilities as laid down in Article 15 by the developers of that product and take into account the specific nature of the open-source software steward and the legal and organisational arrangements to which it is subject. That policy shall, in particular, include aspects related to documenting, addressing and remediating vulnerabilities and promote the sharing of information concerning discovered vulnerabilities within the open-source community.",
       "appliesFrom": "2027-12-11",
       "role": "open_source_steward",
       "riskClass": "all"
@@ -511,6 +564,7 @@
       "identifier": "ART-24(2)",
       "title": "Obligations of open-source software stewards — cooperate with market surveillance authorities and provide cybersecurity policy documentation on request",
       "parent": "S4",
+      "description": "2. Open-source software stewards shall cooperate with the market surveillance authorities, at their request, with a view to mitigating the cybersecurity risks posed by a product with digital elements qualifying as free and open-source software. Further to a reasoned request from a market surveillance authority, open-source software stewards shall provide that authority, in a language which can be easily understood by that authority, with the documentation referred to in paragraph 1, in paper or electronic form.",
       "appliesFrom": "2027-12-11",
       "role": "open_source_steward",
       "riskClass": "all"
@@ -519,6 +573,7 @@
       "identifier": "ART-24(3)",
       "title": "Obligations of open-source software stewards — vulnerability and severe incident reporting obligations under Article 14(1), (3) and (8)",
       "parent": "S4",
+      "description": "3. The obligations laid down in Article 14(1) shall apply to open-source software stewards to the extent that they are involved in the development of the products with digital elements. The obligations laid down in Article 14(3) and (8) shall apply to open-source software stewards to the extent that severe incidents having an impact on the security of products with digital elements affect network and information systems provided by the open-source software stewards for the development of such products.",
       "appliesFrom": "2027-12-11",
       "role": "open_source_steward",
       "riskClass": "all"
@@ -534,6 +589,7 @@
       "identifier": "ART-28(1)-(4)",
       "title": "EU declaration of conformity",
       "parent": "S5",
+      "description": "1. The EU declaration of conformity shall be drawn up by manufacturers in accordance with Article 13(12) and state that the fulfilment of the applicable essential cybersecurity requirements set out in Annex I has been demonstrated. 2. The EU declaration of conformity shall have the model structure set out in Annex V and shall contain the elements specified in the relevant conformity assessment procedures set out in Annex VIII. Such a declaration shall be updated as appropriate. It shall be made available in the languages required by the Member State in which the product with digital elements is placed on the market or made available on the market. The simplified EU declaration of conformity referred to in Article 13(20) shall have the model structure set out in Annex VI. It shall be made available in the languages required by the Member State in which the product with digital elements is placed on the market or made available on the market. 3. Where a product with digital elements is subject to more than one Union legal act requiring an EU declaration of conformity, a single EU declaration of conformity shall be drawn up in respect of all such Union legal acts. That declaration shall contain the identification of the Union legal acts concerned, including their publication references. 4. By drawing up the EU declaration of conformity, the manufacturer shall assume responsibility for the compliance of the product with digital elements.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -542,6 +598,7 @@
       "identifier": "ART-30(1)-(5)",
       "title": "Rules and conditions for affixing the CE marking",
       "parent": "S5",
+      "description": "1. The CE marking shall be affixed visibly, legibly and indelibly to the product with digital elements. Where that is not possible or not warranted on account of the nature of the product with digital elements, it shall be affixed to the packaging and to the EU declaration of conformity referred to in Article 28 accompanying the product with digital elements. For products with digital elements which are in the form of software, the CE marking shall be affixed either to the EU declaration of conformity referred to in Article 28 or on the website accompanying the software product. In the latter case, the relevant section of the website shall be easily and directly accessible to consumers. 2. On account of the nature of the product with digital elements, the height of the CE marking affixed to the product with digital elements may be lower than 5 mm, provided that it remains visible and legible. 3. The CE marking shall be affixed before the product with digital elements is placed on the market. It may be followed by a pictogram or any other mark indicating a special cybersecurity risk or use set out in the implementing acts referred to in paragraph 6. 4. The CE marking shall be followed by the identification number of the notified body, where that body is involved in the conformity assessment procedure based on full quality assurance (based on module H) referred to in Article 32. The identification number of the notified body shall be affixed by the body itself or, under its instructions, by the manufacturer or the manufacturer’s authorised representative. 5. Member States shall build upon existing mechanisms to ensure correct application of the regime governing the CE marking and shall take appropriate action in the event of improper use of that marking. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -550,6 +607,7 @@
       "identifier": "ART-31(1)-(4)",
       "title": "Technical documentation",
       "parent": "S5",
+      "description": "1. The technical documentation shall contain all relevant data or details of the means used by the manufacturer to ensure that the product with digital elements and the processes put in place by the manufacturer comply with the essential cybersecurity requirements set out in Annex I. It shall at least contain the elements set out in Annex VII. 2. The technical documentation shall be drawn up before the product with digital elements is placed on the market and shall be continuously updated, where appropriate, at least during the support period. 3. For products with digital elements as referred to in Article 12 and Article 32(5a), which are also subject to other Union legal acts which provide for technical documentation, a single set of technical documentation shall be drawn up containing the information referred to in Annex VII and the information required by those Union legal acts. 4. The technical documentation and correspondence relating to any conformity assessment procedure shall be drawn up in an official language of the Member State in which the notified body is established or in a language acceptable to that body.",
       "appliesFrom": "2027-12-11",
       "amendedBy": "32025R0327",
       "role": "manufacturer",
@@ -559,6 +617,7 @@
       "identifier": "ART-32(1)",
       "title": "Conformity assessment procedures for products with digital elements — general procedures (modules A, B+C, H or EU cybersecurity certification scheme)",
       "parent": "S5",
+      "description": "1. The manufacturer shall perform a conformity assessment of the product with digital elements and the processes put in place by the manufacturer to determine whether the essential cybersecurity requirements set out in Annex I are met. The manufacturer shall demonstrate conformity with the essential cybersecurity requirements by using any of the following procedures: (a) the internal control procedure (based on module A) set out in Annex VIII; (b) the EU-type examination procedure (based on module B) set out in Annex VIII followed by conformity to EU-type based on internal production control (based on module C) set out in Annex VIII; (c) a conformity assessment based on full quality assurance (based on module H) set out in Annex VIII; or (d) where available and applicable, a European cybersecurity certification scheme pursuant to Article 27(9).",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "default"
@@ -567,6 +626,7 @@
       "identifier": "ART-32(2)",
       "title": "Conformity assessment procedures for products with digital elements — important products in class I (Annex III)",
       "parent": "S5",
+      "description": "2. Where, in assessing the compliance of an important product with digital elements that falls under class I as set out in Annex III and the processes put in place by its manufacturer with the essential cybersecurity requirements set out in Annex I, the manufacturer has not applied or has applied only in part harmonised standards, common specifications or European cybersecurity certification schemes at assurance level at least ‘substantial’ as referred to in Article 27, or where such harmonised standards, common specifications or European cybersecurity certification schemes do not exist, the product with digital elements concerned and the processes put in place by the manufacturer shall be submitted with regard to those essential cybersecurity requirements to either of the following procedures: (a) the EU-type examination procedure (based on module B) set out in Annex VIII followed by conformity to EU-type based on internal production control (based on module C) set out in Annex VIII; or (b) a conformity assessment based on full quality assurance (based on module H) set out in Annex VIII.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_i"
@@ -575,6 +635,7 @@
       "identifier": "ART-32(3)",
       "title": "Conformity assessment procedures for products with digital elements — important products in class II (Annex III)",
       "parent": "S5",
+      "description": "3. Where the product is an important product with digital elements that falls under class II as set out in Annex III, the manufacturer shall demonstrate conformity with the essential cybersecurity requirements set out in Annex I by using any of the following procedures: (a) EU-type examination procedure (based on module B) set out in Annex VIII followed by conformity to EU-type based on internal production control (based on module C) set out in Annex VIII; (b) a conformity assessment based on full quality assurance (based on module H) set out in Annex VIII; or (c) where available and applicable, a European cybersecurity certification scheme pursuant to Article 27(9) of this Regulation at assurance level at least ‘substantial’ pursuant to Regulation (EU) 2019/881.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_ii"
@@ -583,6 +644,7 @@
       "identifier": "ART-32(4)",
       "title": "Conformity assessment procedures for products with digital elements — critical products (Annex IV)",
       "parent": "S5",
+      "description": "4. Critical products with digital elements listed in Annex IV shall demonstrate conformity with the essential cybersecurity requirements set out in Annex I by using one of the following procedures: (a) a European cybersecurity certification scheme in accordance with Article 8(1); or (b) where the conditions in Article 8(1) are not met, any of the procedures referred to in paragraph 3 of this Article.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "critical"
@@ -591,6 +653,7 @@
       "identifier": "ART-32(5)",
       "title": "Conformity assessment procedures for products with digital elements — free and open-source software products listed in Annex III",
       "parent": "S5",
+      "description": "5. Manufacturers of products with digital elements qualifying as free and open-source software, which fall under the categories set out in Annex III, shall be able to demonstrate conformity with the essential cybersecurity requirements set out in Annex I by using one of the procedures referred to in paragraph 1 of this Article, provided that the technical documentation referred to in Article 31 is made available to the public at the time of the placing on the market of those products.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_i,important_class_ii"
@@ -599,6 +662,7 @@
       "identifier": "ART-32(5a)",
       "title": "Conformity assessment procedures for products with digital elements — EHR systems under Regulation (EU) 2025/327",
       "parent": "S5",
+      "description": "5a. Manufacturers of products with digital elements that are classified as EHR systems under Regulation (EU) 2025/327 of the European Parliament and of the Council shall demonstrate conformity with the essential requirements set out in Annex I to this Regulation using the relevant conformity assessment procedure provided for in Chapter III of Regulation (EU) 2025/327.",
       "appliesFrom": "2027-12-11",
       "amendedBy": "32025R0327",
       "role": "manufacturer",
@@ -615,6 +679,7 @@
       "identifier": "ART-52(3)",
       "title": "Market surveillance and control of products with digital elements in the Union market",
       "parent": "S6",
+      "description": "3. The market surveillance authorities designated under paragraph 2 of this Article shall also be responsible for carrying out market surveillance activities in relation to the obligations for open-source software stewards laid down in Article 24. Where a market surveillance authority finds that an open-source software steward does not comply with the obligations set out in that Article, it shall require the open-source software steward to ensure that all appropriate corrective actions are taken. Open-source software stewards shall ensure that all appropriate corrective action is taken in respect of their obligations under this Regulation.",
       "appliesFrom": "2027-12-11",
       "role": "open_source_steward",
       "riskClass": "all"
@@ -623,6 +688,7 @@
       "identifier": "ART-53",
       "title": "Access to data and documentation",
       "parent": "S6",
+      "description": "Where necessary to assess the conformity of products with digital elements and the processes put in place by their manufacturers with the essential cybersecurity requirements set out in Annex I, the market surveillance authorities shall, upon a reasoned request, be granted access to the data, in a language easily understood by them, required to assess the design, development, production and vulnerability handling of such products, including related internal documentation of the relevant economic operator.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,importer,distributor",
       "riskClass": "all"
@@ -631,6 +697,7 @@
       "identifier": "ART-54(1)&(4)",
       "title": "Procedure at national level concerning products with digital elements presenting a significant cybersecurity risk",
       "parent": "S6",
+      "description": "1. Where the market surveillance authority of a Member State has sufficient reason to consider that a product with digital elements, including its vulnerability handling, presents a significant cybersecurity risk, it shall, without undue delay and, where appropriate, in cooperation with the relevant CSIRT, carry out an evaluation of the product with digital elements concerned in respect of its compliance with all the requirements laid down in this Regulation. The relevant economic operators shall cooperate with the market surveillance authority as necessary. Where, in the course of that evaluation, the market surveillance authority finds that the product with digital elements does not comply with the requirements laid down in this Regulation, it shall without delay require the relevant economic operator to take all appropriate corrective actions to bring the product with digital elements into compliance with those requirements, to withdraw it from the market, or to recall it within a reasonable period, commensurate with the nature of the cybersecurity risk, as the market surveillance authority may prescribe. The market surveillance authority shall inform the relevant notified body accordingly. Article 18 of Regulation (EU) 2019/1020 shall apply to the corrective actions. 4. The economic operator shall ensure that all appropriate corrective action is taken in respect of all the products with digital elements concerned that it has made available on the market throughout the Union.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,importer,distributor",
       "riskClass": "all"
@@ -639,6 +706,7 @@
       "identifier": "ART-56(3)&(5)",
       "title": "Procedure at Union level concerning products with digital elements presenting a significant cybersecurity risk",
       "parent": "S6",
+      "description": "3. In circumstances which justify an immediate intervention to preserve the proper functioning of the internal market and where the Commission has sufficient reason to consider that the product with digital elements referred to in paragraph 1 remains non-compliant with the requirements laid down in this Regulation and no effective measures have been taken by the relevant market surveillance authorities, the Commission shall carry out an evaluation of compliance and may request ENISA to provide an analysis to support it. The Commission shall inform the relevant market surveillance authorities accordingly. The relevant economic operators shall cooperate with ENISA as necessary. 5. On the basis of the consultation referred to in paragraph 4 of this Article, the Commission may adopt implementing acts to provide for corrective or restrictive measures at Union level, including requiring the products with digital elements concerned to be withdrawn from the market or recalled, within a reasonable period, commensurate with the nature of the risk. Those implementing acts shall be adopted in accordance with the examination procedure referred to in Article 62(2).",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,importer,distributor",
       "riskClass": "all"
@@ -647,6 +715,7 @@
       "identifier": "ART-57(1)-(2)",
       "title": "Compliant products with digital elements which present a significant cybersecurity risk",
       "parent": "S6",
+      "description": "1. The market surveillance authority of a Member State shall require an economic operator to take all appropriate measures where, having performed an evaluation under Article 54, it finds that although a product with digital elements and the processes put in place by the manufacturer are in compliance with this Regulation, they present a significant cybersecurity risk as well as a risk to: (a) the health or safety of persons; (b) the compliance with obligations under Union or national law intended to protect fundamental rights; (c) the availability, authenticity, integrity or confidentiality of services offered using an electronic information system by essential entities as referred to in Article 3(1) of Directive (EU) 2022/2555; or (d) other aspects of public interest protection. The measures referred to in the first subparagraph may include measures to ensure that the product with digital elements concerned and the processes put in place by the manufacturer no longer present the relevant risks when made available on the market, withdrawal from the market of the product with digital elements concerned, or recalling of it, and shall be commensurate with the nature of those risks. 2. The manufacturer or other relevant economic operators shall ensure that corrective action is taken in respect of the products with digital elements concerned that they have made available on the market throughout the Union within the timeline established by the market surveillance authority of the Member State referred to in paragraph 1.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer,importer,distributor",
       "riskClass": "all"
@@ -655,6 +724,7 @@
       "identifier": "ART-58(1)",
       "title": "Formal non-compliance",
       "parent": "S6",
+      "description": "1. Where the market surveillance authority of a Member State makes one of the following findings, it shall require the relevant manufacturer to put an end to the non-compliance concerned: (a) the CE marking has been affixed in violation of Articles 29 and 30; (b) the CE marking has not been affixed; (c) the EU declaration of conformity has not been drawn up; (d) the EU declaration of conformity has not been drawn up correctly; (e) the identification number of the notified body which is involved in the conformity assessment procedure, where applicable, has not been affixed; (f) the technical documentation is either not available or not complete.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -663,6 +733,7 @@
       "identifier": "ART-63(1)",
       "title": "Confidentiality",
       "parent": "S6",
+      "description": "1. All parties involved in the application of this Regulation shall respect the confidentiality of information and data obtained in carrying out their tasks and activities in such a manner as to protect, in particular: (a) intellectual property rights and confidential business information or trade secrets of a natural or legal person, including source code, except the cases referred to in Article 5 of Directive (EU) 2016/943 of the European Parliament and of the Council ; (b) the effective implementation of this Regulation, in particular for the purposes of inspections, investigations or audits; (c) public and national security interests; (d) integrity of criminal or administrative proceedings.",
       "appliesFrom": "2027-12-11",
       "role": "all",
       "riskClass": "all"
@@ -678,6 +749,7 @@
       "identifier": "ANNEX-I.P1.1",
       "title": "Products with digital elements shall be designed, developed and produced in such a way that they ensure an appropriate level of cybersecurity based on the risks",
       "parent": "S7",
+      "description": "(1) Products with digital elements shall be designed, developed and produced in such a way that they ensure an appropriate level of cybersecurity based on the risks.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -686,6 +758,7 @@
       "identifier": "ANNEX-I.P1.2(a)",
       "title": "Be made available on the market without known exploitable vulnerabilities",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (a) be made available on the market without known exploitable vulnerabilities;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -694,6 +767,7 @@
       "identifier": "ANNEX-I.P1.2(b)",
       "title": "Be made available on the market with a secure by default configuration, including the possibility to reset the product to its original state",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (b) be made available on the market with a secure by default configuration, unless otherwise agreed between manufacturer and business user in relation to a tailor-made product with digital elements, including the possibility to reset the product to its original state;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -702,6 +776,7 @@
       "identifier": "ANNEX-I.P1.2(c)",
       "title": "Ensure that vulnerabilities can be addressed through security updates, including automatic security updates enabled as a default setting with an opt-out",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (c) ensure that vulnerabilities can be addressed through security updates, including, where applicable, through automatic security updates that are installed within an appropriate timeframe enabled as a default setting, with a clear and easy-to-use opt-out mechanism, through the notification of available updates to users, and the option to temporarily postpone them;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -710,6 +785,7 @@
       "identifier": "ANNEX-I.P1.2(d)",
       "title": "Ensure protection from unauthorised access by appropriate control mechanisms (authentication, identity or access management) and report unauthorised access",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (d) ensure protection from unauthorised access by appropriate control mechanisms, including but not limited to authentication, identity or access management systems, and report on possible unauthorised access;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -718,6 +794,7 @@
       "identifier": "ANNEX-I.P1.2(e)",
       "title": "Protect the confidentiality of stored, transmitted or otherwise processed data, such as by encrypting relevant data at rest or in transit",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (e) protect the confidentiality of stored, transmitted or otherwise processed data, personal or other, such as by encrypting relevant data at rest or in transit by state of the art mechanisms, and by using other technical means;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -726,6 +803,7 @@
       "identifier": "ANNEX-I.P1.2(f)",
       "title": "Protect the integrity of stored, transmitted or processed data, commands, programs and configuration against unauthorised manipulation and report corruptions",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (f) protect the integrity of stored, transmitted or otherwise processed data, personal or other, commands, programs and configuration against any manipulation or modification not authorised by the user, and report on corruptions;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -734,6 +812,7 @@
       "identifier": "ANNEX-I.P1.2(g)",
       "title": "Process only data, personal or other, adequate, relevant and limited to what is necessary in relation to the intended purpose (data minimisation)",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (g) process only data, personal or other, that are adequate, relevant and limited to what is necessary in relation to the intended purpose of the product with digital elements (data minimisation);",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -742,6 +821,7 @@
       "identifier": "ANNEX-I.P1.2(h)",
       "title": "Protect the availability of essential and basic functions, also after an incident, including resilience and mitigation against denial-of-service attacks",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (h) protect the availability of essential and basic functions, also after an incident, including through resilience and mitigation measures against denial-of-service attacks; (i) minimise the negative impact by the products themselves or connected devices on the availability of services provided by other devices or networks;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -750,6 +830,7 @@
       "identifier": "ANNEX-I.P1.2(i)",
       "title": "Minimise the negative impact by the products themselves or connected devices on the availability of services provided by other devices or networks",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (i) minimise the negative impact by the products themselves or connected devices on the availability of services provided by other devices or networks;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -758,6 +839,7 @@
       "identifier": "ANNEX-I.P1.2(j)",
       "title": "Be designed, developed and produced to limit attack surfaces, including external interfaces",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (j) be designed, developed and produced to limit attack surfaces, including external interfaces;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -766,6 +848,7 @@
       "identifier": "ANNEX-I.P1.2(k)",
       "title": "Be designed, developed and produced to reduce the impact of an incident using appropriate exploitation mitigation mechanisms and techniques",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (k) be designed, developed and produced to reduce the impact of an incident using appropriate exploitation mitigation mechanisms and techniques;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -774,6 +857,7 @@
       "identifier": "ANNEX-I.P1.2(l)",
       "title": "Provide security related information by recording and monitoring relevant internal activity, including access to or modification of data, services or functions",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (l) provide security related information by recording and monitoring relevant internal activity, including the access to or modification of data, services or functions, with an opt-out mechanism for the user;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -782,6 +866,7 @@
       "identifier": "ANNEX-I.P1.2(m)",
       "title": "Provide the possibility for users to securely and easily remove on a permanent basis all data and settings and ensure secure transfer to other systems",
       "parent": "S7",
+      "description": "(2) On the basis of the cybersecurity risk assessment referred to in Article 13(2) and where applicable, products with digital elements shall: … (m) provide the possibility for users to securely and easily remove on a permanent basis all data and settings and, where such data can be transferred to other products or systems, ensure that this is done in a secure manner.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -797,6 +882,7 @@
       "identifier": "ANNEX-I.P2.1",
       "title": "Identify and document vulnerabilities and components, including by drawing up a software bill of materials in a commonly used and machine-readable format",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (1) identify and document vulnerabilities and components contained in products with digital elements, including by drawing up a software bill of materials in a commonly used and machine-readable format covering at the very least the top-level dependencies of the products;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -805,6 +891,7 @@
       "identifier": "ANNEX-I.P2.2",
       "title": "Address and remediate vulnerabilities without delay, including by providing security updates separately from functionality updates where technically feasible",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (2) in relation to the risks posed to products with digital elements, address and remediate vulnerabilities without delay, including by providing security updates; where technically feasible, new security updates shall be provided separately from functionality updates;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -813,6 +900,7 @@
       "identifier": "ANNEX-I.P2.3",
       "title": "Apply effective and regular tests and reviews of the security of the product with digital elements",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (3) apply effective and regular tests and reviews of the security of the product with digital elements;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -821,6 +909,7 @@
       "identifier": "ANNEX-I.P2.4",
       "title": "Share and publicly disclose information about fixed vulnerabilities once a security update has been made available",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (4) once a security update has been made available, share and publicly disclose information about fixed vulnerabilities, including a description of the vulnerabilities, information allowing users to identify the product with digital elements affected, the impacts of the vulnerabilities, their severity and clear and accessible information helping users to remediate the vulnerabilities; in duly justified cases, where manufacturers consider the security risks of publication to outweigh the security benefits, they may delay making public information regarding a fixed vulnerability until after users have been given the possibility to apply the relevant patch;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -829,6 +918,7 @@
       "identifier": "ANNEX-I.P2.5",
       "title": "Put in place and enforce a policy on coordinated vulnerability disclosure",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (5) put in place and enforce a policy on coordinated vulnerability disclosure;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -837,6 +927,7 @@
       "identifier": "ANNEX-I.P2.6",
       "title": "Take measures to facilitate the sharing of information about potential vulnerabilities, including a contact address for reporting vulnerabilities",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (6) take measures to facilitate the sharing of information about potential vulnerabilities in their product with digital elements as well as in third-party components contained in that product, including by providing a contact address for the reporting of the vulnerabilities discovered in the product with digital elements;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -845,6 +936,7 @@
       "identifier": "ANNEX-I.P2.7",
       "title": "Provide for mechanisms to securely distribute updates for products with digital elements to ensure vulnerabilities are fixed or mitigated in a timely manner",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (7) provide for mechanisms to securely distribute updates for products with digital elements to ensure that vulnerabilities are fixed or mitigated in a timely manner and, where applicable for security updates, in an automatic manner;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -853,6 +945,7 @@
       "identifier": "ANNEX-I.P2.8",
       "title": "Disseminate available security updates without delay and free of charge, accompanied by advisory messages with relevant information",
       "parent": "S8",
+      "description": "Manufacturers of products with digital elements shall: … (8) ensure that, where security updates are available to address identified security issues, they are disseminated without delay and, unless otherwise agreed between a manufacturer and a business user in relation to a tailor-made product with digital elements, free of charge, accompanied by advisory messages providing users with the relevant information, including on potential action to be taken.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -868,6 +961,7 @@
       "identifier": "ANNEX-II.1",
       "title": "Name, registered trade name or registered trademark of the manufacturer, postal address, email address or other digital contact and website",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 1. the name, registered trade name or registered trademark of the manufacturer, and the postal address, the email address or other digital contact as well as, where available, the website at which the manufacturer can be contacted;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -876,6 +970,7 @@
       "identifier": "ANNEX-II.2",
       "title": "Single point of contact where vulnerabilities can be reported and received, and where the policy on coordinated vulnerability disclosure can be found",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 2. the single point of contact where information about vulnerabilities of the product with digital elements can be reported and received, and where the manufacturer’s policy on coordinated vulnerability disclosure can be found;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -884,6 +979,7 @@
       "identifier": "ANNEX-II.3",
       "title": "Name and type and any additional information enabling the unique identification of the product with digital elements",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 3. name and type and any additional information enabling the unique identification of the product with digital elements;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -892,6 +988,7 @@
       "identifier": "ANNEX-II.4",
       "title": "Intended purpose, including the security environment provided by the manufacturer, essential functionalities and information about security properties",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 4. the intended purpose of the product with digital elements, including the security environment provided by the manufacturer, as well as the product’s essential functionalities and information about the security properties;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -900,6 +997,7 @@
       "identifier": "ANNEX-II.5",
       "title": "Any known or foreseeable circumstance related to intended use or reasonably foreseeable misuse which may lead to significant cybersecurity risks",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 5. any known or foreseeable circumstance, related to the use of the product with digital elements in accordance with its intended purpose or under conditions of reasonably foreseeable misuse, which may lead to significant cybersecurity risks;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -908,6 +1006,7 @@
       "identifier": "ANNEX-II.6",
       "title": "Where applicable, the internet address at which the EU declaration of conformity can be accessed",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 6. where applicable, the internet address at which the EU declaration of conformity can be accessed;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -916,6 +1015,7 @@
       "identifier": "ANNEX-II.7",
       "title": "Type of technical security support offered by the manufacturer and the end-date of the support period",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 7. the type of technical security support offered by the manufacturer and the end-date of the support period during which users can expect vulnerabilities to be handled and to receive security updates;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -924,6 +1024,7 @@
       "identifier": "ANNEX-II.8",
       "title": "Detailed instructions or internet address covering secure use, impact of changes, update installation, decommissioning, auto-update opt-out and integration",
       "parent": "S9",
+      "description": "INFORMATION AND INSTRUCTIONS TO THE USER At minimum, the product with digital elements shall be accompanied by: … 8. detailed instructions or an internet address referring to such detailed instructions and information on: (a) the necessary measures during initial commissioning and throughout the lifetime of the product with digital elements to ensure its secure use; (b) how changes to the product with digital elements can affect the security of data; (c) how security-relevant updates can be installed; (d) the secure decommissioning of the product with digital elements, including information on how user data can be securely removed; (e) how the default setting enabling the automatic installation of security updates, as required by Part I, point (2)(c), of Annex I, can be turned off; (f) where the product with digital elements is intended for integration into other products with digital elements, the information necessary for the integrator to comply with the essential cybersecurity requirements set out in Annex I and the documentation requirements set out in Annex VII.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -932,6 +1033,7 @@
       "identifier": "ANNEX-II.9",
       "title": "If the manufacturer decides to make available the software bill of materials to the user, information on where the software bill of materials can be accessed",
       "parent": "S9",
+      "description": "9. If the manufacturer decides to make available the software bill of materials to the user, information on where the software bill of materials can be accessed.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -947,6 +1049,7 @@
       "identifier": "ANNEX-V.1-8",
       "title": "EU declaration of conformity",
       "parent": "S10",
+      "description": "1. Name and type and any additional information enabling the unique identification of the product with digital elements 2. Name and address of the manufacturer or its authorised representative 3. A statement that the EU declaration of conformity is issued under the sole responsibility of the provider 4. Object of the declaration (identification of the product with digital elements allowing traceability, which may include a photograph, where appropriate) 5. A statement that the object of the declaration described above is in conformity with the relevant Union harmonisation legislation 6. References to any relevant harmonised standards used or any other common specification or cybersecurity certification in relation to which conformity is declared 7. Where applicable, the name and number of the notified body, a description of the conformity assessment procedure performed and identification of the certificate issued 8. Additional information: Signed for and on behalf of: (place and date of issue): (name, function) (signature):",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -955,6 +1058,7 @@
       "identifier": "ANNEX-VI",
       "title": "Simplified EU declaration of conformity",
       "parent": "S10",
+      "description": "SIMPLIFIED EU DECLARATION OF CONFORMITY The simplified EU declaration of conformity referred to in Article 13(20) shall be provided as follows: Hereby, … [name of manufacturer] declares that the product with digital elements type … [designation of type of product with digital element] is in compliance with Regulation (EU) 2024/2847 . The full text of the EU declaration of conformity is available at the following internet address: …",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -970,6 +1074,7 @@
       "identifier": "ANNEX-VII.1",
       "title": "General description of the product with digital elements (intended purpose, software versions, hardware photographs or illustrations, Annex II information)",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 1. a general description of the product with digital elements, including: (a) its intended purpose; (b) versions of software affecting compliance with essential cybersecurity requirements; (c) where the product with digital elements is a hardware product, photographs or illustrations showing external features, marking and internal layout; (d) user information and instructions as set out in Annex II;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -978,6 +1083,7 @@
       "identifier": "ANNEX-VII.2",
       "title": "Description of the design, development and production of the product with digital elements and vulnerability handling processes",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 2. a description of the design, development and production of the product with digital elements and vulnerability handling processes, including: (a) necessary information on the design and development of the product with digital elements, including, where applicable, drawings and schemes and a description of the system architecture explaining how software components build on or feed into each other and integrate into the overall processing; (b) necessary information and specifications of the vulnerability handling processes put in place by the manufacturer, including the software bill of materials, the coordinated vulnerability disclosure policy, evidence of the provision of a contact address for the reporting of the vulnerabilities and a description of the technical solutions chosen for the secure distribution of updates; (c) necessary information and specifications of the production and monitoring processes of the product with digital elements and the validation of those processes;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -986,6 +1092,7 @@
       "identifier": "ANNEX-VII.3",
       "title": "Assessment of the cybersecurity risks pursuant to Article 13, including how the essential cybersecurity requirements set out in Annex I, Part I are applicable",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 3. an assessment of the cybersecurity risks against which the product with digital elements is designed, developed, produced, delivered and maintained pursuant to Article 13, including how the essential cybersecurity requirements set out in Part I of Annex I are applicable;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -994,6 +1101,7 @@
       "identifier": "ANNEX-VII.4",
       "title": "Relevant information that was taken into account to determine the support period pursuant to Article 13(8) of the product with digital elements",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 4. relevant information that was taken into account to determine the support period pursuant to Article 13(8) of the product with digital elements;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -1002,6 +1110,7 @@
       "identifier": "ANNEX-VII.5",
       "title": "List of harmonised standards, common specifications or European cybersecurity certification schemes applied, or descriptions of alternative solutions adopted",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 5. a list of the harmonised standards applied in full or in part the references of which have been published in the Official Journal of the European Union , common specifications as set out in Article 27 of this Regulation or European cybersecurity certification schemes adopted pursuant to Regulation (EU) 2019/881 pursuant to Article 27(8) of this Regulation, and, where those harmonised standards, common specifications or European cybersecurity certification schemes have not been applied, descriptions of the solutions adopted to meet the essential cybersecurity requirements set out in Parts I and II of Annex I, including a list of other relevant technical specifications applied. In the event of partly applied harmonised standards, common specifications or European cybersecurity certification schemes, the technical documentation shall specify the parts which have been applied;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -1010,6 +1119,7 @@
       "identifier": "ANNEX-VII.6",
       "title": "Reports of the tests carried out to verify conformity of the product and vulnerability handling processes with the essential requirements in Annex I",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 6. reports of the tests carried out to verify the conformity of the product with digital elements and of the vulnerability handling processes with the applicable essential cybersecurity requirements as set out in Parts I and II of Annex I;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -1018,6 +1128,7 @@
       "identifier": "ANNEX-VII.7",
       "title": "A copy of the EU declaration of conformity",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 7. a copy of the EU declaration of conformity;",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -1026,6 +1137,7 @@
       "identifier": "ANNEX-VII.8",
       "title": "Where applicable, the software bill of materials, further to a reasoned request from a market surveillance authority to check compliance with Annex I",
       "parent": "S11",
+      "description": "CONTENT OF THE TECHNICAL DOCUMENTATION The technical documentation referred to in Article 31 shall contain at least the following information, as applicable to the relevant product with digital elements: … 8. where applicable, the software bill of materials, further to a reasoned request from a market surveillance authority provided that it is necessary in order for that authority to be able to check compliance with the essential cybersecurity requirements set out in Annex I.",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "all"
@@ -1041,6 +1153,7 @@
       "identifier": "ANNEX-VIII.P1",
       "title": "Conformity assessment procedure based on internal control (based on module A)",
       "parent": "S12",
+      "description": "Part I Conformity assessment procedure based on internal control (based on module A) 1. Internal control is the conformity assessment procedure whereby the manufacturer fulfils the obligations set out in points 2, 3 and 4 of this Part, and ensures and declares on its sole responsibility that the products with digital elements satisfy all the essential cybersecurity requirements set out in Part I of Annex I and the manufacturer meets the essential cybersecurity requirements set out in Part II of Annex I. 2. The manufacturer shall draw up the technical documentation described in Annex VII. 3. Design, development, production and vulnerability handling of products with digital elements The manufacturer shall take all measures necessary so that the design, development, production and vulnerability handling processes and their monitoring ensure compliance of the manufactured or developed products with digital elements and of the processes put in place by the manufacturer with the essential cybersecurity requirements set out in Parts I and II of Annex I. 4. Conformity marking and declaration of conformity 4.1. The manufacturer shall affix the CE marking to each individual product with digital elements that satisfies the applicable requirements set out in this Regulation. 4.2. The manufacturer shall draw up a written EU declaration of conformity for each product with digital elements in accordance with Article 28 and keep it together with the technical documentation at the disposal of the national authorities for 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer. The EU declaration of conformity shall identify the product with digital elements for which it has been drawn up. A copy of the EU declaration of conformity shall be made available to the relevant authorities upon request. 5. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "default,important_class_i"
@@ -1049,6 +1162,7 @@
       "identifier": "ANNEX-VIII.P2",
       "title": "EU-type examination (based on module B)",
       "parent": "S12",
+      "description": "Part II EU-type examination (based on module B) 1. EU-type examination is the part of a conformity assessment procedure in which a notified body examines the technical design and development of a product with digital elements and the vulnerability handling processes put in place by the manufacturer, and attests that a product with digital elements meets the essential cybersecurity requirements set out in Part I of Annex I and that the manufacturer meets the essential cybersecurity requirements set out in Part II of Annex I. 2. EU-type examination shall be carried out by assessing the adequacy of the technical design and development of the product with digital elements through the examination of the technical documentation and supporting evidence referred to in point 3, and the examination of specimens of one or more critical parts of the product (combination of production type and design type). 3. The manufacturer shall lodge an application for EU-type examination with a single notified body of its choice. The application shall include: 3.1. the name and address of the manufacturer and, if the application is lodged by the authorised representative, the name and address of that authorised representative; 3.2. a written declaration that the same application has not been lodged with any other notified body; 3.3. the technical documentation, which shall make it possible to assess the conformity of the product with digital elements with the applicable essential cybersecurity requirements as set out in Part I of Annex I and the manufacturer’s vulnerability handling processes set out in Part II of Annex I and shall include an adequate analysis and assessment of the risks. The technical documentation shall specify the applicable requirements and cover, as far as relevant for the assessment, the design, manufacture and operation of the product with digital elements. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_i,important_class_ii,critical"
@@ -1057,6 +1171,7 @@
       "identifier": "ANNEX-VIII.P3",
       "title": "Conformity to type based on internal production control (based on module C)",
       "parent": "S12",
+      "description": "Part III Conformity to type based on internal production control (based on module C) 1. Conformity to type based on internal production control is the part of a conformity assessment procedure whereby the manufacturer fulfils the obligations set out in points 2 and 3 of this Part, and ensures and declares that the products with digital elements concerned are in conformity with the type described in the EU-type examination certificate and satisfy the essential cybersecurity requirements set out in Part I of Annex I and that the manufacturer meets the essential cybersecurity requirements set out in Part II of Annex I. 2. Production The manufacturer shall take all measures necessary so that the production and its monitoring ensure conformity of the manufactured products with digital elements with the approved type described in the EU-type examination certificate and with the essential cybersecurity requirements as set out in Part I of Annex I and ensures that the manufacturer meets the essential cybersecurity requirements set out in Part II of Annex I. 3. Conformity marking and declaration of conformity 3.1. The manufacturer shall affix the CE marking to each individual product with digital elements that is in conformity with the type described in the EU-type examination certificate and satisfies the applicable requirements set out in this Regulation. 3.2. The manufacturer shall draw up a written declaration of conformity for a product model and keep it at the disposal of the national authorities for 10 years after the product with digital elements has been placed on the market or for the support period, whichever is longer. The declaration of conformity shall identify the product model for which it has been drawn up. A copy of the declaration of conformity shall be made available to the relevant authorities upon request. 4. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_i,important_class_ii,critical"
@@ -1065,6 +1180,7 @@
       "identifier": "ANNEX-VIII.P4",
       "title": "Conformity based on full quality assurance (based on module H)",
       "parent": "S12",
+      "description": "Part IV Conformity based on full quality assurance (based on module H) 1. Conformity based on full quality assurance is the conformity assessment procedure whereby the manufacturer fulfils the obligations set out in points 2 and 5 of this Part, and ensures and declares on its sole responsibility that the products with digital elements or product categories concerned satisfy the essential cybersecurity requirements set out in Part I of Annex I and that the vulnerability handling processes put in place by the manufacturer meet the requirements set out in Part II of Annex I. 2. Design, development, production and vulnerability handling of products with digital elements The manufacturer shall operate an approved quality system as specified in point 3 for the design, development and final product inspection and testing of the products with digital elements concerned and for handling vulnerabilities, maintain its effectiveness throughout the support period, and shall be subject to surveillance as specified in point 4. 3. Quality system 3.1. The manufacturer shall lodge an application for assessment of its quality system with the notified body of its choice, for the products with digital elements concerned. The application shall include: (a) the name and address of the manufacturer and, if the application is lodged by the authorised representative, the name and address of that authorised representative; (b) the technical documentation for one model of each category of products with digital elements intended to be manufactured or developed. The technical documentation shall, wherever applicable, contain at least the elements as set out in Annex VII; (c) the documentation concerning the quality system; and (d) a written declaration that the same application has not been lodged with any other notified body. 3.2. […]",
       "appliesFrom": "2027-12-11",
       "role": "manufacturer",
       "riskClass": "important_class_i,important_class_ii,critical"
