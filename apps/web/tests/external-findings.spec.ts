@@ -7,6 +7,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { expectBlockedWithReason } from "./support/submitReason";
+import { overlayExitSeen, watchOverlayExit } from "./support/overlayExit";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -1015,9 +1016,12 @@ test("clicking a finding opens a peek beside the list with a link to the full re
   await expect(peek.getByText("Reports", { exact: true })).toBeVisible();
   await expect(peek.getByText("2 revisions", { exact: true })).toBeVisible();
 
-  // Closing the peek drops peek= while keeping filters intact.
+  // Closing the peek plays the shared exit: the presence wrapper keeps the closing finding's peek mounted until its
+  // slide-out ends, then drops peek= while keeping filters intact.
+  await watchOverlayExit(peek);
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
+  expect(await overlayExitSeen(page), "the finding peek played its exit").toBe(true);
   await expect(page).not.toHaveURL(/peek=/);
   await expect(page).toHaveURL(/q=TLS/);
   await expect(page).toHaveURL(/status=still_open/);
@@ -1068,7 +1072,7 @@ test("New finding opens in a FormDrawer, keeps the toolbar button label, orders 
 
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeFocused();
 
   // Dirty drawer asks before discarding unsaved input.
   await expectChangedAsksFirst(

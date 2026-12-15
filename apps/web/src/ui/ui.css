@@ -223,6 +223,7 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
 nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   min-block-size: var(--spacing-6);
   min-inline-size: var(--spacing-6);
@@ -1056,6 +1057,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /* A machine identifier in a list or summary: monospace at its line's size, with no chip (DESIGN.md 4.2). */
 .oc-machine-text {
   font-family: var(--font-family-code);
+}
+
+/* A requirement code people read aloud: the line's own face, size and ink, kept whole across lines. */
+.oc-requirement-code {
+  white-space: nowrap;
 }
 
 .oc-setting-code {

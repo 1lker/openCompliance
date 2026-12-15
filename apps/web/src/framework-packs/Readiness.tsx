@@ -20,11 +20,11 @@ import {
   DividerRows,
   Facts,
   InlineFacts,
-  MachineText,
   PageFailure,
   ProgressFigure,
   Region,
   RegisterTable,
+  RequirementCode,
   RowHoverActions,
   TightStack,
 } from "../ui/layout";
@@ -367,7 +367,7 @@ function RequirementCodes({ pack, identifiers, supporting = false }: { pack: Pac
         <Fragment key={identifier}>
           {index > 0 && ", "}
           <Link href={packHref(pack, identifier, undefined, null)} type={supporting ? "inherit" : undefined} color="inherit">
-            <MachineText as="span" type={supporting ? "supporting" : undefined}>{identifier}</MachineText>
+            <Text as="span" type={supporting ? "supporting" : undefined}><RequirementCode>{identifier}</RequirementCode></Text>
           </Link>
         </Fragment>
       ))}
@@ -566,7 +566,7 @@ export function MissingList({
             renderCell: (row) => (
               <Text>
                 <Link href={packHref(pack, row.identifier, undefined, null)} color="inherit">
-                  <MachineText as="span">{row.identifier}</MachineText> {row.title}
+                  <RequirementCode>{row.identifier}</RequirementCode> {row.title}
                 </Link>
               </Text>
             ),

@@ -412,6 +412,27 @@ test("a refused Add risk keeps the drawer with what was typed, and the retry aft
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Replication can fall behind");
 });
 
+test("closing a refused Add risk without a retry hands the refusal to the register", async ({ page }) => {
+  await mockSession(page);
+  const refusal = await refusedSave(page, operator);
+  await page.route(riskPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, risks: [], nextBefore: null } });
+    return refusal.answer(route, () => route.fulfill({ status: 201, json: { access: operator, risk: report(route.request().postDataJSON()) } }));
+  });
+  await page.goto("/risk-register");
+  const form = await openForm(page);
+  const title = form.getByRole("textbox", { name: /^Title/ });
+  await title.fill("Replication can fall behind");
+  await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
+  await selectRiskOwner(page, form, /^Lena Fischer/);
+
+  await refusal.runClose({
+    drawer: form,
+    submit: () => form.getByRole("button", { name: "Save risk", exact: true }).click(),
+    expectKept: () => expect(title).toHaveValue("Replication can fall behind"),
+  });
+});
+
 test("loses old risks when the next page lacks authority and makes no public or restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let malformed = true;

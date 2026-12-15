@@ -12249,6 +12249,23 @@
       ]
     },
     {
+      "rule": "google-cloud.scc-threat-findings-triaged",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-scc-threat-findings-triaged"
+      },
+      "review": "Evidences that at least one Security Command Center threat detector (Event, VM, or Container Threat Detection) is effectively enabled and that active, unmuted THREAT findings at or above the operator's minimum severity stay within the configured per-severity triage SLAs measured from createTime. Provides partial automated evidence for Essential Eight timely analysis of cyber security events (ISM-1228); SOC 2 CC7.3 stays unmapped because a finding clears once it is muted or set INACTIVE without verifying evaluation or remediation, closed historical breaches are not checked, and an empty finding queue passes. Google Security Operations cases, analyst investigation depth, and external escalation remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.scc-vulnerability-sla",
       "source": {
         "file": "tests-google-cloud.json",

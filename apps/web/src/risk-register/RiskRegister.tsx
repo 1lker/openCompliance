@@ -310,13 +310,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   });
 
   const detailError = detailQuery.error;
-  const { withdrawScope } = records;
+  const { withdrawRead } = records;
   useEffect(() => {
     if (!detailError) return;
     if (detailError instanceof ControlScopeError || isAuthError(detailError)) {
-      withdrawScope(detailError);
+      withdrawRead(detailError);
     }
-  }, [detailError, withdrawScope]);
+  }, [detailError, withdrawRead]);
 
   const detailMissing = detailError instanceof ApiError && detailError.status === 404;
   const detailData = detailQuery.data?.id === activeId ? detailQuery.data : undefined;

@@ -16,7 +16,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Region, RequirementCode, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -93,7 +93,7 @@ function RequirementRow({
     <ListRow
       title={(
         <>
-          <MachineText as="span">{requirementIdentifier}</MachineText>{" "}
+          <RequirementCode>{requirementIdentifier}</RequirementCode>{" "}
           <Text as="span">{requirementTitle}</Text>
         </>
       )}
@@ -141,7 +141,7 @@ function CitationRow({
           <Mark kind="framework" id={frameworkMarkIds[reference.framework]} inline>
             {frameworkLabels[reference.framework]}
           </Mark>
-          <MachineText as="span">{reference.referenceCode}</MachineText>
+          <Text as="span"><RequirementCode>{reference.referenceCode}</RequirementCode></Text>
         </InlineRow>
       )}
       meta={(

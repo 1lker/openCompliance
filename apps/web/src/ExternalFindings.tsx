@@ -272,10 +272,7 @@ export default function ExternalFindings({
           validation={vm.createForm.validation}
           onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
           onSubmit={vm.createForm.submit}
-          onCancel={() => {
-            vm.createForm.close();
-            window.requestAnimationFrame(() => vm.newFindingButtonRef.current?.focus());
-          }}
+          onCancel={vm.createForm.close}
         />
       </OverlayPresence>
 
@@ -291,7 +288,6 @@ export default function ExternalFindings({
         type="register"
         primaryAction={vm.isOperator ? (
           <Button
-            ref={vm.newFindingButtonRef}
             label="New finding"
             variant="primary"
             onClick={vm.createForm.open}

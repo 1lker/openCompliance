@@ -1283,7 +1283,7 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    Ok(Sources {
+    let mut sources = Sources {
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
@@ -1369,7 +1369,20 @@ pub(crate) async fn sources(
         snowflake_interval_hours,
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
-    })
+    };
+    if state.access.approval_example {
+        let mut recorded = Vec::new();
+        for provider in connector_inventory::example::PROVIDERS {
+            recorded.push((
+                provider,
+                health::current(tx, workspace, provider)
+                    .await
+                    .map_err(errors::database_unavailable)?,
+            ));
+        }
+        sources.fill_example(&recorded);
+    }
+    Ok(sources)
 }
 
 #[utoipa::path(

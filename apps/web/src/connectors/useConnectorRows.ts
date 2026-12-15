@@ -2,10 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { peopleJoinsSummary } from "../people-joins/transport";
 import { slackConnectionQuery } from "../slack-connection/queries";
+import type { TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
 import { isInventoryProvider, type Connector, type ConnectorProvider, type InventoryProvider } from "./transport";
 
@@ -105,19 +108,40 @@ function useOwnConnections(access: WorkspaceAccess) {
   };
 }
 
+function exampleRead(entries: readonly TestCatalogEntry[] | undefined, provider: ConnectorProvider): OwnRead {
+  if (!entries) return { status: "loading" };
+  return {
+    status: "ready",
+    connection: {
+      enabled: true,
+      health: "verified",
+      lastRunAt: latestCheckedAt(testsOf(entries, provider)),
+      credential: { kind: "none" },
+    },
+  };
+}
+
 /** Every connector the release ships, with what the inventory or its own screen's data says about it. */
 export function useConnectorRows(
   access: WorkspaceAccess,
   inventory: Connector[] | undefined,
 ) {
   const own = useOwnConnections(access);
+  const { isExampleWorkspace } = useExampleIdentity(access);
+  const exampleTests = useQuery(exampleTestsQuery(access, isExampleWorkspace));
   const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
     if (isInventoryProvider(provider)) {
       const connector = inventory?.find((item) => item.provider === provider);
       return connector ? { provider, kind: "inventory", connector } : { provider, kind: "not_enabled" };
     }
     const read = own.reads[provider];
-    return read.status === "ready" && !read.connection.enabled ? { provider, kind: "not_enabled" } : { provider, kind: "own", read };
+    if (read.status === "ready" && !read.connection.enabled) {
+      // The example workspace's server answers every connector as connected to a synthetic account; its results
+      // are in the test catalog.
+      return isExampleWorkspace ? { provider, kind: "own", read: exampleRead(exampleTests.data?.entries, provider) }
+        : { provider, kind: "not_enabled" };
+    }
+    return { provider, kind: "own", read };
   });
   return { rows, failed: own.failed, retry: own.retry };
 }
