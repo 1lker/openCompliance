@@ -159,7 +159,7 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_audit_request_target_chec
 );
 
 -- Restate access_events_kind_check with the exact union of
--- 0263_gdpr_workspace_profiles.sql (354 kinds) plus the 10 request events (364 kinds).
+-- 0265_policy_link_restored_activity.sql (355 kinds) plus the 10 request events (365 kinds).
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -184,7 +184,8 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'check_draft_generated', 'check_draft_edited', 'check_draft_approved', 'check_draft_dismissed',
     'connector_scope_changed', 'connector_secret_rotated', 'connector_disconnected',
     'connector_reconnected', 'connector_settings_saved', 'connector_turned_off',
-    'connector_turned_on', 'gdpr_profile_updated', 'audit_reviewer_invited', 'audit_reviewer_removed',
+    'connector_turned_on', 'gdpr_profile_updated', 'policy_control_link_restored',
+    'audit_reviewer_invited', 'audit_reviewer_removed',
     'audit_engagement_released', 'audit_access_extended', 'audit_engagement_completed',
     'audit_engagement_reopened', 'external_report_file_downloaded', 'audit_vendor_read',
     'audit_vendor_revisions_read', 'handoff_signing_key_created', 'handoff_signing_key_rotated',

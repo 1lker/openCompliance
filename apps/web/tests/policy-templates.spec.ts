@@ -312,11 +312,14 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
     template: { id: incident.id, version: 1 },
   });
   for (const note of incident.guidance) expect(String(creates[0]!.content)).not.toContain(note);
+  // The facts strip keeps at most five facts; where the policy came from sits with its revision text.
   const facts = page.getByRole("region", { name: "Policy facts" });
-  await expect(facts.getByText("Started from")).toBeVisible();
-  await expect(facts).toContainText("Incident Response Policy");
-  await expect(facts).toContainText("version 1");
-  await expect(facts).not.toContainText("available");
+  expect(await facts.locator("dt").count()).toBeLessThanOrEqual(5);
+  await expect(facts).not.toContainText("Started from");
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision.getByText("Started from Incident Response Policy")).toBeVisible();
+  await expect(revision).toContainText("version 1");
+  await expect(revision).not.toContainText("available");
   await expect(page.getByRole("heading", { name: /^Template version/ })).toHaveCount(0);
   expect(links).toHaveLength(1);
   expect(links[0]).toMatchObject({ controlIds: ["18"] });
@@ -658,9 +661,9 @@ test("a policy started from an older template version offers the newer text as a
   });
   await page.goto("/policies/70");
   await expect(page.getByRole("heading", { name: "Information Security Policy", level: 1 })).toBeVisible();
-  const facts = page.getByRole("region", { name: "Policy facts" });
-  await expect(facts).toContainText("version 1");
-  await expect(facts).toContainText("version 2 available");
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision).toContainText("version 1");
+  await expect(revision).toContainText("version 2 available");
   await expect(page.getByRole("heading", { name: "Template version 2 available" })).toBeVisible();
   // Nothing is read until the owner asks for the comparison.
   expect(compared).toEqual([]);

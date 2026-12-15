@@ -176,6 +176,7 @@ pub async fn create_upload(
     let upload_config = uploads::configured(upload_config);
 
     let expired_ids = uploads::purge_expired_sessions(&mut tx).await?;
+    let live_ids = uploads::live_session_ids(&mut tx).await?;
     let upload_id = uploads::generate_upload_id()?;
     let row = uploads::insert_session(
         &mut tx,
@@ -193,7 +194,8 @@ pub async fn create_upload(
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::MigrationFailed))?;
-    if created_on_disk.is_err() {
+    if let Err(error) = created_on_disk {
+        uploads::log_unusable_directory(upload_config.directory(), &error);
         let _ = tx.rollback().await;
         return Err(AppError::internal(ErrorCode::MigrationFailed));
     }
@@ -208,15 +210,14 @@ pub async fn create_upload(
         return Err(errors::database_unavailable(error));
     }
 
-    if !expired_ids.is_empty() {
-        let sweep_config = upload_config.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            for expired_id in expired_ids {
-                uploads::remove_staged_file(&sweep_config, &expired_id);
-            }
-        })
-        .await;
-    }
+    let sweep_config = upload_config.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        for expired_id in expired_ids {
+            uploads::remove_staged_file(&sweep_config, &expired_id);
+        }
+        uploads::remove_orphan_staged_files(&sweep_config, &live_ids);
+    })
+    .await;
 
     Ok((
         StatusCode::CREATED,

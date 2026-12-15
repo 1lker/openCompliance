@@ -337,21 +337,6 @@ export default function PolicyRecord({
             }]
             : reviewEvery ? [{ label: "Review interval", value: reviewEvery }] : []),
           { label: "Latest revision", value: <Text as="span" hasTabularNumbers>Revision {currentRevision.revision}</Text> },
-          ...(policy.template
-            ? [{
-              label: "Started from",
-              value: (
-                <InlineFacts
-                  tone="body"
-                  items={[
-                    policy.template.title ?? "A template this release no longer ships",
-                    `version ${policy.template.version}`,
-                    hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
-                  ]}
-                />
-              ),
-            }]
-            : []),
         ]}
       />
     </ContentStack>
@@ -553,6 +538,16 @@ export default function PolicyRecord({
       {tab === "revision" && (
         <ContentStack as="section" aria-label="Current revision">
           <DetailRegion title={`Revision ${currentRevision.revision}`}>
+            {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
+            {policy.template && (
+              <InlineFacts
+                items={[
+                  `Started from ${policy.template.title ?? "a template this release no longer ships"}`,
+                  `version ${policy.template.version}`,
+                  hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
+                ]}
+              />
+            )}
             <WrittenText as="p" dir="auto">{currentRevision.content}</WrittenText>
           </DetailRegion>
           <PolicySignOff revision={currentRevision} policy={policy} />

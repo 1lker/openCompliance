@@ -7,6 +7,7 @@
 //! - Owned follow-up items created on incident close and audit engagement selection with restricted
 //!   breach fields redacted by default for external reviewers.
 
+pub mod bulk;
 pub mod clock;
 pub mod constants;
 pub mod routes;

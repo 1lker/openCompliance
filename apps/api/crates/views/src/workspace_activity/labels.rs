@@ -213,6 +213,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
+    (
+        "policy_control_link_restored",
+        "Policy link to a control restored",
+    ),
     ("policy_owner_changed", "Policy owner changed"),
     (
         "framework_requirement_mapped",

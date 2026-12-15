@@ -84,6 +84,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/vendors/reassign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), vendors::bulk::reassign_owner)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
             "/vendors/{id}/owner",
             route_guard::post(Members(MANAGE_PROGRAM), vendors::change_owner)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
@@ -257,6 +262,11 @@ pub(super) fn routes() -> ApiRoutes {
             )
             .post(Members(MANAGE_PROGRAM), incidents::routes::create)
             .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
+        )
+        .route(
+            "/incidents/reassign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), incidents::bulk::reassign_owner)
+                .layer(DefaultBodyLimit::max(incidents::BODY_LIMIT)),
         )
         .route(
             "/incidents/settings",
