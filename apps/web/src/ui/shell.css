@@ -127,8 +127,10 @@ dialog.oc-command-menu {
   padding-block: 0;
 }
 
+/* 20 px above each section label, as in the reference. At 1440 x 900 the last item then sits under the fold and the
+   rail list scrolls to it (product owner's pick, 2026-12-15). */
 .workspace-sidebar-section-grouped {
-  margin-block-start: var(--spacing-3);
+  margin-block-start: var(--spacing-5);
 }
 
 .workspace-sidebar-pinned-section {
