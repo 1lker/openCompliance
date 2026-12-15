@@ -173,6 +173,17 @@ test.describe("command menu on a tablet", () => {
   });
 });
 
+async function openRecordSearch(page: Page) {
+  const width = page.viewportSize()!.width;
+  if (width < 640) {
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: /More/ }).click();
+  } else if (width < 1024) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  }
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Search and go to" })).toBeVisible();
+}
+
 test("record search ranks only matching visits and ignores evidence from another member", { tag: "@matrix" }, async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 500, json: {} }));
   await page.route("**/api/check-summaries*", (route) => {
@@ -182,13 +193,13 @@ test("record search ranks only matching visits and ignores evidence from another
       access: search === "private" ? { ...operator, memberId: "other" } : operator,
       checks: [
         { ...check, id: "first", title: "Sample first" },
-        { ...check, id: "second", title: "Sample second" },
+        { ...check, id: `second-${"b".repeat(64)}`, title: "Sample second" },
       ],
       nextCursor: null,
     } });
   });
   await openTrustCenter(page);
-  await page.keyboard.press("ControlOrMeta+k");
+  await openRecordSearch(page);
   const menu = page.getByRole("dialog", { name: "Search and go to" });
   const query = menu.getByRole("combobox");
   await query.fill("private");
@@ -199,8 +210,34 @@ test("record search ranks only matching visits and ignores evidence from another
   await options.nth(1).click();
   await expect(page).toHaveURL(/check=second/);
   await expect(page.getByRole("heading", { name: "Evidence", level: 1 })).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.goto("/trust-center");
+  await openRecordSearch(page);
   await query.fill("sample");
   await expect(options).toHaveCount(2);
   await expect(options.first()).toContainText("Sample second");
+});
+
+test("training visits do not promote unrelated people with the same ID", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 500, json: {} }));
+  const counts = { assigned: 0, done: 0, overdue: 0 };
+  await page.route("**/api/program/people?*", (route) => route.fulfill({ json: {
+    access: operator, page: 1, pageSize: 20, total: 2,
+    summary: { active: 2, excluded: 0, overduePolicies: 0, overdueTrainings: 0 },
+    people: ["Alex North", "Alex South"].map((displayName, index) => ({
+      id: String(index + 1), displayName, source: "manual", memberRole: null, active: true,
+      joinedOn: "2026-01-01", leftOn: null, email: null, department: null, groups: [], excludedReason: null,
+      policies: counts, trainings: counts, screening: "unknown", screeningCompletedOn: null,
+    })),
+  } }));
+  await openTrustCenter(page);
+  await page.goto("/people?tab=trainings&peek=2");
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  await page.goto("/trust-center");
+  await expect(page.getByRole("heading", { name: "Trust Center", level: 1 })).toBeVisible();
+  await openRecordSearch(page);
+  await page.getByRole("dialog", { name: "Search and go to" }).getByRole("combobox").fill("Alex");
+  const people = page.getByRole("option", { name: /Alex/ });
+  await expect(people.first()).toContainText("Alex North");
+  await people.nth(1).click();
+  await expect(page).toHaveURL(/\/people\?.*peek=2/);
 });

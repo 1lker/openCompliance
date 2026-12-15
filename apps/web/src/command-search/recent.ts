@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
+import { isCheckId } from "../evidence/exceptionRoute";
 import { parsePeopleRoute } from "../people-register/route";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isValidId } from "../shared/decoders";
@@ -15,7 +16,7 @@ function openedRecord(search: string): string | undefined {
   const peek = params.get("peek");
   const view = params.get("view");
   function record(kind: string, id: string | null) {
-    const valid = kind === "evidence" || kind === "finding" ? isValidId(id) : isProgramRecordId(id);
+    const valid = kind === "evidence" ? isCheckId(id) : kind === "finding" ? isValidId(id) : isProgramRecordId(id);
     return valid ? `record:${kind}:${id}` : undefined;
   }
   switch (view) {
