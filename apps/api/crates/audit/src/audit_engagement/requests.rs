@@ -49,7 +49,7 @@ const REFERENCE_MAX: usize = 512;
 /// answer is being prepared.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum RequestState {
+pub enum AuditRequestState {
     /// Waiting for the organization.
     Open,
     /// An answer is prepared and waits to be sent (organization only).
@@ -64,7 +64,7 @@ pub enum RequestState {
     Withdrawn,
 }
 
-impl RequestState {
+impl AuditRequestState {
     const fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
@@ -81,7 +81,7 @@ impl RequestState {
     }
 }
 
-impl TryFrom<String> for RequestState {
+impl TryFrom<String> for AuditRequestState {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
@@ -100,14 +100,14 @@ impl TryFrom<String> for RequestState {
 /// Who can read a message of a request.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum RequestThread {
+pub enum AuditRequestThread {
     /// The organization only.
     Internal,
     /// The organization and the audit team.
     Shared,
 }
 
-impl TryFrom<String> for RequestThread {
+impl TryFrom<String> for AuditRequestThread {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
@@ -122,7 +122,7 @@ impl TryFrom<String> for RequestThread {
 /// A due date against the server's UTC date, while the request waits on the organization.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum DueState {
+pub enum AuditRequestDueState {
     /// No date, or the request does not wait on the organization.
     None,
     /// Due within seven days.
@@ -131,7 +131,7 @@ pub enum DueState {
     Overdue,
 }
 
-impl TryFrom<String> for DueState {
+impl TryFrom<String> for AuditRequestDueState {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
@@ -147,7 +147,7 @@ impl TryFrom<String> for DueState {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum AnswerDecision {
+pub enum AuditAnswerDecision {
     Accepted,
     Returned,
 }
@@ -176,7 +176,7 @@ pub struct AuditRequest {
     auditor_due_on: Option<NaiveDate>,
     /// `auditorDueOn` against the server's UTC date while the request waits on the organization.
     #[sqlx(try_from = "String")]
-    due_state: DueState,
+    due_state: AuditRequestDueState,
     /// Who prepares the answer (organization only).
     #[sqlx(json(nullable))]
     #[schema(required = true)]
@@ -186,9 +186,9 @@ pub struct AuditRequest {
     internal_due_on: Option<NaiveDate>,
     /// `internalDueOn` against the server's UTC date (organization only; `none` for the audit team).
     #[sqlx(try_from = "String")]
-    internal_due_state: DueState,
+    internal_due_state: AuditRequestDueState,
     #[sqlx(try_from = "String")]
-    state: RequestState,
+    state: AuditRequestState,
     /// The key of the row in an imported list (organization only).
     #[schema(required = true)]
     import_key: Option<String>,
@@ -213,7 +213,7 @@ impl NamesPeople for AuditRequest {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct AnswerAttachment {
+pub struct AuditAnswerAttachment {
     document_id: String,
     version: i32,
     title: String,
@@ -224,14 +224,14 @@ pub struct AnswerAttachment {
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct RequestAnswer {
+pub struct AuditRequestAnswer {
     id: String,
     note: String,
     #[schema(required = true)]
     source_reference: Option<String>,
     #[sqlx(json(nullable))]
     #[schema(required = true)]
-    attachment: Option<AnswerAttachment>,
+    attachment: Option<AuditAnswerAttachment>,
     #[sqlx(json)]
     prepared_by: PersonRef,
     prepared_at: DateTime<Utc>,
@@ -246,7 +246,7 @@ pub struct RequestAnswer {
     /// The preparer sent it themselves, as the only operator.
     single_operator: bool,
     /// `accepted` or `returned`, once the audit team decided.
-    #[schema(required = true, value_type = Option<AnswerDecision>)]
+    #[schema(required = true, value_type = Option<AuditAnswerDecision>)]
     decision: Option<String>,
     #[schema(required = true)]
     decision_reason: Option<String>,
@@ -257,7 +257,7 @@ pub struct RequestAnswer {
     decided_at: Option<DateTime<Utc>>,
 }
 
-impl NamesPeople for RequestAnswer {
+impl NamesPeople for AuditRequestAnswer {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = vec![&mut self.prepared_by];
         people.extend(self.sent_by.as_mut());
@@ -268,10 +268,10 @@ impl NamesPeople for RequestAnswer {
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct RequestMessage {
+pub struct AuditRequestMessage {
     id: String,
     #[sqlx(try_from = "String")]
-    thread: RequestThread,
+    thread: AuditRequestThread,
     body: String,
     #[sqlx(json)]
     author: PersonRef,
@@ -279,7 +279,7 @@ pub struct RequestMessage {
     posted_at: DateTime<Utc>,
 }
 
-impl NamesPeople for RequestMessage {
+impl NamesPeople for AuditRequestMessage {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         vec![&mut self.author]
     }
@@ -287,7 +287,7 @@ impl NamesPeople for RequestMessage {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct EngagementRequests {
+pub struct EngagementAuditRequests {
     access: Member,
     /// In request number order.
     requests: Vec<AuditRequest>,
@@ -295,18 +295,18 @@ pub struct EngagementRequests {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct RequestDetail {
+pub struct AuditRequestDetail {
     access: Member,
     request: AuditRequest,
     /// Oldest first. The audit team sees sent answers only.
-    answers: Vec<RequestAnswer>,
+    answers: Vec<AuditRequestAnswer>,
     /// Oldest first. The audit team sees the shared thread only.
-    messages: Vec<RequestMessage>,
+    messages: Vec<AuditRequestMessage>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct ImportedRequests {
+pub struct ImportedAuditRequests {
     access: Member,
     /// Requests the import added.
     created: usize,
@@ -316,7 +316,7 @@ pub struct ImportedRequests {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NewRequest {
+pub struct NewAuditRequest {
     workspace_id: String,
     member_id: String,
     title: String,
@@ -337,7 +337,7 @@ pub struct NewRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ImportRow {
+pub struct AuditRequestImportRow {
     /// The row's key in the list, unique within the engagement.
     key: String,
     title: String,
@@ -349,16 +349,16 @@ pub struct ImportRow {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ImportRequests {
+pub struct ImportAuditRequests {
     workspace_id: String,
     member_id: String,
     #[schema(max_items = 200)]
-    rows: Vec<ImportRow>,
+    rows: Vec<AuditRequestImportRow>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AssignRequest {
+pub struct AssignAuditRequest {
     workspace_id: String,
     member_id: String,
     /// An operator of the workspace, or null for nobody.
@@ -370,23 +370,23 @@ pub struct AssignRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PostMessage {
+pub struct PostAuditRequestMessage {
     workspace_id: String,
     member_id: String,
-    thread: RequestThread,
+    thread: AuditRequestThread,
     body: String,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AttachmentInput {
+pub struct AuditRequestAttachmentInput {
     document_id: String,
     version: i32,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PrepareAnswer {
+pub struct PrepareAuditRequestAnswer {
     workspace_id: String,
     member_id: String,
     note: String,
@@ -395,12 +395,12 @@ pub struct PrepareAnswer {
     source_reference: Option<String>,
     /// An evidence document version.
     #[serde(default)]
-    attachment: Option<AttachmentInput>,
+    attachment: Option<AuditRequestAttachmentInput>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SendAnswer {
+pub struct SendAuditRequestAnswer {
     workspace_id: String,
     member_id: String,
     /// The preparer sends it themselves and says they are the only operator.
@@ -410,17 +410,17 @@ pub struct SendAnswer {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ActorOnly {
+pub struct AuditRequestActor {
     workspace_id: String,
     member_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DecideAnswer {
+pub struct DecideAuditRequestAnswer {
     workspace_id: String,
     member_id: String,
-    decision: AnswerDecision,
+    decision: AuditAnswerDecision,
     /// Required to return an answer.
     #[serde(default)]
     reason: Option<String>,
@@ -527,7 +527,7 @@ async fn lock_request(
     member: &Member,
     engagement: &AuditEngagement,
     request_id: &str,
-) -> Result<(i64, RequestState), AppError> {
+) -> Result<(i64, AuditRequestState), AppError> {
     let id = positive_id(request_id).map_err(|_| not_found())?;
     let state: String = sqlx::query_scalar(
         "SELECT state FROM audit_engagement_requests
@@ -540,7 +540,7 @@ async fn lock_request(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let state = RequestState::try_from(state)
+    let state = AuditRequestState::try_from(state)
         .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     Ok((id, state))
 }
@@ -549,7 +549,7 @@ async fn set_state(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-    state: RequestState,
+    state: AuditRequestState,
 ) -> Result<(), AppError> {
     sqlx::query(
         "UPDATE audit_engagement_requests
@@ -569,7 +569,7 @@ async fn answers(
     connection: &mut PgConnection,
     member: &Member,
     request: i64,
-) -> Result<Vec<RequestAnswer>, AppError> {
+) -> Result<Vec<AuditRequestAnswer>, AppError> {
     let prepared_by = person_sql!("a.workspace_id", "a.prepared_by_member_id");
     let sent_by = person_sql!("a.workspace_id", "a.sent_by_member_id");
     let decided_by = person_sql!("a.workspace_id", "a.decided_by_member_id");
@@ -592,7 +592,7 @@ async fn answers(
          WHERE a.workspace_id = $1 AND a.request_id = $2 AND ($3 OR a.sent_at IS NOT NULL)
          ORDER BY a.id"
     );
-    let mut answers = sqlx::query_as::<_, RequestAnswer>(sqlx::AssertSqlSafe(query))
+    let mut answers = sqlx::query_as::<_, AuditRequestAnswer>(sqlx::AssertSqlSafe(query))
         .bind(&member.workspace_id)
         .bind(request)
         .bind(member.is_operator())
@@ -607,7 +607,7 @@ async fn messages(
     connection: &mut PgConnection,
     member: &Member,
     request: i64,
-) -> Result<Vec<RequestMessage>, AppError> {
+) -> Result<Vec<AuditRequestMessage>, AppError> {
     let author = person_sql!("m.workspace_id", "m.author_member_id");
     let query = format!(
         "SELECT m.id::text AS id, m.thread, m.body, {author} AS author, m.author_role, m.posted_at
@@ -615,7 +615,7 @@ async fn messages(
          WHERE m.workspace_id = $1 AND m.request_id = $2 AND ($3 OR m.thread = 'shared')
          ORDER BY m.id"
     );
-    let mut messages = sqlx::query_as::<_, RequestMessage>(sqlx::AssertSqlSafe(query))
+    let mut messages = sqlx::query_as::<_, AuditRequestMessage>(sqlx::AssertSqlSafe(query))
         .bind(&member.workspace_id)
         .bind(request)
         .bind(member.is_operator())
@@ -631,12 +631,12 @@ async fn load_detail(
     member: Member,
     engagement: &AuditEngagement,
     request_id: &str,
-) -> Result<RequestDetail, AppError> {
+) -> Result<AuditRequestDetail, AppError> {
     let request = request_in_scope(connection, &member, engagement, request_id).await?;
     let id = positive_id(&request.id)?;
     let answers = answers(connection, &member, id).await?;
     let messages = messages(connection, &member, id).await?;
-    Ok(RequestDetail {
+    Ok(AuditRequestDetail {
         access: member,
         request,
         answers,
@@ -669,7 +669,7 @@ async fn require_room(
     get, path = "/api/audit-engagements/{id}/requests", operation_id = "listAuditEngagementRequests",
     params(("id" = String, Path, description = "Audit engagement ID")),
     responses(
-        (status = 200, description = "Every request of the engagement, as this member may read it", body = EngagementRequests),
+        (status = 200, description = "Every request of the engagement, as this member may read it", body = EngagementAuditRequests),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
     )
@@ -678,7 +678,7 @@ pub async fn list(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-) -> Result<Json<EngagementRequests>, AppError> {
+) -> Result<Json<EngagementAuditRequests>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let query = request_sql("r.engagement_id = $3 ORDER BY r.number");
@@ -691,7 +691,7 @@ pub async fn list(
         .map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut requests);
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(EngagementRequests {
+    Ok(Json(EngagementAuditRequests {
         access: member,
         requests,
     }))
@@ -699,9 +699,9 @@ pub async fn list(
 
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests", operation_id = "createAuditEngagementRequest",
-    params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewRequest,
+    params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewAuditRequest,
     responses(
-        (status = 201, description = "Request recorded", body = RequestDetail),
+        (status = 201, description = "Request recorded", body = AuditRequestDetail),
         (status = 400, description = "Invalid title, detail, control, sample or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
@@ -713,8 +713,8 @@ pub async fn create(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-    payload: Result<Json<NewRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<RequestDetail>), AppError> {
+    payload: Result<Json<NewAuditRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<AuditRequestDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -802,9 +802,9 @@ pub async fn create(
 
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/import", operation_id = "importAuditEngagementRequests",
-    params(("id" = String, Path, description = "Audit engagement ID")), request_body = ImportRequests,
+    params(("id" = String, Path, description = "Audit engagement ID")), request_body = ImportAuditRequests,
     responses(
-        (status = 200, description = "Rows with a new key added; rows with a known key skipped", body = ImportedRequests),
+        (status = 200, description = "Rows with a new key added; rows with a known key skipped", body = ImportedAuditRequests),
         (status = 400, description = "No rows, too many rows, a repeated key, or an invalid row", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
@@ -816,8 +816,8 @@ pub async fn import(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-    payload: Result<Json<ImportRequests>, JsonRejection>,
-) -> Result<Json<ImportedRequests>, AppError> {
+    payload: Result<Json<ImportAuditRequests>, JsonRejection>,
+) -> Result<Json<ImportedAuditRequests>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -886,7 +886,7 @@ pub async fn import(
         .await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(ImportedRequests {
+    Ok(Json(ImportedAuditRequests {
         access: member,
         created: fresh.len(),
         skipped: keys.len() - fresh.len(),
@@ -897,7 +897,7 @@ pub async fn import(
     get, path = "/api/audit-engagements/{id}/requests/{request_id}", operation_id = "readAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
     responses(
-        (status = 200, description = "The request with the answers and messages this member may read", body = RequestDetail),
+        (status = 200, description = "The request with the answers and messages this member may read", body = AuditRequestDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement or request unavailable in this scope", body = ApiError)
     )
@@ -906,7 +906,7 @@ pub async fn read(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
-) -> Result<Json<RequestDetail>, AppError> {
+) -> Result<Json<AuditRequestDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_id).await?;
@@ -917,9 +917,9 @@ pub async fn read(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/assign", operation_id = "assignAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
-    request_body = AssignRequest,
+    request_body = AssignAuditRequest,
     responses(
-        (status = 200, description = "Owner and internal due date recorded", body = RequestDetail),
+        (status = 200, description = "Owner and internal due date recorded", body = AuditRequestDetail),
         (status = 400, description = "Invalid owner or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
@@ -931,8 +931,8 @@ pub async fn assign(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<AssignRequest>, JsonRejection>,
-) -> Result<Json<RequestDetail>, AppError> {
+    payload: Result<Json<AssignAuditRequest>, JsonRejection>,
+) -> Result<Json<AuditRequestDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -974,9 +974,9 @@ pub async fn assign(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/messages", operation_id = "postAuditEngagementRequestMessage",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
-    request_body = PostMessage,
+    request_body = PostAuditRequestMessage,
     responses(
-        (status = 201, description = "Message posted", body = RequestDetail),
+        (status = 201, description = "Message posted", body = AuditRequestDetail),
         (status = 400, description = "Invalid message", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused, or the audit team writing to the internal thread", body = ApiError),
@@ -988,13 +988,13 @@ pub async fn post_message(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<PostMessage>, JsonRejection>,
-) -> Result<(StatusCode, Json<RequestDetail>), AppError> {
+    payload: Result<Json<PostAuditRequestMessage>, JsonRejection>,
+) -> Result<(StatusCode, Json<AuditRequestDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
     let body = message(&input.body)?;
-    if input.thread == RequestThread::Internal {
+    if input.thread == AuditRequestThread::Internal {
         member.require_role(Role::Operator)?;
     }
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
@@ -1008,8 +1008,8 @@ pub async fn post_message(
     .bind(&member.workspace_id)
     .bind(request)
     .bind(match input.thread {
-        RequestThread::Internal => "internal",
-        RequestThread::Shared => "shared",
+        AuditRequestThread::Internal => "internal",
+        AuditRequestThread::Shared => "shared",
     })
     .bind(&body)
     .bind(&member.member_id)
@@ -1033,9 +1033,9 @@ pub async fn post_message(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/answers", operation_id = "prepareAuditEngagementRequestAnswer",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
-    request_body = PrepareAnswer,
+    request_body = PrepareAuditRequestAnswer,
     responses(
-        (status = 201, description = "Answer prepared; the audit team does not see it until it is sent", body = RequestDetail),
+        (status = 201, description = "Answer prepared; the audit team does not see it until it is sent", body = AuditRequestDetail),
         (status = 400, description = "Invalid note, reference or attachment", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
@@ -1047,8 +1047,8 @@ pub async fn prepare_answer(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<PrepareAnswer>, JsonRejection>,
-) -> Result<(StatusCode, Json<RequestDetail>), AppError> {
+    payload: Result<Json<PrepareAuditRequestAnswer>, JsonRejection>,
+) -> Result<(StatusCode, Json<AuditRequestDetail>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1070,7 +1070,7 @@ pub async fn prepare_answer(
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
     let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
-    if !matches!(current, RequestState::Open | RequestState::Returned) {
+    if !matches!(current, AuditRequestState::Open | AuditRequestState::Returned) {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
     if let Some((document, version)) = attachment {
@@ -1106,7 +1106,7 @@ pub async fn prepare_answer(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    set_state(&mut tx, &member, request, RequestState::InReview).await?;
+    set_state(&mut tx, &member, request, AuditRequestState::InReview).await?;
     let request_key = request.to_string();
     event(
         &mut tx,
@@ -1149,9 +1149,9 @@ async fn waiting_answer(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/send", operation_id = "sendAuditEngagementRequestAnswer",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID"), ("answer_id" = String, Path, description = "Answer ID")),
-    request_body = SendAnswer,
+    request_body = SendAuditRequestAnswer,
     responses(
-        (status = 200, description = "Answer sent to the audit team", body = RequestDetail),
+        (status = 200, description = "Answer sent to the audit team", body = AuditRequestDetail),
         (status = 400, description = "singleOperator set by someone other than the preparer", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused, or the preparer sending without saying they are the only operator", body = ApiError),
@@ -1163,15 +1163,15 @@ pub async fn send_answer(
     State(state): State<AppState>,
     Path((id, request_id, answer_id)): Path<(String, String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<SendAnswer>, JsonRejection>,
-) -> Result<Json<RequestDetail>, AppError> {
+    payload: Result<Json<SendAuditRequestAnswer>, JsonRejection>,
+) -> Result<Json<AuditRequestDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
     let (request, current) = lock_request(&mut tx, &member, &engagement, &request_id).await?;
-    if current != RequestState::InReview {
+    if current != AuditRequestState::InReview {
         return Err(conflict(ErrorCode::AuditRequestClosed));
     }
     let (answer, preparer) = waiting_answer(&mut tx, &member, request, &answer_id).await?;
@@ -1192,7 +1192,7 @@ pub async fn send_answer(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    set_state(&mut tx, &member, request, RequestState::Submitted).await?;
+    set_state(&mut tx, &member, request, AuditRequestState::Submitted).await?;
     let request_key = request.to_string();
     event(
         &mut tx,
@@ -1209,9 +1209,9 @@ pub async fn send_answer(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/discard", operation_id = "discardAuditEngagementRequestAnswer",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID"), ("answer_id" = String, Path, description = "Answer ID")),
-    request_body = ActorOnly,
+    request_body = AuditRequestActor,
     responses(
-        (status = 200, description = "Unsent answer discarded; it stays in the organization's history", body = RequestDetail),
+        (status = 200, description = "Unsent answer discarded; it stays in the organization's history", body = AuditRequestDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
         (status = 404, description = "Engagement, request or answer unavailable in this scope", body = ApiError),
@@ -1222,8 +1222,8 @@ pub async fn discard_answer(
     State(state): State<AppState>,
     Path((id, request_id, answer_id)): Path<(String, String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<ActorOnly>, JsonRejection>,
-) -> Result<Json<RequestDetail>, AppError> {
+    payload: Result<Json<AuditRequestActor>, JsonRejection>,
+) -> Result<Json<AuditRequestDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1240,7 +1240,7 @@ pub async fn discard_answer(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    if current == RequestState::InReview {
+    if current == AuditRequestState::InReview {
         let returned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM audit_engagement_request_answers
                             WHERE workspace_id = $1 AND request_id = $2 AND decision = 'returned')",
@@ -1251,9 +1251,9 @@ pub async fn discard_answer(
         .await
         .map_err(errors::database_unavailable)?;
         let state = if returned {
-            RequestState::Returned
+            AuditRequestState::Returned
         } else {
-            RequestState::Open
+            AuditRequestState::Open
         };
         set_state(&mut tx, &member, request, state).await?;
     }
@@ -1266,9 +1266,9 @@ pub async fn discard_answer(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/decision", operation_id = "decideAuditEngagementRequestAnswer",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID"), ("answer_id" = String, Path, description = "Answer ID")),
-    request_body = DecideAnswer,
+    request_body = DecideAuditRequestAnswer,
     responses(
-        (status = 200, description = "Answer accepted or returned", body = RequestDetail),
+        (status = 200, description = "Answer accepted or returned", body = AuditRequestDetail),
         (status = 400, description = "A return without a reason, or an invalid reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
@@ -1280,13 +1280,13 @@ pub async fn decide_answer(
     State(state): State<AppState>,
     Path((id, request_id, answer_id)): Path<(String, String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<DecideAnswer>, JsonRejection>,
-) -> Result<Json<RequestDetail>, AppError> {
+    payload: Result<Json<DecideAuditRequestAnswer>, JsonRejection>,
+) -> Result<Json<AuditRequestDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
     let reason = match (input.decision, input.reason.as_deref().map(str::trim)) {
-        (AnswerDecision::Returned, None | Some("")) => return Err(invalid()),
+        (AuditAnswerDecision::Returned, None | Some("")) => return Err(invalid()),
         (_, None | Some("")) => None,
         (_, Some(reason)) => Some(message(reason)?),
     };
@@ -1305,7 +1305,7 @@ pub async fn decide_answer(
     .await
     .map_err(errors::database_unavailable)?;
     match row {
-        Some((Some(_), None)) if current == RequestState::Submitted => {}
+        Some((Some(_), None)) if current == AuditRequestState::Submitted => {}
         Some((Some(_), _)) => return Err(conflict(ErrorCode::AuditRequestClosed)),
         _ => return Err(not_found()),
     }
@@ -1318,8 +1318,8 @@ pub async fn decide_answer(
     .bind(&member.workspace_id)
     .bind(answer)
     .bind(match input.decision {
-        AnswerDecision::Accepted => "accepted",
-        AnswerDecision::Returned => "returned",
+        AuditAnswerDecision::Accepted => "accepted",
+        AuditAnswerDecision::Returned => "returned",
     })
     .bind(&reason)
     .bind(&member.member_id)
@@ -1327,8 +1327,8 @@ pub async fn decide_answer(
     .await
     .map_err(errors::database_input)?;
     let (state, kind) = match input.decision {
-        AnswerDecision::Accepted => (RequestState::Accepted, "audit_request_accepted"),
-        AnswerDecision::Returned => (RequestState::Returned, "audit_request_returned"),
+        AuditAnswerDecision::Accepted => (AuditRequestState::Accepted, "audit_request_accepted"),
+        AuditAnswerDecision::Returned => (AuditRequestState::Returned, "audit_request_returned"),
     };
     set_state(&mut tx, &member, request, state).await?;
     let request_key = request.to_string();
@@ -1347,9 +1347,9 @@ pub async fn decide_answer(
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/withdraw", operation_id = "withdrawAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
-    request_body = ActorOnly,
+    request_body = AuditRequestActor,
     responses(
-        (status = 200, description = "Request withdrawn", body = RequestDetail),
+        (status = 200, description = "Request withdrawn", body = AuditRequestDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Actor binding refused", body = ApiError),
         (status = 404, description = "Engagement or request unavailable in this scope", body = ApiError),
@@ -1360,8 +1360,8 @@ pub async fn withdraw(
     State(state): State<AppState>,
     Path((id, request_id)): Path<(String, String)>,
     headers: HeaderMap,
-    payload: Result<Json<ActorOnly>, JsonRejection>,
-) -> Result<Json<RequestDetail>, AppError> {
+    payload: Result<Json<AuditRequestActor>, JsonRejection>,
+) -> Result<Json<AuditRequestDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
@@ -1381,7 +1381,7 @@ pub async fn withdraw(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    set_state(&mut tx, &member, request, RequestState::Withdrawn).await?;
+    set_state(&mut tx, &member, request, AuditRequestState::Withdrawn).await?;
     let request_key = request.to_string();
     event(
         &mut tx,
