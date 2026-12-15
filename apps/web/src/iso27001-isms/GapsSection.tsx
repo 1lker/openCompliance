@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -22,6 +22,7 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   ContentStack,
+  EmptyState,
   FilterBar,
   InlineFact,
   InlineFacts,
@@ -214,18 +215,19 @@ export default function GapsSection({
     return (
       <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
         <EmptyState
-          isCompact
-          headingLevel={2}
-          title="Statement of Applicability needed"
-          description="Create a Statement of Applicability to evaluate Annex A controls and track ISMS gaps."
-          actions={(
+          variant="first-use"
+          placement="region"
+          hint="Create a Statement of Applicability to evaluate Annex A controls and track ISMS gaps."
+          action={(
             <Button
               label="Open Statement of Applicability"
               variant="primary"
               onClick={() => onNavigate({ section: "soa" })}
             />
           )}
-        />
+        >
+          Statement of Applicability needed
+        </EmptyState>
       </ContentStack>
     );
   }
@@ -275,7 +277,7 @@ export default function GapsSection({
         narrowColumns={narrowColumns}
         isOneColumnList
         emptyState={hasFilters ? (
-          <EmptyState
+          <AstryxEmptyState
             isCompact
             headingLevel={3}
             title="No gaps match the current filter"
@@ -293,11 +295,12 @@ export default function GapsSection({
           />
         ) : (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No open ISMS gaps found"
-            description="Applicable Annex A controls, risk treatments, acceptances, and treatment plan items have no open gaps right now."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Applicable Annex A controls, risk treatments, acceptances, and treatment plan items have no open gaps right now."
+          >
+            No open ISMS gaps found
+          </EmptyState>
         )}
       />
 

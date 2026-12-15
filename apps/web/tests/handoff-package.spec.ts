@@ -132,7 +132,7 @@ test("shows NotSetUp without Export package, Signing key, or empty Past exports 
   await expect(panel.getByRole("button", { name: "Export package" })).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Signing key" })).toHaveCount(0);
   await expect(panel.getByRole("heading", { name: "Past exports" })).toHaveCount(0);
-  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toHaveCount(0);
+  await expect(panel.getByText("No package exported yet", { exact: true })).toHaveCount(0);
   expect(exports).toBe(0);
   await expectAccessible(page);
 });

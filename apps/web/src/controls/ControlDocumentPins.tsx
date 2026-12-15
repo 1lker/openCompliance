@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,6 +10,7 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
+  EmptyState,
   Facts,
   InlineFacts,
   InlineRow,
@@ -225,11 +225,12 @@ export default function ControlDocumentPins({
         </Rows>
       ) : page && (
         <EmptyState
-          isCompact
-          headingLevel={subsectionLevel}
-          title="No pinned documents"
-          description="Pin a version from Evidence documents to keep it with this control."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Pin a version from Evidence documents to keep it with this control."
+        >
+          No pinned documents
+        </EmptyState>
       )}
       <RecordPages label="Pinned document pages" page={list.page} hasMore={list.hasMore}
         isDisabled={listBusy} onChange={list.goTo}

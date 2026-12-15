@@ -1398,7 +1398,7 @@ test("a risk moves from Open to Closed after Close and back after Reopen", async
   await expect(peek.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
+  await expect(page.getByText("No closed risks", { exact: true })).toBeVisible();
   await lists.getByRole("link", { name: "Open", exact: true }).click();
   await expect(row).toBeVisible();
 });
@@ -1484,7 +1484,7 @@ test("reconciles filtered register caches after create and reassessment without 
   // 1. On the Closed list (0 rows), create a new open risk -> must NOT inject into the Closed list.
   const lists = page.getByRole("navigation", { name: "Risk lists", exact: true });
   await lists.getByRole("link", { name: "Closed", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
+  await expect(page.getByText("No closed risks", { exact: true })).toBeVisible();
 
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Newly opened API timeout");
@@ -1503,7 +1503,7 @@ test("reconciles filtered register caches after create and reassessment without 
   // The Open list refetches its cached page and shows the newly created risk, while the Closed list stays empty.
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");
   await lists.getByRole("link", { name: "Closed", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
+  await expect(page.getByText("No closed risks", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
   await lists.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");

@@ -149,7 +149,7 @@ test("an empty list places Add domain in the empty state and lists the domain as
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   await open(page, empty, writes);
   const domainsRegion = page.getByRole("region", { name: "Domains", exact: true });
-  await expect(domainsRegion.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(domainsRegion.getByText("No email domains yet", { exact: true })).toBeVisible();
   await expect(domainsRegion.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(1);
   await expectAccessible(page);
@@ -188,7 +188,7 @@ test("runs again, edits the schedule from the header menu and removes a domain",
   await page.getByRole("button", { name: "Actions for northwind.example" }).click();
   await page.getByRole("menuitem", { name: "Remove domain" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByRole("heading", { name: "No email domains yet" })).toBeVisible();
+  await expect(page.getByText("No email domains yet", { exact: true })).toBeVisible();
   await expect(pageHeader(page).getByRole("button", { name: "Email domains actions" })).toHaveCount(0);
   expect(writes.map(({ method, path: url }) => `${method} ${url}`)).toEqual([
     "POST /api/email-domains/run", "PUT /api/email-domains/schedule", "DELETE /api/email-domains/northwind.example",

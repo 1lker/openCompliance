@@ -187,7 +187,7 @@ test.describe("each role starts on its own work", () => {
     await page.goto("/evidence");
     await expect(page.getByRole("heading", { level: 1, name: "Evidence" })).toBeVisible();
     const emptyMain = page.getByRole("main");
-    await expect(emptyMain.getByRole("heading", { level: 2, name: "No checks yet" })).toBeVisible();
+    await expect(emptyMain.getByText("No checks yet", { exact: true })).toBeVisible();
     await expect(emptyMain.getByRole("button")).toHaveCount(0);
     await expect(emptyMain.getByRole("link")).toHaveCount(0);
     const navigation = await openNavigation(page);
@@ -458,7 +458,7 @@ test.describe("empty start screens", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
     const main = page.getByRole("main");
     await expect(main.getByRole("alert")).toHaveCount(0);
-    await expect(main.getByRole("heading", { level: 2, name: "No assigned policies", exact: true })).toBeVisible();
+    await expect(main.getByText("No assigned policies", { exact: true })).toBeVisible();
     // My work's empty state leads here, so this one leads nowhere back.
     await expect(main.locator('a[href="/my-work"]')).toHaveCount(0);
   });

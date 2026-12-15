@@ -501,7 +501,7 @@ test("a link to the review opens it without a result, and a workspace with every
 
   await page.goto("/controls?starter=frameworks");
   await drawer.getByRole("button", { name: "Continue" }).click();
-  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
+  await expect(drawer.getByText("Nothing left to add", { exact: true })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Continue" })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);

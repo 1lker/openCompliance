@@ -96,14 +96,14 @@ test("treatment plan items page by number, count the risk's active items, and pa
   await expect(earlier).toContainText(droppedD.title);
   await expect(section.getByText(first.title, { exact: true })).toHaveCount(0);
   await expect(count).toHaveText(/\D3$/);
-  await expect(section.getByRole("heading", { name: "No treatment plan items yet" })).toHaveCount(0);
-  await expect(section.getByRole("heading", { name: "No active treatment plan items on this page" })).toBeVisible();
+  await expect(section.getByText("No treatment plan items yet", { exact: true })).toHaveCount(0);
+  await expect(section.getByText("No active treatment plan items on this page", { exact: true })).toBeVisible();
   expect(await follows(earlier, pager)).toBe(true);
 
   await next.click();
   await expect(section.getByText(last.title, { exact: true })).toBeVisible();
   await expect(earlier).toHaveCount(0);
-  await expect(section.getByRole("heading", { name: "No active treatment plan items on this page" })).toHaveCount(0);
+  await expect(section.getByText("No active treatment plan items on this page", { exact: true })).toHaveCount(0);
   await expect(next).toBeDisabled();
 
   await previous.click();

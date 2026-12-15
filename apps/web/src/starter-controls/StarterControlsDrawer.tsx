@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,7 +19,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -541,13 +540,21 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <ContentStack>
           {offered.length === 0 ? (
             entryId === undefined ? (
-              <EmptyState headingLevel={3} title="Nothing left to add"
-                description={hasUnchosenFrameworks
+              <EmptyState
+                variant="first-use"
+                hint={hasUnchosenFrameworks
                   ? "Choose another framework to add more controls, or close."
-                  : "All starter controls for these frameworks are already in this workspace."} />
+                  : "All starter controls for these frameworks are already in this workspace."}
+              >
+                Nothing left to add
+              </EmptyState>
             ) : (
-              <EmptyState headingLevel={3} title="No longer offered"
-                description="This starter control was added since the page loaded, or its framework is no longer chosen. Close this to see the current list." />
+              <EmptyState
+                variant="first-use"
+                hint="This starter control was added since the page loaded, or its framework is no longer chosen. Close this to see the current list."
+              >
+                No longer offered
+              </EmptyState>
             )
           ) : (
             <>

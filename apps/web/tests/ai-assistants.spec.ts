@@ -51,13 +51,13 @@ async function mockAssistant(page: Page, access: WorkspaceAccess = operator, ini
 test("an administrator turns on the MCP server, creates a token once and revokes it", async ({ page }) => {
   const writes = await mockAssistant(page);
   await page.goto("/settings/ai-assistants");
-  await expect(page.getByRole("heading", { name: "AI assistant access is off" })).toBeVisible();
+  await expect(page.getByText("AI assistant access is off", { exact: true })).toBeVisible();
   await expect(page.getByText("Server address", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Turn on", exact: true }).click();
   await expect(page.getByText("Server address", { exact: true })).toBeVisible();
   await expect(page.getByText(/\/api\/v1\/mcp/).first()).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No tokens yet" })).toBeVisible();
+  await expect(page.getByText("No tokens yet", { exact: true })).toBeVisible();
   expect(writes[0]).toEqual({ method: "PUT", path: "/api/ai-assistant", body: { enabled: true } });
 
   await page.getByRole("button", { name: "Create token", exact: true }).first().click();

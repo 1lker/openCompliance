@@ -442,7 +442,7 @@ test("evidence retention page starts unset, saves rules, previews held vs eligib
       reason: "Quarterly retention cleanup",
     },
   ]);
-  await expect(page.getByRole("heading", { name: "No records eligible for deletion" })).toBeVisible();
+  await expect(page.getByText("No records eligible for deletion", { exact: true })).toBeVisible();
 
   await retentionTab(page, "Deletion log").click();
   await expect(page).toHaveURL(/\/settings\/evidence-retention\?tab=tombstones/);

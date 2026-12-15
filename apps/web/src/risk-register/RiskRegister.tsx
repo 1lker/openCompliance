@@ -1,6 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
@@ -21,7 +21,17 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, FilterBar, Page, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs, NarrowFilters } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  FilterBar,
+  NarrowFilters,
+  Page,
+  RecordPages,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+  ViewTabs,
+} from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -871,7 +881,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         <ContentStack>
           {records.page && (
             isFiltered ? (
-              <EmptyState
+              <AstryxEmptyState
                 title="No risks match"
                 headingLevel={2}
                 description="Change the search or filters to see more risks."
@@ -879,23 +889,25 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
               />
             ) : list === "closed" ? (
               <EmptyState
-                title="No closed risks"
-                headingLevel={2}
-                description="A risk appears here once it is closed, with who closed it and why."
-              />
+                variant="first-use"
+                hint="A risk appears here once it is closed, with who closed it and why."
+              >
+                No closed risks
+              </EmptyState>
             ) : (
               <EmptyState
-                title={canManage ? "No open risks" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
-                headingLevel={2}
-                description={canManage
+                variant="first-use"
+                hint={canManage
                   ? "Start from common risks for access, change, vendors, availability, data and people, or add your own with its owner, likelihood, impact and treatment."
                   : canDecideAcceptance
                     ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
                     : "Risks where you are named as the risk owner appear here."}
-                actions={canManage
+                action={canManage
                   ? <Button label="Add common risks" variant="secondary" onClick={(event) => { event.currentTarget.focus(); setStarterOpen(true); }} />
                   : undefined}
-              />
+              >
+                {canManage ? "No open risks" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
+              </EmptyState>
             )
           )}
           {pageActions}

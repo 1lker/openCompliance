@@ -166,7 +166,7 @@ test("discards a revoked same-identity grant and ignores an older retained respo
     await expect(detail).toContainText("<custody-text>");
     live = false;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(page.getByRole("heading", { name: "No assigned policies" })).toBeVisible();
+    await expect(page.getByText("No assigned policies", { exact: true })).toBeVisible();
   } finally {
     held.release();
     await finished.promise;
@@ -545,7 +545,7 @@ test("allows any authenticated workspace role on assigned policies and rejects d
   for (const role of ["operator", "reviewer", "tester"] as const) {
     access = { ...operator, role };
     await page.goto(assignedView);
-    await expect(page.getByRole("heading", { name: "No assigned policies", exact: true })).toBeVisible();
+    await expect(page.getByText("No assigned policies", { exact: true })).toBeVisible();
   }
   expect(reads).toBe(3);
 });

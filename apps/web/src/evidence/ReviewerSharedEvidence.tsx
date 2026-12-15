@@ -1,4 +1,4 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,6 +44,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
   ContentStack,
+  EmptyState,
   InlineFacts,
   ListRow,
   Page,
@@ -409,7 +410,7 @@ export default function ReviewerSharedEvidence({
     if (requestedCheckId) {
       return (
         <Page type="register" notice={partialFailureNotice}>
-          <EmptyState
+          <AstryxEmptyState
             title="Check unavailable"
             description="This check could not be found in your open audit engagements."
             headingLevel={2}
@@ -421,10 +422,11 @@ export default function ReviewerSharedEvidence({
     return (
       <Page type="register" notice={partialFailureNotice}>
         <EmptyState
-          title="No checks yet"
-          description="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
-          headingLevel={2}
-        />
+          variant="first-use"
+          hint="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
+        >
+          No checks yet
+        </EmptyState>
       </Page>
     );
   }
@@ -481,7 +483,7 @@ export default function ReviewerSharedEvidence({
   );
 
   const detailPane = missingRequestedCheck ? (
-    <EmptyState
+    <AstryxEmptyState
       title="Check unavailable"
       description="This check is not shared in your open audit engagements."
       headingLevel={2}

@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +9,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -229,8 +228,13 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
           <PageFailure kind="load" title="Could not load the test results" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <EmptyState isCompact headingLevel={3} title="GitHub connection required"
-            description="Configure a GitHub App installation on this server to test its repositories." />
+          <EmptyState
+            variant="first-use"
+            placement="region"
+            hint="Configure a GitHub App installation on this server to test its repositories."
+          >
+            GitHub connection required
+          </EmptyState>
         )}
         {report && report.missingPermissions.length > 0 && (
           <PermissionsBanner report={report} missing={report.missingPermissions} />
@@ -240,8 +244,13 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             <RepositoryTests repositories={report.repositories} onOpen={(item) => setOpen(item.targetId)} />
           )
           : (
-            <EmptyState isCompact headingLevel={3} title="No repository selected"
-              description="Select repositories above. Their settings are tested on the next scheduled collection or when you run the tests." />
+            <EmptyState
+              variant="first-use"
+              placement="region"
+              hint="Select repositories above. Their settings are tested on the next scheduled collection or when you run the tests."
+            >
+              No repository selected
+            </EmptyState>
           ))}
       </Region>
       {report && (

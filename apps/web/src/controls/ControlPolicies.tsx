@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +12,7 @@ import { isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
-import { ListRow, PageFailure, Region, Rows } from "../ui/layout";
+import { EmptyState, ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -148,13 +147,14 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
       )}
       {links.data && current.length === 0 && (
         <EmptyState
-          isCompact
-          headingLevel={subsectionLevel}
-          title="No policies linked"
-          description={canManage
+          variant="first-use"
+          placement="region"
+          hint={canManage
             ? "Link a policy that supports this control."
             : "No policies are linked to this control."}
-        />
+        >
+          No policies linked
+        </EmptyState>
       )}
       {current.length > 0 && (
         <Rows aria-label="Linked policies">

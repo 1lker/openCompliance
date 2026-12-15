@@ -632,7 +632,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Back to findings", exact: true }).click();
   releaseRevokedList();
-  await expect(page.getByRole("heading", { name: "No assigned findings", exact: true })).toBeVisible();
+  await expect(page.getByText("No assigned findings", { exact: true })).toBeVisible();
 });
 
 test("keeps previous tester assignments hidden until the scoped findings list refreshes on navigation", async ({ page }) => {
@@ -799,7 +799,7 @@ test("settles operator Browser Back from a finding peek and restores tester focu
   testerFindings = [];
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2, name: "No assigned findings" })).toBeVisible();
+  await expect(page.getByText("No assigned findings", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 

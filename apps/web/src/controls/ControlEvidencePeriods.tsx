@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -10,7 +9,16 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, InlineFacts, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import {
+  Actions,
+  EmptyState,
+  InlineFacts,
+  PageFailure,
+  Region,
+  RegisterTable,
+  RowHoverActions,
+  TightStack,
+} from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -266,11 +274,12 @@ export default function ControlEvidencePeriods({
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <EmptyState
-          isCompact
-          headingLevel={subsectionLevel}
-          title="No evidence schedule"
-          description={`Edit the control and choose ${evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.`}
-        />
+          variant="first-use"
+          placement="region"
+          hint={`Edit the control and choose ${evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.`}
+        >
+          No evidence schedule
+        </EmptyState>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (
         <RegisterTable

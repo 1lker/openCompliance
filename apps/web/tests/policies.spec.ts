@@ -142,7 +142,7 @@ async function open(page: Page, title: string = draft.title) {
 
 test("the register hides search when empty and shows state, owner display name, overdue review and search when populated", async ({ page }) => {
   const { setPolicies } = await fixture(page, []);
-  await expect(page.getByRole("heading", { name: "No policies yet", level: 2 })).toBeVisible();
+  await expect(page.getByText("No policies yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
   await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveCount(0);
 

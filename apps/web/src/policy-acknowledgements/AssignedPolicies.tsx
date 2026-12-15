@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +9,19 @@ import { parsePageParam } from "../shared/pageParam";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, Page, PageFailure, RecordPages, Rows, TableRowButton, TightStack } from "../ui/layout";
+import {
+  Actions,
+  ContentStack,
+  EmptyState,
+  Facts,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RecordPages,
+  Rows,
+  TableRowButton,
+  TightStack,
+} from "../ui/layout";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -274,10 +285,11 @@ export default function AssignedPolicies({
             </Rows>
           ) : (
             <EmptyState
-              title="No assigned policies"
-              headingLevel={2}
-              description="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
-            />
+              variant="first-use"
+              hint="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
+            >
+              No assigned policies
+            </EmptyState>
           )}
           <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
             isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}

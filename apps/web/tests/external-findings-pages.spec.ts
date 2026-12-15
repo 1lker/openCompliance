@@ -858,14 +858,14 @@ test("search and status filters query the server across pages so a page-2 match 
   await unfilteredSeen;
   await expect(searchBox).toBeVisible();
   await expect(searchBox).toBeFocused();
-  await expect(page.getByRole("heading", { name: "No external findings yet", exact: true })).toHaveCount(0);
+  await expect(page.getByText("No external findings yet", { exact: true })).toHaveCount(0);
 
   holdUnfiltered = false;
   releaseUnfiltered();
   const retryButton = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retryButton).toBeVisible();
   await expect(searchBox).toBeVisible();
-  await expect(page.getByRole("heading", { name: "No external findings yet", exact: true })).toHaveCount(0);
+  await expect(page.getByText("No external findings yet", { exact: true })).toHaveCount(0);
 
   await retryButton.click();
   await expect(retryButton).toHaveCount(0);

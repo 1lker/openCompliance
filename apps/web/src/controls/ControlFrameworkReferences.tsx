@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,7 +15,20 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Region, RequirementCode, Rows, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  Facts,
+  InlineFacts,
+  InlineRow,
+  ListRow,
+  PageFailure,
+  RecordPages,
+  Region,
+  RequirementCode,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -405,13 +417,14 @@ export default function ControlFrameworkReferences({
         </ContentStack>
       ) : mapped.state.status === "ready" && (
         <EmptyState
-          isCompact
-          headingLevel={subsectionLevel}
-          title="No requirements mapped"
-          description={canManage
+          variant="first-use"
+          placement="region"
+          hint={canManage
             ? "Map requirements from your active frameworks."
             : "No active framework requirements are mapped to this control."}
-        />
+        >
+          No requirements mapped
+        </EmptyState>
       )}
       {showExternalSection && (
         <Region

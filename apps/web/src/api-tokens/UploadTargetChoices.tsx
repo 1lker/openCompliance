@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -8,7 +7,7 @@ import { ControlScopeError } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { PageFailure } from "../ui/layout";
+import { EmptyState, PageFailure } from "../ui/layout";
 import { SearchPicker, type SearchAnswer, type SearchPickerWords } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { apiTokenUploadTargetKeys, type UploadTargetKind } from "./queries";
@@ -135,7 +134,7 @@ export function UploadTargetChoices<T>({ access, label, description, subject, em
     return (
       <>
         {refreshError}
-        <EmptyState isCompact headingLevel={3} title={emptyTitle} description={emptyDescription} />
+        <EmptyState variant="first-use" placement="region" hint={emptyDescription}>{emptyTitle}</EmptyState>
       </>
     );
   }

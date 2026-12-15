@@ -670,7 +670,7 @@ test("reloads settings tests immediately after selecting the first repository", 
   const testsRegion = page.getByRole("region", { name: "Repository settings tests" });
   const repositoriesFact = page.locator("dt", { hasText: /^Repositories$/ }).first().locator("xpath=following-sibling::dd[1]");
 
-  await expect(testsRegion.getByRole("heading", { name: "No repository selected" })).toBeVisible();
+  await expect(testsRegion.getByText("No repository selected", { exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Run now" })).toBeDisabled();
   await expect(testsRegion.getByRole("button", { name: "Run tests" })).toBeDisabled();
 
@@ -688,7 +688,7 @@ test("reloads settings tests immediately after selecting the first repository", 
   await expect(header.getByRole("button", { name: "Run now" })).toBeEnabled();
   await expect(testsRegion.getByRole("button", { name: "Run tests" })).toBeEnabled();
   await expect(testsRegion.getByText("example/sandbox")).toBeVisible();
-  await expect(testsRegion.getByRole("heading", { name: "No repository selected" })).toHaveCount(0);
+  await expect(testsRegion.getByText("No repository selected", { exact: true })).toHaveCount(0);
 });
 
 test("keeps the loaded page and typed capture input with a refresh notice when background revalidation fails, and recovers on Retry", async ({ page }) => {

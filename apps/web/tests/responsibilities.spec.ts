@@ -99,7 +99,7 @@ test("naming a holder, handing over, moving open items and the dated history", {
   await page.goto("/settings/responsibilities");
   const register = page.getByRole("table", { name: "Program responsibilities" });
   await expect(register.getByRole("row")).toHaveCount(6);
-  await expect(page.getByRole("heading", { name: "No changes yet" })).toBeVisible();
+  await expect(page.getByText("No changes yet", { exact: true })).toBeVisible();
 
   // Naming the first holder asks nothing more: nobody held it before.
   await chooseHolder(page, "Infrastructure", "No holder", "Ivan Infra");

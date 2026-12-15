@@ -272,7 +272,7 @@ test("handles connection-required 404, retries a failed listing read, and keeps 
   await openPage(page);
 
   const repositories = repositoriesRegion(page);
-  await expect(repositories.getByRole("heading", { name: "GitHub connection required" })).toBeVisible();
+  await expect(repositories.getByText("GitHub connection required", { exact: true })).toBeVisible();
   await expect(repositories).not.toContainText(/deployment/i);
   await expect(repositories.getByRole("button", { name: "Verify repositories" })).toBeDisabled();
 

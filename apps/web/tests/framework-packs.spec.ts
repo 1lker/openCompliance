@@ -730,7 +730,7 @@ test("readiness and missing lists render policy gap states, unknown fallbacks, s
   await excludedItem.click();
   await expect(a59Row).toContainText("Not counted");
   await readiness.getByRole("link", { name: "Checks passing: 0 of 0", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Checks not passing" }).getByRole("heading", { name: "Nothing to count yet" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Checks not passing" }).getByText("Nothing to count yet", { exact: true })).toBeVisible();
 
   // Scenario 3: Due-soon requirement counts as met with due-soon count and hides Requirements not met when notMet === 0.
   const dueSoonView = judgedGaps();
