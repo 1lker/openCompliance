@@ -84,14 +84,13 @@ function failedChecks(device: PostureDevice): string[] {
     .map((check) => check.key === "diskEncrypted" ? check.unmet : `${check.label} ${check.unmet.toLowerCase()}`);
 }
 
-/** The one mark worth noticing at the end of a device's title line: what it fails, or that it meets every check. */
+/** The one mark worth noticing at the end of a device's title line: what it fails; nothing when it fails nothing. */
 export function DeviceStandingMark({ device }: { device: PostureDevice }) {
   if (device.standing === "attention") {
     const [first, ...rest] = failedChecks(device);
     return <StatusMark form="attention" label={first ?? "Needs attention"}
       detail={rest.length > 0 ? `${rest.length} more` : undefined} />;
   }
-  if (device.standing === "meets") return <StatusMark form="done" label="Meets checks" />;
   return null;
 }
 
@@ -179,7 +178,6 @@ export default function DeviceList({
           aria-label="Devices summary"
           items={[
             { id: "attention", label: <Text color="secondary">Needs attention</Text>, count: data.summary.attention, ...showStanding("attention") },
-            { id: "meets", label: <Text color="secondary">Meets checks</Text>, count: data.summary.meets, ...showStanding("meets") },
             { id: "not_reported", label: <Text color="secondary">Nothing reported</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
             { id: "unassigned", label: <Text color="secondary">No person</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
           ]}
@@ -192,7 +190,7 @@ export default function DeviceList({
         <TextInput
           label="Search devices"
           isLabelHidden
-          placeholder="Search by device, serial, OS or person"
+          placeholder="Search devices"
           type="search"
           enterKeyHint="search"
           value={searchBox.draft}
