@@ -114,7 +114,7 @@ test("framework register identifies official vs Open Compliance identifiers and 
   expect(files.some((file) => file.framework === assigned)).toBe(true);
   await mockSession(page);
   await mockShipped(page, files, []);
-  await page.goto("/?view=frameworks");
+  await page.goto("/frameworks?tab=available");
   await expect(page.getByRole("status").filter({ hasText: `${files.length} frameworks` })).toBeVisible();
 
   for (const file of files) {
@@ -174,7 +174,7 @@ test("activates shipped packs with mappable parents and assigned identifiers and
     const mappable = file.requirements.filter((item) => !isSection(file, item));
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
 
-    await page.goto("/?view=frameworks");
+    await page.goto("/frameworks?tab=available");
     await page.getByRole("button", { name: `Actions for ${file.name}`, exact: true }).click();
     await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
     await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: `Activate ${file.name}` }).click();

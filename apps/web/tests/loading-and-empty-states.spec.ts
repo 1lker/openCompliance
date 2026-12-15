@@ -1294,7 +1294,7 @@ test(
     policiesRelease.resolve();
     await expect(main.getByRole("table", { name: "Policies" })).toBeVisible();
 
-    await page.goto("/frameworks");
+    await page.goto("/frameworks?tab=available");
     await packsRequested.promise;
     await expect(main.getByRole("status", { name: "Loading frameworks" })).toBeAttached();
     await expect(main.locator('[aria-busy="true"]').first()).toBeVisible();
@@ -1359,7 +1359,7 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
   await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
 
-  await page.goto("/frameworks");
+  await page.goto("/frameworks?tab=available");
   await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
   await page.getByLabel("Search frameworks").fill("no-matching-framework");
   const frameworksEmptyHeading = page.getByRole("heading", { name: "No frameworks match" });

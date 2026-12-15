@@ -241,6 +241,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await mockPackRoutes(page, state);
 
   await page.goto("/?view=frameworks");
+  await page.getByRole("link", { name: "Available", exact: true }).click();
   await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
@@ -826,10 +827,15 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
   const rowOf = (name: string) => table.getByRole("row").filter({ hasText: name });
   await expect(rowOf(activePartial.name)).toContainText("4 of 10 have a control");
+  await expect(rowOf(activeEmpty.name)).toContainText("0 requirements");
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(2);
+  await expect(rowOf(inactiveUnmapped.name)).toHaveCount(0);
+  await page.getByRole("link", { name: "Available", exact: true }).click();
+  await expect(rowOf(activePartial.name)).toHaveCount(0);
   await expect(rowOf(inactiveUnmapped.name)).toContainText(`${inactiveUnmapped.requirementCount} requirements`);
   await expect(rowOf(inactivePreserved.name)).toContainText("3 of 41 have a control");
-  await expect(rowOf(activeEmpty.name)).toContainText("0 requirements");
-  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(4);
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(2);
+  await page.getByRole("link", { name: "Active", exact: true }).click();
   await table.getByRole("link", { name: activePartial.name, exact: true }).click();
   const peek = page.getByRole("dialog", { name: activePartial.name, exact: true });
   await expect(peek).toContainText("4 of 10 have a control");
@@ -863,27 +869,38 @@ test("on a phone an active framework's row opens its page, and one that is not a
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/frameworks");
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
+  await page.getByRole("link", { name: "Available", exact: true }).click();
   await table.getByRole("link", { name: iso.name, exact: true }).click();
   await expect(page.getByRole("dialog", { name: iso.name, exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Active", exact: true }).click();
   await table.getByRole("link", { name: custom.name, exact: true }).click();
   await expect(page).toHaveURL(/[?&]pack=custom%2Fnorthwind-vendor-security%2F2026/);
 });
 
-test("lists frameworks as a register with search, a status filter and a result count, and says so when the workspace refuses it", async ({ page }) => {
+test("the framework tabs separate active and available rows and retain search on reload", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Framework status" }).click();
-  await page.getByRole("option", { name: "Active", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Frameworks sections" });
+  await expect(tabs.getByRole("link", { name: "Active", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: gdpr.name, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeAttached();
-  await page.getByRole("button", { name: "Clear Framework status" }).click();
+  const available = tabs.getByRole("link", { name: "Available", exact: true });
+  await available.focus();
+  await page.keyboard.press("Enter");
+  await expect(available).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: custom.name, exact: true })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("gdpr");
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
+  await expect(page).toHaveURL(/tab=available.*q=gdpr/);
+  await page.reload();
+  await expect(available).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("textbox", { name: "Search frameworks" })).toHaveValue("gdpr");
+  await expect(page.getByRole("link", { name: gdpr.name, exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("nothing like this");
   await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
@@ -1462,7 +1479,7 @@ test("a failed activation stays in the confirmation, Try again sends the same re
     if (status) return route.fulfill({ status, json: { error: errors[status] } });
     return route.fulfill({ json: { access: operator, pack: { ...iso, active: true } } });
   });
-  await page.goto("/?view=frameworks");
+  await page.goto("/frameworks?tab=available");
   await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
@@ -1483,7 +1500,7 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   // A 403 closes the confirmation and hands the refusal to the workspace; a 401 closes it and asks to sign in.
   for (const [status, heading] of [[403, /^View unavailable$/], [401, /^Sign in/i]] as const) {
     refuse = status;
-    await page.goto("/?view=frameworks");
+    await page.goto("/frameworks?tab=available");
     await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
     await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
@@ -1502,7 +1519,7 @@ test("an activation or deactivation answered 404 closes its confirmation and mar
     writes.push(route.request().url());
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-  await page.goto("/?view=frameworks");
+  await page.goto("/frameworks?tab=available");
   const region = page.getByRole("region", { name: "All frameworks" });
 
   await region.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
@@ -1515,6 +1532,7 @@ test("an activation or deactivation answered 404 closes its confirmation and mar
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(refresh).toContainText("Workspace data could not be refreshed");
 
+  await page.getByRole("link", { name: "Active", exact: true }).click();
   await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
   await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
   await page.getByRole("alertdialog", { name: `Deactivate ${custom.name}?` })
@@ -1592,7 +1610,8 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   await expect(confirm).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
-  await expect(region.getByRole("row").filter({ hasText: custom.name })).toContainText("Not active");
+  await expect(region.getByRole("row").filter({ hasText: custom.name })).toHaveCount(0);
+  await expect(region.getByRole("heading", { name: "No active frameworks" })).toBeVisible();
 
   // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
@@ -3002,7 +3021,7 @@ test("previews an inactive framework's requirements without activating it", asyn
     });
   });
 
-  await page.goto("/frameworks");
+  await page.goto("/frameworks?state=inactive");
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
   const soc2Row = table.getByRole("row").filter({ hasText: soc2.name });
   await expect(soc2Row).toContainText("Not active");
@@ -3086,9 +3105,8 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   expect(sessionReads).toBe(baselineSessions);
 
   // Filtering and clearing filters keep the catalog mounted without re-verifying /api/session.
-  await page.getByRole("combobox", { name: "Framework status" }).click();
-  await page.getByRole("option", { name: "Not active", exact: true }).click();
-  await expect(page).toHaveURL(/state=inactive/);
+  await page.getByRole("link", { name: "Available", exact: true }).click();
+  await expect(page).toHaveURL(/tab=available.*q=soc/);
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted");
   expect(sessionReads).toBe(baselineSessions);
 
@@ -3113,7 +3131,7 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   await page.goBack();
   await expect(page).toHaveURL(/pack=shipped%2Fmissing-pack%2F2026/);
   await page.goForward();
-  await expect(page).toHaveURL(/\/frameworks$/);
+  await expect(page).toHaveURL(/\/frameworks\?tab=available$/);
   await expect(table).toBeVisible();
   await table.evaluate((el) => { el.dataset.mountToken = "frameworks-catalog-mounted-2"; });
 
@@ -3126,6 +3144,7 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
   await expect(confirm).toBeHidden();
   await expect(peek).toBeHidden();
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted-2");
+  await expect(table.getByRole("link", { name: soc2.name, exact: true })).toHaveCount(0);
   await expect(notifications(page).getByText(`${soc2.name} activated.`)).toBeVisible();
   await expect(notifications(page).getByRole("link", { name: "View", exact: true })).toHaveAttribute(
     "href",

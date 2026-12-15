@@ -341,6 +341,7 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
   const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
+  await page.getByRole("link", { name: "Available", exact: true }).click();
   await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
   await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
   const activateDialog = page.getByRole("alertdialog");
@@ -353,6 +354,7 @@ test("live operator rail renders 16 items with Settings pinned above the account
   expect(activeLabels).toHaveLength(17);
 
   // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 16 items) without reload.
+  await page.getByRole("link", { name: "Active", exact: true }).click();
   await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
   await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
   const deactivateDialog = page.getByRole("alertdialog");
