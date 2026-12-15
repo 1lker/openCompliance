@@ -113,7 +113,7 @@ export function FindingsTable({
                 ]}
               />
             )}
-            <WrittenText type="supporting" color="secondary">{findingReasonText(item)}</WrittenText>
+            <WrittenText color="secondary">{findingReasonText(item)}</WrittenText>
           </ItemLines>
         );
       },

@@ -397,7 +397,7 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
     <Collapsible defaultIsOpen={false} trigger={<Text as="span" type="supporting">Details</Text>}>
       <TightStack>
         {lines.map(({ key, label, value }) => (
-          <WrittenText key={key} type="supporting" color="secondary">
+          <WrittenText key={key} color="secondary">
             {label}: {value}
           </WrittenText>
         ))}
@@ -494,14 +494,14 @@ function DueDateChangeDetails({
         <InlineRow>
           <ActivityId label="Control" value={missingControlId} missingRecord />
           {event.controlRevision !== null && (
-            <WrittenText type="supporting" color="secondary">
+            <WrittenText color="secondary">
               {numberedIdContent("controlRevision", "Revision", String(event.controlRevision))}
             </WrittenText>
           )}
         </InlineRow>
       )}
       {event.dueChangeReason !== null && (
-        <WrittenText type="supporting" color="secondary"><bdi>{event.dueChangeReason}</bdi></WrittenText>
+        <WrittenText color="secondary"><bdi>{event.dueChangeReason}</bdi></WrittenText>
       )}
     </TightStack>
   );
@@ -571,7 +571,7 @@ function ScopeFirstDayChangeDetails({
         <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
       )}
       {hasDates && (
-        <WrittenText type="supporting" color="secondary">
+        <WrittenText color="secondary">
           In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
           <DateText value={event.inScopeFrom!} />
         </WrittenText>
@@ -928,7 +928,7 @@ export function ActivityRecordDetails({
         <ActivityNamedTarget key={`${target.label}-${index}`} target={target} omitLinkHref={omitLinkHref} />
       ))}
       {feedbackItemTitle !== null && (
-        <WrittenText type="supporting" color="secondary"><bdi>{feedbackItemTitle}</bdi></WrittenText>
+        <WrittenText color="secondary"><bdi>{feedbackItemTitle}</bdi></WrittenText>
       )}
       <TimedRosterDetails fields={oktaRoster} />
       <TimedRosterDetails fields={entraRoster} />
@@ -952,7 +952,7 @@ export function ActivityRecordDetails({
         />
       )}
       {event.exceptionReasonCode !== null && (
-        <WrittenText type="supporting" color="secondary">
+        <WrittenText color="secondary">
           Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi>
           {event.exceptionReason !== null && (
             <>{" · "}<bdi>{event.exceptionReason}</bdi></>
@@ -978,7 +978,7 @@ export function ActivityRecordDetails({
         <InlineRow>
           {ids.map(({ field, label, value, missingRecord }) => isNumberedId(field, value)
             ? (
-              <WrittenText key={field} type="supporting" color="secondary">
+              <WrittenText key={field} color="secondary">
                 {numberedIdContent(field, label, value, missingRecord)}
               </WrittenText>
             )
