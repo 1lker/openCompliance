@@ -1320,6 +1320,58 @@ test("a refused pack file names each problem by line, requirement, policy and fi
   expect(imports).toEqual([]);
 });
 
+test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", async ({ page }) => {
+  await mockSession(page);
+  const previews: Record<string, unknown>[] = [];
+  const imports: Record<string, unknown>[] = [];
+  let problems: unknown[] = [{ code: "unreadable_publisher_file", line: null, identifier: null, field: "version_and_license.yml" }];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: packs(false), nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/imports/preview", (route) => {
+    previews.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: problems.length > 0
+      ? { access: operator, problems, framework: null, edition: null, name: null, requirements: [], unchanged: false }
+      : {
+        access: operator, problems: [], framework: "vda-isa", edition: "2027.1-en", name: "VDA ISA", unchanged: false,
+        requirements: [{ identifier: "1", title: "Example chapter", parent: null }, { identifier: "1.1.1", title: "Example control", parent: "1" }],
+      } });
+  });
+  await page.route("**/api/framework-packs/imports", (route) => {
+    imports.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, pack: { ...custom, framework: "vda-isa", edition: "2027.1-en", name: "VDA ISA" } } });
+  });
+  await page.goto("/frameworks");
+  await page.getByRole("button", { name: "Import custom pack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Import custom pack" });
+
+  // A C5 archive goes as base64 bytes, and a part the API cannot read is named.
+  await drawer.getByRole("radio", { name: "BSI C5 archive" }).check();
+  await expect(drawer.getByText(/C5_machine_readable\.zip/)).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Framework identifier/ })).toHaveCount(0);
+  const archive = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x10]);
+  await drawer.locator('input[type="file"]').setInputFiles({ name: "C5_machine_readable.zip", mimeType: "application/zip", buffer: archive });
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  const listed = drawer.getByRole("list", { name: "Problems" }).getByRole("listitem");
+  await expect(listed).toHaveCount(1);
+  await expect(listed.first()).toContainText("not the publisher's file");
+  await expect(listed.first()).toContainText("Part version_and_license.yml");
+  expect(previews[0]).toMatchObject({ format: "publisher", publisher: "bsi_c5", content: archive.toString("base64") });
+
+  // A readable ISA workbook previews and imports as is.
+  problems = [];
+  await drawer.getByRole("radio", { name: "VDA ISA workbook" }).check();
+  const workbook = Buffer.from("PK workbook bytes");
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "isa2027-en.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: workbook,
+  });
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  await expect(drawer.getByText("2 requirements ready to import as VDA ISA (2027.1-en).")).toBeVisible();
+  await drawer.getByRole("button", { name: "Import and activate" }).click();
+  await expect.poll(() => imports.length).toBe(1);
+  expect(imports[0]).toMatchObject({ format: "publisher", publisher: "vda_isa", content: workbook.toString("base64") });
+});
+
 async function deactivatePack(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "Deactivate" }).click();

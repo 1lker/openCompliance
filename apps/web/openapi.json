@@ -108614,6 +108614,29 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive\nor the VDA ISA workbook.",
+            "required": [
+              "publisher",
+              "content",
+              "format"
+            ],
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "publisher"
+                ]
+              },
+              "publisher": {
+                "$ref": "#/components/schemas/Publisher"
+              }
+            }
           }
         ]
       },
@@ -134654,7 +134677,8 @@
           "invalid_scope",
           "invalid_review_interval",
           "unknown_requirement",
-          "ambiguous_requirement"
+          "ambiguous_requirement",
+          "unreadable_publisher_file"
         ]
       },
       "ProcessingActivity": {
@@ -137180,6 +137204,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "Publisher": {
+        "type": "string",
+        "description": "Whose file an import reads.",
+        "enum": [
+          "bsi_c5",
+          "vda_isa"
+        ]
       },
       "PushResult": {
         "type": "object",
