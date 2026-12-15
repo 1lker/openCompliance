@@ -2314,7 +2314,10 @@ async fn a_starter_request_list_reads_how_ready_each_request_is_from_adopted_ite
     }
     assert_eq!(list["counts"]["missing"], 1);
     assert_eq!(request(&list, "org-chart")["readiness"], "not_set_up");
-    assert_eq!(request(&list, "org-chart")["items"][0]["state"], Value::Null);
+    assert_eq!(
+        request(&list, "org-chart")["items"][0]["state"],
+        Value::Null
+    );
 
     // Evidence for every item makes it ready.
     let document = f.upload("q4-access-review").await;
