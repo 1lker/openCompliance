@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 186] {
+fn writers() -> [Writer; 190] {
     [
         Writer {
             name: "drafting settings",
