@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -17,6 +16,7 @@ import {
   Actions,
   ContentStack,
   Facts,
+  FoldedRows,
   InlineFact,
   InlineFacts,
   InlineRow,
@@ -522,10 +522,7 @@ function ChangeCsvImportDrawerContent({
             />
           )}
 
-          <Collapsible
-            defaultIsOpen={false}
-            trigger={<Text as="span" type="label">Expected CSV columns</Text>}
-          >
+          <FoldedRows label="Expected CSV columns">
             <TightStack>
               <Text color="secondary">
                 {`Required columns: title, category (${CHANGE_CATEGORIES.join(", ")}), change_type (standard, normal, or emergency).`}
@@ -546,7 +543,7 @@ function ChangeCsvImportDrawerContent({
                 />
               </Actions>
             </TightStack>
-          </Collapsible>
+          </FoldedRows>
         </>
       ) : (
         <ContentStack>

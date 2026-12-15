@@ -1,17 +1,18 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { workspaceHref } from "../routes/paths";
+import { useRecordTitle } from "../ui/documentTitle";
 import { Page } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { RecordNotFound } from "../ui/states";
 
 const FRAMEWORKS_BASE_BREADCRUMBS = [
   { label: "Program" },
   { label: "Frameworks", href: workspaceHref("frameworks") },
 ];
 
-/** Consistent not-found view for malformed or unknown framework pack URLs. */
+/** The not-found page for a malformed or unknown framework pack URL. */
 export function FrameworkNotFound() {
+  useRecordTitle("Framework not found");
   return (
     <PageHostProvider areaBreadcrumbs={FRAMEWORKS_BASE_BREADCRUMBS}>
       <Page
@@ -20,16 +21,11 @@ export function FrameworkNotFound() {
         breadcrumbs={(
           <Breadcrumbs label="Framework navigation">
             <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-            <BreadcrumbItem isCurrent>Framework unavailable</BreadcrumbItem>
+            <BreadcrumbItem isCurrent>Framework</BreadcrumbItem>
           </Breadcrumbs>
         )}
       >
-        <EmptyState
-          title="Framework unavailable"
-          headingLevel={2}
-          description="This framework is not available in the current workspace."
-          actions={<Button label="All frameworks" variant="secondary" href={workspaceHref("frameworks")} />}
-        />
+        <RecordNotFound title="Framework not found" back={{ href: workspaceHref("frameworks"), label: "Back to frameworks" }} />
       </Page>
     </PageHostProvider>
   );

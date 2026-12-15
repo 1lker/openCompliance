@@ -175,7 +175,7 @@ pub(super) async fn seed(
     Ok(())
 }
 
-fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
+pub(super) fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
     let mut body = json!({
         "workspaceId": WORKSPACE, "memberId": actor.member_id, "requestId": request_id,
     });
@@ -347,12 +347,12 @@ async fn current_revision(
     Ok(latest(&revisions(app, operator, control).await?)?)
 }
 
-fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
+pub(super) fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
     day.checked_sub_days(Days::new(days))
         .ok_or_else(|| io::Error::other("the example program date is out of range"))
 }
 
-fn days_after(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
+pub(super) fn days_after(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
     day.checked_add_days(Days::new(days))
         .ok_or_else(|| io::Error::other("the example program date is out of range"))
 }
@@ -685,6 +685,23 @@ async fn disclosure_policy(app: &Router, operator: &Actor) -> Result<(), Box<dyn
     )
     .await?;
     let policy = string(&created["revision"], "policyId")?;
+    publish_policy(
+        app,
+        operator,
+        policy,
+        request,
+        "Matches SECURITY.md in the repository.",
+    )
+    .await
+}
+
+pub(super) async fn publish_policy(
+    app: &Router,
+    operator: &Actor,
+    policy: &str,
+    request: &str,
+    reason: &str,
+) -> Result<(), Box<dyn Error>> {
     let revision = format!("/api/program/policies/{policy}/revisions/1");
     send(
         app,
@@ -695,7 +712,7 @@ async fn disclosure_policy(app: &Router, operator: &Actor) -> Result<(), Box<dyn
             &format!("{request}-review"),
             json!({
                 "decision": "approved",
-                "reason": "Matches SECURITY.md in the repository.",
+                "reason": reason,
                 "singleOperator": true,
             }),
         ),

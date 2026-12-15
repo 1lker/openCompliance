@@ -241,7 +241,7 @@ test("a token that uploads evidence is not created while there is nothing to cho
   await expect(emptyDrawer.getByRole("heading", { level: 3 })).toHaveCount(2);
   const emptySubmit = createButton(emptyDrawer);
   await expect(emptySubmit).toBeDisabled();
-  await expect(emptyDrawer.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(1);
+  await expect(emptyDrawer.locator('[role="status"]:not([data-oc-empty-state] [role="status"])').filter({ hasText: /\S/ })).toHaveCount(1);
   await emptyDrawer.getByRole("textbox", { name: /Name/ }).press("Enter");
   await expect(emptyDrawer).toBeVisible();
   expect(writes).toEqual([]);

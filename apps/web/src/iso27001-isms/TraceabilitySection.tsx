@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -18,6 +17,7 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   FilterBar,
   InlineFact,
@@ -341,11 +341,9 @@ export default function TraceabilitySection({
           narrowColumns={narrowColumns}
           emptyState={hasFilters ? (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No risks match the current filter"
-              description="Change or clear the search and filters to see all traceability chains."
-              actions={(
+              variant="no-results"
+              placement="region"
+              action={(
                 <Button
                   label="Clear filters"
                   variant="secondary"
@@ -355,21 +353,24 @@ export default function TraceabilitySection({
                   }}
                 />
               )}
-            />
+            >
+              No risks match the current filter
+            </EmptyState>
           ) : (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No Reduce (Mitigate) risks recorded yet"
-              description="Record a risk with treatment option Reduce (Mitigate) and link controls in the Risk register to inspect its end-to-end chain."
-              actions={(
+              variant="first-use"
+              placement="region"
+              hint="Record a risk with treatment option Reduce (Mitigate) and link controls in the Risk register to inspect its end-to-end chain."
+              action={(
                 <Button
                   label="Open risk register"
                   variant="secondary"
                   href={workspaceHref("risk-register")}
                 />
               )}
-            />
+            >
+              No Reduce (Mitigate) risks recorded yet
+            </EmptyState>
           )}
         />
       </Region>

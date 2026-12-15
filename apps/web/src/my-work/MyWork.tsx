@@ -19,7 +19,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   EmptyState,
   InlineFacts,
   Page,
@@ -29,6 +28,7 @@ import {
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { workspaceHref } from "../routes/paths";
@@ -38,6 +38,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { ParticipantProgress, useParticipantProgress } from "./ParticipantProgress";
 import { myWorkKeys } from "./queries";
 import {
   allWorkKinds,
@@ -358,9 +359,11 @@ function WorkGroupSection({
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
   const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
-    <CursorPagination
+    <Pager
       label={`${title} pages`}
       page={view.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={rows.length}
       hasMore={view.group.nextCursor !== null}
       isDisabled={Boolean(isBusy) || view.status === "loading"}
       onChange={(target) => onPageChange(groupKey, target)}
@@ -471,6 +474,9 @@ export default function MyWork({
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
   const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+  const showsProgress = access.role === "participant" && activeScope === "mine";
+  const progress = useParticipantProgress(access, showsProgress);
+  const hasProgressTiles = progress.policy !== null || progress.training !== null;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -960,7 +966,7 @@ export default function MyWork({
     <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
   ) : (
     <EmptyState variant="first-use">
-      Nothing is assigned to you.
+      {hasProgressTiles ? "Nothing is waiting for you." : "Nothing is assigned to you."}
       {nextStep && <> <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link></>}
     </EmptyState>
   );
@@ -1057,12 +1063,14 @@ export default function MyWork({
       type="overview"
       description={scopeDescription}
       headingRef={headingRef}
-      toolbar={filterBarNode}
+      toolbar={showsProgress ? undefined : filterBarNode}
       notice={notice}
       overlays={overlays}
       isBusy={isFetching}
     >
-      {!data ? (
+      {showsProgress && progress.isSettled && <ParticipantProgress progress={progress} />}
+      {showsProgress && progress.isSettled && filterBarNode}
+      {!data || !progress.isSettled ? (
         status === "error" ? (
           <PageFailure
             kind="load"

@@ -115,7 +115,7 @@ test("loads citations lazily, retries canonical input, keeps the original mapper
   const section = await openMappingsTab(page);
   const list = section.getByRole("list", { name: "External references", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toHaveCount(0);
   expect(cursors).toEqual([null, replay.id]);
@@ -137,7 +137,7 @@ test("loads citations lazily, retries canonical input, keeps the original mapper
   // The reference is on the first page: a 200 moves no rows, so the second page stays on screen.
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toHaveCount(0);
-  const previous = section.getByRole("button", { name: "Go to previous page" });
+  const previous = section.getByRole("button", { name: "Previous page" });
   await previous.click();
   const current = list.getByRole("listitem").filter({ hasText: "NIST CSF" });
   await expect(current).toContainText("Edition 2.0");
@@ -157,7 +157,7 @@ test("loads citations lazily, retries canonical input, keeps the original mapper
   await expect(again).toBeHidden();
   await expect(current).toContainText("Edition 2.0");
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
   expect(cursors).toEqual([null, replay.id, null, replay.id]);
   expect(writes).toEqual(Array.from({ length: 3 }, () => ({
@@ -244,7 +244,7 @@ test("rejects an invalid successful receipt and an unreadable older page without
   await expect(page.getByText("unexpected-operator")).toHaveCount(0);
 
   await page.goto("/controls/12?tab=mappings");
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "View unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
 });

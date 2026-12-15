@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Code } from "@astryxdesign/core/Code";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -17,7 +16,7 @@ import { TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
-import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, MachineText, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
@@ -59,7 +58,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
             <ListItem key={item.id} label={item.title} description={(
               <TightStack>
                 <EvidenceDates evidence={item} />
-                <Text type="supporting"><Code>{item.documentReference}</Code></Text>
+                <MachineText type="supporting">{item.documentReference}</MachineText>
                 <Actions>
                   <Button label={selected?.id === item.id ? `Evidence ${item.id} chosen` : `Choose evidence ${item.id}`}
                     variant="secondary" aria-pressed={selected?.id === item.id} onClick={() => onSelect(item)} />

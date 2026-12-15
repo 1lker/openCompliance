@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -18,6 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -410,15 +410,16 @@ export default function AzureConnection({ access }: {
       >
         {connection.results.length === 0 ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title={running ? "The first run is in progress" : "No results yet"}
-            description={running
+            variant="first-use"
+            placement="region"
+            hint={running
               ? "Results appear here when the run finishes."
               : scheduleOn
                 ? "The first scheduled run records a result for each test and subscription."
                 : "Run now, or enable the schedule, to record a result for each test and subscription."}
-          />
+          >
+            {running ? "The first run is in progress" : "No results yet"}
+          </EmptyState>
         ) : (
           <ContentStack>
             {connection.results.map((subscription) => (

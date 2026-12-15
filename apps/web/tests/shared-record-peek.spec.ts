@@ -848,9 +848,9 @@ test.describe("IAN-450 shared record peek contract", () => {
     // 4. Deep-linking to an unavailable control leaves `opener` null; closing falls back to the first
     //    live row link on `/controls` instead of leaving focus on `document.body`.
     await page.goto("/controls?peek=control:999");
-    const unavailablePeek = page.getByRole("dialog", { name: "Control unavailable" });
+    const unavailablePeek = page.getByRole("dialog", { name: "Control", exact: true });
     await expect(unavailablePeek).toBeVisible();
-    await expect(unavailablePeek.getByRole("heading", { level: 2, name: "Control unavailable" })).toBeFocused();
+    await expect(unavailablePeek.getByRole("heading", { level: 2, name: "Control", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(controlLink).toBeFocused();

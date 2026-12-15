@@ -85,6 +85,8 @@ define_openapi! {
         control_register::framework_references::list,
         control_register::framework_references::attach,
         control_register::framework_references::remove,
+        control_register::program_profile::show,
+        control_register::program_profile::update,
         control_register::responsibilities::list,
         control_register::responsibilities::update,
         control_register::responsibilities::open_items,
