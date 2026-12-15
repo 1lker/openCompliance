@@ -26,6 +26,7 @@ pub mod audience;
 pub mod comparison;
 pub mod distribution;
 pub mod governance;
+pub mod import;
 pub mod links;
 pub mod pdf;
 pub mod roster;
@@ -749,22 +750,51 @@ pub async fn create(
             return Err(invalid());
         }
     }
+    let (status, revision) = create_draft(
+        &mut tx,
+        &member,
+        &input.request_id,
+        &title,
+        &content,
+        input.template.as_ref(),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        status,
+        Json(PolicyRevisionResponse {
+            access: member,
+            revision,
+        }),
+    ))
+}
+
+/// Records a new policy draft for `request_id` with its first revision, or answers the draft that
+/// request already recorded when it carried the same title, text and template.
+async fn create_draft(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+    title: &str,
+    content: &str,
+    template: Option<&TemplateStart>,
+) -> Result<(StatusCode, PolicyRevision), AppError> {
     let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id,template_id,template_version)
          VALUES ($1,$2,$3,$2,$4,$5) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
-    .bind(&input.request_id)
-    .bind(input.template.as_ref().map(|start| start.id.as_str()))
-    .bind(input.template.as_ref().map(|start| start.version))
-    .fetch_optional(&mut *tx)
+    .bind(request_id)
+    .bind(template.map(|start| start.id.as_str()))
+    .bind(template.map(|start| start.version))
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_input)?;
     let (status, revision) = if let Some(id) = created {
         (
             StatusCode::CREATED,
-            insert_revision(&mut tx, &member, id, 1, &title, &content, None).await?,
+            insert_revision(&mut *connection, member, id, 1, title, content, None).await?,
         )
     } else {
         // Lock the policy row first in its own statement, then read `creation_digest` and
@@ -778,20 +808,20 @@ pub async fn create(
             )
             .bind(&member.workspace_id)
             .bind(&member.member_id)
-            .bind(&input.request_id)
-            .fetch_one(&mut *tx)
+            .bind(request_id)
+            .fetch_one(&mut *connection)
             .await
             .map_err(errors::database_unavailable)?;
         let saved_template = saved_template_id
             .zip(saved_template_version)
             .map(|(id, version)| TemplateStart { id, version });
-        if saved_template != input.template {
+        if saved_template.as_ref() != template {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         let (saved, saved_creation_digest) =
-            revision_with_creation_digest(&mut tx, &member, id, 1).await?;
+            revision_with_creation_digest(&mut *connection, member, id, 1).await?;
         let matches = if let Some(saved_digest) = saved_creation_digest {
-            let incoming = creation_policy_digest(&title, &content)?;
+            let incoming = creation_policy_digest(title, content)?;
             saved_digest.as_slice() == incoming.as_slice()
         } else {
             saved.title == title && saved.content == content
@@ -801,14 +831,7 @@ pub async fn create(
         }
         (StatusCode::OK, saved)
     };
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
-        status,
-        Json(PolicyRevisionResponse {
-            access: member,
-            revision,
-        }),
-    ))
+    Ok((status, revision))
 }
 
 #[utoipa::path(
