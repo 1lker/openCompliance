@@ -3266,7 +3266,7 @@ test("readiness missing controls menu opens Evidence directly, missing documents
   await expect(page.getByRole("dialog", { name: control.title, exact: true })).toHaveCount(0);
 });
 
-test("saves a custom draft, resumes it and publishes from the drawer", { tag: "@matrix" }, async ({ page }) => {
+test("saves a custom draft, resumes it and publishes from the drawer", async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   let draft: unknown;
