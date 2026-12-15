@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -86,8 +87,9 @@ export default function CheckPeek({
     retry: false,
   });
 
-  const unavailable = query.isError
-    && (query.error instanceof CheckScopeError || isNotFoundError(query.error) || isAuthError(query.error));
+  const notFound = query.isError && isNotFoundError(query.error);
+  const unavailable = notFound
+    || (query.isError && (query.error instanceof CheckScopeError || isAuthError(query.error)));
   const failed = query.isError && !unavailable;
   const check = !unavailable ? query.data : undefined;
   const loadFailed = failed && !check;
@@ -96,7 +98,7 @@ export default function CheckPeek({
 
   const title = check?.title
     ?? fallbackTitle
-    ?? (loading ? "Loading check" : loadFailed ? "Could not load check" : "Check unavailable");
+    ?? (loading ? "Loading check" : loadFailed ? "Could not load check" : "Check");
   const subtitle = check
     ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
     : fallbackSubtitle;
@@ -175,11 +177,19 @@ export default function CheckPeek({
           isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
+      ) : notFound ? (
+        <EmptyState
+          isCompact
+          headingLevel={3}
+          title="Check not found"
+          description="It may not exist in this workspace, or it may not be shared with you."
+        />
       ) : unavailable || !check ? (
         <PageFailure
           kind="denied"
           title="Check unavailable"
-          description="It may not exist in this workspace, or you may not have access to it."
+          description="Your access to this workspace changed while this page was open."
+          action={onAccessError ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessError()} /> : undefined}
         />
       ) : (
         <>

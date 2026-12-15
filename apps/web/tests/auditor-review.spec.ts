@@ -1029,7 +1029,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     releaseHeldChecks?.();
 
-    await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(page.getByText("Confidential reviewer rationale before grant revocation.")).toHaveCount(0);
@@ -1152,7 +1152,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     releaseSecondRecheckHeld?.();
 
-    await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(page.getByText("Confidential reviewer rationale before grant revocation.")).toHaveCount(0);

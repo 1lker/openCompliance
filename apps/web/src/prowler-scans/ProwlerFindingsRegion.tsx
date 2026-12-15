@@ -557,9 +557,9 @@ export function ProwlerFindingsRegion({
 
         {findingsQuery.state.kind === "unauthorized" && (
           <PageFailure
-            kind="load"
-            title="Sign-in required"
-            description="Your session could not be verified to view findings for this scan."
+            kind="denied"
+            title="Findings unavailable"
+            description="Your access to this workspace changed while this page was open."
             action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
           />
         )}
