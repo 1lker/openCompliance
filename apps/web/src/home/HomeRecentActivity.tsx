@@ -289,7 +289,7 @@ function recentGroups(events: ActivityEvent[]): ActivityGroup[] {
     const target = targets.find((item) => !item.supporting) ?? targets[0];
     // A scoped read may name the engagement first but identify a different record.
     const key = record?.recordId && target?.link?.recordType === record.recordType && target.link.recordId === record.recordId
-      ? JSON.stringify([utcDay(event.recordedAt), event.actorMemberId ?? event.memberId, record.recordType, record.recordId])
+      ? JSON.stringify([utcDay(event.recordedAt), event.kind, event.actorMemberId ?? event.memberId, record.recordType, record.recordId])
       : undefined;
     const last = groups.at(-1);
     if (last && key && key === previousKey) {
@@ -329,11 +329,12 @@ function ActivitySentence({
   const person = typeof actor === "string"
     ? { id, displayName: roster.get(id) ?? UNKNOWN_MEMBER_LABEL }
     : actor;
-  const label = system ?? personName(person);
+  const label = system ?? personInSentence(person);
   const sentence = activityText(group, access, roster, <bdi>{label}</bdi>);
   if (system || label === UNKNOWN_MEMBER_LABEL) return <Text>{sentence}</Text>;
-  // A blank display name must never make the person component print the fallback ID.
-  return <Person inline person={{ ...person, displayName: label }} nameContent={sentence} />;
+  // The sentence already names departed members. Give the avatar just the name so Person
+  // does not append a second status after the action or expose an ID for a blank name.
+  return <Person inline person={{ id, displayName: personName(person) }} nameContent={sentence} />;
 }
 
 function activityText(

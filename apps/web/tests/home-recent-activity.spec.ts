@@ -917,7 +917,7 @@ test("labels an initial example sign-in as signed in and a subsequent example ro
   await expect(rows.nth(1)).toContainText("Daniel Okafor switched example role");
 });
 
-test("groups consecutive audit requests by actor and engagement before limiting the feed", { tag: "@matrix" }, async ({ page }) => {
+test("groups consecutive audit requests by actor and engagement before limiting the feed", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-03T09:30:00Z"));
   await routeHomeBase(page, operator);
   const requests = ["14", "13", "12", "11"].map((auditItemId, index) => ({
@@ -959,7 +959,7 @@ test("keeps separate runs for different actors, record IDs and UTC days", async 
     auditItemId: "11",
   });
   const events = [
-    request("66"), { ...request("65"), kind: "audit_request_assigned" },
+    request("66"), request("65"),
     request("64", daniel), request("63"), request("62", priya, "review-2"), request("61", priya, "review-2", "02"),
   ];
   await page.route("**/api/workspace/activity*", (route) => route.fulfill({
@@ -975,21 +975,26 @@ test("keeps separate runs for different actors, record IDs and UTC days", async 
   await expect(activity.getByRole("list")).toHaveCount(2);
 });
 
-test("combines different actions on the same policy and keeps the newest revision link and time", async ({ page }) => {
+test("keeps distinct policy actions separate and identifies a departed actor before each action", async ({ page }) => {
   await routeHomeBase(page, operator);
+  const former = person(priya.id, priya.displayName, false);
   const policy = { policyId: "42", policyTitle: "Access control policy" };
   const events = [
-    { ...baseEvent("93", "policy_revision_published", "2026-12-03T09:20:00Z", priya, priya.id), ...policy, policyRevision: 4 },
-    { ...baseEvent("92", "policy_revision_reviewed", "2026-12-03T09:15:00Z", priya, priya.id), ...policy, policyRevision: 4 },
-    { ...baseEvent("91", "policy_revision_recorded", "2026-12-03T09:10:00Z", priya, priya.id), ...policy, policyRevision: 3 },
+    { ...baseEvent("93", "policy_revision_published", "2026-12-03T09:20:00Z", former, former.id), ...policy, policyRevision: 4 },
+    { ...baseEvent("92", "policy_revision_reviewed", "2026-12-03T09:15:00Z", former, former.id), ...policy, policyRevision: 4 },
+    { ...baseEvent("91", "policy_revision_recorded", "2026-12-03T09:10:00Z", former, former.id), ...policy, policyRevision: 3 },
   ];
   await page.route("**/api/workspace/activity*", (route) => route.fulfill({
     json: { access: operator, events, nextBefore: null },
   }));
   await page.goto("/");
-  const row = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
-  await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Priya Shah recorded 3 events");
-  await expect(row.getByRole("link", { name: "Access control policy, revision 4" })).toHaveAttribute("href", "/policies/42");
-  await expect(row.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:20:00Z");
+  const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  for (const [index, action] of ["published", "reviewed", "recorded a draft of"].entries()) {
+    const row = rows.nth(index);
+    await expect(row).toContainText(`Priya Shah (left the workspace) ${action}`);
+    await expect(row).not.toContainText("Left the workspace");
+    await expect(row.getByRole("link")).toHaveAttribute("href", "/policies/42");
+    await expect(row.locator("time")).toHaveAttribute("datetime", events[index]!.recordedAt);
+  }
 });
