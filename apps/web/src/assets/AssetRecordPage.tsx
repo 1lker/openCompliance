@@ -7,15 +7,17 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
   Facts,
-  MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -56,7 +58,6 @@ import {
   type AssetEvent,
   type AssetState,
 } from "./transport";
-import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
 
@@ -173,7 +174,7 @@ function Details({ asset }: { asset: Asset }) {
     .map(({ key, text }) => ({ label: detailLabel(key), value: text }));
   const identity: FactItem[] = [
     { label: "Source", value: source ?? "Recorded by hand" },
-    ...(asset.providerId ? [{ label: `${source ?? "Provider"} ID`, value: <MachineText>{asset.providerId}</MachineText> }] : []),
+    ...(asset.providerId ? [{ label: `${source ?? "Provider"} ID`, value: <Identifier value={asset.providerId} label={`${source ?? "provider"} ID`} /> }] : []),
     { label: source ? "First listed" : "Recorded", value: <DateText value={asset.firstSeenAt} /> },
     ...(source ? [{ label: "Last listed", value: <DateText value={asset.lastSeenAt} withTime /> }] : []),
   ];
@@ -197,15 +198,16 @@ function Details({ asset }: { asset: Asset }) {
 }
 
 /** One fact changed in a `FormDialog` (DESIGN.md 1.8): the scope entry, the tags, the description or the review date. */
-function TaskDialog({ task, asset, access, onClose, onSaved, onAccessChange }: {
+function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessChange }: {
   task: Exclude<Task, "retire">;
   asset: Asset;
   access: WorkspaceAccess;
   onClose: () => void;
   onSaved: (detail: AssetDetail, message: string) => void;
+  onStale: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const write = useAssetWrite(onAccessChange);
+  const write = useAssetWrite(onAccessChange, { asset, onStale });
   const [scopeEntryId, setScopeEntryId] = useState(asset.scopeEntry?.id ?? null);
   const [tags, setTags] = useState<string[]>(asset.classification);
   const [description, setDescription] = useState(asset.description ?? "");
@@ -272,14 +274,15 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onAccessChange }: {
   );
 }
 
-function RetireDialog({ asset, access, onClose, onSaved, onAccessChange }: {
+function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange }: {
   asset: Asset;
   access: WorkspaceAccess;
   onClose: () => void;
   onSaved: (detail: AssetDetail, message: string) => void;
+  onStale: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const write = useAssetWrite(onAccessChange);
+  const write = useAssetWrite(onAccessChange, { kind: "retire", asset, onStale });
   return (
     <ConfirmDialog
       isOpen
@@ -360,10 +363,10 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
 
   const retired = asset.state === "retired";
   const manual = isManual(asset);
-  const saved = (next: AssetDetail, message: string) => {
+  const saved = (next: AssetDetail, message?: string) => {
     sync(next);
     setTask(null);
-    toast.done(message);
+    if (message) toast.done(message);
   };
 
   const menu: MoreMenuProps["items"] = retired ? [] : [
@@ -395,8 +398,8 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
               canChange={!retired}
               emptyLabel={NO_OWNER_LABEL}
               onSave={async (ownerMemberId) => {
-                const next = await updateAsset(access, asset, { ownerMemberId }, new AbortController().signal);
-                saved(next, "Owner changed");
+                // OwnerField confirms the change itself.
+                saved(await updateAsset(access, asset, { ownerMemberId }, withRequestTimeout(new AbortController().signal)));
               }}
               onReload={detail.retry}
               onAuthFailure={onAccessChange}
@@ -442,10 +445,10 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
 
   let overlay: ReactNode = null;
   if (task === "retire") {
-    overlay = <RetireDialog asset={asset} access={access} onClose={() => setTask(null)} onSaved={saved} onAccessChange={onAccessChange} />;
+    overlay = <RetireDialog asset={asset} access={access} onClose={() => setTask(null)} onSaved={saved} onStale={detail.retry} onAccessChange={onAccessChange} />;
   } else if (task) {
     overlay = (
-      <TaskDialog key={task} task={task} asset={asset} access={access} onClose={() => setTask(null)} onSaved={saved}
+      <TaskDialog key={task} task={task} asset={asset} access={access} onClose={() => setTask(null)} onSaved={saved} onStale={detail.retry}
         onAccessChange={onAccessChange} />
     );
   }

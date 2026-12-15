@@ -2,6 +2,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -9,7 +10,6 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
 import { useAssetCacheSync } from "./queries";
 import { recordSystem, tagProblem, type AssetDetail } from "./transport";
-import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 
 const NAME_MAX = 300;
 
@@ -41,7 +41,7 @@ function blank(memberId: string): Fields {
   };
 }
 
-/** Add system (DESIGN.md pattern 11, `FormDrawer`): a system no connector lists, with its owner, scope and review date. */
+/** Add system (DESIGN.md pattern 2, create and edit forms, in a `FormDrawer`): a system no connector lists, with its owner, scope and review date. */
 export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAccessChange }: {
   access: WorkspaceAccess;
   isOpen: boolean;
@@ -51,7 +51,7 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
 }) {
   const [opened, setOpened] = useState(() => blank(access.memberId));
   const [fields, setFields] = useState(opened);
-  const write = useAssetWrite(onAccessChange);
+  const write = useAssetWrite(onAccessChange, { kind: "record" });
   const sync = useAssetCacheSync(access);
   const toast = useActionToast();
   const { reset } = write;

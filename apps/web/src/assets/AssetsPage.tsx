@@ -243,6 +243,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             onClose={closeDrawer}
             onRecorded={(detail) => onNavigateSearch(
               `?view=assets&asset=${encodeURIComponent(detail.asset.id)}`,
+              // Back returns to the list, not to an empty Add system drawer.
+              { replace: true },
             )}
             onAccessChange={onAccessChange}
           />

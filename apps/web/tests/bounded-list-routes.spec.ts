@@ -17,10 +17,11 @@ const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApi;
 
 /** A query parameter that names a page: a size or the cursor of the page before. */
-const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
+const PAGING_PARAMETER = /^(limit|offset|before|after[A-Za-z]*)$/;
 
 /** Collections that are bounded by what they describe, not by a page. */
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
+  "/api/assets/{id}": "an asset returns its 200 newest history entries",
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
   "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
   "/api/audit-engagements/{id}/export-preview": "returns fixed section, redaction, omission and blocking counts plus the engagement's restricted export classes from the fixed set of two classes",
