@@ -172,6 +172,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   ];
   return (
     <TimelineEntry
+      headingLevel={2}
       title={`Revision ${revision.revision} · ${changeLabels[revision.change]}`}
       meta={[<Person key="by" person={revision.revisedBy} inline />, <DateText key="at" value={revision.revisedAt} withTime />]}
       changes={changes}

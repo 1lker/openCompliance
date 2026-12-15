@@ -20,6 +20,11 @@ export type TimelineChange = {
 export type TimelineEntryProps = {
   /** The entry's title: `Revision 3`, `Revision 3 · Reopened`, or an outcome. */
   title: ReactNode;
+  /**
+   * Makes the title a heading at this outline level, for a history whose entries are the page's sections, such as a
+   * vendor's. It keeps the entry's look; left out, the title is plain text.
+   */
+  headingLevel?: 2 | 3;
   /** A status mark beside the title (the outcome's state). */
   status?: ReactNode;
   /** One supporting line: who, then when, then at most one more fact. Empty items are left out. */
@@ -44,6 +49,7 @@ export type TimelineEntryProps = {
  */
 export function TimelineEntry({
   title,
+  headingLevel,
   status,
   meta,
   changes,
@@ -52,7 +58,9 @@ export function TimelineEntry({
   full,
   fullLabel = "Show full revision",
 }: TimelineEntryProps) {
-  const heading = <Text weight="semibold">{title}</Text>;
+  const heading = headingLevel
+    ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
+    : <Text weight="semibold">{title}</Text>;
   return (
     <ContentStack>
       <TightStack>
