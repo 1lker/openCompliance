@@ -889,8 +889,8 @@ export default function ControlRegister({
                   label="Controls pages"
                   page={route.page}
                   pageSize={REGISTER_PAGE_SIZE}
+                  totalItems={Math.max(state.totalCount, (route.page - 1) * REGISTER_PAGE_SIZE + controls.length)}
                   itemCount={controls.length}
-                  totalPages={totalPages}
                   hasMore={state.hasMore}
                   isDisabled={filtering}
                   getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
