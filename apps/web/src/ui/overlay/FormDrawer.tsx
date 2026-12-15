@@ -598,7 +598,7 @@ export function FormDrawer({
             <Layout
               header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
               content={(
-                <LayoutContent>
+                <LayoutContent className="oc-form-drawer-content">
                   <FormLayout defaultOptionality="required">
                     {effectiveOpen && summaryErrors.length > 0 && (
                       <FormErrorSummary items={summaryErrors} summaryRef={summaryRef} />

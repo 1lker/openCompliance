@@ -19,6 +19,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { AreaNav, ContentStack, Facts, Page, PageFailure } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -246,11 +247,15 @@ export default function FrameworkPageShell({
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          <Breadcrumbs label="Framework navigation">
-            <BreadcrumbItem>Program</BreadcrumbItem>
-            <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-            <BreadcrumbItem isCurrent>Framework</BreadcrumbItem>
-          </Breadcrumbs>
+          <WayfindingBreadcrumbs
+            areaBreadcrumbs={frameworksBaseBreadcrumbs}
+            screenBreadcrumbs={(
+              <Breadcrumbs label="Framework navigation">
+                <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
+                <BreadcrumbItem isCurrent>Framework</BreadcrumbItem>
+              </Breadcrumbs>
+            )}
+          />
           <PageSkeleton kind="record" label="Loading framework" />
         </ContentStack>
       </Page>
@@ -486,7 +491,6 @@ export default function FrameworkPageShell({
           { label: "Frameworks", href: workspaceHref("frameworks") },
           { label: packSummary.name, href: packHref(pack) },
         ]}
-        breadcrumbSuffix={activeTab === "applicability" && !viewingStatement ? "Applicability statements" : undefined}
         areaTabs={activeTab === "applicability" ? undefined : frameworkTabs}
       >
         {activeTab === "applicability" ? (

@@ -104,7 +104,7 @@ test("opens a workspace-bound retained Failed receipt from its address without t
   await expect(entry.getByRole("heading", { name: evidence.title, level: 1, exact: true })).toBeFocused();
   const nav = breadcrumbs(page);
   await expect(nav.getByRole("link", { name: "Evidence", exact: true })).toHaveAttribute("href", "/evidence");
-  await expect(nav.getByText("Exception evidence", { exact: true })).toBeVisible();
+  await expect(nav.getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   await expect(entry.getByText("Failed", { exact: true })).toBeVisible();

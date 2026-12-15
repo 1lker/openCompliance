@@ -218,6 +218,10 @@ const overlayComponents = {
   dialog: {
     base: { borderRadius: "var(--oc-radius-dialog)", padding: "var(--spacing-6)" },
   },
+  /** A field stops at `--oc-field-max` where a wrapper sets it (a wide `FormDrawer`, DESIGN.md 1.6); elsewhere it fills its column. */
+  field: {
+    base: { maxInlineSize: "var(--oc-field-max, none)" },
+  },
 } as const;
 
 /** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
