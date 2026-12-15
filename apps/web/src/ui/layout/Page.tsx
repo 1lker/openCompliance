@@ -2,7 +2,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useEffect, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -13,7 +13,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { RecordFactsStrip } from "./Facts";
+import { RecordHeaderFacts } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { TabPanel } from "./TextHelpers";
@@ -264,7 +264,8 @@ export type PageProps = Partial<PageHeaderProps> & {
   tabPanel?: { id: string; labelledBy: string };
   /**
    * Record-level or connection-level `Facts` strip. On a record page with a tab row it sits between the title and the
-   * tabs, one row of equal columns while every value fits; otherwise it opens the content, above the regions.
+   * tabs, one row of equal columns while every value fits; otherwise it opens the content, above the regions. A pinned
+   * header holds it only while it fits one row; as label and value pairs it opens the content and scrolls with it.
    */
   facts?: ReactNode;
   /**
@@ -297,7 +298,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
  *   with short forms keeping their centred 640 px column (`contentWidth={640}`). Below 960 px it fills naturally.
- * - Record header pinning: pins breadcrumb, title, actions, the facts strip and tabs; description scrolls with the content (IAN-772)
+ * - Record header pinning: pins breadcrumb, title, actions, the facts strip while it fits one row, and tabs; description (and facts that fall back to pairs) scroll with the content (IAN-772)
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
@@ -341,6 +342,14 @@ export function Page({
   const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
+  // While a record's facts open the content because one row did not fit the pinned header: the strip width then.
+  const [headerFactsMisfitAt, setHeaderFactsMisfitAt] = useState<number | null>(null);
+  const headerFactsMisfit = useCallback((width: number) => setHeaderFactsMisfitAt(width), []);
+  // Back in the header once one row fits a wider strip than the one it did not fit, so the facts never flip at one width.
+  const headerFactsFit = useCallback(
+    (width: number) => setHeaderFactsMisfitAt((misfitAt) => (misfitAt !== null && width > misfitAt ? null : misfitAt)),
+    [],
+  );
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
 
   useEffect(() => {
@@ -488,12 +497,22 @@ export function Page({
   ) : null;
   // A record's facts sit between its title and its tab row (record-page-body anatomy), so they read the same on every
   // tab; the description stays under the tabs and scrolls with the content. Without a tab row, or when they belong to
-  // one tab (`factsOnTab`), they open the content.
+  // one tab (`factsOnTab`), they open the content. A pinned header keeps them only on one row; as pairs they open the
+  // content and scroll with it, until one row fits again.
   const hasTabRow = Boolean(resolvedTabs || resolvedAreaTabs);
-  const headerFacts = showHeader && isRecord && hasTabRow && !factsOnTab && facts
-    ? <RecordFactsStrip>{facts}</RecordFactsStrip>
-    : undefined;
-  const contentFacts = headerFacts ? undefined : facts;
+  const recordHeaderFacts = showHeader && isRecord && hasTabRow && !factsOnTab && facts ? facts : undefined;
+  const headerPinned = !isAutoHeight;
+  const factsInHeader = Boolean(recordHeaderFacts) && (!headerPinned || headerFactsMisfitAt === null);
+  const headerFacts = recordHeaderFacts && factsInHeader ? (
+    <RecordHeaderFacts place="header" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
+      {recordHeaderFacts}
+    </RecordHeaderFacts>
+  ) : undefined;
+  const contentFacts = recordHeaderFacts ? (factsInHeader ? undefined : (
+    <RecordHeaderFacts place="content" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
+      {recordHeaderFacts}
+    </RecordHeaderFacts>
+  )) : facts;
   const recordIntro = recordDescription && contentFacts ? (
     <VStack gap={4}>
       {recordDescription}

@@ -7,6 +7,7 @@ import {
   isValidElement,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -27,9 +28,10 @@ export type FactsProps = {
    * `"page"` (default): one row of facts with top labels ([T:table-page:899-903]), no frame, each column as wide as
    * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
    * onto a second line), the facts are inline "label value" pairs in one column instead, so five facts take about
-   * 150 px and no value is crushed. A wider box tries the row again. Inside `RecordFactsStrip` (a record's strip above
+   * 150 px and no value is crushed. A wider box tries the row again. Inside `RecordHeaderFacts` (a record's strip above
    * its tabs) the row first tries equal columns, as many as facts (`MetadataList columns={count}`), so the facts start
-   * at even steps; a value that would wrap there gives the row back its own widths before it turns into pairs.
+   * at even steps; a value that would wrap there gives the row back its own widths before it turns into pairs, and
+   * pairs never stay in a pinned header (`RecordHeaderFacts`).
    * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
    * `columns="multi"`), for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
@@ -51,15 +53,35 @@ export type FactsProps = {
 /** Set on label and value pairs whose words do not fit beside their labels: `ui.css` puts each label over its value. */
 const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
 
-/** True inside the record's facts strip between its title row and its tabs (`RecordFactsStrip`, set by `Page`). */
-const RecordStripContext = createContext(false);
+export type RecordHeaderFactsPlace = {
+  /** `"header"`: between the title row and the tabs. `"content"`: opening the content, because they did not fit there. */
+  place: "header" | "content";
+  /** True while the header stays put and the content scrolls under it. */
+  pinned: boolean;
+  /** In a pinned header: the facts are label and value pairs, because one row did not fit a strip this wide. */
+  onRowMisfit: (width: number) => void;
+  /** In the content: one row fits a strip this wide again. */
+  onRowFits: (width: number) => void;
+};
+
+/** Where a record's header facts sit (`RecordHeaderFacts`, set by `Page`); `null` for every other `Facts`. */
+const RecordHeaderContext = createContext<RecordHeaderFactsPlace | null>(null);
 
 /**
- * Marks the facts inside it as a record's strip above its tabs: one row of equal columns, as many as facts, while every
- * value fits there; then the row with each column as wide as its fact; then label and value pairs.
+ * Marks the facts inside it as a record's header facts. Between the title row and the tabs they are one row of equal
+ * columns, as many as facts, while every value fits there; then the row with each column as wide as its fact; then
+ * label and value pairs. A pinned header keeps them only on one row: pairs there would hold a third of a tablet's screen
+ * for good, so `Page` opens the content with them instead, where they scroll with the page, until one row fits again.
  */
-export function RecordFactsStrip({ children }: { children: ReactNode }) {
-  return <RecordStripContext.Provider value={true}>{children}</RecordStripContext.Provider>;
+export function RecordHeaderFacts({
+  place,
+  pinned,
+  onRowMisfit,
+  onRowFits,
+  children,
+}: RecordHeaderFactsPlace & { children: ReactNode }) {
+  const value = useMemo(() => ({ place, pinned, onRowMisfit, onRowFits }), [place, pinned, onRowMisfit, onRowFits]);
+  return <RecordHeaderContext.Provider value={value}>{children}</RecordHeaderContext.Provider>;
 }
 
 /** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
@@ -251,7 +273,8 @@ export function Facts({
   // wrapped a value: the strip width at which they did. Its retry width works as `retryWidthRef` does for the row.
   const [equalMisfitAt, setEqualMisfitAt] = useState<number | null>(null);
   const equalRetryWidthRef = useRef(0);
-  const inRecordStrip = useContext(RecordStripContext);
+  const headerPlace = useContext(RecordHeaderContext);
+  const inRecordStrip = headerPlace?.place === "header";
   // The strip width that prompted the row to be tried again, so a try that still does not fit is not tried again
   // at that width (a strip whose width moves with its layout would otherwise flip between the two every frame).
   const retryWidthRef = useRef(0);
@@ -356,6 +379,7 @@ export function Facts({
       } else {
         retryWidthRef.current = 0;
         if (showsEqualColumns) equalRetryWidthRef.current = 0;
+        if (headerPlace?.place === "content") headerPlace.onRowFits(width);
       }
     };
     check();
@@ -366,6 +390,11 @@ export function Facts({
     if (list) observer.observe(list);
     return () => observer.disconnect();
   });
+
+  // Pairs in a pinned header go to the content (`RecordHeaderFacts`); `Page` moves them before the browser paints.
+  useLayoutEffect(() => {
+    if (headerPlace?.place === "header" && headerPlace.pinned && rowMisfitAt !== null) headerPlace.onRowMisfit(rowMisfitAt);
+  }, [headerPlace, rowMisfitAt]);
 
   if (itemCount === 0) return null;
 
