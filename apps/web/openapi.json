@@ -133383,8 +133383,7 @@
         "type": "object",
         "required": [
           "access",
-          "devices",
-          "sources"
+          "devices"
         ],
         "properties": {
           "access": {
@@ -133396,12 +133395,6 @@
               "$ref": "#/components/schemas/PostureDevice"
             },
             "description": "The devices assigned to the signed-in member's work email."
-          },
-          "sources": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DeviceSource"
-            }
           }
         }
       },
@@ -144592,20 +144585,12 @@
           "osVersion",
           "lastSeenAt",
           "owner",
+          "userNamed",
           "diskEncrypted",
-          "firewallEnabled",
-          "screenLockEnabled",
-          "antivirusActive",
           "standing",
           "sourceComplete"
         ],
         "properties": {
-          "antivirusActive": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "deviceId": {
             "type": "string",
             "description": "The device manager's own ID for the device."
@@ -144615,13 +144600,7 @@
               "boolean",
               "null"
             ],
-            "description": "Null when the device manager does not report it."
-          },
-          "firewallEnabled": {
-            "type": [
-              "boolean",
-              "null"
-            ]
+            "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
           },
           "lastSeenAt": {
             "type": [
@@ -144659,12 +144638,6 @@
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
           },
-          "screenLockEnabled": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "serialNumber": {
             "type": [
               "string",
@@ -144681,6 +144654,10 @@
           },
           "standing": {
             "$ref": "#/components/schemas/DeviceStanding"
+          },
+          "userNamed": {
+            "type": "boolean",
+            "description": "Whether the device manager names a user for the device. Fleet and JumpCloud never do; an\nIntune device names its user by `userPrincipalName`, which may differ from the person's email."
           }
         }
       },

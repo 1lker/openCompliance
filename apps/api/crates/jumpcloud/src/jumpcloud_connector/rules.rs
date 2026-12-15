@@ -4178,11 +4178,20 @@ pub(crate) fn device_roster(inputs: &Inputs) -> device_roster::Roster {
 /// What the JumpCloud run read about each system of [`device_roster`]: full-disk encryption, OS
 /// version and last contact. The system listing names no assigned user.
 pub(crate) fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
+    let verdicts: BTreeMap<String, DiskEncryptionStanding> = assess_disk_encryption(inputs)
+        .devices
+        .into_iter()
+        .map(|device| (device.system_id, device.standing))
+        .collect();
     latest_systems_by_id(&inputs.systems)
         .into_values()
         .map(|system| device_roster::DevicePosture {
             device_id: system.id.clone(),
-            disk_encrypted: system.fde.as_ref().and_then(|fde| fde.active),
+            disk_encrypted: match verdicts.get(&system.id) {
+                Some(DiskEncryptionStanding::Encrypted) => Some(true),
+                Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
+                _ => None,
+            },
             os_version: system.os_version.clone(),
             last_seen_at: system.last_contact,
             ..Default::default()

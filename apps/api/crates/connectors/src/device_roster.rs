@@ -364,9 +364,10 @@ pub async fn record_with_postures(
     Ok(())
 }
 
-/// What a device connector reported about one device of its roster: its assigned user and the
-/// security settings the device manager states. Every setting is `None` when the connector does
-/// not report it, and a setting that is not reported never counts as met.
+/// What a device connector reported about one device of its roster: its assigned user and whether
+/// its disk is encrypted, as the connector's own disk encryption check decides it for the device.
+/// `disk_encrypted` is `None` when that check does not decide the device (not seen within the
+/// operator's window, out of scope, or not reported), and `None` never counts as met.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DevicePosture {
     /// The device connector's own ID for the device, as in [`Device::id`].
@@ -374,9 +375,6 @@ pub struct DevicePosture {
     /// The email of the user the device manager assigns the device to.
     pub user_email: Option<String>,
     pub disk_encrypted: Option<bool>,
-    pub firewall_enabled: Option<bool>,
-    pub screen_lock_enabled: Option<bool>,
-    pub antivirus_active: Option<bool>,
     pub os_version: Option<String>,
     /// When the device last checked in with the device manager.
     pub last_seen_at: Option<DateTime<Utc>>,
@@ -385,14 +383,11 @@ pub struct DevicePosture {
 /// One device's posture as `device_rosters.postures` stores it: the assigned user's email only as
 /// its [`owner_digest`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct StoredPosture {
     pub device_id: String,
     pub owner_digest: Option<String>,
     pub disk_encrypted: Option<bool>,
-    pub firewall_enabled: Option<bool>,
-    pub screen_lock_enabled: Option<bool>,
-    pub antivirus_active: Option<bool>,
     pub os_version: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
 }
@@ -424,9 +419,6 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
                     device_id: posture.device_id.clone(),
                     owner_digest: posture.user_email.as_deref().and_then(owner_digest),
                     disk_encrypted: posture.disk_encrypted,
-                    firewall_enabled: posture.firewall_enabled,
-                    screen_lock_enabled: posture.screen_lock_enabled,
-                    antivirus_active: posture.antivirus_active,
                     os_version: posture
                         .os_version
                         .as_deref()

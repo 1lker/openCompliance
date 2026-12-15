@@ -1879,16 +1879,21 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
 /// FileVault state of the boot partition and last inventory report. A FileVault state that is
 /// changing or unknown reports no encryption.
 pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
-    inputs
-        .computers
-        .iter()
+    latest_by_id(&inputs.computers)
+        .into_iter()
         .map(|computer| device_roster::DevicePosture {
             device_id: computer.id.clone(),
             user_email: computer.user_email.clone(),
-            disk_encrypted: match classify_filevault_state(computer.filevault_state.as_deref()) {
-                FileVaultStateClass::Encrypted => Some(true),
-                FileVaultStateClass::NotEncrypted => Some(false),
-                FileVaultStateClass::Undecided | FileVaultStateClass::Unknown => None,
+            disk_encrypted: match filevault_standing(
+                computer,
+                &inputs.filevault_parameters,
+                inputs.observed_at,
+            )
+            .0
+            {
+                FileVaultStanding::Encrypted => Some(true),
+                FileVaultStanding::NotEncrypted => Some(false),
+                _ => None,
             },
             last_seen_at: computer.report_date,
             ..Default::default()

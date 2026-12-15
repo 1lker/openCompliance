@@ -30,7 +30,7 @@ import {
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person } from "../ui/Person";
+import { Person, personFact } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -61,37 +61,27 @@ const platformLabels: Record<PostureDevice["platform"], string> = {
   other: "Other OS",
 };
 
-/** The security settings a device manager may report, in the order a reader checks them. */
-const CHECKS = [
-  { key: "diskEncrypted", label: "Disk encryption", met: "Encrypted", unmet: "Not encrypted" },
-  { key: "firewallEnabled", label: "Firewall", met: "On", unmet: "Off" },
-  { key: "screenLockEnabled", label: "Screen lock", met: "On", unmet: "Off" },
-  { key: "antivirusActive", label: "Antivirus", met: "Running", unmet: "Not running" },
-] as const satisfies readonly { key: keyof PostureDevice; label: string; met: string; unmet: string }[];
+/** The device managers that keep their devices as of the last full read when a sync is incomplete; the others list none. */
+const KEEPS_LAST_FULL_READ: readonly PostureDevice["provider"][] = ["fleet", "kandji"];
 
 /** `macOS 15.2`, or the platform alone when the device manager reports no version. */
 export function osText(device: PostureDevice): string {
   return device.osVersion ? `${platformLabels[device.platform]} ${device.osVersion}` : platformLabels[device.platform];
 }
 
+/** The device's name, else its serial number; a device the manager names neither way is an unnamed device. */
 export function deviceName(device: PostureDevice): string {
-  return device.name ?? device.serialNumber ?? device.deviceId;
+  return device.name ?? device.serialNumber ?? "Unnamed device";
 }
 
-/** The settings a device fails, as a reader names them: `Not encrypted`, `Firewall off`. */
-function failedChecks(device: PostureDevice): string[] {
-  return CHECKS.filter((check) => device[check.key] === false)
-    .map((check) => check.key === "diskEncrypted" ? check.unmet : `${check.label} ${check.unmet.toLowerCase()}`);
-}
-
-/** The one mark worth noticing at the end of a device's title line: what it fails; nothing when it fails nothing. */
+/** The one mark worth noticing at the end of a device's title line: that its disk is not encrypted; nothing otherwise. */
 export function DeviceStandingMark({ device }: { device: PostureDevice }) {
-  if (device.standing === "attention") {
-    const [first, ...rest] = failedChecks(device);
-    return <StatusMark form="attention" label={first ?? "Needs attention"}
-      detail={rest.length > 0 ? `${rest.length} more` : undefined} />;
-  }
-  return null;
+  return device.standing === "attention" ? <StatusMark form="attention" label="Not encrypted" /> : null;
+}
+
+/** Who uses a device, as one fact on its meta line. */
+function ownerFact(device: PostureDevice): string {
+  return device.owner ? personFact(device.owner) : "No person";
 }
 
 function seenFact(device: PostureDevice) {
@@ -100,6 +90,20 @@ function seenFact(device: PostureDevice) {
 
 function incompleteSources(sources: DeviceSource[]): DeviceSource[] {
   return sources.filter((source) => !source.complete);
+}
+
+function labels(sources: DeviceSource[]): string {
+  return sources.map((source) => source.label).join(", ");
+}
+
+/** What an incomplete sync means for each source's devices: kept as of the last full read, or not listed until one. */
+function incompleteText(sources: DeviceSource[]): string {
+  const kept = sources.filter((source) => KEEPS_LAST_FULL_READ.includes(source.provider));
+  const dropped = sources.filter((source) => !KEEPS_LAST_FULL_READ.includes(source.provider));
+  return [
+    kept.length > 0 && `Devices of ${labels(kept)} are shown as of the last full read and do not count as meeting their checks.`,
+    dropped.length > 0 && `Devices of ${labels(dropped)} are not listed until a full read.`,
+  ].filter(Boolean).join(" ");
 }
 
 /**
@@ -165,7 +169,7 @@ export default function DeviceList({
           </Link>
         )}
         status={<DeviceStandingMark device={device} />}
-        meta={<InlineFacts items={[device.owner?.displayName ?? "No person", osText(device), device.source]} />}
+        meta={<InlineFacts items={[ownerFact(device), osText(device), device.source]} />}
         date={seenFact(device)}
       />
     ),
@@ -211,8 +215,8 @@ export default function DeviceList({
 
       {incomplete.length > 0 && (
         <Banner status="warning"
-          title={`${incomplete.map((source) => source.label).join(", ")} could not read every device at the last sync.`}
-          description="Its devices are shown as of their last full read, and none of them counts as meeting its checks." />
+          title={`${labels(incomplete)} could not read every device at the last sync.`}
+          description={incompleteText(incomplete)} />
       )}
       {query.isError && data && (
         <PageFailure kind="refresh" title="Could not refresh devices." loadedAt={query.dataUpdatedAt || undefined}
@@ -276,17 +280,11 @@ function deviceKeyAt(devices: PostureDevice[], index: number): string | null {
   return device ? deviceKey(device) : null;
 }
 
-function CheckValue({ value, met, unmet }: { value: boolean; met: string; unmet: string }) {
-  return value ? <StatusMark form="done" label={met} /> : <StatusMark form="attention" label={unmet} />;
-}
-
-/** The settings a device manager does not report, in a reader's words: `the firewall, screen lock or antivirus`. */
-function unreportedText(device: PostureDevice): string | null {
-  const names = CHECKS.filter((check) => device[check.key] === null)
-    .map((check) => check.key === "diskEncrypted" ? "disk encryption" : check.label.toLowerCase());
-  if (names.length === 0) return null;
-  const listed = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
-  return `${device.source} does not report ${listed} for this device.`;
+/** Disk encryption as the device manager's own check decides it, or why it does not count. */
+function EncryptionValue({ device }: { device: PostureDevice }) {
+  if (device.diskEncrypted === true) return <StatusMark form="done" label="Encrypted" />;
+  if (device.diskEncrypted === false) return <StatusMark form="attention" label="Not encrypted" />;
+  return <Text color="secondary">Not decided by {device.source}&apos;s disk encryption check</Text>;
 }
 
 function DevicePeek({
@@ -304,7 +302,6 @@ function DevicePeek({
   onNext?: () => void;
   hasNavigation: boolean;
 }) {
-  const unreported = device ? unreportedText(device) : null;
   return (
     <PeekPanel
       title={device ? deviceName(device) : "Device"}
@@ -329,16 +326,13 @@ function DevicePeek({
               <MetadataListItem label="Person">
                 {device.owner
                   ? <Person person={device.owner} secondary={device.owner.email} />
-                  : <Text>No person in People uses this device&apos;s email</Text>}
+                  : device.userNamed
+                    ? <Text>No person in People uses this device&apos;s email</Text>
+                    : <Text>{device.source} names no user for this device</Text>}
               </MetadataListItem>
-              {CHECKS.map((check) => {
-                const value = device[check.key];
-                return value === null ? null : (
-                  <MetadataListItem key={check.key} label={check.label}>
-                    <CheckValue value={value} met={check.met} unmet={check.unmet} />
-                  </MetadataListItem>
-                );
-              })}
+              <MetadataListItem label="Disk encryption">
+                <EncryptionValue device={device} />
+              </MetadataListItem>
               <MetadataListItem label="Operating system">
                 <Text>{osText(device)}</Text>
               </MetadataListItem>
@@ -357,11 +351,6 @@ function DevicePeek({
           {!device.sourceComplete && (
             <PeekBlock>
               <Text>{device.source} could not read every device at the last sync, so this device does not count as meeting its checks.</Text>
-            </PeekBlock>
-          )}
-          {unreported && (
-            <PeekBlock>
-              <Text color="secondary">{unreported}</Text>
             </PeekBlock>
           )}
         </>

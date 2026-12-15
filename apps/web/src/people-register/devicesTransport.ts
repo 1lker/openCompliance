@@ -22,7 +22,7 @@ export type DevicesPage = {
   page: number;
   pageSize: number;
 };
-export type MyDevices = { devices: PostureDevice[]; sources: DeviceSource[] };
+export type MyDevices = { devices: PostureDevice[] };
 
 export const DEVICE_FILTERS = ["all", "attention", "not_reported", "meets", "unassigned"] as const satisfies readonly DeviceFilter[];
 const STANDINGS = ["meets", "attention", "not_reported"] as const satisfies readonly DeviceStanding[];
@@ -47,8 +47,7 @@ function isDevice(value: unknown): value is PostureDevice {
     && isNonBlankString(value.deviceId) && isNullableText(value.name) && isNullableText(value.serialNumber)
     && isOneOf(PLATFORMS, value.platform) && isNullableText(value.osVersion)
     && (value.lastSeenAt === null || isTimestamp(value.lastSeenAt)) && isOwner(value.owner)
-    && isNullableFlag(value.diskEncrypted) && isNullableFlag(value.firewallEnabled)
-    && isNullableFlag(value.screenLockEnabled) && isNullableFlag(value.antivirusActive)
+    && typeof value.userNamed === "boolean" && isNullableFlag(value.diskEncrypted)
     && isOneOf(STANDINGS, value.standing) && typeof value.sourceComplete === "boolean";
 }
 
@@ -93,11 +92,11 @@ export async function listDevices(access: WorkspaceAccess, query: DevicesQuery, 
 
 /** The managed devices assigned to the signed-in member's work email. */
 export async function listMyDevices(access: WorkspaceAccess, signal: AbortSignal): Promise<MyDevices> {
-  const { devices, sources } = await send("/api/devices/mine", access, signal);
-  if (!Array.isArray(devices) || !devices.every(isDevice) || !Array.isArray(sources) || !sources.every(isSource)) {
+  const { devices } = await send("/api/devices/mine", access, signal);
+  if (!Array.isArray(devices) || !devices.every(isDevice)) {
     throw new Error("Invalid devices");
   }
-  return { devices, sources };
+  return { devices };
 }
 
 /** A device's key in the URL and in lists: its device manager and that manager's own ID. */

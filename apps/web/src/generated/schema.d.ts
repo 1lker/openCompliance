@@ -27245,7 +27245,6 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The devices assigned to the signed-in member's work email. */
             devices: components["schemas"]["PostureDevice"][];
-            sources: components["schemas"]["DeviceSource"][];
         };
         /** @description How one kind of event reaches the member: in their inbox, and by email. */
         MyNotificationChoice: {
@@ -30539,12 +30538,13 @@ export interface components {
         };
         /** @description One managed device with what its device manager reports. */
         PostureDevice: {
-            antivirusActive: boolean | null;
             /** @description The device manager's own ID for the device. */
             deviceId: string;
-            /** @description Null when the device manager does not report it. */
+            /**
+             * @description The connector's disk encryption verdict for the device; null when its check does not decide
+             *     the device (not seen within the operator's window, out of scope, or not reported).
+             */
             diskEncrypted: boolean | null;
-            firewallEnabled: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
             name: string | null;
@@ -30552,13 +30552,17 @@ export interface components {
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
-            screenLockEnabled: boolean | null;
             serialNumber: string | null;
             /** @description The device manager, as operators name it. */
             source: string;
             /** @description False when the source's last read was incomplete: the device is as of its last full read. */
             sourceComplete: boolean;
             standing: components["schemas"]["DeviceStanding"];
+            /**
+             * @description Whether the device manager names a user for the device. Fleet and JumpCloud never do; an
+             *     Intune device names its user by `userPrincipalName`, which may differ from the person's email.
+             */
+            userNamed: boolean;
         };
         PrepareAuditRequestAnswer: {
             attachment?: components["schemas"]["AuditRequestAttachmentInput"] | null;

@@ -1,11 +1,13 @@
 //! Device posture per person: every managed device the connected device managers (Fleet, Intune,
-//! Jamf Pro, Kandji, JumpCloud) list, with the security settings they report and the person of the
+//! Jamf Pro, Kandji, JumpCloud) list, with whether its disk is encrypted and the person of the
 //! people directory it is assigned to.
 //!
 //! A device's assigned user is stored only as the digest of their email
 //! (`device_roster::owner_digest`); a device is a person's when that digest equals the digest of
-//! the person's email. A setting the device manager does not report is not met, and a device of a
-//! source whose last read was incomplete never counts as meeting its checks.
+//! the person's email. Disk encryption is what the connector's own disk encryption check decides
+//! for the device: a device it does not decide (not seen within the operator's window, out of
+//! scope, not reported) is not met, and a device of a source whose last read was incomplete never
+//! counts as meeting its checks.
 
 use std::collections::BTreeMap;
 
@@ -89,15 +91,13 @@ pub struct PostureDevice {
     /// who is not in the people directory.
     #[schema(required = true)]
     pub owner: Option<DeviceOwner>,
-    /// Null when the device manager does not report it.
+    /// Whether the device manager names a user for the device. Fleet and JumpCloud never do; an
+    /// Intune device names its user by `userPrincipalName`, which may differ from the person's email.
+    pub user_named: bool,
+    /// The connector's disk encryption verdict for the device; null when its check does not decide
+    /// the device (not seen within the operator's window, out of scope, or not reported).
     #[schema(required = true)]
     pub disk_encrypted: Option<bool>,
-    #[schema(required = true)]
-    pub firewall_enabled: Option<bool>,
-    #[schema(required = true)]
-    pub screen_lock_enabled: Option<bool>,
-    #[schema(required = true)]
-    pub antivirus_active: Option<bool>,
     pub standing: DeviceStanding,
     /// False when the source's last read was incomplete: the device is as of its last full read.
     pub source_complete: bool,
@@ -158,7 +158,6 @@ pub struct MyDevices {
     pub access: Member,
     /// The devices assigned to the signed-in member's work email.
     pub devices: Vec<PostureDevice>,
-    pub sources: Vec<DeviceSource>,
 }
 
 #[derive(FromRow)]
@@ -179,18 +178,10 @@ struct PersonRow {
 }
 
 fn standing(device: &PostureDevice) -> DeviceStanding {
-    let reported = [
-        device.disk_encrypted,
-        device.firewall_enabled,
-        device.screen_lock_enabled,
-        device.antivirus_active,
-    ];
-    if reported.contains(&Some(false)) {
-        DeviceStanding::Attention
-    } else if device.source_complete && reported.iter().any(Option::is_some) {
-        DeviceStanding::Meets
-    } else {
-        DeviceStanding::NotReported
+    match device.disk_encrypted {
+        Some(false) => DeviceStanding::Attention,
+        Some(true) if device.source_complete => DeviceStanding::Meets,
+        _ => DeviceStanding::NotReported,
     }
 }
 
@@ -247,10 +238,8 @@ async fn read_devices(
                 owner: digest
                     .as_ref()
                     .and_then(|digest| people.get(digest).cloned()),
+                user_named: digest.is_some(),
                 disk_encrypted: posture.and_then(|posture| posture.disk_encrypted),
-                firewall_enabled: posture.and_then(|posture| posture.firewall_enabled),
-                screen_lock_enabled: posture.and_then(|posture| posture.screen_lock_enabled),
-                antivirus_active: posture.and_then(|posture| posture.antivirus_active),
                 standing: DeviceStanding::NotReported,
                 source_complete: row.complete,
             };
@@ -449,8 +438,8 @@ pub async fn list_mine(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (devices, sources) = match own {
-        None => (Vec::new(), Vec::new()),
+    let devices = match own {
+        None => Vec::new(),
         Some(person) => {
             let digest = person.digest.clone();
             let people = BTreeMap::from([(
@@ -461,20 +450,18 @@ pub async fn list_mine(
                     email: person.email,
                 },
             )]);
-            let (devices, sources) = read_devices(&mut tx, &member.workspace_id, &people).await?;
-            let mine = devices
+            let (devices, _) = read_devices(&mut tx, &member.workspace_id, &people).await?;
+            devices
                 .into_iter()
                 .filter(|(_, owner)| owner.as_deref() == Some(digest.as_str()))
                 .map(|(device, _)| device)
-                .collect();
-            (mine, sources)
+                .collect()
         }
     };
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MyDevices {
         access: member,
         devices,
-        sources,
     }))
 }
 

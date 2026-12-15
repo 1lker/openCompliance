@@ -58,7 +58,7 @@ export function ParticipantProgress({ progress }: { progress: ParticipantProgres
   if (!policy && !training && !devices) return null;
   return (
     <Region title="Your progress">
-      <TileGrid maxColumns={devices ? 3 : 2} aria-label="Your progress">
+      <TileGrid maxColumns={policy && training && devices ? 3 : 2} aria-label="Your progress">
         {policy && (
           <StatTile
             href={views["assigned-policies"].href}
