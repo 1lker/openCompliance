@@ -65,6 +65,7 @@ import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeE
 import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, REASON_DESCRIPTION, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
+import EngagementPopulations from "./EngagementPopulations";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { AccessWindowText } from "./EngagementList";
@@ -1587,6 +1588,7 @@ export function EngagementDetailSheet({
     || hasGitHubWindowSection,
   );
   const hasFeedbackSection = hasFeedbackTargets;
+  const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
 
   const govRecordCount = canReadPinned
     ? (detail.internalAudits?.length ?? 0)
@@ -1612,6 +1614,7 @@ export function EngagementDetailSheet({
         endContent: <Text type="supporting" hasTabularNumbers>{govRecordCount}</Text>,
       }]
       : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
     ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback" }] : []),
     { id: "details", label: "Details" },
   ];
@@ -1631,6 +1634,7 @@ export function EngagementDetailSheet({
   const showGovernance = activeSection === "governance" && hasGovernanceSection;
   const showRecords = activeSection === "records" && hasGovernanceRecords;
   const showFeedback = activeSection === "feedback" && hasFeedbackSection;
+  const showSamples = activeSection === "samples" && hasSamplesSection;
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
@@ -2420,6 +2424,17 @@ export function EngagementDetailSheet({
               />
             )}
           </>
+        )}
+
+        {showSamples && (
+          <EngagementPopulations
+            key={`populations:${engagement.id}`}
+            access={access}
+            engagement={engagement}
+            controls={pinnedControls.map((control) => ({ controlId: control.controlId, title: control.title }))}
+            locked={locked}
+            onAuthFailure={onAuthFailure}
+          />
         )}
 
         {showRecords && hasGovernanceRecords && (
