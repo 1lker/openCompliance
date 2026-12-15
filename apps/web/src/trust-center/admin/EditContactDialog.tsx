@@ -130,39 +130,42 @@ export default function EditContactDialog({
         }}
         status={problems.privacyUrl ? { type: "error", message: problems.privacyUrl } : undefined}
       />
-      {links.map((link, index) => (
-        <RowWithAction
-          key={link.key}
-          summary={(
-            <>
-              <TextInput
-                label={`Link ${index + 1} label`}
-                value={link.label}
+      {links.map((link, index) => {
+        const linkProblem = problems.links?.[link.key];
+        return (
+          <RowWithAction
+            key={link.key}
+            summary={(
+              <>
+                <TextInput
+                  label={`Link ${index + 1} label`}
+                  value={link.label}
+                  isDisabled={busy}
+                  onChange={(label) => updateLink(link.key, { label })}
+                  status={linkProblem?.label ? { type: "error", message: linkProblem.label } : undefined}
+                />
+                <TextInput
+                  label={`Link ${index + 1} address`}
+                  type="url"
+                  value={link.url}
+                  isDisabled={busy}
+                  onChange={(url) => updateLink(link.key, { url })}
+                  status={linkProblem?.url ? { type: "error", message: linkProblem.url } : undefined}
+                />
+              </>
+            )}
+            action={(
+              <Button
+                label="Remove"
+                variant="ghost"
+                aria-label={`Remove link ${index + 1}`}
                 isDisabled={busy}
-                onChange={(label) => updateLink(link.key, { label })}
-                status={problems.links?.[link.key]?.label ? { type: "error", message: problems.links[link.key].label } : undefined}
+                onClick={() => setLinks((current) => current.filter((item) => item.key !== link.key))}
               />
-              <TextInput
-                label={`Link ${index + 1} address`}
-                type="url"
-                value={link.url}
-                isDisabled={busy}
-                onChange={(url) => updateLink(link.key, { url })}
-                status={problems.links?.[link.key]?.url ? { type: "error", message: problems.links[link.key].url } : undefined}
-              />
-            </>
-          )}
-          action={(
-            <Button
-              label="Remove"
-              variant="ghost"
-              aria-label={`Remove link ${index + 1}`}
-              isDisabled={busy}
-              onClick={() => setLinks((current) => current.filter((item) => item.key !== link.key))}
-            />
-          )}
-        />
-      ))}
+            )}
+          />
+        );
+      })}
       <Button
         label="Add link"
         variant="secondary"
