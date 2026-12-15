@@ -5,7 +5,6 @@ import { SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { MemberPerson } from "../people/useMemberPeople";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
