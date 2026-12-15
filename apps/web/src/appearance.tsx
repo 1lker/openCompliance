@@ -43,7 +43,8 @@ type Accent = keyof typeof accents;
 export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
-const defaultAppearance: Appearance = { mode: "light", accent: "monochrome" };
+// A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
+const defaultAppearance: Appearance = { mode: "system", accent: "monochrome" };
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
