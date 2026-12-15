@@ -175,21 +175,23 @@ export function MyWorkFilterBar({
     || selectedUrgencies.length > 0
     || (canManageTeam && urgencyOptions.length > 0);
   const showCount = total > 0 || scope !== "mine" || hasFilters;
-  // Use the server's urgency window, including when it differs from the usual seven days.
-  const chips: { label: string; keys: WorkGroupKey[] }[] = [
+  const weekDetail = dueSoonDays == null
+    ? "Due today only"
+    : `Due today or within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`;
+  const chips: { label: string; keys: WorkGroupKey[]; detail?: string }[] = [
     { label: "Overdue", keys: ["overdue"] },
-    { label: dueSoonDays === 7 ? "This week" : dueSoonDays == null ? "Today" : "Due soon", keys: ["dueToday", "dueSoon"] },
+    { label: "This week", keys: ["dueToday", "dueSoon"], detail: weekDetail },
     { label: "Waiting", keys: ["waiting"] },
-    { label: "Later", keys: ["upcoming", "noDate"] },
+    { label: "Later", keys: ["upcoming", "noDate"], detail: "Upcoming or no due date" },
   ];
-  const countNode = groups && asOf && showCount ? chips.map(({ label, keys }) => {
+  const countNode = groups && asOf && showCount ? chips.map(({ label, keys, detail }) => {
     const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
     const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
     return (
       <Button
         key={label}
         label={`${label} ${count}`}
-        tooltip={`As of ${formatDateTime(asOf)}`}
+        tooltip={`${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`}
         variant={active ? "secondary" : "ghost"}
         aria-pressed={active}
         onClick={() => onUrgenciesChange(active ? [] : keys)}

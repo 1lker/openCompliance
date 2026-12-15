@@ -340,7 +340,8 @@ test("lists decisions that wait on an approver by how long they have waited, nev
   await expect(rows.nth(1).getByText("Waiting since 1 Dec 2026")).toBeVisible();
   // A decision is recorded on the live check, not on the read-only revision the exception was proposed on.
   await expect(rows.nth(0).getByRole("link", { name: "Signed releases exception" })).toHaveAttribute("href", "/evidence?check=chk-failed-201");
-  await expect(page.getByText(/Overdue|Decide by/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Overdue 0" })).toBeVisible();
+  await expect(waiting.getByText(/Overdue|Decide by/)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -495,6 +496,7 @@ test("omits Due soon when the deployment sets no window and shows how many items
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.goto("/?view=my-work");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Upcoming"]);
+  await expect(page.getByRole("button", { name: "Later 41" })).toBeVisible();
   await expect(page.getByText("Showing 1 of 41")).toBeVisible();
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Upcoming pages" }).getByRole("button", { name: "Go to next page" })).toBeVisible();
