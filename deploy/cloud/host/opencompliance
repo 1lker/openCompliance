@@ -18,7 +18,9 @@ Usage: sudo opencompliance COMMAND
   setup-link          Print a one-time link that makes you the first administrator
   logs [SERVICE]      Show recent logs (app, db or proxy); add -f to follow
   backup              Back up the database and evidence, then copy it to the cloud bucket
-  update [VERSION]    Back up, then move to the newest image of VERSION (default: the current one)
+  update [--verify] [VERSION]
+                      Back up, then move to the newest image of VERSION (default: the current one).
+                      --verify first checks that the image was built by the project's own workflow
   check               Run the deployment check, including live probes
   certs               Get Let's Encrypt certificates now if they are missing
   up                  Start everything (the server does this on boot)
@@ -155,10 +157,26 @@ cmd_backup() {
 }
 
 cmd_update() {
-    if [ -n "${1:-}" ]; then
-        [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not an image tag: $1"
-        sed -i "s/^OC_VERSION=.*/OC_VERSION='$1'/" "$CONFIG"
-        log "switching to version $1"
+    local version=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --verify) export OC_VERIFY_ONCE=1 ;;
+            -*) fail "unknown option: $1" ;;
+            *) [ -z "$version" ] || fail "name one version"; version=$1 ;;
+        esac
+        shift
+    done
+    if [ -n "$version" ]; then
+        [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || fail "not an image tag: $version"
+    fi
+    # Check the new image before anything on the server changes.
+    if wants_verification; then
+        OC_VERSION=${version:-$OC_VERSION} pull_image
+        verify_image "${version:-$OC_VERSION}"
+    fi
+    if [ -n "$version" ]; then
+        sed -i "s/^OC_VERSION=.*/OC_VERSION='$version'/" "$CONFIG"
+        log "switching to version $version"
     fi
     # The demo holds only fictional records.
     [ "$OC_DEMO" = true ] || cmd_backup

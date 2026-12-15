@@ -129,7 +129,7 @@ Open a shell on the server and run `sudo opencompliance help`:
 | `setup-link` | A new one-time administrator setup link while no administrator exists |
 | `logs [app\|db\|proxy] [-f]` | Recent logs |
 | `backup` | Back up now and copy the backup to the bucket |
-| `update [VERSION]` | Back up, then move to the newest image of the current version, or to `VERSION` |
+| `update [--verify] [VERSION]` | Back up, then move to the newest image of the current version, or to `VERSION`. `--verify` first checks the image's build provenance |
 | `check` | `check-deployment --live`: sign-in, certificates, connectors, clock and disk |
 | `compose ...` | `docker compose` with this server's settings |
 
@@ -174,8 +174,16 @@ ignores it and says so in the install log.
   `sudo opencompliance update 1.3.0` moves to another release.
 - With `auto_update` on, the server does the same every Sunday at about 04:00 UTC. It is off by
   default, so the server never changes on its own.
+- `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was
+  built by this repository's Image workflow, and changes nothing when it was not. It installs the GitHub
+  CLI from cli.github.com on first use. `OC_VERIFY_IMAGE='true'` in `deploy.env` checks every update,
+  the automatic ones too; `OC_VERIFY_REPOSITORY` names another `owner/repository` for your own images.
+- The update replaces the server's copy of the repository. A file you edited there by hand is saved as
+  a patch under `/var/lib/opencompliance/local-changes/`, named in the update's output, and put back as
+  released. Keep your own settings in `settings.env` instead.
 - Database migrations only go forward. To return to an older version, restore the backup taken
-  before the update into a new install.
+  before the update into a new install. An older version refuses to start on a database a newer one
+  has migrated.
 
 ### Backups
 
@@ -226,7 +234,10 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 `deploy/cloud/test/host-config.sh` checks the Compose settings it writes, and
 `deploy/cloud/test/host-e2e.sh` runs its steps against a real Docker with an image built from the
 commit: the stack behind the HTTPS proxy, the first administrator's link, a backup, a certificate
-deployment and a second run. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
+deployment and a second run. `deploy/cloud/test/upgrade-e2e.sh` updates a server through published
+releases with the example program's data, the way `opencompliance update` does, then rebuilds it from
+its last backup on a new server; the [Upgrade and restore](../../.github/workflows/upgrade-restore.yml)
+workflow runs it every week through the last two releases and `main`. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
 runs both, with `terraform validate` for every cloud and `cfn-lint`. While the repository is private,
 the hour-long `host-e2e` job runs only when the workflow is started by hand (Actions → Deploy checks →
 Run workflow), to save Actions minutes.
