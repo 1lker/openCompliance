@@ -77,6 +77,7 @@ const actions: Record<WorkKind, WorkAction> = {
   policy_acknowledgement_renewal: "start_renewal",
   training: "complete_training",
   mention: "respond",
+  ad_hoc_task: "complete_task",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {

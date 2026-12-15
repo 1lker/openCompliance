@@ -294,15 +294,14 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{review}");
-    let (status, listed) = f
-        .call(
-            "/api/remediations?status=open&sourceKind=control_review",
-            &operator,
-            None,
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{listed}");
-    let review_task = listed["tasks"][0]["id"].as_str().unwrap().to_owned();
+    let review_task: String = sqlx::query_scalar(
+        "SELECT id::text FROM remediation_tasks
+         WHERE workspace_id = $1 AND source_kind::text = 'control_review'",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
 
     let failed = f
         .google_run(

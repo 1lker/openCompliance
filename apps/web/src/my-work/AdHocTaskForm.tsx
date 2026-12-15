@@ -12,7 +12,7 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { DateField } from "../ui/DateField";
+import { DateField, toDateValue } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -55,7 +55,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
   const [details, setDetails] = useState(task?.details ?? "");
   const [ownerMemberId, setOwnerMemberId] = useState(task?.owner.id ?? "");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set(task ? [task.owner.id] : []));
-  const [dueOn, setDueOn] = useState<DateValue>(task?.dueOn);
+  const [dueOn, setDueOn] = useState<DateValue>(task ? toDateValue(task.dueOn) : undefined);
   const [repeat, setRepeat] = useState<AdHocRepeat>(task?.repeat ?? "none");
   const [submitted, setSubmitted] = useState(false);
   const [validationTick, setValidationTick] = useState(0);
