@@ -1725,7 +1725,7 @@ async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
             "vda_isa",
             fixtures::isa_workbook(),
             "vda-isa",
-            3,
+            4,
         ),
     ] {
         let (status, imported) = call(
