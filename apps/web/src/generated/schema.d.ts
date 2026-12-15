@@ -6677,6 +6677,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/iso-27001/registers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIsmsRegister"];
+        put?: never;
+        post: operations["createIsmsRegisterRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/registers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reviseIsmsRegisterRecord"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/iso-27001/soa-versions": {
         parameters: {
             query?: never;
@@ -23344,6 +23376,44 @@ export interface components {
         };
         /** @enum {string} */
         IsmsObjectiveStatus: "active" | "met" | "retired";
+        IsmsRegisterControl: {
+            id: string;
+            title: string;
+        };
+        /** @enum {string} */
+        IsmsRegisterKind: "context" | "parties" | "roles" | "metrics";
+        IsmsRegisterPage: {
+            access: components["schemas"]["Member"];
+            hasMore: boolean;
+            records: components["schemas"]["IsmsRegisterRevision"][];
+        };
+        IsmsRegisterReceipt: {
+            access: components["schemas"]["Member"];
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        IsmsRegisterRevision: {
+            actor: components["schemas"]["PersonRef"];
+            controls: components["schemas"]["IsmsRegisterControl"][];
+            details: string;
+            id: string;
+            kind: components["schemas"]["IsmsRegisterKind"];
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            recordedAt: string;
+            response: string;
+            reviewNote: string | null;
+            /** Format: date */
+            reviewOn: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["IsmsRegisterStatus"];
+            title: string;
+        };
+        /** @enum {string} */
+        IsmsRegisterStatus: "draft" | "active" | "retired";
         IsmsReviewerDisposition: {
             assuranceType: string;
             disposition: components["schemas"]["RecordedDisposition"];
@@ -38165,6 +38235,29 @@ export interface components {
         WriteBinding: {
             memberId: string;
             requestId: string;
+            workspaceId: string;
+        };
+        WriteIsmsRegister: {
+            /** @description Business impact, requirements, responsibilities or measurement method. */
+            details: string;
+            /**
+             * Format: int32
+             * @description Omit for a new record. Required for every subsequent change.
+             */
+            expectedRevision?: number | null;
+            kind: components["schemas"]["IsmsRegisterKind"];
+            linkedControlIds: string[];
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            /** @description Planned response, commitments, competence or target and frequency. */
+            response: string;
+            /** @description Supply on a review to record a decision alongside the new snapshot. */
+            reviewNote?: string | null;
+            /** Format: date */
+            reviewOn: string;
+            status: components["schemas"]["IsmsRegisterStatus"];
+            title: string;
             workspaceId: string;
         };
     };
@@ -72206,6 +72299,247 @@ export interface operations {
                 };
             };
             /** @description ISO 27001 ISMS readiness could not be computed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIsmsRegister: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["IsmsRegisterKind"];
+                /** @description Record ID for revision history */
+                history?: string;
+                /** @description Zero-based page */
+                page?: number;
+                q?: string;
+                status?: components["schemas"]["IsmsRegisterStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current records or a record's revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterPage"];
+                };
+            };
+            /** @description Invalid filters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createIsmsRegisterRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteIsmsRegister"];
+            };
+        };
+        responses: {
+            /** @description Request replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterReceipt"];
+                };
+            };
+            /** @description Record created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterReceipt"];
+                };
+            };
+            /** @description Invalid record */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner or control unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseIsmsRegisterRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Register record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteIsmsRegister"];
+            };
+        };
+        responses: {
+            /** @description Edit or review recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterReceipt"];
+                };
+            };
+            /** @description Invalid revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record, owner or control unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
