@@ -1,4 +1,5 @@
 // Usage: node shoot.cjs <base-url> <out-dir> [only-page-names,comma-separated]
+// Without a name list it shoots the 12 base pages; the extra pages (1728 and 360 only) are shot only when named.
 const { createRequire } = require("module");
 const req = createRequire(process.env.WEB_PACKAGE_JSON || require("path").resolve(__dirname, "../../apps/web/package.json"));
 const { chromium } = req("@playwright/test");
@@ -25,6 +26,17 @@ const pages = [
   ["test-record-settings", "/tests?rule=google-workspace.alert-center-alerts-triaged&tab=settings"],
   ["custom-rules", "/tests?tab=custom"],
   ["check-exception-noted", `/evidence?check=${CHECK_712}`],
+  // Extra shots, 1728 and 360 only.
+  ["connectors-peek-aws", "/connectors", async (page) => {
+    // A click on the row opens the AWS page; its test count opens the connector's peek with its tests.
+    await page.locator("tr").filter({ hasText: "Account and Regions" }).last().locator('a[href*="peek="]').click();
+    await page.waitForTimeout(1500);
+  }, [1728, 360]],
+  ["test-record-mappings", "/tests?rule=github.change-approval&tab=mappings", null, [1728, 360]],
+  ["test-record-settings-hover", "/tests?rule=google-workspace.alert-center-alerts-triaged&tab=settings", async (page) => {
+    await page.getByText("Minimum alert severity", { exact: true }).first().hover();
+  }, [1728, 360]],
+  ["reference-risks", "/risk-register", null, [1728, 360]],
 ];
 (async () => {
   const browser = await chromium.launch();
@@ -37,8 +49,9 @@ const pages = [
       await page.goto(U + "/");
       await page.getByText("Operator").first().click();
       await page.getByRole("heading", { name: "Home", level: 1 }).waitFor({ timeout: 20000 });
-      for (const [name, path, act] of pages) {
-        if (ONLY && !ONLY.split(",").includes(name)) continue;
+      for (const [name, path, act, widths] of pages) {
+        if (ONLY ? !ONLY.split(",").includes(name) : widths) continue;
+        if (widths && !widths.includes(w)) continue;
         try {
           await page.goto(U + path);
           await page.waitForLoadState("networkidle");
