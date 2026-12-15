@@ -5733,6 +5733,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents": {
         parameters: {
             query?: never;
@@ -8070,6 +8086,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["exportApplicabilityStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevicePosture"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18208,11 +18240,59 @@ export interface components {
          * @enum {string}
          */
         DeviceManagement: "jamf_pro" | "kandji" | "intune" | "fleet" | "jumpcloud" | "other";
+        /** @description The person of the directory a device is assigned to. */
+        DeviceOwner: {
+            displayName: string;
+            email: string | null;
+            /** @description The directory person's ID. */
+            id: string;
+        };
+        DeviceRegisterPage: {
+            access: components["schemas"]["Member"];
+            devices: components["schemas"]["PostureDevice"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            sources: components["schemas"]["DeviceSource"][];
+            summary: components["schemas"]["DeviceSummary"];
+            /**
+             * Format: int64
+             * @description Devices matching the filter.
+             */
+            total: number;
+        };
         /**
          * @description The operating system platform of a managed device, mapped into one common vocabulary.
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /** @description A connected device manager and when it last read its devices. */
+        DeviceSource: {
+            /** Format: date-time */
+            asOf: string;
+            complete: boolean;
+            label: string;
+            provider: components["schemas"]["ConnectorProvider"];
+        };
+        /**
+         * @description Where a device stands on the security settings its device manager reports.
+         * @enum {string}
+         */
+        DeviceStanding: "meets" | "attention" | "not_reported";
+        /** @description Counts over every device of the register, before any filter. */
+        DeviceSummary: {
+            /** Format: int64 */
+            attention: number;
+            /** Format: int64 */
+            meets: number;
+            /** Format: int64 */
+            notReported: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unassigned: number;
+        };
         /**
          * @description How often a member's digest is sent.
          * @enum {string}
@@ -27161,6 +27241,12 @@ export interface components {
             notAfter?: string | null;
             subject?: string | null;
         };
+        MyDevices: {
+            access: components["schemas"]["Member"];
+            /** @description The devices assigned to the signed-in member's work email. */
+            devices: components["schemas"]["PostureDevice"][];
+            sources: components["schemas"]["DeviceSource"][];
+        };
         /** @description How one kind of event reaches the member: in their inbox, and by email. */
         MyNotificationChoice: {
             category: components["schemas"]["NotificationCategory"];
@@ -30450,6 +30536,29 @@ export interface components {
             memberId: string;
             thread: components["schemas"]["AuditRequestThread"];
             workspaceId: string;
+        };
+        /** @description One managed device with what its device manager reports. */
+        PostureDevice: {
+            antivirusActive: boolean | null;
+            /** @description The device manager's own ID for the device. */
+            deviceId: string;
+            /** @description Null when the device manager does not report it. */
+            diskEncrypted: boolean | null;
+            firewallEnabled: boolean | null;
+            /** Format: date-time */
+            lastSeenAt: string | null;
+            name: string | null;
+            osVersion: string | null;
+            owner: components["schemas"]["DeviceOwner"] | null;
+            platform: components["schemas"]["DeviceRosterPlatform"];
+            provider: components["schemas"]["ConnectorProvider"];
+            screenLockEnabled: boolean | null;
+            serialNumber: string | null;
+            /** @description The device manager, as operators name it. */
+            source: string;
+            /** @description False when the source's last read was incomplete: the device is as of its last full read. */
+            sourceComplete: boolean;
+            standing: components["schemas"]["DeviceStanding"];
         };
         PrepareAuditRequestAnswer: {
             attachment?: components["schemas"]["AuditRequestAttachmentInput"] | null;
@@ -67660,6 +67769,53 @@ export interface operations {
             };
         };
     };
+    listMyDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The managed devices assigned to the signed-in member's work email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDevices"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace member or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Devices could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listEvidenceDocuments: {
         parameters: {
             query?: {
@@ -81497,6 +81653,71 @@ export interface operations {
                 };
             };
             /** @description Statement or export activity could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDevicePosture: {
+        parameters: {
+            query?: {
+                /** @description Search a device name, serial number, OS version, or its person's name or email. */
+                q?: string;
+                /** @description `all` (default), `attention`, `not_reported`, `meets` or `unassigned`. */
+                standing?: "all" | "attention" | "not_reported" | "meets" | "unassigned";
+                /** @description Only the devices of this directory person. */
+                person?: string;
+                /** @description 1-based page of up to 50 devices. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 managed devices by person, with the security settings their device manager reports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRegisterPage"];
+                };
+            };
+            /** @description Invalid filter or page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Devices could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

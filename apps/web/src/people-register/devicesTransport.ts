@@ -8,7 +8,8 @@ import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimest
 type Schemas = components["schemas"];
 export type PostureDevice = Schemas["PostureDevice"];
 export type DeviceStanding = Schemas["DeviceStanding"];
-export type DeviceFilter = Schemas["DeviceFilter"];
+/** Which devices the register lists: the `standing` query parameter of `GET /api/program/devices`. */
+export type DeviceFilter = "all" | "attention" | "not_reported" | "meets" | "unassigned";
 export type DeviceSource = Schemas["DeviceSource"];
 export type DeviceSummary = Schemas["DeviceSummary"];
 
@@ -25,8 +26,8 @@ export type MyDevices = { devices: PostureDevice[]; sources: DeviceSource[] };
 
 export const DEVICE_FILTERS = ["all", "attention", "not_reported", "meets", "unassigned"] as const satisfies readonly DeviceFilter[];
 const STANDINGS = ["meets", "attention", "not_reported"] as const satisfies readonly DeviceStanding[];
-const PLATFORMS = ["macos", "windows", "linux", "ios", "ipados", "android", "chromeos", "other"] as const
-  satisfies readonly Schemas["DeviceRosterPlatform"][];
+type Platform = Schemas["DeviceRosterPlatform"];
+const PLATFORMS = ["macos", "windows", "linux", "ios", "ipados", "android", "chromeos", "other"] as const satisfies readonly Platform[];
 
 function isNullableText(value: unknown): boolean {
   return value === null || typeof value === "string";

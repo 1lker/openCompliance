@@ -143,6 +143,8 @@ pub struct DeviceRegisterPage {
 pub struct DeviceRegisterQuery {
     /// Search a device name, serial number, OS version, or its person's name or email.
     pub q: Option<String>,
+    /// `all` (default), `attention`, `not_reported`, `meets` or `unassigned`.
+    #[param(inline)]
     pub standing: Option<DeviceFilter>,
     /// Only the devices of this directory person.
     pub person: Option<String>,

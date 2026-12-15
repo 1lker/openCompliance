@@ -34791,6 +34791,57 @@
         "x-required-capability": "privacy:workspace"
       }
     },
+    "/api/devices/mine": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "listMyDevices",
+        "responses": {
+          "200": {
+            "description": "The managed devices assigned to the signed-in member's work email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDevices"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Devices could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/documents": {
       "get": {
         "tags": [
@@ -52579,6 +52630,113 @@
           },
           "500": {
             "description": "Statement or export activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/devices": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "listDevicePosture",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search a device name, serial number, OS version, or its person's name or email.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "standing",
+            "in": "query",
+            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which devices the register lists.",
+              "enum": [
+                "all",
+                "attention",
+                "not_reported",
+                "meets",
+                "unassigned"
+              ]
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "description": "Only the devices of this directory person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 managed devices by person, with the security settings their device manager reports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRegisterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Devices could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -99907,6 +100065,75 @@
           "other"
         ]
       },
+      "DeviceOwner": {
+        "type": "object",
+        "description": "The person of the directory a device is assigned to.",
+        "required": [
+          "id",
+          "displayName",
+          "email"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The directory person's ID."
+          }
+        }
+      },
+      "DeviceRegisterPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "devices",
+          "sources",
+          "summary",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostureDevice"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSource"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DeviceSummary"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Devices matching the filter."
+          }
+        }
+      },
       "DeviceRosterPlatform": {
         "type": "string",
         "description": "The operating system platform of a managed device, mapped into one common vocabulary.",
@@ -99920,6 +100147,73 @@
           "chromeos",
           "other"
         ]
+      },
+      "DeviceSource": {
+        "type": "object",
+        "description": "A connected device manager and when it last read its devices.",
+        "required": [
+          "provider",
+          "label",
+          "asOf",
+          "complete"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          }
+        }
+      },
+      "DeviceStanding": {
+        "type": "string",
+        "description": "Where a device stands on the security settings its device manager reports.",
+        "enum": [
+          "meets",
+          "attention",
+          "not_reported"
+        ]
+      },
+      "DeviceSummary": {
+        "type": "object",
+        "description": "Counts over every device of the register, before any filter.",
+        "required": [
+          "total",
+          "meets",
+          "attention",
+          "notReported",
+          "unassigned"
+        ],
+        "properties": {
+          "attention": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "meets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unassigned": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "DigestCadence": {
         "type": "string",
@@ -133085,6 +133379,32 @@
           }
         }
       },
+      "MyDevices": {
+        "type": "object",
+        "required": [
+          "access",
+          "devices",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostureDevice"
+            },
+            "description": "The devices assigned to the signed-in member's work email."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSource"
+            }
+          }
+        }
+      },
       "MyNotificationChoice": {
         "type": "object",
         "description": "How one kind of event reaches the member: in their inbox, and by email.",
@@ -144258,6 +144578,111 @@
           }
         },
         "additionalProperties": false
+      },
+      "PostureDevice": {
+        "type": "object",
+        "description": "One managed device with what its device manager reports.",
+        "required": [
+          "provider",
+          "source",
+          "deviceId",
+          "name",
+          "serialNumber",
+          "platform",
+          "osVersion",
+          "lastSeenAt",
+          "owner",
+          "diskEncrypted",
+          "firewallEnabled",
+          "screenLockEnabled",
+          "antivirusActive",
+          "standing",
+          "sourceComplete"
+        ],
+        "properties": {
+          "antivirusActive": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "deviceId": {
+            "type": "string",
+            "description": "The device manager's own ID for the device."
+          },
+          "diskEncrypted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null when the device manager does not report it."
+          },
+          "firewallEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeviceOwner",
+                "description": "The person the device is assigned to; null when the device manager names no user, or one\nwho is not in the people directory."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "screenLockEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "description": "The device manager, as operators name it."
+          },
+          "sourceComplete": {
+            "type": "boolean",
+            "description": "False when the source's last read was incomplete: the device is as of its last full read."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/DeviceStanding"
+          }
+        }
       },
       "PrepareAuditRequestAnswer": {
         "type": "object",
