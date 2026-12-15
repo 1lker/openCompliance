@@ -5,8 +5,9 @@ import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
-import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
+import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidenceDocumentKeys } from "./queries";
 import {
@@ -89,7 +90,6 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
   onAccessChange: (error?: ApiError) => void;
 }) {
   const parsed = useMemo(() => parseDocumentsSearch(search), [search]);
-  const [searchDraft, setSearchDraft] = useState(parsed.q);
   // The classification lives in the URL beside the page, so a reload, Back or a copied link shows the same list.
   const classification = parsed.classification;
   const [detailEntry, setDetailEntry] = useState<DetailEntry>({ id: null, state: { kind: "none" } });
@@ -97,14 +97,8 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
   const [reloadingDetail, setReloadingDetail] = useState(false);
   const [loadingMoreVersions, setLoadingMoreVersions] = useState(false);
   const moreVersionsController = useRef<AbortController | null>(null);
-  const debounceTimerRef = useRef<number | null>(null);
-  const lastCommittedQRef = useRef(parsed.q);
-  const pendingSelfSearchRef = useRef<string | null>(null);
-  const prevSearchRef = useRef(search);
   const parsedRef = useRef(parsed);
   parsedRef.current = parsed;
-  const searchDraftRef = useRef(searchDraft);
-  searchDraftRef.current = searchDraft;
   const navigateRef = useRef(onNavigateSearch);
   navigateRef.current = onNavigateSearch;
   const reportAccess = useRef(onAccessChange);
@@ -117,81 +111,27 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
     [parsed.q, classification],
   );
 
-  const cancelPendingSearch = useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => () => cancelPendingSearch(), [cancelPendingSearch]);
-
-  useEffect(() => {
-    if (search === prevSearchRef.current) return;
-    prevSearchRef.current = search;
-    if (pendingSelfSearchRef.current === search) {
-      pendingSelfSearchRef.current = null;
-      lastCommittedQRef.current = parsed.q;
-      return;
-    }
-    pendingSelfSearchRef.current = null;
-    if (parsed.q !== lastCommittedQRef.current) {
-      cancelPendingSearch();
-      lastCommittedQRef.current = parsed.q;
-      setSearchDraft(parsed.q);
-    }
-  }, [cancelPendingSearch, parsed.q, search]);
-
-  const commitSearch = useCallback((draft: string) => {
-    const trimmed = sanitizeSearch(draft).trim();
-    const prevCommitted = lastCommittedQRef.current;
+  // The search box commits once typing settles, on Enter, or at once when cleared; a commit starts on the first page.
+  const searchBox = useDebouncedSearch(parsed.q, (committed) => {
     const current = parsedRef.current;
-    lastCommittedQRef.current = trimmed;
-    if (trimmed === current.q && trimmed === prevCommitted) return;
-    const nextSearch = documentsListSearch(trimmed, current.requestedId, 1, current.classification);
-    pendingSelfSearchRef.current = nextSearch;
-    navigateRef.current(nextSearch, { replace: true, settled: true });
-  }, []);
-
-  const setSearchInput = useCallback((value: string) => {
-    const next = sanitizeSearch(value);
-    setSearchDraft(next);
-    cancelPendingSearch();
-    const trimmed = next.trim();
-    if (trimmed === "") {
-      commitSearch(next);
-      return;
-    }
-    if (trimmed === parsedRef.current.q && trimmed === lastCommittedQRef.current) return;
-    debounceTimerRef.current = window.setTimeout(() => {
-      debounceTimerRef.current = null;
-      commitSearch(next);
-    }, SEARCH_DEBOUNCE_MS);
-  }, [cancelPendingSearch, commitSearch]);
+    navigateRef.current(documentsListSearch(committed, current.requestedId, 1, current.classification), { replace: true, settled: true });
+  }, { maxLength: TITLE_MAX, discardOn: `${parsed.page}|${requestedId ?? ""}` });
 
   const setClassification = useCallback((next: Classification | null) => {
-    cancelPendingSearch();
-    const trimmedDraft = sanitizeSearch(searchDraftRef.current).trim();
+    const typed = searchBox.takeCommittedDraft();
     const current = parsedRef.current;
-    if (next === current.classification && trimmedDraft === current.q) return;
+    if (next === current.classification && typed === current.q) return;
     // Another classification is another list: it starts on its first page, with the search typed so far.
-    lastCommittedQRef.current = trimmedDraft;
-    const nextSearch = documentsListSearch(trimmedDraft, current.requestedId, 1, next);
-    pendingSelfSearchRef.current = nextSearch;
-    navigateRef.current(nextSearch, { replace: true, settled: true });
-  }, [cancelPendingSearch]);
+    navigateRef.current(documentsListSearch(typed, current.requestedId, 1, next), { replace: true, settled: true });
+  }, [searchBox]);
 
   const clearFilters = useCallback(() => {
-    cancelPendingSearch();
-    lastCommittedQRef.current = "";
-    setSearchDraft("");
+    searchBox.reset("");
     const current = parsedRef.current;
     if (current.q !== "" || current.classification !== null || current.page > 1) {
-      const nextSearch = documentsListSearch("", current.requestedId);
-      pendingSelfSearchRef.current = nextSearch;
-      navigateRef.current(nextSearch, { replace: true, settled: true });
+      navigateRef.current(documentsListSearch("", current.requestedId), { replace: true, settled: true });
     }
-  }, [cancelPendingSearch]);
+  }, [searchBox]);
 
   // The register pages by number, one page at a time, and keeps its page in the URL: a reload or Back reads the pages
   // before it again, and a search or classification starts on the first page.
@@ -392,8 +332,9 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
 
   return {
     filters,
-    searchDraft,
-    setSearchInput,
+    searchDraft: searchBox.draft,
+    setSearchInput: searchBox.onChange,
+    onSearchKeyDown: searchBox.onKeyDown,
     setClassification,
     clearFilters,
     list,
