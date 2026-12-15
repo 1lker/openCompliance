@@ -192,6 +192,33 @@ pub async fn import(
     ))
 }
 
+/// Test helper: a Word document of plain paragraphs; a paragraph with a heading level is a
+/// heading of that level.
+#[cfg(any(test, feature = "test-support"))]
+pub fn word_document(paragraphs: &[(Option<u8>, &str)]) -> Vec<u8> {
+    use std::io::Write;
+
+    let body: String = paragraphs
+        .iter()
+        .map(|(level, text)| {
+            let outline = level.map_or_else(String::new, |level| {
+                format!("<w:pPr><w:outlineLvl w:val=\"{}\"/></w:pPr>", level - 1)
+            });
+            format!("<w:p>{outline}<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>")
+        })
+        .collect();
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    writer.start_file("word/document.xml", options).unwrap();
+    write!(
+        writer,
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>"
+    )
+    .unwrap();
+    writer.finish().unwrap().into_inner()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,6 +265,12 @@ mod tests {
         assert!(format("policy").is_none());
         let refused = content(&Format::Word, b"# not a zip").unwrap_err();
         assert_eq!(refused.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        let word = content(
+            &Format::Word,
+            &word_document(&[(Some(2), "Erişim kontrolü"), (None, "Zugriff für Prüfer.")]),
+        )
+        .expect("word");
+        assert_eq!(word, "## Erişim kontrolü\n\nZugriff für Prüfer.");
         let broken = content(&Format::Word, b"PK\x03\x04 truncated").unwrap_err();
         assert_eq!(broken.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
