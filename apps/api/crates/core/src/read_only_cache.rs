@@ -11,8 +11,8 @@ use std::{
 
 use axum::{
     body::{Body, Bytes, to_bytes},
-    extract::{Request, State},
-    http::{HeaderMap, Method, StatusCode, header},
+    extract::{OriginalUri, Request, State},
+    http::{HeaderMap, Method, StatusCode, Uri, header},
     middleware::Next,
     response::Response,
 };
@@ -59,19 +59,28 @@ pub fn cached_path(path: &str) -> bool {
     CACHED_PATHS.contains(&path)
 }
 
+/// The path and query a request was sent to. The API is nested under `/api`, which its own
+/// layers no longer see in the request's URI; the router keeps the URI as sent.
+fn sent_to(request: &Request) -> &Uri {
+    request
+        .extensions()
+        .get::<OriginalUri>()
+        .map_or(request.uri(), |original| &original.0)
+}
+
 /// Serves a kept answer to the same member's same read, and keeps each successful answer of a
 /// cached read on a read-only server. Every other request passes through untouched.
 pub async fn layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
     if !state.access.read_only
         || request.method() != Method::GET
-        || !cached_path(request.uri().path())
+        || !cached_path(sent_to(&request).path())
     {
         return next.run(request).await;
     }
     let Some(owner) = crate::access::session_owner(&state, request.headers()).await else {
         return next.run(request).await;
     };
-    let key = (owner, request.uri().to_string());
+    let key = (owner, sent_to(&request).to_string());
     if let Some(answer) = ANSWERS
         .lock()
         .ok()
@@ -113,5 +122,22 @@ mod tests {
         assert!(cached_path("/api/test-catalog"));
         assert!(!cached_path("/api/test-catalog/rules/aws-s3-public-access"));
         assert!(!cached_path("/api/session"));
+    }
+
+    #[test]
+    fn a_read_is_known_by_the_path_it_was_sent_to() {
+        let mut request = Request::builder()
+            .uri("/test-catalog?framework=soc2")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(sent_to(&request).path(), "/test-catalog");
+        request.extensions_mut().insert(OriginalUri(
+            "/api/test-catalog?framework=soc2".parse().unwrap(),
+        ));
+        assert!(cached_path(sent_to(&request).path()));
+        assert_eq!(
+            sent_to(&request).to_string(),
+            "/api/test-catalog?framework=soc2"
+        );
     }
 }
