@@ -1,0 +1,435 @@
+//! Workspace registers for 4.1, 4.2, 5.3/7.2 and 9.1.
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member, Role},
+    control_register::{PAGE_SIZE, current_control_definitions_including_retired},
+    errors::{conflict, database_unavailable, forbidden, invalid, not_found},
+    limits,
+    people::{self, NamesPeople, PersonRef, person_sql},
+    valid_id,
+    validation::{positive_id, text},
+};
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::HeaderMap,
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum IsmsRegisterKind {
+    Context,
+    Parties,
+    Roles,
+    Metrics,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum IsmsRegisterStatus {
+    Draft,
+    Active,
+    Retired,
+}
+
+#[derive(Deserialize, Serialize, ToSchema, FromRow)]
+pub struct IsmsRegisterControl {
+    id: String,
+    title: String,
+}
+
+#[derive(Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct IsmsRegisterRevision {
+    id: String,
+    revision: i32,
+    kind: IsmsRegisterKind,
+    title: String,
+    details: String,
+    response: String,
+    #[sqlx(json)]
+    owner: PersonRef,
+    review_on: NaiveDate,
+    status: IsmsRegisterStatus,
+    #[sqlx(json)]
+    controls: Vec<IsmsRegisterControl>,
+    review_note: Option<String>,
+    #[sqlx(json)]
+    actor: PersonRef,
+    recorded_at: DateTime<Utc>,
+}
+
+impl NamesPeople for IsmsRegisterRevision {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.owner, &mut self.actor]
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterQuery {
+    kind: IsmsRegisterKind,
+    history: Option<String>,
+    #[serde(default)]
+    page: u32,
+    q: Option<String>,
+    status: Option<IsmsRegisterStatus>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct IsmsRegisterPage {
+    access: Member,
+    records: Vec<IsmsRegisterRevision>,
+    has_more: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/iso-27001/registers",
+    operation_id = "listIsmsRegister",
+    params(
+        ("kind" = IsmsRegisterKind, Query),
+        ("history" = Option<String>, Query, description = "Record ID for revision history"),
+        ("page" = Option<u32>, Query, description = "Zero-based page"),
+        ("q" = Option<String>, Query),
+        ("status" = Option<IsmsRegisterStatus>, Query)
+    ),
+    responses(
+        (status = 200, description = "Current records or a record's revisions", body = IsmsRegisterPage),
+        (status = 400, description = "Invalid filters", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Access denied", body = ApiError),
+        (status = 404, description = "Record unavailable", body = ApiError),
+        (status = 500, description = "Register unavailable", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<RegisterQuery>, QueryRejection>,
+) -> Result<Json<IsmsRegisterPage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let history = query.history.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .q
+        .as_deref()
+        .map(|q| text(q, limits::TITLE_MAX))
+        .transpose()?;
+    if history.is_some() && (search.is_some() || query.status.is_some()) {
+        return Err(invalid());
+    }
+    // Filter only after selecting the current revision. An old title must never resurrect a record.
+    let mut records = sqlx::query_as::<_, IsmsRegisterRevision>(concat!(
+        "WITH revisions AS (
+            SELECT *, row_number() OVER (PARTITION BY record_id ORDER BY revision DESC) AS position
+            FROM isms_register_revisions
+            WHERE workspace_id = $1 AND kind = $2 AND ($3::bigint IS NULL OR record_id = $3)
+        )
+        SELECT r.record_id::text AS id, r.revision, r.kind, r.title, r.details, r.response,
+               r.review_on, r.status, r.controls, r.review_note, r.recorded_at, ",
+        person_sql!("r.workspace_id", "r.owner_member_id"),
+        " AS owner,",
+        person_sql!("r.workspace_id", "r.actor_member_id"),
+        " AS actor
+        FROM revisions r
+        WHERE ($3 IS NOT NULL OR r.position = 1)
+          AND ($4::text IS NULL OR strpos(lower(r.title), lower($4)) > 0)
+          AND ($5::text IS NULL OR r.status = $5)
+        ORDER BY CASE WHEN $3 IS NULL THEN r.review_on END, r.record_id DESC, r.revision DESC
+        LIMIT $6 OFFSET $7"
+    ))
+    .bind(&member.workspace_id)
+    .bind(query.kind)
+    .bind(history)
+    .bind(search)
+    .bind(query.status)
+    .bind(PAGE_SIZE as i64 + 1)
+    .bind(i64::from(query.page) * PAGE_SIZE as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    if history.is_some() && records.is_empty() {
+        return Err(not_found());
+    }
+    let has_more = records.len() > PAGE_SIZE;
+    records.truncate(PAGE_SIZE);
+    people::as_seen_by(member.role, &mut records);
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(IsmsRegisterPage {
+        access: member,
+        records,
+        has_more,
+    }))
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WriteIsmsRegister {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    /// Omit for a new record. Required for every subsequent change.
+    expected_revision: Option<i32>,
+    kind: IsmsRegisterKind,
+    title: String,
+    /// Business impact, requirements, responsibilities or measurement method.
+    details: String,
+    /// Planned response, commitments, competence or target and frequency.
+    response: String,
+    owner_member_id: String,
+    review_on: NaiveDate,
+    status: IsmsRegisterStatus,
+    #[schema(max_items = 30)]
+    linked_control_ids: Vec<String>,
+    /// Supply on a review to record a decision alongside the new snapshot.
+    review_note: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct IsmsRegisterReceipt {
+    access: Member,
+    id: String,
+    revision: i32,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/iso-27001/registers",
+    operation_id = "createIsmsRegisterRecord",
+    request_body = WriteIsmsRegister,
+    responses(
+        (status = 200, description = "Record created or replayed", body = IsmsRegisterReceipt),
+        (status = 400, description = "Invalid record", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Access denied", body = ApiError),
+        (status = 404, description = "Owner or control unavailable", body = ApiError),
+        (status = 409, description = "Request ID reused", body = ApiError),
+        (status = 500, description = "Register unavailable", body = ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<WriteIsmsRegister>, JsonRejection>,
+) -> Result<Json<IsmsRegisterReceipt>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let (id, revision) = append(&mut tx, &member, None, input).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(IsmsRegisterReceipt {
+        access: member,
+        id,
+        revision,
+    }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/iso-27001/registers/{id}",
+    operation_id = "reviseIsmsRegisterRecord",
+    params(("id" = String, Path, description = "Register record ID")),
+    request_body = WriteIsmsRegister,
+    responses(
+        (status = 200, description = "Edit or review recorded", body = IsmsRegisterReceipt),
+        (status = 400, description = "Invalid revision", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Access denied", body = ApiError),
+        (status = 404, description = "Record, owner or control unavailable", body = ApiError),
+        (status = 409, description = "Revision changed or request ID reused", body = ApiError),
+        (status = 500, description = "Register unavailable", body = ApiError)
+    )
+)]
+pub async fn revise(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    payload: Result<Json<WriteIsmsRegister>, JsonRejection>,
+) -> Result<Json<IsmsRegisterReceipt>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let (id, revision) = append(&mut tx, &member, Some(positive_id(&id)?), input).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(IsmsRegisterReceipt {
+        access: member,
+        id,
+        revision,
+    }))
+}
+
+fn next_revision(id: Option<i64>, expected: Option<i32>, review: bool) -> Result<i32, AppError> {
+    match (id, expected) {
+        (None, None) if !review => Ok(1),
+        (Some(_), Some(n)) if n > 0 => n
+            .checked_add(1)
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached)),
+        _ => Err(invalid()),
+    }
+}
+
+async fn append(
+    db: &mut PgConnection,
+    member: &Member,
+    id: Option<i64>,
+    input: WriteIsmsRegister,
+) -> Result<(String, i32), AppError> {
+    if input.workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    if !valid_id(&input.request_id)
+        || !valid_id(&input.owner_member_id)
+        || !(1..=9999).contains(&input.review_on.year())
+        || input.linked_control_ids.len() > PAGE_SIZE
+    {
+        return Err(invalid());
+    }
+    let revision = next_revision(id, input.expected_revision, input.review_note.is_some())?;
+    let title = text(&input.title, limits::TITLE_MAX)?;
+    let details = text(&input.details, limits::TEXT_MAX)?;
+    let response = text(&input.response, limits::TEXT_MAX)?;
+    let note = input
+        .review_note
+        .as_deref()
+        .map(|s| text(s, limits::TEXT_MAX))
+        .transpose()?;
+    let digest = Sha256::digest(serde_json::to_vec(&(id, &input)).map_err(|_| invalid())?).to_vec();
+    if let Some(id) = id {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT FROM isms_register_revisions
+                           WHERE workspace_id = $1 AND record_id = $2 AND kind = $3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(input.kind)
+        .fetch_one(&mut *db)
+        .await
+        .map_err(database_unavailable)?;
+        if !exists {
+            return Err(not_found());
+        }
+    }
+    access::require_workspace_role(
+        db,
+        &member.workspace_id,
+        &input.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let ids = input
+        .linked_control_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let definitions = current_control_definitions_including_retired();
+    let controls = sqlx::query_as::<_, IsmsRegisterControl>(sqlx::AssertSqlSafe(format!(
+        "SELECT c.id::text AS id, c.definition->>'title' AS title
+         FROM ({definitions}) c WHERE c.id = ANY($2) ORDER BY c.id"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .fetch_all(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    if controls.len() != ids.len() {
+        return Err(not_found());
+    }
+
+    // Require a predecessor for edits. The primary key allows only one successor,
+    // even when two editors submit the same expected revision at the same time.
+    let inserted: Option<String> = sqlx::query_scalar(
+        "INSERT INTO isms_register_revisions (
+            workspace_id, record_id, revision, kind, title, details, response, owner_member_id,
+            review_on, status, controls, review_note, actor_member_id, request_id, request_digest
+         )
+         SELECT $1, COALESCE($2, nextval('isms_register_record_ids')), $3, $4, $5, $6, $7, $8,
+                $9, $10, $11, $12, $13, $14, $15
+         WHERE $2::bigint IS NULL OR EXISTS (
+             SELECT FROM isms_register_revisions
+             WHERE workspace_id = $1 AND record_id = $2 AND revision = $3 - 1 AND kind = $4
+         )
+         ON CONFLICT DO NOTHING RETURNING record_id::text",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .bind(input.kind)
+    .bind(title)
+    .bind(details)
+    .bind(response)
+    .bind(input.owner_member_id)
+    .bind(input.review_on)
+    .bind(input.status)
+    .bind(sqlx::types::Json(controls))
+    .bind(note)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .bind(&digest)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    if let Some(id) = inserted {
+        return Ok((id, revision));
+    }
+
+    let replay: Option<(String, Vec<u8>)> = sqlx::query_as(
+        "SELECT record_id::text, request_digest FROM isms_register_revisions
+         WHERE workspace_id = $1 AND actor_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(input.request_id)
+    .fetch_optional(db)
+    .await
+    .map_err(database_unavailable)?;
+    match replay {
+        Some((id, original)) if original == digest => Ok((id, revision)),
+        Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
+        None => Err(conflict(ErrorCode::RevisionChanged)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn accepts_only_known_registers_and_lifecycle_states() {
+        for kind in ["context", "parties", "roles", "metrics"] {
+            let query = serde_json::json!({"kind":kind, "status":"active"});
+            let parsed: RegisterQuery = serde_json::from_value(query).unwrap();
+            assert_eq!(parsed.page, 0);
+            assert_eq!(serde_json::to_value(parsed.kind).unwrap(), kind);
+        }
+        for query in [
+            serde_json::json!({"kind":"unknown"}),
+            serde_json::json!({"kind":"roles", "status":"passed"}),
+            serde_json::json!({"kind":"metrics", "page":-1}),
+            serde_json::json!({"kind":"parties", "workspaceId":"other"}),
+        ] {
+            assert!(serde_json::from_value::<RegisterQuery>(query).is_err());
+        }
+    }
+
+    #[test]
+    fn reviews_need_an_existing_revision() {
+        assert_eq!(next_revision(None, None, false).ok(), Some(1));
+        assert!(next_revision(None, None, true).is_err());
+        assert!(next_revision(Some(1), None, false).is_err());
+        assert!(next_revision(Some(1), Some(0), true).is_err());
+        assert!(next_revision(Some(1), Some(i32::MAX), false).is_err());
+        assert_eq!(next_revision(Some(1), Some(2), true).ok(), Some(3));
+    }
+}

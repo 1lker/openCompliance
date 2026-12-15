@@ -44,6 +44,7 @@ const GAP_KINDS: ReadonlySet<IsmsGapKind> = new Set([
 
 export interface Iso27001Route {
   section: Iso27001Section;
+  register?: string | null;
   version: string | null;
   entry: string | null;
   snapshot: string | null;
@@ -88,12 +89,13 @@ export function parseIso27001Route(search: string): Iso27001Route {
   const q = rawQ.length > 0 ? rawQ : null;
 
   const rawState = params.get("state");
-  const state = rawState === "breaks" ? "breaks" : null;
+  const state = section === "clauses" ? rawState : rawState === "breaks" ? "breaks" : null;
+  const register = section === "clauses" ? params.get("tab") : null;
 
   const rawEngagementId = params.get("engagementId");
   const engagementId = isValidId(rawEngagementId) ? rawEngagementId : null;
 
-  return { section, version, entry, snapshot, domain, risk, gapKind, q, state, engagementId };
+  return { section, register, version, entry, snapshot, domain, risk, gapKind, q, state, engagementId };
 }
 
 const ISO27001_PACK_ID = packKey(ISO27001_PACK_KEY);
@@ -101,6 +103,7 @@ const ISO27001_PACK_ID = packKey(ISO27001_PACK_KEY);
 function buildIso27001Params(route: Partial<Iso27001Route>): URLSearchParams {
   const params = new URLSearchParams({ pack: ISO27001_PACK_ID });
   if (route.section && route.section !== "overview") params.set("section", route.section);
+  if (route.register) params.set("tab", route.register);
   if (route.version) params.set("version", route.version);
   if (route.entry) params.set("entry", route.entry);
   if (route.snapshot) params.set("snapshot", route.snapshot);

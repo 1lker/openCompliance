@@ -26,6 +26,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import Registers from "./Registers";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
@@ -101,12 +102,14 @@ function objectiveLifecycleState(status: Exclude<IsmsObjective["status"], "met">
 
 export default function ClausesSection({
   access,
+  route,
   clauses,
   canManageObjectives,
   onNavigate,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  route: Iso27001Route;
   clauses: readonly IsmsClauseStatus[];
   canManageObjectives: boolean;
   onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
@@ -347,6 +350,9 @@ export default function ClausesSection({
           hasHover={false}
         />
       </ContentStack>
+
+      <Registers access={access} route={route} onNavigate={onNavigate}
+        canManage={canManageObjectives} onAccessChange={onAccessChange} />
 
       <Region
         title="Clause 6.2 information security objectives"

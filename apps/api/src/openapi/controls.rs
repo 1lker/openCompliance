@@ -5,6 +5,7 @@ use crate::{
     evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
     people_register, prowler_imports, restore_drills, training, vulnerabilities,
 };
+use open_compliance_controls::isms_registers;
 
 define_openapi! {
     pub(super) struct ControlsApi("controls");
@@ -258,6 +259,9 @@ define_openapi! {
         control_register::iso27001_soa::routes::update,
         control_register::iso27001_soa::routes::approve,
         control_register::iso27001_soa::export::download,
+        isms_registers::list,
+        isms_registers::create,
+        isms_registers::revise,
         control_register::isms_objectives::list,
         control_register::isms_objectives::create,
         control_register::isms_objectives::update,
