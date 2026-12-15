@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { POLICY_OWNER_FILTER_MAX } from "../src/shared/limits";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Policy = components["schemas"]["PolicySummary"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -114,6 +116,34 @@ async function fixture(page: Page, policies: Policy[] = [draftPolicy, inReviewPo
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.goto("/?view=policies");
 }
+
+test("downloading the policies in force saves one PDF, and with none in force says so", { tag: "@webkit" }, async ({ page }) => {
+  let inForce = false;
+  await page.route("**/api/program/policies/in-force/pdf", (route) => (inForce
+    ? route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="policies-in-force-2026-12-16.pdf"' },
+      body: Buffer.from("%PDF-1.7\n%synthetic\n"),
+    })
+    : route.fulfill({ status: 409, json: { error: "policy_revision_not_in_force" } })));
+  await fixture(page);
+  await expect(policiesTable(page)).toBeVisible();
+  const download = async () => {
+    await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Download policies in force (PDF)", exact: true }).click();
+  };
+
+  await download();
+  await expect(notifications(page).getByText("No policy is in force yet, so there is nothing to download.", { exact: true }))
+    .toBeVisible();
+
+  inForce = true;
+  const saved = page.waitForEvent("download");
+  await download();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe("policies-in-force-2026-12-16.pdf");
+  expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
+});
 
 function policiesTable(page: Page) {
   return page.getByRole("table", { name: "Policies", exact: true });

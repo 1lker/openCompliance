@@ -131,6 +131,37 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   expect(forbidden).toEqual([]);
 });
 
+test("acknowledge all records every outstanding assignment with its listed digest and clears the list", async ({ page }) => {
+  const second: Assignment = { ...assignment, id: "38", policyId: "48", title: "Clean desk policy", revisionDigest: `sha256:${"a".repeat(64)}` };
+  const done = [acknowledged, { ...second, acknowledgedAt: "2026-12-03T02:10:12Z", state: "acknowledged" }] satisfies Assignment[];
+  const writes: components["schemas"]["AcknowledgeAllPolicies"][] = [];
+  await mockSession(page);
+  await page.route(listPath, (route) => route.fulfill({
+    json: { access: participant, assignments: writes.length > 0 ? done : [assignment, second], nextBefore: null },
+  }));
+  await page.route("**/api/policy-acknowledgements/acknowledge-all", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { access: participant, acknowledged: done, skipped: [] } });
+  });
+
+  await page.goto(assignedView);
+  await page.getByRole("button", { name: "Acknowledge all", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Acknowledge all assigned policies?", exact: true });
+  await expect(dialog.getByText(assignment.title, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(second.title, { exact: true })).toBeVisible();
+  expect(writes).toEqual([]);
+  await dialog.getByRole("button", { name: "Acknowledge 2 policies", exact: true }).click();
+
+  await expect(notifications(page).getByText("2 policies acknowledged.", { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Acknowledge all", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: second.title, exact: true })).toBeVisible();
+  expect(writes).toEqual([{
+    workspaceId: participant.workspaceId, memberId: participant.memberId, requestId: writes[0]?.requestId,
+    assignments: [{ id: assignment.id, revisionDigest: digest }, { id: second.id, revisionDigest: second.revisionDigest }],
+  }]);
+});
+
 test("discards a revoked same-identity grant and ignores an older retained response", async ({ page }) => {
   await mockSession(page);
   let holdDetail = false;
