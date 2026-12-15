@@ -996,10 +996,17 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
             .find(|migration| is_notes_migration(migration))
             .map(|migration| migration.sql.clone());
         let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+        // Stop just before this migration, so it and every later pack refresh run in order.
+        let notes_version = full
+            .migrations
+            .iter()
+            .find(|migration| is_notes_migration(migration))
+            .map(|migration| migration.version)
+            .expect("notes migration must exist");
         earlier.migrations = std::borrow::Cow::Owned(
             full.migrations
                 .iter()
-                .filter(|migration| !is_notes_migration(migration))
+                .filter(|migration| migration.version < notes_version)
                 .cloned()
                 .collect(),
         );
@@ -1014,7 +1021,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The Trust Services Criteria are copyrighted by the AICPA. This pack contains identifiers and project-written titles only.",
                 old_digest: "bb6dcae493a0b76e7e3c79037ac38bafd32455458607b944632f334b7447f68c",
-                new_digest: "72f1001b82241c57c5d7ef15a6fafa615a9eac5ddf8e17b134d3b478afcd1b67",
+                new_digest: "e8c860bee295bb0f21f5096f85af21f3194f47782e2c7a6508b37c48b1c771fe",
             },
             ShippedNoteCopy {
                 framework: "iso-iec-27001",
@@ -1024,7 +1031,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The standard is copyrighted by ISO and IEC. This pack contains identifiers and project-written titles only.",
                 old_digest: "679b9b2cb6a58a03fa9cf6f10f67f8a18d598bcfe6c46849b1b2c827a2d21fc9",
-                new_digest: "b252fd82e167bd1d69f334d86b4eeb29f4faaee20349471f7085b4ed78870bab",
+                new_digest: "aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d",
             },
             ShippedNoteCopy {
                 framework: "eu-gdpr",
@@ -1034,7 +1041,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
                 old_source_note: "Identifiers are article numbers of Regulation (EU) 2016/679, grouped into project-defined sections. Titles are short paraphrases written for this project and are not the official text. Consult the official source for the requirement wording.",
                 old_licence_note: "The regulation text is published by the European Union. This pack contains article numbers and project-written titles only.",
                 old_digest: "e04530b4ae08f408080b22e6bd95c36ab3326f704b4ccd288ac058cb533dd819",
-                new_digest: "d9fb9053f3600298250df5c88dd15f9c61591c807555397f55bd7aacfd5c027f",
+                new_digest: "357b29264909adb9391f0ce3773bb2a75d17f6863cc4ddf408499100b3319795",
             },
         ];
 
