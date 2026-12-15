@@ -323,11 +323,21 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
         })
     };
     let path = format!("{VENDORS}/{}/reviews", vendor["id"].as_str().unwrap());
-    let (status, recorded) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review-record"))).await;
+    let (status, recorded) = call(
+        &s.app,
+        &path,
+        Some(&s.fx.operator),
+        Some(review("signals-review-record")),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
     assert_eq!(*s.reader.domains.lock().unwrap(), ["stale.example"]);
     let kept = &recorded["review"]["publicSignals"];
-    assert_eq!((kept["met"].clone(), kept["total"].clone()), (json!(2), json!(4)), "{kept}");
+    assert_eq!(
+        (kept["met"].clone(), kept["total"].clone()),
+        (json!(2), json!(4)),
+        "{kept}"
+    );
     let (status, signals) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{signals}");
     let oldest = signals["domains"]
@@ -338,14 +348,27 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
         .min()
         .unwrap();
     assert_eq!(
-        kept["readAt"].as_str().unwrap().parse::<chrono::DateTime<Utc>>().unwrap(),
+        kept["readAt"]
+            .as_str()
+            .unwrap()
+            .parse::<chrono::DateTime<Utc>>()
+            .unwrap(),
         oldest.parse::<chrono::DateTime<Utc>>().unwrap(),
         "the stale domain was read again, so the oldest read is fresh"
     );
-    assert!(Utc::now() - oldest.parse::<chrono::DateTime<Utc>>().unwrap() < chrono::TimeDelta::seconds(60));
+    assert!(
+        Utc::now() - oldest.parse::<chrono::DateTime<Utc>>().unwrap()
+            < chrono::TimeDelta::seconds(60)
+    );
 
     // The same request again is the same review: nothing is read, nothing changes.
-    let (status, replayed) = call(&s.app, &path, Some(&s.fx.operator), Some(review("signals-review-record"))).await;
+    let (status, replayed) = call(
+        &s.app,
+        &path,
+        Some(&s.fx.operator),
+        Some(review("signals-review-record")),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{replayed}");
     assert_eq!(replayed["review"]["publicSignals"], *kept);
     assert_eq!(s.reader.domains.lock().unwrap().len(), 1);
@@ -357,7 +380,9 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
     let bare = s.fx.tier(&bare, "no", "no").await;
     let (status, approved) = s.fx.approve(&bare, json!({})).await;
     assert_eq!(status, StatusCode::CREATED, "{approved}");
-    let (status, recorded) = s.fx.review(&approved["vendor"], "signals-review-bare-record", json!({})).await;
+    let (status, recorded) =
+        s.fx.review(&approved["vendor"], "signals-review-bare-record", json!({}))
+            .await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
     assert_eq!(recorded["review"]["publicSignals"], Value::Null);
 }

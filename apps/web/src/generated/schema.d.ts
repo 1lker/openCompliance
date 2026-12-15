@@ -32922,6 +32922,18 @@ export interface components {
         ReviewResponse: components["schemas"]["CheckReview"] & {
             evidence: components["schemas"]["Check"];
         };
+        /** @description What the vendor's public signals showed when a review was recorded. */
+        ReviewSignals: {
+            /** Format: int32 */
+            met: number;
+            /**
+             * Format: date-time
+             * @description When the oldest listed domain was last read; null when one had never been read.
+             */
+            readAt: string | null;
+            /** Format: int32 */
+            total: number;
+        };
         /**
          * @description The review time state, computed on the server against its UTC date and the due-soon setting.
          * @enum {string}
@@ -37372,6 +37384,7 @@ export interface components {
             documentsNotShared: number;
             findings: components["schemas"]["VendorFinding"][];
             id: string;
+            publicSignals: components["schemas"]["ReviewSignals"] | null;
             questionnaire: components["schemas"]["ExaminedDocument"] | null;
             /**
              * Format: int32
@@ -94817,7 +94830,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorReviewResponse"];
                 };
             };
-            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval */
+            /** @description VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed */
             201: {
                 headers: {
                     [name: string]: unknown;

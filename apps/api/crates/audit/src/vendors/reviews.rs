@@ -15,9 +15,10 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Change, ExaminedKind,
-    public_signals::{self, ReviewSignals}, Revise, Vendor, VendorChange, VendorRevisionBinding, at_revision,
-    begin_revision, due_soon_days, insert_revision, request_digest, tiering, today, writer,
+    Change, ExaminedKind, Revise, Vendor, VendorChange, VendorRevisionBinding, at_revision,
+    begin_revision, due_soon_days, insert_revision,
+    public_signals::{self, ReviewSignals},
+    request_digest, tiering, today, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,

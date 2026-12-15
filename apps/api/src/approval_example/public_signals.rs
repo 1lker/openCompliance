@@ -4,8 +4,8 @@
 
 use std::error::Error;
 
-use open_compliance_email_domain::public_signals::{DomainSignals, READER_VERSION};
 use open_compliance_audit::vendors::public_signals::review_snapshot_sql;
+use open_compliance_email_domain::public_signals::{DomainSignals, READER_VERSION};
 use sqlx::PgPool;
 
 use super::{WORKSPACE, roster};
