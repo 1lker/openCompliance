@@ -63,6 +63,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "api-tokens"
     || requestedView === "ai-assistants"
     || requestedView === "my-work"
+    || requestedView === "inbox"
     || requestedView === "activity"
     || requestedView === "github"
     || requestedView === "frameworks"
@@ -128,7 +129,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
     || view === "program-scope" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "google-workspace" || view === "email-domains"
+    || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
@@ -179,7 +180,7 @@ export function isRoleRestricted(
   if (view === "privacy") return PRIVACY_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
-  if (view === "my-work" || view === "assigned-policies") return access.workspaceId === "demo";
+  if (view === "my-work" || view === "assigned-policies" || view === "inbox") return access.workspaceId === "demo";
   // Every member connects their own assistant, external roles too: it reads with their own narrow access, and Settings
   // holds only this section for them (DESIGN.md Navigation map).
   if (view === "ai-assistants") return access.workspaceId === "demo";

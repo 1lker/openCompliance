@@ -237,7 +237,7 @@ pub async fn mark_read(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     require_non_demo(&member)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
-    if input.all == !input.ids.is_empty() || input.ids.len() > MARK_LIMIT {
+    if input.all != input.ids.is_empty() || input.ids.len() > MARK_LIMIT {
         return Err(errors::invalid());
     }
     sqlx::query(

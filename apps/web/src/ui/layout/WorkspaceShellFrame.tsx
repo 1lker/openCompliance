@@ -19,6 +19,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
@@ -41,7 +42,21 @@ export type ShellNavItem = {
   href: string;
   icon: NavIcon;
   isSelected: boolean;
+  /** Unread items behind this place (the inbox), shown as a quiet count beside its label while above zero. */
+  count?: number;
 };
+
+/** The quiet count beside a rail label, read out as "3 unread". */
+function RailCount({ count }: { count: number | undefined }) {
+  if (count === undefined || count <= 0) return null;
+  const shown = count > 99 ? "99+" : String(count);
+  return (
+    <Text type="supporting" color="secondary" hasTabularNumbers className="workspace-rail-count">
+      {shown}
+      <VisuallyHidden> unread</VisuallyHidden>
+    </Text>
+  );
+}
 
 export type ShellNavGroup = {
   id: string;
@@ -589,6 +604,9 @@ function WorkspaceTabBar({
         >
           <RailItemIcon icon={item.icon} isSelected={item.isSelected} />
           <Text as="span">{item.label}</Text>
+          {item.count !== undefined && item.count > 0 && (
+            <VisuallyHidden>{`, ${item.count} unread`}</VisuallyHidden>
+          )}
         </a>
       ))}
       <button
@@ -881,6 +899,7 @@ export function WorkspaceShellFrame({
                     href={item.href}
                     icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
                     isSelected={item.isSelected}
+                    endContent={<RailCount count={item.count} />}
                     className="workspace-sidebar-link"
                     onClick={onNavigate}
                   />

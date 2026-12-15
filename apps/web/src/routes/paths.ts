@@ -26,6 +26,7 @@ export const viewPaths = {
   activity: "/settings/activity",
   github: "/github",
   "my-work": "/my-work",
+  inbox: "/inbox",
   vendors: "/vendors",
   changes: "/changes",
   frameworks: "/frameworks",
@@ -433,6 +434,14 @@ export function publicTrustCenterHref(slug: string): string {
 
 /** Public page an approved Trust Center access link opens (`/trust/$slug/access/$token`). */
 export const publicTrustCenterAccessPath = "/trust/$slug/access/$token";
+
+/** Public page an email's "Turn off these emails" link opens (`/unsubscribe?token=`), outside sign-in. */
+export const unsubscribePath = "/unsubscribe";
+
+/** True when a pathname is a public page that renders without the workspace session: a Trust Center page or unsubscribe. */
+export function isPublicPagePath(pathname: string): boolean {
+  return isPublicTrustCenterPath(pathname) || trimTrailingSlash(pathname) === unsubscribePath;
+}
 
 /**
  * True when a pathname addresses an anonymous public Trust Center page: the page itself

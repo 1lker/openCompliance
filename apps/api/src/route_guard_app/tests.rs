@@ -1374,7 +1374,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 26] = [
+const PUBLIC_ROUTES: [(&str, &str); 28] = [
     // An AI assistant reads where to sign in before it holds a token.
     ("GET", "/oauth/protected-resource"),
     // An AI assistant reads how to sign in before it holds a token.
@@ -1433,6 +1433,12 @@ const PUBLIC_ROUTES: [(&str, &str); 26] = [
         "GET",
         "/public/trust-center/{slug}/access/{token}/documents/{id}/download",
     ),
+    // An email's unsubscribe link says what it turns off; its signed token names the member and
+    // the kind of email, and opening it changes nothing.
+    ("GET", "/notifications/unsubscribe"),
+    // An email's unsubscribe link (or the mail app's one-click unsubscribe) turns that kind of
+    // email off for the member its signed token names; nothing else.
+    ("POST", "/notifications/unsubscribe"),
 ];
 
 type MethodAndPath = (String, String);

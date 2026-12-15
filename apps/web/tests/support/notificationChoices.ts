@@ -39,6 +39,8 @@ export async function mockNotificationChoices(
   const mock: NotificationChoicesMock = { saved: [] };
   const chosen = new Map<NotificationCategory, NotificationChoice>();
   const defaults = new Map<NotificationCategory, NotificationChoice>();
+  const chosenInApp = new Map<NotificationCategory, boolean>();
+  const defaultsInApp = new Map<NotificationCategory, boolean>();
   let digest: DigestCadence = "daily";
 
   const mine = (current: WorkspaceAccess) => ({
@@ -46,11 +48,14 @@ export async function mockNotificationChoices(
     categories: roleCategories[current.role].map((category): MyChoice => {
       const defaultChoice = defaults.get(category) ?? productDefaults[category];
       const own = chosen.get(category);
+      const defaultInApp = defaultsInApp.get(category) ?? true;
       return {
         category,
         choice: own ?? defaultChoice,
         source: own ? "member" : defaults.has(category) ? "workspace" : "role",
         defaultChoice,
+        inApp: chosenInApp.get(category) ?? defaultInApp,
+        defaultInApp,
       };
     }),
     digest,
@@ -65,6 +70,7 @@ export async function mockNotificationChoices(
       category,
       choice: defaults.get(category) ?? productDefaults[category],
       productDefault: productDefaults[category],
+      inApp: defaultsInApp.get(category) ?? true,
     })),
   });
 
@@ -73,14 +79,16 @@ export async function mockNotificationChoices(
     if (!current) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as {
-        categories: { category: NotificationCategory; choice: NotificationChoice }[];
+        categories: { category: NotificationCategory; choice: NotificationChoice; inApp: boolean }[];
         digest: DigestCadence;
       };
       mock.saved.push({ path: "/api/me/notifications/preferences", body });
-      for (const { category, choice } of body.categories) {
+      for (const { category, choice, inApp } of body.categories) {
         const fallback = defaults.get(category) ?? productDefaults[category];
         if (choice === fallback) chosen.delete(category);
         else chosen.set(category, choice);
+        if (inApp === (defaultsInApp.get(category) ?? true)) chosenInApp.delete(category);
+        else chosenInApp.set(category, inApp);
       }
       digest = body.digest;
     }
@@ -92,12 +100,14 @@ export async function mockNotificationChoices(
     if (current.role !== "operator") return route.fulfill({ status: 403, json: { error: "forbidden" } });
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as {
-        categories: { category: NotificationCategory; choice: NotificationChoice }[];
+        categories: { category: NotificationCategory; choice: NotificationChoice; inApp: boolean }[];
       };
       mock.saved.push({ path: "/api/notifications/defaults", body });
-      for (const { category, choice } of body.categories) {
+      for (const { category, choice, inApp } of body.categories) {
         if (choice === productDefaults[category]) defaults.delete(category);
         else defaults.set(category, choice);
+        if (inApp) defaultsInApp.delete(category);
+        else defaultsInApp.set(category, false);
       }
     }
     return route.fulfill({ json: workspaceDefaults(current) });
