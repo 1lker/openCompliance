@@ -1373,7 +1373,7 @@ test("a refused pack file names each problem by line, requirement, policy and fi
   expect(imports).toEqual([]);
 });
 
-test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", async ({ page }) => {
+test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", { tag: ["@matrix"] }, async ({ page }) => {
   await mockSession(page);
   const previews: Record<string, unknown>[] = [];
   const imports: Record<string, unknown>[] = [];
@@ -1411,7 +1411,10 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
   await expect(listed.first()).toContainText("Part version_and_license.yml");
   expect(previews[0]).toMatchObject({ format: "publisher", publisher: "bsi_c5", content: archive.toString("base64") });
 
-  await drawer.getByRole("radio", { name: "ISO/IEC 42001 EPUB" }).check();
+  const iso = drawer.getByRole("radio", { name: "ISO/IEC 42001 EPUB" });
+  await iso.check();
+  await expect(iso).toBeChecked();
+  await expect.poll(() => drawer.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await expect(drawer.getByText(/licensed English ISO/)).toBeVisible();
   const epub = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
   const input = drawer.locator('input[type="file"]');
