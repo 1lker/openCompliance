@@ -54,7 +54,7 @@ function connectorSetup(view: WorkspaceView, label: string, guideAnchor: string 
 }
 
 /** What the Connectors page says of a connector the server does not set up for this workspace. */
-export const NOT_ENABLED = "Not enabled on this server";
+export const NOT_ENABLED = "Not connected";
 
 /**
  * Everything a screen shows about a provider. Typed over the contract's provider list, so a provider

@@ -1263,7 +1263,7 @@ for (const [who, access] of withoutAdministration) {
 }
 
 /** What a connector's row says while this server has not enabled it. */
-const notEnabled = "Not enabled";
+const notEnabled = "Not connected";
 
 /** A coverage read that names every connector, so each row's test count opens its peek. */
 function everyConnectorCoverage() {

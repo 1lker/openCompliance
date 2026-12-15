@@ -590,6 +590,12 @@ function turnOnSteps(page: Page) {
   return page.getByRole("region", { name: "How to turn it on" });
 }
 
+/** Unfolds the server steps, which sit folded under the Connect action, and returns them. */
+async function openTurnOnSteps(page: Page) {
+  await page.getByRole("button", { name: "Set it up on the server instead" }).click();
+  return turnOnSteps(page);
+}
+
 /** What the server says about itself to the connector steps: its own origin, and whether the one-step install set it up. */
 async function mockServerSetup(page: Page, setup: { origin: string; hostInstall: boolean }) {
   await page.route("**/api/connectors/server-setup", (route) => route.fulfill({ json: { access: operator, ...setup } }));
@@ -602,7 +608,7 @@ test("an operator sees how to turn an unconnected connector on, with the server'
   await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
   await page.goto(slack.path);
 
-  const steps = turnOnSteps(page);
+  const steps = await openTurnOnSteps(page);
   const list = steps.getByRole("list", { name: "Steps to turn on Slack" });
   // Without shared sign-in on the server, setting it up is one more step: six in all.
   await expect(list.getByRole("listitem")).toHaveCount(6);
@@ -623,7 +629,7 @@ test("on a server that answers on HTTP, Slack's steps offer only the token and n
   await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
   await page.goto(slack.path);
 
-  const steps = turnOnSteps(page);
+  const steps = await openTurnOnSteps(page);
   await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(5);
   await expect(steps).toContainText("-f deploy/compose/slack-token.yaml");
   await expect(steps).not.toContainText("deploy/compose/slack.yaml");
@@ -638,7 +644,7 @@ test("a server the one-step install set up gets its settings file, the OC_CONNEC
   await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
   await page.goto(slack.path);
 
-  const steps = turnOnSteps(page);
+  const steps = await openTurnOnSteps(page);
   await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(7);
   await expect(steps).toContainText("/var/lib/opencompliance/secrets/");
   await expect(steps).toContainText("/var/lib/opencompliance/settings.env");
@@ -659,7 +665,7 @@ test("the steps leave out single sign-on once the server uses it, and a connecto
   await page.goto(aws.path);
   await authenticated;
 
-  const steps = turnOnSteps(page);
+  const steps = await openTurnOnSteps(page);
   const list = steps.getByRole("list", { name: "Steps to turn on AWS" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
   await expect(steps).toContainText("-f deploy/compose/aws.yaml");
@@ -677,7 +683,7 @@ test("the single sign-on step stays when the server cannot say how it signs peop
   await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
   await page.goto(aws.path);
 
-  const list = turnOnSteps(page).getByRole("list", { name: "Steps to turn on AWS" });
+  const list = (await openTurnOnSteps(page)).getByRole("list", { name: "Steps to turn on AWS" });
   await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(list.getByRole("listitem").first()).toContainText("single sign-on");
 });
@@ -709,4 +715,111 @@ test("the example workspace offers no server steps", async ({ page }) => {
   await expect(page.getByRole("group", { name: "AWS", exact: true })).toBeVisible();
   await expect(turnOnSteps(page)).toHaveCount(0);
   expect(stepsShown).toBe(false);
+});
+
+/** What the server answers for Slack's connection form: a team ID the environment sets, a token saved in the app. */
+function slackSettings(overrides: Record<string, unknown> = {}) {
+  return {
+    access: operator,
+    provider: "slack",
+    fields: [
+      { key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", label: "Team ID", hint: "Starts with T", secret: false, optional: false, source: "unset" },
+      { key: "OPEN_COMPLIANCE_SLACK_CLIENT_ID", label: "App client ID", hint: "", secret: false, optional: true, source: "environment", value: "123.456" },
+      { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", label: "User OAuth token", hint: "Starts with xoxp-", secret: true, optional: true, source: "unset" },
+    ],
+    turnedOff: false,
+    canSaveSecrets: true,
+    singleSignOn: true,
+    unreadable: [],
+    ...overrides,
+  };
+}
+
+test("an administrator connects an unconnected connector from its page, and the key is sent once and never shown", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  const saves: unknown[] = [];
+  await page.route("**/api/connectors/slack/settings", async (route) => {
+    if (route.request().method() === "PUT") {
+      saves.push(route.request().postDataJSON());
+      await route.fulfill({ json: slackSettings() });
+      return;
+    }
+    await route.fulfill({ json: slackSettings() });
+  });
+  await page.goto(slack.path);
+
+  await page.getByRole("button", { name: "Connect Slack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Connect Slack" });
+  // A setting the server's environment holds is shown and cannot be changed here.
+  await expect(drawer.getByLabel("App client ID")).toBeDisabled();
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer.getByText("Enter the team id.")).toBeVisible();
+  expect(saves).toEqual([]);
+
+  await drawer.getByLabel("Team ID").fill("T0123ABCD");
+  await drawer.getByLabel("User OAuth token").fill("xoxp-example-token");
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer).toBeHidden();
+  expect(saves).toEqual([{
+    changes: [
+      { key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", value: "T0123ABCD" },
+      { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", value: "xoxp-example-token" },
+    ],
+  }]);
+  await expect(page.getByText("Slack settings saved. The server is connecting it.")).toBeVisible();
+});
+
+test("a saved key stays saved when its field is left empty, and a refusal says why the server did not start the connector", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  const saved = slackSettings({
+    refusal: "OPEN_COMPLIANCE_SLACK_TEAM_ID is missing or has the wrong shape",
+    fields: [
+      { key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", label: "Team ID", hint: "", secret: false, optional: false, source: "app", value: "X1" },
+      { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", label: "User OAuth token", hint: "", secret: true, optional: true, source: "app" },
+    ],
+  });
+  const saves: unknown[] = [];
+  await page.route("**/api/connectors/slack/settings", async (route) => {
+    if (route.request().method() === "PUT") saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: saved });
+  });
+  await page.goto(slack.path);
+
+  await expect(page.getByText("The server could not start Slack")).toBeVisible();
+  await expect(page.getByText("OPEN_COMPLIANCE_SLACK_TEAM_ID is missing or has the wrong shape")).toBeVisible();
+  await page.getByRole("button", { name: "Connect Slack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Connect Slack" });
+  await expect(drawer.getByLabel("User OAuth token")).toHaveValue("");
+  await drawer.getByLabel("Team ID").fill("T0123ABCD");
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer).toBeHidden();
+  expect(saves).toEqual([{ changes: [{ key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", value: "T0123ABCD" }] }]);
+});
+
+test("an administrator turns a connector off and on again", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.route("**/api/connectors/slack/settings", (route) => route.fulfill({ json: slackSettings() }));
+  const switches: unknown[] = [];
+  await page.route("**/api/connectors/slack/switch", async (route) => {
+    const body = route.request().postDataJSON() as { on: boolean };
+    switches.push(body);
+    await route.fulfill({ json: slackSettings({ turnedOff: !body.on }) });
+  });
+  await page.goto(slack.path);
+
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByText("Slack is turned off")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Slack" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Turn on Slack" }).click();
+  await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  expect(switches).toEqual([{ on: false }, { on: true }]);
 });

@@ -4,6 +4,21 @@ An Open Compliance installation owns its provider registrations, credentials, an
 
 When the server refuses a connector's settings (a missing or malformed setting, an unreadable secret file, no shared sign-in, or the public demo), that connector stays off and everything else starts: the server and every other connector run, the startup log has one warning that names the connector and the setting at fault, never its value, and **Setup check** and `check-deployment --live` report the connector as failed with the reason. Fix the setting and recreate the application service to turn the connector on.
 
+## Connect from the app
+
+Every connector can be connected from its own page. An administrator opens the connector from **Connectors**, chooses **Connect**, and enters the account details and keys the connector's sections below name. The server:
+
+- seals each key, token, password or private key with the [server encryption secret](self-hosting.md) and keeps it in the database; the browser never gets it back, and the form says only that one is saved;
+- fills in the connector's workspace setting with the administrator's workspace;
+- writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory), and points the connector's `_FILE` setting at it;
+- loads its connectors again, without a restart. If it refuses the settings, the connector's page says why.
+
+A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors still need [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc), and the public demo refuses them.
+
+An administrator can also **Turn off** any connector. Its settings then read as unset, whether they were saved in the app or set in the environment, and its tests stop running until it is turned on again. Saving settings, turning a connector off and turning it on are recorded in **Activity**.
+
+The rest of this guide sets connectors up on the server instead, which suits servers managed as code.
+
 ## First result from a clean install
 
 Each path below starts from a fresh clone and ends with a verified connection and a first result in the browser. It names every file you create or change: `.env` beside `compose.yaml`, which Compose reads for every command, and the secret files, kept outside the checkout: one per connector, and the server encryption secret for scheduled Google Workspace collection. Each secret file is mounted by a Compose overlay that ships with the checkout. Nothing else is edited. Run every command from the checkout with the same `-p` project name and the same `-f` files.

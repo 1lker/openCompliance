@@ -18,7 +18,7 @@ import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionState, connectorRowHealth } from "./connectionState";
-import { providerDisplay } from "./providerDisplay";
+import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -148,10 +148,10 @@ const NO_SECRET_REFERENCE = "No secret reference";
 
 /**
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
- * not enabled, a quiet "Not enabled" (a badge only for a state that needs action).
+ * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
 function RowStatus({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">Not enabled</Text>;
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{NOT_ENABLED}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{NOT_AVAILABLE}</Text>;
