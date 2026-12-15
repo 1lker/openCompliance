@@ -426,6 +426,7 @@ function Mappings({
         <RegisterTable
           kind="records"
           aria-labelledby="test-requirements-heading"
+          verticalAlign="top"
           data={requirements}
           idKey="key"
           narrowColumns={requirementNarrowColumns}
