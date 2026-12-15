@@ -79,7 +79,15 @@ export function Region({
   const heading = isTitleHidden ? (
     <VisuallyHidden as={headingTag} id={id} tabIndex={tabIndex}>{title}</VisuallyHidden>
   ) : (
-    <Text as={headingTag} type="label" display="block" id={id} tabIndex={tabIndex}>
+    <Text
+      as={headingTag}
+      type={level === 2 ? "label" : "supporting"}
+      weight="medium"
+      color={level === 2 ? undefined : "secondary"}
+      display="block"
+      id={id}
+      tabIndex={tabIndex}
+    >
       {title}
     </Text>
   );
