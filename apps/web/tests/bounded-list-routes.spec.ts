@@ -41,6 +41,8 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/{provider}/settings": "the fields are the fixed set of connection settings the release defines for the connector, and the unreadable keys are a subset of them",
   "/api/me/notifications/preferences": "one choice per kind of event the release defines that the member's role is asked about",
   "/api/notifications/defaults": "one workspace default per kind of event the release defines",
+  "/api/audit-request-lists": "the fixed set of starter request lists the release ships, each with readiness counts",
+  "/api/audit-request-lists/{id}": "one shipped starter request list with its fixed set of requests and the shipped items each names",
   "/api/audit-engagements/{id}/requests": "an engagement holds at most 2,000 requests (MAX_REQUESTS), which the audit team works through as one list",
   "/api/starter-risks": "the risks and categories of the starter risk library the release ships",
   "/api/connectors/aws": "the tests are the shipped AWS set; the Regions are the ones the server's settings name or the account's enabled Regions, which every run reads in full, and the unread Regions are a subset of them",
