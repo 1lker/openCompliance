@@ -19,12 +19,14 @@ use axum::{
 
 use crate::AppState;
 
-/// The reads that read every connector's results across the workspace. Each answers per member
-/// and query string.
-pub const CACHED_PATHS: [&str; 3] = [
+/// The reads that read every connector's results across the workspace, and the two Home reads
+/// that read every test's latest result. Each answers per member and query string.
+pub const CACHED_PATHS: [&str; 5] = [
     "/api/connector-coverage",
     "/api/connectors/inventory",
+    "/api/my-work",
     "/api/test-catalog",
+    "/api/workspace/setup-checklist",
 ];
 
 /// The largest answer kept, and the most answers: one per member, path and query string.
@@ -120,6 +122,8 @@ mod tests {
     fn only_the_heavy_reads_are_kept() {
         assert!(cached_path("/api/connector-coverage"));
         assert!(cached_path("/api/test-catalog"));
+        assert!(cached_path("/api/my-work"));
+        assert!(cached_path("/api/workspace/setup-checklist"));
         assert!(!cached_path("/api/test-catalog/rules/aws-s3-public-access"));
         assert!(!cached_path("/api/session"));
     }
