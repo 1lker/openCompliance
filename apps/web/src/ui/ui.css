@@ -1135,6 +1135,11 @@ a:has(.oc-break-at-separators) {
   overflow-wrap: anywhere;
 }
 
+/* A region whose title is not drawn keeps its hidden heading at its own top, where focus and a screen reader find it. */
+.oc-region[data-title-hidden="true"] {
+  position: relative;
+}
+
 .oc-region-title-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

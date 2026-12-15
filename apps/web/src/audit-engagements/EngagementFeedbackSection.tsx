@@ -23,6 +23,7 @@ function feedbackAuthorLabel(entry: AuditFeedbackEvent): string {
 
 export function EngagementFeedbackSection({
   engagementId,
+  isTitleHidden = false,
   titles,
   entries,
   followUpStates,
@@ -40,6 +41,8 @@ export function EngagementFeedbackSection({
   onRaiseNonconformity,
 }: {
   engagementId: string;
+  /** The ledger is the first region under the Reviewer feedback tab, so its title would only repeat the tab. */
+  isTitleHidden?: boolean;
   titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
   followUpStates?: Readonly<Record<string, FollowUpTurnState>>;
@@ -61,6 +64,7 @@ export function EngagementFeedbackSection({
       title="Reviewer feedback"
       headingId="feedback-ledger-heading"
       level={headingLevel}
+      isTitleHidden={isTitleHidden}
       meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
     >
       <ContentStack>

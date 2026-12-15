@@ -12030,6 +12030,76 @@
       ]
     },
     {
+      "rule": "google-cloud.logging-bucket-and-sink-immutability",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-logging-bucket-and-sink-immutability"
+      },
+      "review": "Evidences that the Cloud Logging buckets the operator names are active, locked, and keep logs for at least the workspace minimum retention (the platform-locked _Required bucket counts at 400 days), that every enabled Cloud Logging sink exporting to Cloud Storage writes to a bucket with a locked retention policy of at least that length, and that only approved log administrators hold Logging Admin, Logs Configuration Writer, Owner, or Editor on the project or its folders and organization. Directly evidences Essential Eight ISM-1815, SOC 2 CC6.1 (logical access protection on log stores; CC7.2 stays unmapped because this check verifies log immutability and access restriction rather than anomaly monitoring), ISO/IEC 27001 A.8.2 and A.8.15, EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 CIR-11.3.2, and DORA RTS 2024/1774 logging protection, like the AWS and Azure log protection checks. Sinks that export to BigQuery, Pub/Sub, or a bucket in another project, custom roles holding logging.buckets.delete or logging.sinks.update, and project liens remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.15"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1815"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-12",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33",
+            "RTS-1774-ART-34"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.logging-sinks-and-alerts",
       "source": {
         "file": "tests-google-cloud.json",
