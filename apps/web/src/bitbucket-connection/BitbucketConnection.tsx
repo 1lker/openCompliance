@@ -338,7 +338,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           provider="bitbucket"
           labelledBy={headingId}
           access={access}
-          consequence="Bitbucket Cloud checks cannot run until the server administrator configures the Bitbucket Cloud workspace and scoped API token file on the server."
+          consequence="Bitbucket Cloud checks cannot run until an administrator configures the Bitbucket Cloud workspace and scoped API token file on the server."
         />
       </Page>
     );

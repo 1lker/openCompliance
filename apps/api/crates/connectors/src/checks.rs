@@ -21,6 +21,11 @@ pub const MAX_PAGE_SIZE: u16 = 100;
 pub const TASK_OPEN: &str = "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
     OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
 
+/// Members who may own a remediation task: those the fix route admits. A task whose owner no
+/// longer may reads as unowned. Every place that gives a task an owner reads this one value.
+pub const REMEDIATION_OWNERS: open_compliance_core::route_guard::Admits =
+    open_compliance_core::route_guard::ASSIGNED_WORK;
+
 /// SQL: whether the task `task` follows the check `check`: it was opened from that check or from
 /// the auditor's disposition on it, or, for a connector check, from any run of the same rule and
 /// target. `$1` is the workspace.

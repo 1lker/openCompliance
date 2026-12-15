@@ -28,6 +28,7 @@ function isSource(value: unknown) {
 function isTemplate(value: unknown): value is PolicyTemplate {
   return isRecord(value) && isNonEmptyString(value.id) && isNonEmptyString(value.title) && isNonEmptyString(value.purpose) && isNonEmptyString(value.content)
     && isNonEmptyString(value.scope) && isNonEmptyString(value.ownerRole) && typeof value.inShippedRequiredPolicies === "boolean"
+    && typeof value.version === "number" && Number.isInteger(value.version) && value.version > 0 && isTexts(value.guidance)
     && isTexts(value.sectionOutline) && isTexts(value.starterControls) && isTexts(value.placeholders)
     && (value.shippedPrimaryStarterControl === null || isNonEmptyString(value.shippedPrimaryStarterControl))
     && Array.isArray(value.sources) && value.sources.every(isSource)

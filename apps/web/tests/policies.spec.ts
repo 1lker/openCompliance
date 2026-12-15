@@ -600,6 +600,8 @@ test("clicking the Policies breadcrumb while a write is in flight keeps the reco
     purpose: "How security incidents are reported, handled and reviewed.",
     content: "Incident Response Policy\n\nOwner: [Policy Owner]\n\nReport every incident.",
     placeholders: ["[Policy Owner]"],
+    version: 1,
+    guidance: ["Name the reporting channel."],
     starterControls: ["incident-review"],
     shippedPrimaryStarterControl: "incident-review",
     inShippedRequiredPolicies: true,

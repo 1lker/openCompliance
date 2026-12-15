@@ -503,7 +503,7 @@ export default function DatadogConnection({ access }: {
           provider="datadog"
           labelledBy={headingId}
           access={access}
-          consequence="Log retention, archive, and detection rule checks cannot run until the server administrator connects a Datadog site with operator-managed API and application key files."
+          consequence="Log retention, archive, and detection rule checks cannot run until an administrator connects a Datadog site with operator-managed API and application key files."
           permissions={(
             <DatadogAccessRegion
               permissions={connection.permissions}

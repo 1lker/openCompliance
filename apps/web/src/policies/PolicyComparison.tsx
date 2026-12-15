@@ -41,34 +41,39 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
         />
       )}
       {!changes && !failed && <RegionSkeleton label="Loading comparison" rows={2} />}
-      {changes && (
-        <DividerRows as="ol" aria-label={`Changes from revision ${from} to revision ${to}`}>
-          {changes.map((change, index) => (
-            <TightStack key={index}>
-              <Text as="span" type="supporting" weight="semibold" color={change.kind === "unchanged" ? "secondary" : "primary"}>
-                <Text
-                  as="span"
-                  type="supporting"
-                  weight="semibold"
-                  color={change.kind === "unchanged" ? "secondary" : "primary"}
-                  aria-hidden="true"
-                >
-                  {changeLabels[change.kind].mark}
-                </Text>{" "}
-                {changeLabels[change.kind].label}
-              </Text>
-              <WrittenText
-                as="p"
-                dir="auto"
-                color={change.kind === "removed" ? "secondary" : "primary"}
-                hasStrikethrough={change.kind === "removed"}
-              >
-                {change.text.replace(edgeNewlines, "")}
-              </WrittenText>
-            </TightStack>
-          ))}
-        </DividerRows>
-      )}
+      {changes && <TextChanges changes={changes} label={`Changes from revision ${from} to revision ${to}`} />}
     </Region>
+  );
+}
+
+/** Line changes between two policy texts, in order, with removed lines struck through. */
+export function TextChanges({ changes, label }: { changes: Changes; label: string }) {
+  return (
+    <DividerRows as="ol" aria-label={label}>
+      {changes.map((change, index) => (
+        <TightStack key={index}>
+          <Text as="span" type="supporting" weight="semibold" color={change.kind === "unchanged" ? "secondary" : "primary"}>
+            <Text
+              as="span"
+              type="supporting"
+              weight="semibold"
+              color={change.kind === "unchanged" ? "secondary" : "primary"}
+              aria-hidden="true"
+            >
+              {changeLabels[change.kind].mark}
+            </Text>{" "}
+            {changeLabels[change.kind].label}
+          </Text>
+          <WrittenText
+            as="p"
+            dir="auto"
+            color={change.kind === "removed" ? "secondary" : "primary"}
+            hasStrikethrough={change.kind === "removed"}
+          >
+            {change.text.replace(edgeNewlines, "")}
+          </WrittenText>
+        </TightStack>
+      ))}
+    </DividerRows>
   );
 }

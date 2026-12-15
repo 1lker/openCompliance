@@ -29,7 +29,7 @@ Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Po
 | `AU1` | `https://qualysapi.qg1.apps.qualys.com.au` |
 | `KSA1` | `https://qualysapi.qg1.apps.qualys.sa` |
 
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Without shared OIDC sign-in, in public demo mode, in approval example mode, or when a Qualys VMDR setting is refused, only the Qualys VMDR connector stays off and the startup log names the reason while the server and other connectors keep running.
+- **Public demo:** In public demo mode, in approval example mode, or when a Qualys VMDR setting is refused, only the Qualys VMDR connector stays off and the startup log names the reason while the server and other connectors keep running.
 
 ## Create a narrowest read-only `Reader` API user
 

@@ -2,17 +2,12 @@ use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{
-    remediation_tasks::constants::{
-        REMEDIATION_DUE_DAYS_CRITICAL, REMEDIATION_DUE_DAYS_HIGH, REMEDIATION_DUE_DAYS_LOW,
-        REMEDIATION_DUE_DAYS_MEDIUM,
-    },
-    route_guard::{ASSIGNED_WORK, Admits},
+use crate::remediation_tasks::constants::{
+    REMEDIATION_DUE_DAYS_CRITICAL, REMEDIATION_DUE_DAYS_HIGH, REMEDIATION_DUE_DAYS_LOW,
+    REMEDIATION_DUE_DAYS_MEDIUM,
 };
 
-/// Members who may own a remediation task: those the fix route admits. A task whose owner no
-/// longer may reads as unowned.
-pub const REMEDIATION_OWNERS: Admits = ASSIGNED_WORK;
+pub use crate::checks::REMEDIATION_OWNERS;
 
 /// Tasks per page; matches the GitHub remediation history page.
 pub(super) const PAGE_SIZE: usize = 20;

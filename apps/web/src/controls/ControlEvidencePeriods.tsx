@@ -105,10 +105,17 @@ function openRequestForUser(period: EvidencePeriod, memberId: string): string | 
   return request.assignee.id === memberId ? request.id : null;
 }
 
+/**
+ * Whether a member who may add evidence is offered Upload evidence on a period. A period with a request follows the
+ * request's own state: while it waits (not submitted, not covered by passing evidence), anyone but its assignee, who
+ * submits instead, may upload, also when only a failed check is linked to the period. A period without a request
+ * takes uploads while it is open or has a gap.
+ */
 function canUploadForPeriod(period: EvidencePeriod, canUpload: boolean, memberId: string): boolean {
-  return (period.state === "open" || period.state === "gap")
-    && openRequestForUser(period, memberId) === null
-    && canUpload;
+  if (!canUpload || period.state === "not_required" || openRequestForUser(period, memberId) !== null) return false;
+  const request = period.request;
+  if (request) return !request.submitted && !request.covered;
+  return period.state === "open" || period.state === "gap";
 }
 
 type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };

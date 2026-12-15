@@ -17,6 +17,7 @@ import {
 } from "./support/engagementPicker";
 import { memberPage } from "./support/personPicker";
 import { expectBlockedWithReason } from "./support/submitReason";
+import { expectSelectedTabPanel } from "./support/tabs";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const secondOperator: WorkspaceAccess = { workspaceId: "northwind", memberId: "lena-fischer", role: "operator" };
@@ -830,7 +831,8 @@ test("internal audit warns when the chosen auditor owns an audited control and r
   await peek.getByRole("link", { name: "Open full record" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Annual IAM audit" })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Findings/ }).click();
+  await page.getByRole("tab", { name: /^Findings/ }).click();
+  await expectSelectedTabPanel(page, "Internal audit sections", /^Findings/);
   await page.getByRole("button", { name: "Record finding" }).first().click();
   const findingDrawer = page.getByRole("dialog", { name: "Record audit finding" });
   await findingDrawer.getByLabel("Finding title").fill("Missing manager sign-off on two accounts");
@@ -2536,7 +2538,7 @@ test("pinned record History tabs request and display only revisions up to the pi
   expect(iaRevisionQueries).toContain("?revision=1&engagementId=eng-a");
 
   await page.getByRole("link", { name: "View latest revision" }).click();
-  await page.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
   await expect(iaList.getByText("Revision 3", { exact: true })).toBeVisible();
   await expect(iaList.getByText("Revision 2", { exact: true })).toBeVisible();
   await expect(iaList.getByText("Revision 1", { exact: true })).toBeVisible();

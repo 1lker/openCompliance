@@ -25,7 +25,7 @@ import {
 } from "./templatePlaceholders";
 import { planTemplate, type SkippedControl } from "./templatePlan";
 import type { PolicyTemplate } from "./templatesTransport";
-import { normalizePolicyDraft, writePolicy, type PolicyDraft, type PolicyRevision } from "./transport";
+import { normalizePolicyDraft, writePolicy, type PolicyDraft, type PolicyRevision, type TemplateStart } from "./transport";
 
 /** A list read through the query cache, as the drawer needs it. */
 export type TemplateRead<T> = { data: T | undefined; status: string; refetch: () => void };
@@ -77,10 +77,10 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const lifetime = useRef<AbortController | null>(null);
 
   const create = useMutation({
-    mutationFn: async ({ draft, controlIds, attempt, signal }: {
-      draft: PolicyDraft; controlIds: string[]; attempt: Attempt; signal: AbortSignal;
+    mutationFn: async ({ draft, template, controlIds, attempt, signal }: {
+      draft: PolicyDraft; template: TemplateStart; controlIds: string[]; attempt: Attempt; signal: AbortSignal;
     }) => {
-      const revision = await writePolicy(access, { kind: "create", draft }, attempt.create, signal);
+      const revision = await writePolicy(access, { kind: "create", draft, template }, attempt.create, signal);
       attempt.saved = revision;
       const links = controlIds.length > 0 ? await linkPolicyControls(access, revision.policyId, controlIds, attempt.link, signal) : [];
       return { revision, links };
@@ -209,7 +209,9 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     attempts.current.set(template.id, attempt);
     setError("");
     try {
-      const { revision } = await create.mutateAsync({ draft: normalizedDraft, controlIds, attempt, signal: withRequestTimeout(signal) });
+      const { revision } = await create.mutateAsync({
+        draft: normalizedDraft, template: { id: template.id, version: template.version }, controlIds, attempt, signal: withRequestTimeout(signal),
+      });
       attempts.current.delete(template.id);
       onCreated({ revision, template, notLinked: plan.skipped });
     } catch (failure) {
@@ -320,6 +322,14 @@ function TemplateSummary({
           },
         ]}
       />
+      {template.guidance.length > 0 && (
+        <PeekBlock title="Guidance">
+          <Text as="p" type="supporting" color="secondary">For you while you adapt the template. Not added to the policy.</Text>
+          <Rows aria-label="Guidance for this template">
+            {template.guidance.map((note) => <ListItem key={note} label={<Text dir="auto">{note}</Text>} />)}
+          </Rows>
+        </PeekBlock>
+      )}
       {placeholderFields.length > 0 && (
         <PeekBlock title="Placeholders">
           <ContentStack>

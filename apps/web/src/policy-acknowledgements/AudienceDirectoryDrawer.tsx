@@ -33,6 +33,7 @@ import {
   Rows,
   TightStack,
   TokenList,
+  useTabPanelIds,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
@@ -95,6 +96,7 @@ export default function AudienceDirectoryDrawer({
 }) {
   const toast = useActionToast();
   const [tab, setTab] = useState<DirectoryTab>("groups");
+  const { tabId, panelId } = useTabPanelIds<DirectoryTab>();
 
   const [groups, setGroups] = useState<PolicyAudienceGroup[]>([]);
   const [groupsNextBefore, setGroupsNextBefore] = useState<string | null>(null);
@@ -878,16 +880,21 @@ export default function AudienceDirectoryDrawer({
             targeted group adds them to open rounds with their own due date.
           </Text>
 
-          <TabList value={tab} onChange={(value) => setTab(value as DirectoryTab)} aria-label="Audience directory sections">
-            <Tab value="groups" label={groupsTabLabel} />
-            <Tab value="people" label={peopleTabLabel} />
-            <Tab value="exclusions" label={exclusionsTabLabel} />
+          <TabList
+            role="tablist"
+            value={tab}
+            onChange={(value) => setTab(value as DirectoryTab)}
+            aria-label="Audience directory sections"
+          >
+            <Tab id={tabId("groups")} panelId={panelId("groups")} value="groups" label={groupsTabLabel} />
+            <Tab id={tabId("people")} panelId={panelId("people")} value="people" label={peopleTabLabel} />
+            <Tab id={tabId("exclusions")} panelId={panelId("exclusions")} value="exclusions" label={exclusionsTabLabel} />
           </TabList>
         </PeekBlock>
 
         <PeekBlock>
           {tab === "groups" && (
-            <ContentStack>
+            <ContentStack id={panelId("groups")} role="tabpanel" aria-labelledby={tabId("groups")}>
               {groupsError && (
                 <PageFailure
                   kind="load"
@@ -1006,7 +1013,7 @@ export default function AudienceDirectoryDrawer({
           )}
 
           {tab === "people" && (
-            <ContentStack>
+            <ContentStack id={panelId("people")} role="tabpanel" aria-labelledby={tabId("people")}>
               <Actions stretchBelow="narrow">
                 <Button
                   ref={addPersonBtnRef}
@@ -1165,7 +1172,7 @@ export default function AudienceDirectoryDrawer({
           )}
 
           {tab === "exclusions" && (
-            <ContentStack>
+            <ContentStack id={panelId("exclusions")} role="tabpanel" aria-labelledby={tabId("exclusions")}>
               {exclusionsError && (
                 <PageFailure
                   kind="load"

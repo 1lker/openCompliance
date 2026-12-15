@@ -298,7 +298,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           provider="mongodb_atlas"
           labelledBy={headingId}
           access={access}
-          consequence="MongoDB Atlas tests cannot run until the server administrator configures a read-only OAuth 2.0 Service Account client secret file for this workspace."
+          consequence="MongoDB Atlas tests cannot run until an administrator configures a read-only OAuth 2.0 Service Account client secret file for this workspace."
         />
       </Page>
     );
