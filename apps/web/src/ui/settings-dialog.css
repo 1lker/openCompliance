@@ -49,9 +49,9 @@
   inline-size: min(1120px, 100%);
   block-size: min(800px, 100%);
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--oc-radius-dialog);
   background-color: var(--color-background-popover);
+  /* The high elevation carries the dialog's edge (a hairline in light mode, an inner ring in dark), so no border. */
   box-shadow: var(--shadow-high);
   color: var(--color-text-primary);
 }

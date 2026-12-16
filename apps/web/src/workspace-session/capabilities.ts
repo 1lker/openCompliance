@@ -165,9 +165,6 @@ export const sectionRequirements = {
   },
   changeGitHubSchedule: { route: "POST /api/connectors/github/schedule", requires: "workspace_administration:workspace" },
   backfillGitHubWindow: { route: "POST /api/connectors/github/window", requires: "workspace_administration:workspace" },
-  overdueEvidenceRequests: {
-    route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
-  },
   evidenceRegister: { route: "GET /api/workspace/evidence-requests", requires: "program_management:workspace" },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
   policyTemplates: { route: "GET /api/program/policies/templates", requires: "program_management:workspace" },

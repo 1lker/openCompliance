@@ -1,3 +1,5 @@
+import { CommentCount } from "../comments/CommentCount";
+import { TabCount } from "../ui/layout/TabCount";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -33,7 +35,7 @@ import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
 import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
-import { CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
 
@@ -183,7 +185,7 @@ export default function ControlDetailSection({
   stalePins,
   onAccessError,
   onReloadControl,
-  onRefreshEvidence,
+  onRefreshControl,
   onControlChange,
 }: {
   access: WorkspaceAccess;
@@ -208,7 +210,7 @@ export default function ControlDetailSection({
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
-  onRefreshEvidence?: () => void;
+  onRefreshControl?: () => void;
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
   useRecordTitle(control.title);
@@ -241,8 +243,8 @@ export default function ControlDetailSection({
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
   const refreshEvidence = useCallback(() => {
     setEvidenceGeneration((n) => n + 1);
-    onRefreshEvidence?.();
-  }, [onRefreshEvidence]);
+    onRefreshControl?.();
+  }, [onRefreshControl]);
   // Evidence added or linked from any region can cover the period an open request asks for, which closes the request:
   // the Evidence requests region reads its list again, and so does everything else that shows the request. The region's
   // own changes already update its list.
@@ -390,6 +392,7 @@ export default function ControlDetailSection({
         <>
           <ControlFrameworkReferences
             key={`framework:${pin}`}
+            onMappingChange={onRefreshControl}
             access={access}
             control={control}
             needsReload={stalePins.framework.has(pin)}
@@ -399,6 +402,7 @@ export default function ControlDetailSection({
           />
           <ControlPolicies
             key={`policies:${control.id}`}
+            onMappingChange={onRefreshControl}
             access={access}
             controlId={control.id}
             controlTitle={control.title}
@@ -407,6 +411,7 @@ export default function ControlDetailSection({
           />
           <ControlScopeAssignments
             key={`scope:${pin}`}
+            onMappingChange={onRefreshControl}
             access={access}
             control={control}
             needsReload={stalePins.scope.has(pin)}
@@ -471,7 +476,16 @@ export default function ControlDetailSection({
           aria-label="Control sections"
         >
           {CONTROL_TABS.map((item) => (
-            <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
+            <Tab
+              key={item}
+              id={tabId(item)}
+              panelId={panelId(item)}
+              value={item}
+              label={CONTROL_TAB_LABELS[item]}
+              endContent={item === "comments"
+                ? <CommentCount access={access} kind="control" recordId={control.id} />
+                : <TabCount value={sectionCount(control, item)} />}
+            />
           ))}
         </TabList>
       )}
