@@ -40,7 +40,7 @@ export function EvidenceSections({
     items.push({ id: "requests", label: t("evidence.requests"), href: hrefForViewSearch(requestsSearch) });
   }
   if (access && reachesSection(access, "exceptionReadiness")) {
-    items.push({ id: "exceptions", label: "Exceptions", href: hrefForViewSearch(exceptionsSearch) });
+    items.push({ id: "exceptions", label: t("evidence.exceptions"), href: hrefForViewSearch(exceptionsSearch) });
   }
   if (end !== undefined) {
     return (

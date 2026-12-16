@@ -526,7 +526,8 @@
     "csv": "CSV",
     "jpeg": "JPEG",
     "mp4Video": "MP4 video",
-    "redactionTime": "{{day}}, {{time}}"
+    "redactionTime": "{{day}}, {{time}}",
+    "exceptions": "İstisnalar"
   },
   "connectors": {
     "checked": "Kontrol edildi",
