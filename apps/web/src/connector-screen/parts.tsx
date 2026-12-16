@@ -1,25 +1,23 @@
+import { translate } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { testRecordHref } from "../test-catalog/route";
-import { formatCount } from "../ui/format";
+import { formatNumber } from "../i18n";
 import { Facts, MachineText, Region, StatTile, TightStack, TileGrid } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 export function daysText(days: number | null | undefined): string {
-  if (days === null || days === undefined) return "Not set";
-  return days === 1 ? "1 day" : `${formatCount(days)} days`;
+  if (days === null || days === undefined) return translate("connections.notSet");
+  return translate("connections.days", { count: days, number: formatNumber(days) });
 }
 
-export function listText(values: readonly string[] | null | undefined, none = "None"): string {
-  if (values === null || values === undefined) return "Not set";
+export function listText(values: readonly string[] | null | undefined, none = translate("connections.none")): string {
+  if (values === null || values === undefined) return translate("connections.notSet");
   return values.length === 0 ? none : values.join(", ");
-}
-
-export function plural(count: number, singular: string, pluralForm: string): string {
-  return `${formatCount(count)} ${count === 1 ? singular : pluralForm}`;
 }
 
 export type RunFigure = {
@@ -36,19 +34,20 @@ export type RunFigure = {
 
 /** The figures of the latest run, as stat tiles (DESIGN.md "Stat tiles": one figure each, no `0 …` facts). */
 export function RunFigures({ label, figures }: { label: string; figures: readonly RunFigure[] }) {
+  const { t } = useTranslation("workspace-admin");
   const shown = figures.filter((figure) => figure.always || figure.value > 0);
   if (shown.length === 0) return null;
   return (
     <TileGrid aria-label={label} maxColumns={shown.length > 3 ? 4 : 3} isBesidePanel>
       {shown.map((figure) => {
         const unit = figure.of !== undefined
-          ? `of ${formatCount(figure.of)}${figure.unit ? ` ${figure.unit}` : ""}`
+          ? t(figure.unit ? "connections.ofUnit" : "connections.ofTotal", { total: formatNumber(figure.of), unit: figure.unit })
           : figure.unit;
         return (
           <StatTile
             key={figure.label}
             label={figure.label}
-            value={formatCount(figure.value)}
+            value={formatNumber(figure.value)}
             unit={unit}
             progress={figure.bar && figure.of !== undefined
               ? { label: figure.label, value: figure.value, max: Math.max(figure.of, 1) }
@@ -88,18 +87,19 @@ export function RunRegion({ provider, title, ruleId, parameters, hasRun, disconn
   disconnected: boolean;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const label = providerDisplay[provider].label;
   return (
-    <Region title={title} actions={<ActionLink href={testRecordHref(ruleId, "settings")} label="Test settings" />}>
+    <Region title={title} actions={<ActionLink href={testRecordHref(ruleId, "settings")} label={t("connections.testSettings")} />}>
       {hasRun ? children : (
         <Quiet>
           {disconnected
-            ? `No completed run yet. Reconnect ${label} to read it.`
-            : `No completed run yet. Choose Run now to read ${label}.`}
+            ? t("connections.reconnectRun", { label })
+            : t("connections.startRun", { label })}
         </Quiet>
       )}
       {parameters.length > 0 && (
-        <Facts placement="page" aria-label={`${title} settings`}>
+        <Facts placement="page" aria-label={t("connections.properties", { title })}>
           {parameters.map((item) => (
             <MetadataListItem key={item.label} label={item.label}>{item.value}</MetadataListItem>
           ))}

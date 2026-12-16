@@ -1,16 +1,15 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { readOnlyMessage } from "../example-roles/ExampleRoleNotice";
 import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import {
   LOGO_ACCEPT,
-  LOGO_LIMIT_TEXT,
   LOGO_MAX_BYTES,
   removeWorkspaceLogo,
   uploadWorkspaceLogo,
@@ -19,10 +18,10 @@ import {
 } from "./workspaceBrand";
 
 function uploadFailure(failure: unknown) {
-  if (isExampleReadOnlyError(failure)) return readOnlyMessage;
-  if (failure instanceof ApiError && failure.status === 413) return `The file is too large. ${LOGO_LIMIT_TEXT}`;
-  if (failure instanceof ApiError && failure.status === 400) return `Choose an image file. ${LOGO_LIMIT_TEXT}`;
-  return "Could not save the logo. Try again.";
+  if (isExampleReadOnlyError(failure)) return "settings.readOnly";
+  if (failure instanceof ApiError && failure.status === 413) return "settings.tooLarge";
+  if (failure instanceof ApiError && failure.status === 400) return "settings.notImage";
+  return "settings.logoFailed";
 }
 
 /** Uploads, replaces or removes the workspace's logo (DESIGN.md pattern 2: a form of one field opens in a dialog). */
@@ -32,6 +31,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
   isOpen: boolean;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [file, setFile] = useState<File | null>(null);
@@ -49,7 +49,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
     mutationFn: (next: File) => uploadWorkspaceLogo(access, next, withRequestTimeout()),
     onSuccess: (brand) => {
       saved(brand);
-      toast.done("Logo saved");
+      toast.done(t("settings.logoSaved"));
       onClose();
     },
     onError: (failure) => setError(uploadFailure(failure)),
@@ -58,21 +58,21 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
     mutationFn: () => removeWorkspaceLogo(access, withRequestTimeout()),
     onSuccess: (brand) => {
       saved(brand);
-      toast.done("Logo removed");
+      toast.done(t("settings.logoRemoved"));
       onClose();
     },
-    onError: (failure) => setError(isExampleReadOnlyError(failure) ? readOnlyMessage : "Could not remove the logo. Try again."),
+    onError: (failure) => setError(isExampleReadOnlyError(failure) ? "settings.readOnly" : "settings.logoRemoveFailed"),
   });
   const busy = upload.isPending || remove.isPending;
 
   function submit() {
     if (busy) return;
     if (!file) {
-      setProblem("Choose an image.");
+      setProblem("settings.chooseImage");
       return;
     }
     if (file.size > LOGO_MAX_BYTES) {
-      setProblem(`The file is too large. ${LOGO_LIMIT_TEXT}`);
+      setProblem("settings.tooLarge");
       return;
     }
     setError("");
@@ -81,17 +81,18 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
-      title="Logo"
-      submitLabel="Save logo"
+      title={t("settings.logo")}
+      submitLabel={t("settings.saveLogo")}
       isSubmitting={upload.isPending}
       isDirty={file !== null}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onClose={onClose}
       onSubmit={submit}
       secondaryActions={hasLogo ? (
         <Button
-          label="Remove logo"
+          label={t("settings.removeLogo")}
           variant="ghost"
           isLoading={remove.isPending}
           isDisabled={busy}
@@ -103,12 +104,12 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       ) : undefined}
     >
       <FileInput
-        label="Image"
+        label={t("settings.image")}
         value={file}
         accept={LOGO_ACCEPT}
-        description={LOGO_LIMIT_TEXT}
+        description={t("settings.logoLimit")}
         isDisabled={busy}
-        status={problem ? { type: "error", message: problem } : undefined}
+        status={problem ? { type: "error", message: t(problem) } : undefined}
         onChange={(next) => {
           setFile(Array.isArray(next) ? next[0] ?? null : next);
           setProblem(undefined);
