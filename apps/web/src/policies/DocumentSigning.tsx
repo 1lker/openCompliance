@@ -1,9 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Text } from "@astryxdesign/core/Text";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
@@ -11,7 +13,7 @@ import { readApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
-import { InlineRow, ListRow, Region, Rows } from "../ui/layout";
+import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { triggerBlobDownload } from "./transport";
 
@@ -64,8 +66,8 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
   });
   if (signed) return (
     <InlineRow>
-      <Button variant="ghost" label="Signed PDF" onClick={() => download.mutate("signed")} />
-      <Button variant="ghost" label="Certificate" onClick={() => download.mutate("certificate")} />
+      <Button variant="ghost" icon={<Icon icon="oc:download" />} label="Signed PDF" onClick={() => download.mutate("signed")} />
+      <Button variant="ghost" icon={<Icon icon="oc:download" />} label="Certificate" onClick={() => download.mutate("certificate")} />
     </InlineRow>
   );
   const doc = view.data;
@@ -91,21 +93,50 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
   );
 }
 
-export function SignatureInbox({ access }: { access: WorkspaceAccess }) {
+export function SignatureInbox({ access, children, empty }: {
+  access: WorkspaceAccess;
+  children: ReactNode;
+  empty: boolean;
+}) {
+  const [completed, setCompleted] = useState<Task>();
   const tasks = useQuery({
     queryKey: ["document-signatures", ...sessionScopeKey(access)],
     queryFn: ({ signal }) => request<Task[]>(requests, { signal }),
   });
-  if (tasks.isError) return <Banner status="error" title="Could not load signature requests." />;
-  if (!tasks.data?.length) return null;
+  const pending = tasks.data?.filter((task) => task.id !== completed?.id);
   return (
-    <Region level={2} title="Awaiting your signature">
-      <Rows kind="records" aria-label="Signature requests">
-        {tasks.data.map((task) => (
-          <ListRow key={task.id} title={task.title} meta={`Revision ${task.revision}`}
-            body={<SignatureActions access={access} id={task.id} signed={false} onRefresh={() => void tasks.refetch()} />} />
-        ))}
-      </Rows>
-    </Region>
+    <>
+      {tasks.isError && <Banner status="error" title="Could not load signature requests." />}
+      {pending?.length ? (
+        <Region level={2} title="Awaiting your signature">
+          <Rows kind="records" aria-label="Signature requests">
+            {pending.map((task) => (
+              <ListRow key={task.id} title={
+                <InlineRow justify="between">
+                  <TightStack>
+                    <Text weight="semibold">{task.title}</Text>
+                    <Text type="supporting" color="secondary">Revision {task.revision}</Text>
+                  </TightStack>
+                  <SignatureActions access={access} id={task.id} signed={false}
+                    onRefresh={() => { setCompleted(task); void tasks.refetch(); }} />
+                </InlineRow>
+              } />
+            ))}
+          </Rows>
+        </Region>
+      ) : null}
+      {completed && (
+        <Region level={2} title="Signature recorded">
+          <InlineRow justify="between">
+            <TightStack>
+              <Text weight="semibold">{completed.title}</Text>
+              <Text type="supporting" color="secondary">Revision {completed.revision}</Text>
+            </TightStack>
+            <SignatureActions access={access} id={completed.id} signed onRefresh={() => undefined} />
+          </InlineRow>
+        </Region>
+      )}
+      {(!empty || (!pending?.length && !completed)) && children}
+    </>
   );
 }

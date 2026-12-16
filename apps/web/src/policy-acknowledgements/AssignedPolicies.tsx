@@ -365,69 +365,70 @@ export default function AssignedPolicies({
         )}
       >
         <ContentStack>
-          <SignatureInbox access={access} />
-          <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
-            Assigned policy revisions
-          </Heading>
-          {ackNotice && (
-            <Banner
-              status="info"
-              role="status"
-              title={ackNotice.title}
-              description={ackNotice.description}
-              isDismissable
-              onDismiss={() => setAckNotice(null)}
-            />
-          )}
-          {screen.page.items.length ? (
-            <Rows kind="records" aria-labelledby="assigned-policies-list">
-              {screen.page.items.map((item) => (
-                <ListItem
-                  key={item.id}
-                  label={
-                    <TableRowButton
-                      label={item.title}
-                      buttonRef={bindRowButton(item.id)}
-                      onClick={() => {
-                        restoreRow.current = item.id;
-                        model.select(item);
-                      }}
-                    >
-                      <WrittenText as="span" type="label" weight="semibold">
-                        {item.title}
-                      </WrittenText>
-                    </TableRowButton>
-                  }
-                  description={
-                    <InlineFacts
-                      items={[
-                        `Revision ${item.revision}`,
-                        item.roundNumber !== null ? `Round ${item.roundNumber}` : false,
-                        <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
-                        item.acknowledgedAt ? (
-                          <DateText key="acked" value={item.acknowledgedAt} />
-                        ) : false,
-                      ]}
-                    />
-                  }
-                />
-              ))}
-            </Rows>
-          ) : (
-            <EmptyState
-              headingLevel={2}
-              variant="first-use"
-              hint="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
-            >
-              No assigned policies
-            </EmptyState>
-          )}
-          <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
-            pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
-            isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
-            failure={model.pageRead === "error"
-              ? { title: "Could not load this page of assignments.", onRetry: model.retryPage }
-              : undefined} />
+          <SignatureInbox access={access} empty={!screen.page.items.length}>
+            <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
+              Assigned policy revisions
+            </Heading>
+            {ackNotice && (
+              <Banner
+                status="info"
+                role="status"
+                title={ackNotice.title}
+                description={ackNotice.description}
+                isDismissable
+                onDismiss={() => setAckNotice(null)}
+              />
+            )}
+            {screen.page.items.length ? (
+              <Rows kind="records" aria-labelledby="assigned-policies-list">
+                {screen.page.items.map((item) => (
+                  <ListItem
+                    key={item.id}
+                    label={
+                      <TableRowButton
+                        label={item.title}
+                        buttonRef={bindRowButton(item.id)}
+                        onClick={() => {
+                          restoreRow.current = item.id;
+                          model.select(item);
+                        }}
+                      >
+                        <WrittenText as="span" type="label" weight="semibold">
+                          {item.title}
+                        </WrittenText>
+                      </TableRowButton>
+                    }
+                    description={
+                      <InlineFacts
+                        items={[
+                          `Revision ${item.revision}`,
+                          item.roundNumber !== null ? `Round ${item.roundNumber}` : false,
+                          <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
+                          item.acknowledgedAt ? (
+                            <DateText key="acked" value={item.acknowledgedAt} />
+                          ) : false,
+                        ]}
+                      />
+                    }
+                  />
+                ))}
+              </Rows>
+            ) : (
+              <EmptyState
+                headingLevel={2}
+                variant="first-use"
+                hint="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
+              >
+                No assigned policies
+              </EmptyState>
+            )}
+            <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
+              pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
+              isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
+              failure={model.pageRead === "error"
+                ? { title: "Could not load this page of assignments.", onRetry: model.retryPage }
+                : undefined} />
+          </SignatureInbox>
         </ContentStack>
       </Page>
     );
