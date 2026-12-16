@@ -1,4 +1,3 @@
-import { translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -25,15 +24,14 @@ export {
 } from "./sections";
 
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
-const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: translate("audits") }];
 
 /** The member's Audits sections as tab links, each at the address its view always had, and the open one. */
 function useAuditsTabs(view: AuditsView): { tabs: readonly AreaNavItem[]; currentId: AuditsSectionId } {
   const { access, search } = useWorkspaceRoute();
-  return useMemo(() => ({
+  return {
     tabs: visibleAuditsSections(access).map((section) => ({ id: section.id, label: section.label, href: section.href })),
     currentId: resolveActiveSectionId(view, search, access),
-  }), [access, search, view]);
+  };
 }
 
 function AuditsListTabs({ view, end }: { view: AuditsView; end?: ReactNode }) {
@@ -81,11 +79,11 @@ export default function AuditsShell({
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(
     () => (isDetail
-      ? DETAIL_BREADCRUMBS
+      ? [{ label: auditT("audits") }]
       : isTabbedList
         ? EMPTY_BREADCRUMBS
-        : [{ label: translate("audits") }, { label: activeLabel }]),
-    [activeLabel, isDetail, isTabbedList],
+        : [{ label: auditT("audits") }, { label: activeLabel }]),
+    [activeLabel, auditT, isDetail, isTabbedList],
   );
 
   if (currentId === "corrective-actions") {

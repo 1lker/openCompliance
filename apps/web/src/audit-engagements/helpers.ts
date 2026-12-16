@@ -966,7 +966,7 @@ export function buildHandoffRecordTitles(
   for (const doc of documentVersions) {
     titles.set(
       `document_version:${doc.documentId}:v${doc.version}`,
-      `${doc.documentTitle} v${doc.version}`,
+      translate("documentVersionShort", { title: doc.documentTitle, version: inlineCount(doc.version) }),
     );
   }
   return titles;

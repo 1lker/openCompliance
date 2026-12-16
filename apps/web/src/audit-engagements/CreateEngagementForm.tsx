@@ -175,7 +175,7 @@ function CreateEngagementIso27001Choices({
   }));
   const snapshotOptions = snapshotItems.map((item) => ({
     value: item.id,
-    label: `${item.title} (${formatDate(item.capturedOn)}, ${translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) })})`,
+    label: auditT("snapshotOption", { title: item.title, date: formatDate(item.capturedOn), risks: translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) }) }),
   }));
 
   const soaLoading = soaVersions.status === "loading" && !soaVersions.page;
@@ -596,12 +596,12 @@ function CreateEngagementForm({
     return {
       key: `scope:${entry.id}`,
       label: entry.name,
-      detail: <Text type="supporting" color="secondary">{translate("programScope")}</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("programScope")}</Text>,
       warning: refusedEntry ? (
         <InlineRow>
           <RefusedMarker />
           <Text type="supporting" color="secondary">
-            {datesText ? translate("inScopeDatesText", { datesText }) : translate("notInScopeOnAnyDay")}
+            {datesText ? auditT("inScopeDatesText", { datesText }) : auditT("notInScopeOnAnyDay")}
           </Text>
         </InlineRow>
       ) : undefined,
@@ -611,7 +611,7 @@ function CreateEngagementForm({
         scopeEntries: prev.scopeEntries.filter(({ id }) => id !== entry.id),
       })),
     };
-  }), [assurance.scopeEntries, refusedScopeById]);
+  }), [auditT, assurance.scopeEntries, refusedScopeById]);
 
   const activeAsOfDate = pointInTime && isValidIsoDate(asOfOn) ? asOfOn : undefined;
 
@@ -634,34 +634,34 @@ function CreateEngagementForm({
       ? [{
         key: `iso27001_soa:${selectedIsoSoa.id}`,
         label: selectedIsoSoa.label,
-        detail: <Text type="supporting" color="secondary">{translate("iso27001SoA")}</Text>,
+        detail: <Text type="supporting" color="secondary">{auditT("iso27001SoA")}</Text>,
         onRemove: () => setSelectedIsoSoa(null),
       } satisfies TrayItem]
       : []),
     ...selectedRiskSnapshots.map((snap): TrayItem => ({
       key: `risk_snapshot:${snap.id}`,
       label: snap.label,
-      detail: <Text type="supporting" color="secondary">{translate("riskAssessmentSnapshot")}</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("riskAssessmentSnapshot")}</Text>,
       onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
     })),
     ...selectedVendors.map((vendor): TrayItem => ({
       key: `vendor:${vendor.id}`,
       label: vendor.label,
-      detail: <Text type="supporting" color="secondary">{translate("vendor")}</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("vendor")}</Text>,
       onRemove: () => setSelectedVendors((prev) => prev.filter((item) => item.id !== vendor.id)),
     })),
-  ], [selectedIsoSoa, selectedRiskSnapshots, selectedVendors]);
+  ], [auditT, selectedIsoSoa, selectedRiskSnapshots, selectedVendors]);
 
   const windowSampleTrayItems: TrayItem[] = useMemo(
     () => (windowSample
       ? [{
         key: "github_window_sample",
-        label: translate("githubCollectionWindow"),
-        detail: <Text type="supporting" color="secondary">{translate("windowSample")}</Text>,
+        label: auditT("githubCollectionWindow"),
+        detail: <Text type="supporting" color="secondary">{auditT("windowSample")}</Text>,
         onRemove: () => setWindowSample(undefined),
       }]
       : []),
-    [windowSample],
+    [auditT, windowSample],
   );
 
   const extraTrayItems = useMemo(

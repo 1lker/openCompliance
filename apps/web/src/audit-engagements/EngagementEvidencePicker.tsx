@@ -675,7 +675,7 @@ export function EngagementEvidencePicker({
   const traySelectedCount = Math.max(committedCount - heldCount, 0) + replacementCount;
   const trayLimit = pickerLimit + replacementCount;
   const trayNoteParts: string[] = [];
-  if (heldCount > 0) trayNoteParts.push(auditT("heldcountAlreadyInThisEngagement", { heldCount }));
+  if (heldCount > 0) trayNoteParts.push(auditT("heldcountAlreadyInThisEngagement", { heldCount: inlineCount(heldCount) }));
   if (trayExtraNote) trayNoteParts.push(trayExtraNote);
   if (candidates.pendingCount > 0) {
     trayNoteParts.push(
@@ -843,30 +843,30 @@ export function EngagementEvidencePicker({
     switch (detail.kind) {
       case "check":
       case "prowler_finding":
-        if (heldCheckIdSet.has(detail.checkId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldCheckIdSet.has(detail.checkId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "report":
         if (heldReportKeySet.has(`${detail.findingId}:${detail.reportId}`)) {
-          disabledReason = translate("alreadyInThisEngagement");
+          disabledReason = auditT("alreadyInThisEngagement");
         }
         break;
       case "manual_evidence":
         if (heldManualKeySet.has(manualKey(detail.controlId, detail.manualEvidenceId))) {
-          disabledReason = translate("alreadyInThisEngagement");
+          disabledReason = auditT("alreadyInThisEngagement");
         }
         break;
       case "prowler_evidence":
         if (heldProwlerKeySet.has(prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId))) {
-          disabledReason = translate("alreadyInThisEngagement");
+          disabledReason = auditT("alreadyInThisEngagement");
         }
         break;
       case "document_version": {
         const verKey = documentVersionKey(detail.documentId, detail.version);
         conflictGroup = `document_version:${verKey}`;
         if (heldDocumentSet.has(verKey)) {
-          disabledReason = translate("alreadyInThisEngagement");
+          disabledReason = auditT("alreadyInThisEngagement");
         } else if (!checked && selectedDocumentVersionKeys.has(verKey)) {
-          disabledReason = translate("thisDocumentVersionIsAlreadySelected");
+          disabledReason = auditT("thisDocumentVersionIsAlreadySelected");
         }
         break;
       }
@@ -874,38 +874,38 @@ export function EngagementEvidencePicker({
         const verKey = documentVersionKey(detail.documentId, detail.version);
         conflictGroup = `document_version:${verKey}`;
         if (heldDocumentSet.has(verKey)) {
-          disabledReason = translate("alreadyInThisEngagement");
+          disabledReason = auditT("alreadyInThisEngagement");
         } else if (!checked && selectedDocumentVersionKeys.has(verKey)) {
-          disabledReason = translate("thisDocumentVersionIsAlreadySelected");
+          disabledReason = auditT("thisDocumentVersionIsAlreadySelected");
         }
         break;
       }
       case "control":
-        if (heldControlSet.has(detail.controlId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldControlSet.has(detail.controlId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "policy":
-        if (heldPolicySet.has(detail.policyId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldPolicySet.has(detail.policyId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "risk":
-        if (heldRiskSet.has(detail.riskId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldRiskSet.has(detail.riskId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "internal_audit":
-        if (heldInternalAuditSet.has(detail.auditId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldInternalAuditSet.has(detail.auditId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "management_review":
-        if (heldManagementReviewSet.has(detail.reviewId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldManagementReviewSet.has(detail.reviewId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "nonconformity":
-        if (heldNonconformitySet.has(detail.nonconformityId)) disabledReason = translate("alreadyInThisEngagement");
+        if (heldNonconformitySet.has(detail.nonconformityId)) disabledReason = auditT("alreadyInThisEngagement");
         break;
       case "applicability_statement":
         conflictGroup = "applicability_statement";
         if (heldStatementId !== null) {
           disabledReason = detail.statementId === heldStatementId
-            ? translate("alreadyInThisEngagement")
-            : translate("thisEngagementAlreadyHoldsAnApplicabilityStatement");
+            ? auditT("alreadyInThisEngagement")
+            : auditT("thisEngagementAlreadyHoldsAnApplicabilityStatement");
         } else if (!checked && bundle.statement !== undefined) {
-          disabledReason = translate("anEngagementCanIncludeOnlyOneApplicabilityStatement");
+          disabledReason = auditT("anEngagementCanIncludeOnlyOneApplicabilityStatement");
         }
         break;
     }
@@ -930,6 +930,7 @@ export function EngagementEvidencePicker({
       conflictGroup,
     };
   }), [
+    auditT,
     bundle.statement,
     candidates.items,
     candidates.pendingRowKeys,
@@ -1453,7 +1454,7 @@ export function EngagementEvidencePicker({
       const pinKey = documentPinKey(doc.controlId, doc.pinId);
       return {
         key: `document:${pinKey}`,
-        label: `${doc.title} · v${doc.version}`,
+        label: auditT("compactVersion", { title: doc.title, version: inlineCount(doc.version) }),
         detail: <Text type="supporting" color="secondary">{doc.controlTitle}</Text>,
         warning: trayPeriodWarning(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
@@ -1473,7 +1474,7 @@ export function EngagementEvidencePicker({
       const key = requestUploadKey(upload.controlId, upload.evidenceRequestId, upload.attempt);
       return {
         key: `upload:${key}`,
-        label: `${upload.title} · v${upload.version}`,
+        label: auditT("compactVersion", { title: upload.title, version: inlineCount(upload.version) }),
         detail: <Text type="supporting" color="secondary">{upload.controlTitle} {auditT("evidenceUpload2")}</Text>,
         warning: trayPeriodWarning(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
@@ -1488,7 +1489,7 @@ export function EngagementEvidencePicker({
     ...bundle.controls.map((control): TrayItem => ({
       key: `control:${control.id}`,
       label: control.title,
-      detail: <Text type="supporting" color="secondary">{auditT("controlRevision")} {control.revision}</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("controlRevisionLabel", { revision: inlineCount(control.revision) })}</Text>,
       onRemove: () => onChangeBundle((prev) => ({
         ...prev,
         controls: prev.controls.filter(({ id }) => id !== control.id),

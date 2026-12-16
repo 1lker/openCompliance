@@ -1,4 +1,4 @@
-import { translate } from "../i18n/auditEngagements";
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import { Text } from "@astryxdesign/core/Text";
 import { formatDate } from "../ui/format";
 import { InlineRow } from "../ui/layout";
@@ -98,7 +98,7 @@ export function buildPolicyRosterTrayItems({
     const outsideWindow = !refusal ? versionOutsideWindowDate(item, window) : null;
     return {
       key: `policy_version:${policyVersionSelectionKey(item)}`,
-      label: `${item.policyTitle} · v${item.revision}`,
+      label: translate("compactVersion", { title: item.policyTitle, version: inlineCount(item.revision) }),
       detail: <Text type="supporting" color="secondary">{translate("frozenPolicyVersion")}</Text>,
       warning: refusal ? (
         <InlineRow>
@@ -122,7 +122,7 @@ export function buildPolicyRosterTrayItems({
     const outsideWindow = !refusal ? rosterOutsideWindowDate(item, window) : null;
     return {
       key: `policy_roster:${policyRosterSelectionKey(item)}`,
-      label: `${item.policyTitle} · v${item.revision}`,
+      label: translate("compactVersion", { title: item.policyTitle, version: inlineCount(item.revision) }),
       detail: <Text type="supporting" color="secondary">{translate("roster3")} {formatDate(item.asOfOn)}</Text>,
       warning: refusal ? (
         <InlineRow>

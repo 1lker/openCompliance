@@ -90,10 +90,10 @@ export function EngagementAssuranceFields({
     const map = new Map<string, string>();
     for (const entry of refusedScopeEntries) {
       const datesText = inScopeText(entry);
-      map.set(entry.id, datesText ? translate("inScopeDatesText", { datesText }) : translate("notInScopeOnAnyDay"));
+      map.set(entry.id, datesText ? auditT("inScopeDatesText", { datesText }) : auditT("notInScopeOnAnyDay"));
     }
     return map;
-  }, [refusedScopeEntries]);
+  }, [auditT, refusedScopeEntries]);
 
   return (
     <>

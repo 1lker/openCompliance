@@ -97,7 +97,7 @@ function PinnedAudit({
                       {finding.nonconformityIds.length > 0 && (
                         <InlineRow>
                           {finding.nonconformityIds.map((ncId) => (
-                            <TextLink key={ncId} href={nonconformityHref(ncId, { engagementId })}>{auditT("nc")}{ncId}
+                            <TextLink key={ncId} href={nonconformityHref(ncId, { engagementId })}>{auditT("ncReference", { id: ncId })}
                             </TextLink>
                           ))}
                         </InlineRow>

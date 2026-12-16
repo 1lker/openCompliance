@@ -57,7 +57,7 @@ export default function PinnedPolicies({
               meta={(
                 <InlineFacts
                   items={[
-                    <>{auditT("version2")} {policy.revision}{auditT("inForceFrom2")} <DateText value={policy.effectiveFrom} />
+                    <>{auditT("versionEffectiveFrom", { version: inlineCount(policy.revision) })} <DateText value={policy.effectiveFrom} />
                       {policy.supersededOn ? <> – <DateText value={policy.supersededOn} /></> : null}
                     </>,
                     policy.approval ? auditT("approvedByDisplayName", { displayName: policy.approval.reviewedBy.displayName }) : undefined,

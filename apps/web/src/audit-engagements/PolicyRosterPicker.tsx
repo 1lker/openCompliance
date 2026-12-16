@@ -311,27 +311,27 @@ export default function PolicyRosterPicker({
 
   const rosterDateError = useMemo(() => {
     if (!activeRosterVersion || !rosterAsOf) return undefined;
-    if (!isValidIsoDate(rosterAsOf)) return translate("enterAValidUTCDate");
+    if (!isValidIsoDate(rosterAsOf)) return auditT("enterAValidUTCDate");
     if (rosterAsOf > todayUtcIso()) {
-      return translate("dateCannotBeInTheFutureUTC");
+      return auditT("dateCannotBeInTheFutureUTC");
     }
     if (rosterAsOf < activeRosterVersion.effectiveFrom) {
-      return translate("dateMustBeOnOrAfterThisVersionS");
+      return auditT("dateMustBeOnOrAfterThisVersionS");
     }
     if (activeRosterVersion.supersededOn !== null && rosterAsOf >= activeRosterVersion.supersededOn) {
-      return translate("dateMustBeBeforeThisVersionWasSuperseded");
+      return auditT("dateMustBeBeforeThisVersionWasSuperseded");
     }
     if (asOfDate && isValidIsoDate(asOfDate)) {
-      if (rosterAsOf > asOfDate) return translate("dateMustBeOnOrBeforeTheEngagementS");
+      if (rosterAsOf > asOfDate) return auditT("dateMustBeOnOrBeforeTheEngagementS");
       return undefined;
     }
     if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil)) {
       if (rosterAsOf < periodFrom || rosterAsOf >= periodUntil) {
-        return translate("dateMustFallInsideTheEngagementSUTCPeriod");
+        return auditT("dateMustFallInsideTheEngagementSUTCPeriod");
       }
     }
     return undefined;
-  }, [activeRosterVersion, asOfDate, periodFrom, periodUntil, rosterAsOf]);
+  }, [auditT, activeRosterVersion, asOfDate, periodFrom, periodUntil, rosterAsOf]);
 
   useEffect(() => {
     rosterRequest.current?.abort();
@@ -602,7 +602,7 @@ export default function PolicyRosterPicker({
                     return (
                       <InlineRow key={version.revision} justify="between" vAlign="start">
                         <TightStack>
-                          <Text weight="semibold">{auditT("version2")} {version.revision} · {version.title}
+                          <Text weight="semibold">{auditT("versionVersionNumberTitle", { title: version.title, versionNumber: inlineCount(version.revision) })}
                           </Text>
                           <InlineFacts
                             items={[
@@ -673,7 +673,7 @@ export default function PolicyRosterPicker({
                     {rosterPreview && !rosterLoading && !rosterError && (
                       <InlineRow justify="between" vAlign="start">
                         <TightStack>
-                          <Text weight="semibold" hasTabularNumbers>{auditT("acknowledged")} {rosterPreview.counts.acknowledged} {auditT("of")} {rosterPreview.counts.requiredTotal}
+                          <Text weight="semibold" hasTabularNumbers>{auditT("acknowledgedAcknowledgedOfRequiredTotal", { acknowledged: inlineCount(rosterPreview.counts.acknowledged), requiredTotal: inlineCount(rosterPreview.counts.requiredTotal) })}
                           </Text>
                           <InlineFacts
                             items={[
@@ -741,7 +741,7 @@ export default function PolicyRosterPicker({
                 tabIndex={refusal ? -1 : undefined}
                 label={(
                   <Text weight="semibold">
-                    {item.policyTitle}{auditT("version")} {item.revision}
+                    {auditT("policyWithVersion", { title: item.policyTitle, revision: inlineCount(item.revision) })}
                   </Text>
                 )}
                 description={(
@@ -795,7 +795,7 @@ export default function PolicyRosterPicker({
                 tabIndex={refusal ? -1 : undefined}
                 label={(
                   <Text weight="semibold">
-                    {item.policyTitle}{auditT("version")} {item.revision} {auditT("roster2")}</Text>
+                    {auditT("policyWithRoster", { title: item.policyTitle, revision: inlineCount(item.revision) })}</Text>
                 )}
                 description={(
                   <TightStack>

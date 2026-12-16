@@ -114,9 +114,9 @@ function SelectRiskSnapshotDrawer({
       .filter((item) => !heldSnapshotIds.includes(item.id))
       .map((item) => ({
         value: item.id,
-        label: `${item.title} (${formatDate(item.capturedOn)}, ${translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) })})`,
+        label: auditT("snapshotOption", { title: item.title, date: formatDate(item.capturedOn), risks: auditT("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) }) }),
       })),
-    [snapshots.page?.items, heldSnapshotIds],
+    [auditT, snapshots.page?.items, heldSnapshotIds],
   );
 
   async function submit() {
@@ -200,7 +200,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
     <ContentStack>
       <TightStack>
         <Text weight="semibold">{entry.title}</Text>
-        <Text type="supporting" color="secondary" hasTabularNumbers>{auditT("revision")} {entry.riskRevision}</Text>
+        <Text type="supporting" color="secondary" hasTabularNumbers>{auditT("revisionRevision", { revision: inlineCount(entry.riskRevision) })}</Text>
       </TightStack>
       <WrittenText>{entry.riskStatement}</WrittenText>
       <Facts placement="stack">
@@ -354,7 +354,7 @@ function RiskSnapshotInspectorDrawer({
                 <Person person={snapshot.capturedBy} inline />
               </MetadataListItem>
               <MetadataListItem label={auditT("risksFrozen")}>
-                <Text hasTabularNumbers>{snapshot.riskCount}</Text>
+                <Text hasTabularNumbers>{inlineCount(snapshot.riskCount)}</Text>
               </MetadataListItem>
               <MetadataListItem label={auditT("contentFingerprint")}>
                 <Identifier value={snapshot.contentDigest} label={auditT("contentFingerprint2")} />
@@ -396,16 +396,16 @@ function RiskSnapshotInspectorDrawer({
                 </MetadataListItem>
                 <MetadataListItem label={auditT("likelihoodScale")}>
                   <TightStack>
-                    <Text>{auditT("low")} {snapshot.method.likelihoodCriteria.low}</Text>
-                    <Text>{auditT("medium")} {snapshot.method.likelihoodCriteria.medium}</Text>
-                    <Text>{auditT("high")} {snapshot.method.likelihoodCriteria.high}</Text>
+                    <Text>{auditT("valueWithLabel", { label: auditT("low"), value: snapshot.method.likelihoodCriteria.low })}</Text>
+                    <Text>{auditT("valueWithLabel", { label: auditT("medium"), value: snapshot.method.likelihoodCriteria.medium })}</Text>
+                    <Text>{auditT("valueWithLabel", { label: auditT("high"), value: snapshot.method.likelihoodCriteria.high })}</Text>
                   </TightStack>
                 </MetadataListItem>
                 <MetadataListItem label={auditT("impactScale")}>
                   <TightStack>
-                    <Text>{auditT("low")} {snapshot.method.impactCriteria.low}</Text>
-                    <Text>{auditT("medium")} {snapshot.method.impactCriteria.medium}</Text>
-                    <Text>{auditT("high")} {snapshot.method.impactCriteria.high}</Text>
+                    <Text>{auditT("valueWithLabel", { label: auditT("low"), value: snapshot.method.impactCriteria.low })}</Text>
+                    <Text>{auditT("valueWithLabel", { label: auditT("medium"), value: snapshot.method.impactCriteria.medium })}</Text>
+                    <Text>{auditT("valueWithLabel", { label: auditT("high"), value: snapshot.method.impactCriteria.high })}</Text>
                   </TightStack>
                 </MetadataListItem>
                 <MetadataListItem label={auditT("ratingCriteria")}>

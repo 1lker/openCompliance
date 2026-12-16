@@ -277,7 +277,7 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
                 meta={row.auditorDueOn ? <>{auditT("neededBy")} <DateText value={row.auditorDueOn} /></> : undefined} />
             ))}
           </Rows>
-          {preview.rows.length > 8 && <Text color="secondary">{auditT("and")} {translate("counts.more", { count: preview.rows.length - 8, value: formatCount(preview.rows.length - 8) })}.</Text>}
+          {preview.rows.length > 8 && <Text color="secondary">{auditT("counts.more", { count: preview.rows.length - 8, value: formatCount(preview.rows.length - 8) })}</Text>}
         </PeekBlock>
       )}
     </FormDrawer>
@@ -459,7 +459,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
       )}
       {answer.attachment && (
         <Link href={answerAttachmentHref(engagementId, request.id, answer.id)} download>
-          {answer.attachment.title} {auditT("v")}{answer.attachment.version})
+          {auditT("documentAttachment", { title: answer.attachment.title, version: inlineCount(answer.attachment.version) })}
         </Link>
       )}
       <Text type="supporting" color="secondary">
@@ -475,7 +475,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
       {answer.decision === "accepted" || answer.decision === "returned"
         ? <AuditRequestStateText state={answer.decision} /> : null}
       {answer.decision === "returned" && answer.decisionReason && (
-        <Text color="secondary">{auditT("returned")} {answer.decisionReason}</Text>
+        <Text color="secondary">{auditT("returnedReason", { reason: answer.decisionReason })}</Text>
       )}
     </TightStack>
   );

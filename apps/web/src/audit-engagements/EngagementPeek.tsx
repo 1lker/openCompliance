@@ -1,4 +1,4 @@
-import { translate } from "../i18n/auditEngagements";
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { frameworkName } from "../framework-packs/frameworkFamilies";
@@ -181,7 +181,7 @@ export function EngagementPeek({
   const canReadPinned = detail
     ? access.role === "operator" || (access.role === "reviewer" && !detail.engagement.revokedAt)
     : false;
-  const evidenceCount = detail ? countSelectedEvidence(detail, canReadPinned) : undefined;
+  const evidenceCount = detail ? countSelectedEvidence(detail, canReadPinned) : 0;
   const hasGovernancePinned = detail
     ? Boolean(
       (canReadPinned && detail.applicabilityStatement)
@@ -195,32 +195,32 @@ export function EngagementPeek({
     : false;
   const locked = Boolean(detail?.engagement.revokedAt || detail?.engagement.state === "completed");
   const hasEvidenceSection = detail
-    ? (!hasGovernancePinned || (evidenceCount ?? 0) > 0 || (access.role === "operator" && !locked))
+    ? (!hasGovernancePinned || evidenceCount > 0 || (access.role === "operator" && !locked))
     : false;
 
   const sections: readonly { label: string; count: ReactNode; section: EngagementSectionId }[] = detail ? [
-    ...(hasEvidenceSection ? [{ label: auditT("selectedEvidence"), count: `${evidenceCount}`, section: "evidence" as const }] : []),
+    ...(hasEvidenceSection ? [{ label: auditT("selectedEvidence"), count: inlineCount(evidenceCount), section: "evidence" as const }] : []),
     { label: auditT("auditTeam"), count: <InlineFacts items={teamFacts(detail.engagement)} />, section: "team" as const },
-    ...(detail.policies?.length ? [{ label: auditT("policies"), count: `${detail.policies.length}`, section: "governance" as const }] : []),
+    ...(detail.policies?.length ? [{ label: auditT("policies"), count: inlineCount(detail.policies.length), section: "governance" as const }] : []),
     ...(detail.policyRosters?.length
-      ? [{ label: auditT("policyRosters"), count: `${detail.policyRosters.length}`, section: "governance" as const }]
+      ? [{ label: auditT("policyRosters"), count: inlineCount(detail.policyRosters.length), section: "governance" as const }]
       : []),
-    ...(detail.risks?.length ? [{ label: auditT("risks"), count: `${detail.risks.length}`, section: "governance" as const }] : []),
+    ...(detail.risks?.length ? [{ label: auditT("risks"), count: inlineCount(detail.risks.length), section: "governance" as const }] : []),
     ...(detail.iso27001Soa ? [{ label: auditT("iso27001SoA"), count: "1", section: "governance" as const }] : []),
     ...(detail.riskSnapshots?.length
-      ? [{ label: auditT("riskSnapshots"), count: `${detail.riskSnapshots.length}`, section: "governance" as const }]
+      ? [{ label: auditT("riskSnapshots"), count: inlineCount(detail.riskSnapshots.length), section: "governance" as const }]
       : []),
     ...(detail.internalAudits?.length
-      ? [{ label: auditT("internalAudits"), count: `${detail.internalAudits.length}`, section: "records" as const }]
+      ? [{ label: auditT("internalAudits"), count: inlineCount(detail.internalAudits.length), section: "records" as const }]
       : []),
     ...(detail.managementReviews?.length
-      ? [{ label: auditT("managementReviews"), count: `${detail.managementReviews.length}`, section: "records" as const }]
+      ? [{ label: auditT("managementReviews"), count: inlineCount(detail.managementReviews.length), section: "records" as const }]
       : []),
     ...(detail.nonconformities?.length
-      ? [{ label: auditT("correctiveActions"), count: `${detail.nonconformities.length}`, section: "records" as const }]
+      ? [{ label: auditT("correctiveActions"), count: inlineCount(detail.nonconformities.length), section: "records" as const }]
       : []),
     ...(detail.engagement.scopeEntries?.length
-      ? [{ label: auditT("programScope"), count: `${detail.engagement.scopeEntries.length}`, section: "governance" as const }]
+      ? [{ label: auditT("programScope"), count: inlineCount(detail.engagement.scopeEntries.length), section: "governance" as const }]
       : []),
     ...(detail.applicabilityStatement ? [{ label: auditT("applicabilityStatement"), count: "1", section: "governance" as const }] : []),
     ...(detail.githubWindowSample ? [{ label: auditT("githubCollectionWindow"), count: "1", section: "governance" as const }] : []),
@@ -312,7 +312,7 @@ export function EngagementPeek({
                     <MetadataListItem label={auditT("framework")}>
                       <TightStack>
                         <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-                          <Text>{frameworkName(engagement.frameworkPack)}{auditT("edition")} {engagement.frameworkPack.edition}</Text>
+                          <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
                         </Mark>
                         {detail?.frameworkReadiness && (
                           <Text type="supporting" color="secondary" hasTabularNumbers>

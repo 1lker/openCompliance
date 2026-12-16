@@ -540,13 +540,13 @@ export function FollowUpThreadPanel({
   );
   const attachmentOptions = useMemo(
     () => [
-      { value: NO_ATTACHMENT_VALUE, label: translate("noAttachment") },
+      { value: NO_ATTACHMENT_VALUE, label: auditT("noAttachment") },
       ...allKnownDocs.map((doc) => ({
         value: `${doc.id}:${doc.currentVersion.version}`,
         label: `${doc.title} (v${doc.currentVersion.version} · ${doc.currentVersion.fileName})`,
       })),
     ],
-    [allKnownDocs],
+    [auditT, allKnownDocs],
   );
 
   return (

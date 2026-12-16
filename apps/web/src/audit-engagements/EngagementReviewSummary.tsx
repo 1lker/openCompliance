@@ -12,7 +12,7 @@ function formatKindSummary(entry: ReviewKindSummary): string {
   if (entry.accepted > 0) states.push(translate("acceptedAccepted", { accepted: inlineCount(entry.accepted) }));
   if (entry.flagged > 0) states.push(translate("flaggedFlagged", { flagged: inlineCount(entry.flagged) }));
   if (entry.notProvided > 0) states.push(translate("notprovidedNotProvided", { notProvided: inlineCount(entry.notProvided) }));
-  return states.length > 0 ? `${base} (${states.join(", ")})` : base;
+  return states.length > 0 ? translate("reviewSummaryWithStates", { base, states: states.join(", ") }) : base;
 }
 
 /**

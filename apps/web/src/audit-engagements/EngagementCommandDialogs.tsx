@@ -101,17 +101,13 @@ export function revokeConsequence(
   const signedIn = active.filter((reviewer) => reviewer.signedIn).map((reviewer) => memberInSentence(reviewer));
   const invitedOnly = active.filter((reviewer) => !reviewer.signedIn).map((reviewer) => memberInSentence(reviewer));
   if (signedIn.length > 0 && invitedOnly.length > 0) {
-    const invitedClause = invitedOnly.length === 1
-      ? translate("thePendingInvitationForInvitedOnlyIs", { invitedOnly: joinNames(invitedOnly) })
-      : translate("pendingInvitationsForInvitedOnlyAre", { invitedOnly: joinNames(invitedOnly) });
+    const invitedClause = translate("pendingInvite", { count: invitedOnly.length, invitedOnly: joinNames(invitedOnly) });
     return translate("signedinValueAccessNowAndInvitedClauseCancelledRecordedWork", { signedIn: joinNames(signedIn), value: translate("losesAccess", { count: signedIn.length }), invitedClause });
   }
   if (signedIn.length > 0) {
     return translate("signedinValueAccessNowRecordedWorkStaysReadOnly", { signedIn: joinNames(signedIn), value: translate("losesAccess", { count: signedIn.length }) });
   }
-  const invitedClause = invitedOnly.length === 1
-    ? translate("thePendingInvitationForInvitedOnlyIs2", { invitedOnly: joinNames(invitedOnly) })
-    : translate("pendingInvitationsForInvitedOnlyAre2", { invitedOnly: joinNames(invitedOnly) });
+  const invitedClause = translate("cancelInvite", { count: invitedOnly.length, invitedOnly: joinNames(invitedOnly) });
   return translate("invitedclauseCancelledRecordedWorkStaysReadOnly", { invitedClause });
 }
 

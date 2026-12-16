@@ -283,7 +283,7 @@ export default function PolicyRosterInspectDrawer({
     return [
       {
         key: "person",
-        header: translate("person"),
+        header: auditT("person"),
         width: proportional(1.1),
         renderCell: (row) => (
           <ItemLines
@@ -306,7 +306,7 @@ export default function PolicyRosterInspectDrawer({
       },
       {
         key: "state",
-        header: translate("state"),
+        header: auditT("state"),
         width: proportional(1),
         renderCell: (row) => (
           <ItemLines
@@ -316,14 +316,14 @@ export default function PolicyRosterInspectDrawer({
         ),
       },
     ];
-  }, [roster?.asOfOn, summary?.asOfOn]);
+  }, [auditT, roster?.asOfOn, summary?.asOfOn]);
 
   const narrowColumns = useMemo<TableColumn<PolicyRosterRow>[]>(() => {
     const asOfOn = roster?.asOfOn ?? summary?.asOfOn ?? "";
     return [
       {
         key: "recipient",
-        header: translate("recipient"),
+        header: auditT("recipient"),
         width: proportional(1),
         renderCell: (row) => (
           <ItemLines
@@ -348,7 +348,7 @@ export default function PolicyRosterInspectDrawer({
         ),
       },
     ];
-  }, [roster?.asOfOn, summary?.asOfOn]);
+  }, [auditT, roster?.asOfOn, summary?.asOfOn]);
 
   const title = roster?.policyTitle ?? summary?.policyTitle ?? auditT("acknowledgementRoster");
   const revision = roster?.revision ?? summary?.revision;
@@ -445,7 +445,7 @@ export default function PolicyRosterInspectDrawer({
               </MetadataListItem>
               <MetadataListItem label={auditT("acknowledged")}>
                 <Text hasTabularNumbers>
-                  {roster.counts.acknowledged} {auditT("of")} {roster.counts.requiredTotal}
+                  {auditT("countOfTotal", { value: inlineCount(roster.counts.acknowledged), total: inlineCount(roster.counts.requiredTotal) })}
                 </Text>
               </MetadataListItem>
               <MetadataListItem label={auditT("overdue")}>

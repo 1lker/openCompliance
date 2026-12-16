@@ -1,4 +1,4 @@
-import { translate } from "../i18n/auditEngagements";
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
@@ -39,7 +39,7 @@ export function PinnedException({ exception }: { exception: CheckException }) {
         {exception.riskTitle && <MetadataListItem label={auditT("acceptedRisk")}>{exception.riskTitle}</MetadataListItem>}
         {exception.compensatingControl && (
           <MetadataListItem label={auditT("compensatingControl")}>
-            {exception.compensatingControl.controlTitle}{auditT("revision2")} {exception.compensatingControl.controlRevision}
+            {auditT("referenceWithRevision", { title: exception.compensatingControl.controlTitle, revision: inlineCount(exception.compensatingControl.controlRevision) })}
           </MetadataListItem>
         )}
       </Facts>

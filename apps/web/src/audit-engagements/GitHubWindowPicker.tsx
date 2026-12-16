@@ -193,7 +193,7 @@ export default function GitHubWindowPicker(props: PickerProps) {
       {catalogue.page?.items.length ? (
         <Rows kind="log" aria-label={auditT("collectionWindows")}>
           {catalogue.page.items.map((window) => (
-            <ListItem key={window.collectionRunId} label={<Text weight="semibold">{auditT("collectionRun")} {window.collectionRunId}</Text>} description={(
+            <ListItem key={window.collectionRunId} label={<Text weight="semibold">{auditT("collectionRunLabel", { id: window.collectionRunId })}</Text>} description={(
               <TightStack>
                 <Text type="supporting" color="secondary"><CheckTimestamp value={window.windowFrom} /> {auditT("to")} <CheckTimestamp value={window.windowUntil} /> {auditT("exclusive")}</Text>
                 <Text type="supporting" color="secondary">{translate("counts.pullRequest", { count: window.populationCount, value: inlineCount(window.populationCount) })}</Text>

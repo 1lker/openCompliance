@@ -177,7 +177,7 @@ function Iso27001RiskSnapshotSelector({
     .filter((item) => !heldRiskSnapshotIds.includes(item.id))
     .map((item) => ({
       value: item.id,
-      label: `${item.title} (${formatDate(item.capturedOn)}, ${translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) })})`,
+      label: auditT("snapshotOption", { title: item.title, date: formatDate(item.capturedOn), risks: translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) }) }),
     }));
   const selectedIds = useMemo(
     () => selectedRiskSnapshots.map((item) => item.id),
@@ -441,7 +441,7 @@ export default function AddEvidenceDrawer({
         label: selectedIsoSoa.label,
         detail: (
           <Text type="supporting" color="secondary">
-            {heldIsoSoaVersionId ? translate("replacesISO27001SoA") : translate("iso27001SoA")}
+            {heldIsoSoaVersionId ? auditT("replacesISO27001SoA") : auditT("iso27001SoA")}
           </Text>
         ),
         onRemove: () => setSelectedIsoSoa(null),
@@ -450,10 +450,10 @@ export default function AddEvidenceDrawer({
     ...selectedRiskSnapshots.map((snap): TrayItem => ({
       key: `risk_snapshot:${snap.id}`,
       label: snap.label,
-      detail: <Text type="supporting" color="secondary">{translate("riskAssessmentSnapshot")}</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("riskAssessmentSnapshot")}</Text>,
       onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
     })),
-  ], [heldIsoSoaVersionId, selectedIsoSoa, selectedRiskSnapshots]);
+  ], [auditT, heldIsoSoaVersionId, selectedIsoSoa, selectedRiskSnapshots]);
 
   const held = useMemo(() => ({
     policyIds: heldPolicyIds,
@@ -913,8 +913,8 @@ export default function AddEvidenceDrawer({
                   limit={1}
                   note={
                     isReplacingIsoSoa
-                      ? auditT("heldcountAlreadyInThisEngagementReplacingExistingSoA", { heldCount })
-                      : auditT("heldcountAlreadyInThisEngagement", { heldCount })
+                      ? auditT("heldcountAlreadyInThisEngagementReplacingExistingSoA", { heldCount: inlineCount(heldCount) })
+                      : auditT("heldcountAlreadyInThisEngagement", { heldCount: inlineCount(heldCount) })
                   }
                   isDisabled={busy || engagementClosed}
                 />

@@ -1,3 +1,4 @@
+import { inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -19,7 +20,7 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
         <InlineFacts
           separator="space"
           items={[
-            <Text key="rev" as="span" type="supporting" color="secondary">{auditT("controlRevision2")} {evidence.controlRevision}</Text>,
+            <Text key="rev" as="span" type="supporting" color="secondary">{auditT("controlEvidenceRevision", { revision: inlineCount(evidence.controlRevision) })}</Text>,
             <Text key="date" as="span" type="supporting" color="secondary">{auditT("evidenceDate")} <CalendarDate value={evidence.evidenceOn} /></Text>,
             <Text key="uploaded" as="span" type="supporting" color="secondary">{auditT("uploaded")} <CheckTimestamp value={evidence.recordedAt} /></Text>,
           ]}

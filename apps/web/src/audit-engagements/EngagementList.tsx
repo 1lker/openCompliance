@@ -22,7 +22,7 @@ export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement
   const current = activeReviewers === 0
     ? translate("noReviewers")
     : translate("counts.reviewer", { count: activeReviewers, value: inlineCount(activeReviewers) });
-  return removedReviewers > 0 ? [current, translate("removedreviewersRemoved", { removedReviewers })] : [current];
+  return removedReviewers > 0 ? [current, translate("removedreviewersRemoved", { removedReviewers: inlineCount(removedReviewers) })] : [current];
 }
 
 /**

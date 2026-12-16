@@ -1205,7 +1205,7 @@ export function EngagementDetailSheet({
         <MetadataListItem label={auditT("framework")}>
           <TightStack>
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-              <Text>{frameworkName(engagement.frameworkPack)}{auditT("edition")} {engagement.frameworkPack.edition}</Text>
+              <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
             </Mark>
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -1694,7 +1694,7 @@ export function EngagementDetailSheet({
     ? [auditT("noReviewersInvitedYet")]
     : [
         activeReviewerCount > 0 ? translate("counts.activeReviewer", { count: activeReviewerCount, value: inlineCount(activeReviewerCount) }) : auditT("noActiveReviewers"),
-        removedReviewerCount > 0 ? auditT("removedreviewercountRemoved", { removedReviewerCount }) : false,
+        removedReviewerCount > 0 ? auditT("removedreviewercountRemoved", { removedReviewerCount: inlineCount(removedReviewerCount) }) : false,
       ];
 
   const reviewSummaryTotal = detail.reviewSummary
@@ -2010,7 +2010,7 @@ export function EngagementDetailSheet({
               </MetadataListItem>
               {restrictedClasses.length > 0 && (
                 <MetadataListItem label={auditT("exportRestrictions")}>
-                  <Text>{auditT("redactedCopiesOnlyFor")} {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+                  <Text>{auditT("redactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}
                   </Text>
                 </MetadataListItem>
               )}
@@ -2088,7 +2088,7 @@ export function EngagementDetailSheet({
 
         {showEvidence && (
           <Region
-            title={auditT("selectedEvidenceSelectedEvidenceCount", { selectedEvidenceCount })}
+            title={auditT("selectedEvidenceSelectedEvidenceCount", { selectedEvidenceCount: inlineCount(selectedEvidenceCount) })}
             headingId="selected-evidence-heading"
             level={2}
             isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
@@ -2132,7 +2132,7 @@ export function EngagementDetailSheet({
                       : selection.kind === "check" && selection.title === "[Redacted]"
                         ? auditT("restrictedCheck")
                         : pinnedSelectionLabel(selection);
-                    const labelStartsWithWithdrawn = /^withdrawn\b/i.test(label);
+                    const labelStartsWithWithdrawn = label === auditT("withdrawnCheck") || /^withdrawn\b/i.test(label);
                     const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
                     const isWithdrawn = Boolean(selection.withdrawnAt);
                     const withdrawnActor = isWithdrawn ? withdrawnByPerson(selection) : null;
@@ -2603,7 +2603,7 @@ export function EngagementDetailSheet({
               )}
             </Facts>
             {restrictedClasses.length > 0 && (
-              <Text color="secondary">{auditT("exportRestrictionsRedactedCopiesOnlyFor")} {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+              <Text color="secondary">{auditT("exportRedactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}
               </Text>
             )}
           </Region>

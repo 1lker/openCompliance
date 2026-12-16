@@ -1,3 +1,4 @@
+import { inlineCount } from "../i18n/auditEngagements";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -115,7 +116,7 @@ export function PinnedEvidencePanel({
     const headingLabel = pinnedSelection.kind === "check" && pinnedSelection.title === "[Withdrawn]"
       ? auditT("withdrawnCheck")
       : pinnedSelectionLabel(pinnedSelection);
-    const headingAlreadySaysWithdrawn = /^withdrawn\b/i.test(headingLabel);
+    const headingAlreadySaysWithdrawn = headingLabel === auditT("withdrawnCheck") || /^withdrawn\b/i.test(headingLabel);
     return (
       <ContentStack as="section" aria-labelledby="pinned-withdrawn-heading">
         <TightStack>
@@ -134,7 +135,7 @@ export function PinnedEvidencePanel({
             ]}
           />
           {pinnedSelection.withdrawnReason && (
-            <Text color="secondary">{auditT("reason")} {pinnedSelection.withdrawnReason}</Text>
+            <Text color="secondary">{auditT("reasonWithdrawnReason", { withdrawnReason: pinnedSelection.withdrawnReason })}</Text>
           )}
           <Text color="secondary">{auditT("reviewerAccessToThisRecordHasEndedEarlierExported")}</Text>
         </TightStack>
@@ -394,7 +395,7 @@ export function PinnedEvidencePanel({
         <TightStack>
           <InlineRow justify="between" vAlign="center">
             <InlineRow>
-              <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>{auditT("externalReportRevision")} {report.revisionNumber}
+              <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>{auditT("reportRevisionLabel", { revision: inlineCount(report.revisionNumber) })}
               </Heading>
               <AuditLifecycleText kind="finding" state={report.outcome} />
             </InlineRow>

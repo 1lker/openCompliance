@@ -123,9 +123,9 @@ function SelectIsoSoaDrawer({
   const options = useMemo(
     () => (versions.page?.items ?? []).map((version) => ({
       value: version.id,
-      label: translate("versionVersionNumberTitle", { versionNumber: inlineCount(version.versionNumber), title: version.title }),
+      label: auditT("versionVersionNumberTitle", { versionNumber: inlineCount(version.versionNumber), title: version.title }),
     })),
-    [versions.page?.items],
+    [auditT, versions.page?.items],
   );
 
   async function submit() {
@@ -511,7 +511,7 @@ export default function SelectedIsoSoaSection({
         <Facts placement="page" aria-label={auditT("selectedISO27001StatementOfApplicability")}>
           <MetadataListItem label={auditT("version2")}>
             <TightStack>
-              <Text weight="semibold">{auditT("version2")} {soa.versionNumber} · {soa.title}</Text>
+              <Text weight="semibold">{auditT("versionVersionNumberTitle", { title: soa.title, versionNumber: inlineCount(soa.versionNumber) })}</Text>
               <AuditLifecycleText
                 kind="record"
                 state="approved"

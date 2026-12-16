@@ -9,14 +9,12 @@ import { personName } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { assuranceLabel, type AssuranceChange, type AssuranceValues } from "./assurance";
 
-const NONE = "none";
-
 function packText(values: AssuranceValues) {
-  return values.frameworkPack ? translate("valueEditionEdition", { value: frameworkName(values.frameworkPack), edition: values.frameworkPack.edition }) : NONE;
+  return values.frameworkPack ? translate("valueEditionEdition", { value: frameworkName(values.frameworkPack), edition: values.frameworkPack.edition }) : translate("notSpecified");
 }
 
 function scopeText(values: AssuranceValues) {
-  return values.scopeEntries.length > 0 ? values.scopeEntries.map((entry) => entry.name).join(", ") : NONE;
+  return values.scopeEntries.length > 0 ? values.scopeEntries.map((entry) => entry.name).join(", ") : translate("notSpecified");
 }
 
 /** What one change altered, one line per attribute, in the order the engagement lists them. */
@@ -25,7 +23,7 @@ function changedLines({ previous, current }: AssuranceChange): string[] {
     [translate("auditType"), assuranceLabel(previous.assuranceType), assuranceLabel(current.assuranceType)],
     [translate("framework"), packText(previous), packText(current)],
     [translate("programScope"), scopeText(previous), scopeText(current)],
-    [translate("auditorFirm"), previous.auditorFirm ?? NONE, current.auditorFirm ?? NONE],
+    [translate("auditorFirm"), previous.auditorFirm ?? translate("notSpecified"), current.auditorFirm ?? translate("notSpecified")],
   ].filter(([, before, after]) => before !== after)
     .map(([label, before, after]) => translate("labelBeforeToAfter", { label, before, after }));
 }
@@ -58,7 +56,7 @@ export default function AssuranceChanges({ items }: { items: readonly AssuranceC
                       <DateText value={change.changedAt} withTime />,
                     ]}
                   />
-                  <Text>{auditT("reason")} {change.reason}</Text>
+                  <Text>{auditT("reasonWithdrawnReason", { withdrawnReason: change.reason })}</Text>
                 </TightStack>
               )}
             />

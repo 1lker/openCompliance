@@ -456,7 +456,7 @@ export default function AuditEngagements({
       <TextInput
         label={auditT("searchEngagements")}
         isLabelHidden
-        placeholder={auditT("searchEngagements")}
+        placeholder={auditT("searchPlaceholder")}
         type="search"
         enterKeyHint="search"
         startIcon="search"

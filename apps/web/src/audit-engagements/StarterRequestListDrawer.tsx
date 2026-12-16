@@ -55,7 +55,7 @@ function countLabels(): [ReadyRequest["readiness"], string][] {
 function countsFacts(requests: readonly ReadyRequest[]) {
   return countLabels().map(([readiness, label]) => {
     const count = requests.filter((request) => request.readiness === readiness).length;
-    return count > 0 && `${count} ${label}`;
+    return count > 0 && translate("countedState", { value: formatCount(count), label });
   });
 }
 
