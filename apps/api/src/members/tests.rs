@@ -285,7 +285,7 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
     .unwrap();
     assert_eq!(attributed, 1);
 
-    // The directory lists both active and deactivated members; no code is ever listed.
+    // The directory lists the active members before the deactivated ones; no code is ever listed.
     let (status, directory) = call(&app, "GET", "/api/members", &operator, None).await;
     assert_eq!(status, StatusCode::OK);
     let ids: Vec<&str> = directory["members"]
@@ -294,7 +294,7 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
         .iter()
         .map(|m| m["memberId"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["ana", "owner", "rex", "tess"]);
+    assert_eq!(ids, ["ana", "owner", "tess", "rex"]);
     assert!(!directory.to_string().contains(&code));
     let stored: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind IN ('member_added', 'access_issued', 'member_role_changed', 'access_revoked') AND actor_member_id = 'owner'",
@@ -1417,7 +1417,7 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         .map(|row| row["memberId"].as_str().unwrap())
         .collect();
     assert_eq!(first_ids.len(), 30);
-    assert_eq!(first_page["nextAfter"], "a-30");
+    assert_eq!(first_page["nextAfter"], "0:a-30");
     assert!(!first_ids.contains(&"z-zoe"));
     assert!(!first_ids.contains(&"z-mail"));
 
@@ -1426,7 +1426,7 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         call(&app, "GET", "/api/members?search=%20%20", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{blank_search}");
     assert_eq!(blank_search["members"].as_array().unwrap().len(), 30);
-    assert_eq!(blank_search["nextAfter"], "a-30");
+    assert_eq!(blank_search["nextAfter"], "0:a-30");
 
     // Trimmed, case-insensitive display-name search finds a member past page 1.
     let (status, by_name) = call(
@@ -1471,12 +1471,12 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         call(&app, "GET", "/api/members?search=ALPHA", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{alpha_page_1}");
     assert_eq!(alpha_page_1["members"].as_array().unwrap().len(), 30);
-    assert_eq!(alpha_page_1["nextAfter"], "a-30");
+    assert_eq!(alpha_page_1["nextAfter"], "0:a-30");
 
     let (status, alpha_page_2) = call(
         &app,
         "GET",
-        "/api/members?search=ALPHA&after=a-30",
+        "/api/members?search=ALPHA&after=0:a-30",
         &operator,
         None,
     )

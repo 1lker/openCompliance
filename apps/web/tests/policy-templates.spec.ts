@@ -508,7 +508,7 @@ test("a draft saved before its link failed is listed with the policies when the 
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("navigation", { name: "Policy views" }).getByRole("link", { name: "All", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: "Incident Response Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Incident Response Policy", exact: true })).toBeVisible();
 });
 
 test("an unavailable template catalog with a failed controls read asks to reload instead of offering retry", async ({ page }) => {

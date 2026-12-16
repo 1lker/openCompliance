@@ -20,7 +20,7 @@ import ChangeRoleDialog from "./ChangeRoleDialog";
 import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./MemberPeek";
-import MemberTable, { type MemberAction } from "./MemberTable";
+import MemberTable, { memberGroups, type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { isPendingInvitation } from "./signInLinkText";
 import {
@@ -529,11 +529,13 @@ export default function MembersView({
   }
   const { directory } = vm;
   const count = directory.members.length;
-  const peekIndex = activePeekId ? directory.members.findIndex((row) => row.memberId === activePeekId) : -1;
-  const peekMember = peekIndex >= 0 ? (directory.members[peekIndex] ?? null) : null;
-  const previousMember = peekIndex > 0 ? directory.members[peekIndex - 1] : undefined;
-  const nextMember = peekIndex >= 0 && peekIndex < directory.members.length - 1
-    ? directory.members[peekIndex + 1]
+  // The record's Previous and Next follow the list as it is drawn, group after group.
+  const listed = memberGroups(directory.members).flatMap((group) => group.members);
+  const peekIndex = activePeekId ? listed.findIndex((row) => row.memberId === activePeekId) : -1;
+  const peekMember = peekIndex >= 0 ? (listed[peekIndex] ?? null) : null;
+  const previousMember = peekIndex > 0 ? listed[peekIndex - 1] : undefined;
+  const nextMember = peekIndex >= 0 && peekIndex < listed.length - 1
+    ? listed[peekIndex + 1]
     : undefined;
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
@@ -708,9 +710,10 @@ export default function MembersView({
               }}
             />
           </FilterBar>
-          {count > 0 ? (
+          {count > 0 && directory.totals ? (
             <MemberTable
               members={directory.members}
+              totals={directory.totals}
               method={directory.signInMethod}
               selfId={access.memberId}
               isFetching={vm.isFetching}

@@ -2,9 +2,9 @@
 
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
-    devices, evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
-    people_register, prowler_imports, restore_drills, security_questionnaires, training,
-    vulnerabilities,
+    devices, evidence_documents, evidence_upload, external_findings, framework_packs, hipaa_sra,
+    offboarding, people_register, prowler_imports, restore_drills, security_questionnaires,
+    training, vulnerabilities,
 };
 use open_compliance_controls::evidence_forms;
 use open_compliance_controls::isms_registers;
@@ -289,6 +289,17 @@ define_openapi! {
         isms_registers::list,
         isms_registers::create,
         isms_registers::revise,
+        hipaa_sra::read_catalogue,
+        hipaa_sra::list,
+        hipaa_sra::create,
+        hipaa_sra::read,
+        hipaa_sra::read_version,
+        hipaa_sra::answer_safeguard,
+        hipaa_sra::rate_threat,
+        hipaa_sra::link_risk,
+        hipaa_sra::complete,
+        hipaa_sra::start_version,
+        hipaa_sra::export,
         control_register::isms_objectives::list,
         control_register::isms_objectives::create,
         control_register::isms_objectives::update,

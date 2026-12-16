@@ -34,6 +34,7 @@ export const viewPaths = {
   changes: "/changes",
   frameworks: "/frameworks",
   "iso27001-isms": "/iso-27001",
+  "hipaa-risk-assessment": "/frameworks/hipaa/risk-assessment",
   "google-workspace": "/google-workspace",
   "google-cloud": "/google-cloud",
   slack: "/slack",
@@ -96,6 +97,8 @@ const prowlerScanRecordPathPrefix = `${viewPaths["prowler-scans"]}/`;
 const prowlerScanRecordSearchKey = "scan";
 const assetRecordPathPrefix = `${viewPaths.assets}/`;
 const assetRecordSearchKey = "asset";
+const hipaaAssessmentPathPrefix = `${viewPaths["hipaa-risk-assessment"]}/`;
+const hipaaAssessmentSearchKey = "assessment";
 const controlRecordPathPrefix = `${viewPaths.controls}/`;
 const controlPathSearchKey = "controlId";
 const policyRecordPathPrefix = `${viewPaths.policies}/`;
@@ -238,6 +241,18 @@ function assetRecordIdForPath(path: string): string | undefined {
   }
 }
 
+function hipaaAssessmentIdForPath(path: string): string | undefined {
+  if (!path.startsWith(hipaaAssessmentPathPrefix)) return undefined;
+  const segment = path.slice(hipaaAssessmentPathPrefix.length);
+  if (!segment || segment.includes("/")) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    // Keep malformed percent-encoding as-is so the record screen treats it as not found.
+    return segment;
+  }
+}
+
 function legacyProwlerScanRecordIdForPath(path: string): string | undefined {
   if (!path.startsWith(legacyProwlerScanRecordPathPrefix)) return undefined;
   const segment = path.slice(legacyProwlerScanRecordPathPrefix.length);
@@ -267,6 +282,7 @@ export function viewForPath(pathname: string): WorkspaceView | undefined {
     ?? (vulnerabilityRecordPath.test(path) ? "vulnerabilities" : undefined)
     ?? (prowlerScanRecordIdForPath(path) !== undefined ? "prowler-scans" : undefined)
     ?? (assetRecordIdForPath(path) !== undefined ? "assets" : undefined)
+    ?? (hipaaAssessmentIdForPath(path) !== undefined ? "hipaa-risk-assessment" : undefined)
     ?? (controlRecordIdForPath(path) !== undefined ? "controls" : undefined)
     ?? (policyRecordIdForPath(path) !== undefined ? "policies" : undefined);
 }
@@ -355,6 +371,13 @@ export function hrefForViewSearch(search: string): string {
       return withQuery(`${viewPaths.assets}/${encodeURIComponent(assetId)}`, params);
     }
   }
+  if (view === "hipaa-risk-assessment") {
+    const assessmentId = params.get(hipaaAssessmentSearchKey);
+    if (assessmentId && !assessmentId.includes("/")) {
+      params.delete(hipaaAssessmentSearchKey);
+      return withQuery(`${hipaaAssessmentPathPrefix}${encodeURIComponent(assessmentId)}`, params);
+    }
+  }
   if (view === "changes" && params.has("changeId")) {
     const changeId = params.get("changeId");
     params.delete("changeId");
@@ -427,6 +450,10 @@ export function viewSearchForLocation(pathname: string, search: string): string 
   if (view === "assets") {
     const assetId = assetRecordIdForPath(path);
     if (assetId !== undefined && assetId !== "$assetId") params.set(assetRecordSearchKey, assetId);
+  }
+  if (view === "hipaa-risk-assessment") {
+    const assessmentId = hipaaAssessmentIdForPath(path);
+    if (assessmentId !== undefined && assessmentId !== "$assessmentId") params.set(hipaaAssessmentSearchKey, assessmentId);
   }
   if (view === "changes") {
     const changeId = changeDetailSegment(path);

@@ -79,12 +79,14 @@ export function useVulnerabilityList(
   filters: VulnerabilityListFilters,
   before: string | null,
   onAccessChange: (error?: ApiError) => void,
+  enabled = true,
 ) {
   const queryClient = useQueryClient();
   const result = useScopedKeptQuery<VulnerabilityListPage>(
     vulnerabilityKeys.all(access),
     vulnerabilityListQuery(access, filters, before),
     onAccessChange,
+    enabled,
   );
 
   const patchVulnerabilityInLists = useCallback((updated: Vulnerability) => {

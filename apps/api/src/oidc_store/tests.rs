@@ -1455,3 +1455,138 @@ async fn the_member_list_shows_whether_the_latest_identity_sign_in_used_a_second
     let (_, members) = env.api_json("/api/members", &admin, None).await;
     assert_eq!(factor(&members, "pat"), true);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_member_list_pages_through_members_who_need_an_action_then_active_then_deactivated() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    env.seed_member("admin", crate::access::Role::Operator, "sub-admin")
+        .await;
+    sqlx::query("UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1")
+        .bind(&env.workspace)
+        .bind(&[crate::capabilities::Preset::Administrator][..])
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    // One more invited member than a page holds, none of them signed in yet.
+    let invited: Vec<String> = (0..=crate::assignment_members::PAGE_SIZE)
+        .map(|index| format!("a{index:02}"))
+        .collect();
+    for member in &invited {
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, 'tester')",
+        )
+        .bind(&env.workspace)
+        .bind(member)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    }
+    let admin = env
+        .sign_in_with_claims("sub-admin", &IdpPersonClaims::default())
+        .await;
+    let (status, ended) = env
+        .api_json(
+            "/api/members/a05/deactivate",
+            &admin,
+            Some(
+                json!({ "workspaceId": env.workspace, "memberId": "admin", "requestId": "end-a05" }),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+
+    let listed = |page: &Value| -> Vec<(String, String)> {
+        page["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| {
+                (
+                    member["memberId"].as_str().unwrap().to_owned(),
+                    member["standing"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+    let (status, first) = env.api_json("/api/members", &admin, None).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let waiting: Vec<(String, String)> = invited
+        .iter()
+        .filter(|member| *member != "a05")
+        .map(|member| (member.clone(), "needsAction".to_owned()))
+        .collect();
+    assert_eq!(listed(&first), waiting);
+    let totals = json!({ "needsAction": 30, "active": 1, "deactivated": 1 });
+    assert_eq!(first["totals"], totals);
+    let last = invited.last().unwrap();
+    assert_eq!(first["nextAfter"], format!("0:{last}"));
+
+    let (status, second) = env
+        .api_json(&format!("/api/members?after=0:{last}"), &admin, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(
+        listed(&second),
+        [
+            ("admin".to_owned(), "active".to_owned()),
+            ("a05".to_owned(), "deactivated".to_owned()),
+        ]
+    );
+    assert_eq!(second["totals"], totals);
+    assert!(second["nextAfter"].is_null(), "{second}");
+
+    // The member the cursor names is deactivated between the two reads: the next page still
+    // holds every active member, and the deactivated one shows once, in its new group.
+    let (status, ended) = env
+        .api_json(
+            &format!("/api/members/{last}/deactivate"),
+            &admin,
+            Some(
+                json!({ "workspaceId": env.workspace, "memberId": "admin", "requestId": "end-last" }),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    let (status, stale) = env
+        .api_json(&format!("/api/members?after=0:{last}"), &admin, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stale}");
+    assert_eq!(
+        listed(&stale),
+        [
+            ("admin".to_owned(), "active".to_owned()),
+            ("a05".to_owned(), "deactivated".to_owned()),
+            (last.clone(), "deactivated".to_owned()),
+        ]
+    );
+    assert_eq!(
+        stale["totals"],
+        json!({ "needsAction": 29, "active": 1, "deactivated": 2 })
+    );
+
+    // A page that starts after an active member goes on with the deactivated ones.
+    let (_, rest) = env
+        .api_json("/api/members?after=1:admin", &admin, None)
+        .await;
+    assert_eq!(
+        listed(&rest),
+        [
+            ("a05".to_owned(), "deactivated".to_owned()),
+            (last.clone(), "deactivated".to_owned()),
+        ]
+    );
+
+    // A cursor without its standing, or with one the list does not have, is refused.
+    for cursor in ["a30", "3:a30", "0:", "x:a30"] {
+        let (status, refused) = env
+            .api_json(&format!("/api/members?after={cursor}"), &admin, None)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{cursor}: {refused}");
+    }
+}

@@ -532,6 +532,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
       access: operator,
       signInMethod: "accessCode",
       nextAfter: null,
+      totals: { needsAction: 0, active: 2, deactivated: 0 },
       members: [
         memberRow(operator.memberId, "Ilker Yoru", "ilker@northwind.example", "operator"),
         memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example"),

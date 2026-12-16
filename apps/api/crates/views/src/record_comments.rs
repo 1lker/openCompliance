@@ -67,10 +67,7 @@ const EXCERPT_CHARS: i32 = 140;
 
 /// Who may write comments at all: every internal member, and participants (who read the evidence
 /// requests assigned to them). Each record is then checked by [`readable_by`].
-pub const COMMENTERS: Admits = Admits {
-    internal: Internal::Anyone,
-    external: &[Role::Participant],
-};
+pub use crate::route_guard::COMMENTERS;
 
 /// Who may read comments at all: the members who may write them, and reviewers, who read the
 /// comments on the vendors their open engagements select and take no part.
