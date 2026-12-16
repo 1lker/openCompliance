@@ -2,7 +2,9 @@
 //! and filtered CSV/JSON exports.
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
-use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
+use open_compliance_audit::{
+    evidence_retention::SYSTEM_RETENTION_ACTOR, trust_center::privacy::TRUST_CENTER_ACTOR,
+};
 use open_compliance_controls::custom_rules::valid_rule_id;
 use open_compliance_core::{
     AppError, errors::invalid, limits::TITLE_MAX, people::profile_display_name_sql, valid_id,
@@ -499,6 +501,8 @@ impl ParsedActivityFilters {
             let matches_system = "system".contains(&search_lower);
             let matches_retention_scheduler = "retention scheduler".contains(&search_lower)
                 || SYSTEM_RETENTION_ACTOR.contains(&search_lower);
+            let matches_trust_center = "trust center".contains(&search_lower)
+                || TRUST_CENTER_ACTOR.contains(&search_lower);
 
             qb.push(" AND EXISTS (SELECT 1 FROM (SELECT ");
             qb.push_bind(search_lower);
@@ -531,6 +535,10 @@ impl ParsedActivityFilters {
             if matches_retention_scheduler {
                 qb.push(" OR COALESCE(a.actor_member_id, a.member_id) = ");
                 qb.push_bind(SYSTEM_RETENTION_ACTOR);
+            }
+            if matches_trust_center {
+                qb.push(" OR COALESCE(a.actor_member_id, a.member_id) = ");
+                qb.push_bind(TRUST_CENTER_ACTOR);
             }
             for &expr in SEARCH_TEXT_EXPRESSIONS {
                 push_search_contains(qb, expr);
@@ -796,7 +804,7 @@ pub(super) fn parse_record_id(
 }
 
 fn is_valid_activity_actor(token: &str) -> bool {
-    valid_id(token) || token == SYSTEM_RETENTION_ACTOR
+    valid_id(token) || token == SYSTEM_RETENTION_ACTOR || token == TRUST_CENTER_ACTOR
 }
 
 fn parse_csv_tokens<T: Ord>(

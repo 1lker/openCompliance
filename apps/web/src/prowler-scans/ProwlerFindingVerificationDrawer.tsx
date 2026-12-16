@@ -10,7 +10,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, MachineText, PageFailure } from "../ui/layout";
+import { ContentStack, Facts, MachineText, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -146,6 +146,9 @@ export function ProwlerFindingVerificationDrawer({
       title={title}
       titleContent={titleContent}
       subtitle={subtitle}
+      status={receipt
+        ? (finding ? renderEffectiveVerdict(finding.effectiveVerdict) : renderReportedVerdict(receipt.finding.reportedVerdict))
+        : undefined}
       isOpen={isOpen}
       wholeTimes
       focusKey={findingId}
@@ -202,14 +205,9 @@ export function ProwlerFindingVerificationDrawer({
         <>
           <PeekBlock title={t("prowler.verification.status")}>
             <ContentStack>
-              <InlineRow>
-                {finding
-                  ? renderEffectiveVerdict(finding.effectiveVerdict)
-                  : renderReportedVerdict(receipt.finding.reportedVerdict)}
-                <Text type="supporting" color="secondary">
-                  {t("prowler.verification.rawStatus", { code: receipt.finding.rawStatusCode })}
-                </Text>
-              </InlineRow>
+              <Text type="supporting" color="secondary">
+                {t("prowler.verification.rawStatus", { code: receipt.finding.rawStatusCode })}
+              </Text>
 
               {suppressed && (
                 <Text color="secondary">

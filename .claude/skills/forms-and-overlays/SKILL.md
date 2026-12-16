@@ -29,7 +29,7 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
   and bottom edges, dialog radius, header bar and footer bar with a permanent hairline, tinted body between them
   (`ui/overlay/panel.css`). Full screen below 640 px. Never restyle it from a screen.
 - Body content sits in section cards. Forms: `FormSection title` per field group (`ui/forms/FormSection.tsx`),
-  identifying fields first; `FieldPair` for two short fields on one row; a form with no sections is one card. A
+  identifying fields first; `FieldPair` for two short fields on one row; a section's one action goes in `actions` (end of the heading row); a form with no sections is one card. A
   stepped drawer puts its `Stepper` in the header with `FormDrawerHeaderContent`.
 - Dialogs keep no header or footer rule; `useScrollEdges` shows a hairline only while content scrolls. No
   `hasDivider` in `src/ui/overlay` (lint).

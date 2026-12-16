@@ -879,6 +879,128 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
             assert_eq!(resp["error"], "role_not_allowed", "{label} {path}");
         }
     }
+
+    // Public web intake cannot pick an owner or mark an identity verified. A retry creates
+    // one pending request, and only the privacy holder can see what the visitor typed.
+    let public = format!("/api/public/trust-center/{workspace}/privacy-requests");
+    let submission = json!({
+        "requestId":"visitor-retry", "email":"visitor@example.invalid",
+        "details":"Private message from a visitor", "requestType":"access"
+    });
+    let page = format!("/api/public/trust-center/{workspace}");
+    let settings = "/api/trust-center/settings";
+    let set_intake = |member: &str, enabled: bool| {
+        json!({
+            "workspaceId": workspace, "memberId": member, "subprocessorsEnabled": false,
+            "privacyRequestsEnabled": enabled
+        })
+    };
+    // A privacy holder and a visible page are not consent to expose public intake.
+    let (st, view) = send_json(&app, Method::GET, &page, None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(view["privacyRequestsEnabled"], false);
+    let (st, _) = send_json(&app, Method::POST, &public, None, Some(submission.clone())).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = send_json(
+        &app,
+        Method::PUT,
+        settings,
+        Some(&privacy_cookie),
+        Some(set_intake("privacy-mgr", true)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let administrator = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "site-admin",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    let (st, saved) = send_json(
+        &app,
+        Method::PUT,
+        settings,
+        Some(&administrator),
+        Some(set_intake("site-admin", true)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+    assert_eq!(saved["settings"]["privacyRequestsEnabled"], true);
+    // An ordinary settings edit must preserve the administrator's choice.
+    let (st, saved) = send_json(
+        &app,
+        Method::PUT,
+        settings,
+        Some(&privacy_cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "privacy-mgr",
+            "subprocessorsEnabled": false, "title": "Example"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+    assert_eq!(saved["settings"]["privacyRequestsEnabled"], true);
+    let (_, view) = send_json(&app, Method::GET, &page, None, None).await;
+    assert_eq!(view["privacyRequestsEnabled"], true);
+    let mut forged = submission.clone();
+    forged["identityVerificationStatus"] = json!("verified");
+    let (st, _) = send_json(&app, Method::POST, &public, None, Some(forged)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    for expected in [StatusCode::CREATED, StatusCode::OK] {
+        let (st, _, response) =
+            send_raw(&app, Method::POST, &public, None, Some(submission.clone())).await;
+        assert_eq!(st, expected);
+        assert!(response.is_empty());
+    }
+    let (st, saved) = send_json(
+        &app,
+        Method::PUT,
+        settings,
+        Some(&administrator),
+        Some(set_intake("site-admin", false)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+    let (_, view) = send_json(&app, Method::GET, &page, None, None).await;
+    assert_eq!(view["privacyRequestsEnabled"], false);
+    let (st, _) = send_json(&app, Method::POST, &public, None, Some(submission.clone())).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, list) = send_json(&app, Method::GET, BASE, Some(&admin_cookie), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list["counts"]["total"], 2);
+    let visitor = &list["requests"][0];
+    assert_eq!(visitor["identityVerificationStatus"], "pending");
+    let path = format!("{BASE}/{}", visitor["id"].as_str().unwrap());
+    let (st, detail) = send_json(&app, Method::GET, &path, Some(&admin_cookie), None).await;
+    assert_eq!(st, StatusCode::OK);
+    for response in [&list, &detail] {
+        assert!(!response.to_string().contains("visitor@example.invalid"));
+        assert!(
+            !response
+                .to_string()
+                .contains("Private message from a visitor")
+        );
+    }
+    let (st, private) = send_json(
+        &app,
+        Method::GET,
+        &format!("{path}/requester"),
+        Some(&privacy_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        private["requesterDetails"]["contactEmail"],
+        submission["email"]
+    );
+    assert_eq!(
+        private["requesterDetails"]["identifyingNotes"],
+        submission["details"]
+    );
 }
 
 #[tokio::test]

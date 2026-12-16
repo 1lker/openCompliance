@@ -305,6 +305,8 @@ async fn operator_routes_refuse_anonymous_external_roles_and_non_program_presets
     let fx = fixture().await;
     let routes = [
         (Method::GET, "/api/trust-center", None),
+        (Method::GET, "/api/trust-center/updates", None),
+        (Method::POST, "/api/trust-center/updates", Some(json!({}))),
         (
             Method::PUT,
             "/api/trust-center/settings",

@@ -21,7 +21,8 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -376,13 +377,13 @@ export function ChangeImplementationDrawer({
         />
       )}
 
-      {isEmergencyAwaitingPostHoc && (
-        <Text color="secondary">
-          {t("changes.emergencyHelp")}
-        </Text>
-      )}
-
-      <FormRow>
+      <FormSection
+        title={t("changes.implementation")}
+        description={isEmergencyAwaitingPostHoc
+          ? t("changes.emergencyHelp")
+          : undefined}
+      >
+      <FieldPair>
         <DateField
           label={t("changes.actualDate")}
           value={toDateFieldValue(actualDate)}
@@ -420,7 +421,7 @@ export function ChangeImplementationDrawer({
           onBlur={() => validateOnBlur("actualTime")}
           status={fieldStatus(problem, "actualTime")}
         />
-      </FormRow>
+      </FieldPair>
 
       <RadioList
         label={t("changes.outcome")}
@@ -461,8 +462,9 @@ export function ChangeImplementationDrawer({
         onBlur={() => validateOnBlur("notes")}
         status={fieldStatus(problem, "notes")}
       />
+      </FormSection>
 
-      <ContentStack>
+      <FormSection title={t("changes.evidence")}>
         <TextInput
           label={t("changes.searchDocuments")}
           description={t("changes.searchDocumentsHelp")}
@@ -565,7 +567,7 @@ export function ChangeImplementationDrawer({
             onChange={handleDocumentPageChange}
           />
         )}
-      </ContentStack>
+      </FormSection>
     </FormDrawer>
   );
 }

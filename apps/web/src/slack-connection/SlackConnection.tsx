@@ -34,6 +34,7 @@ import {
 } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -135,7 +136,6 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     <FormDrawer
       isOpen={isOpen}
       title={mode === "schedule" ? t("providers.common.editSchedule") : mode === "reconnect" ? t("providers.slack.reconnectSlack") : t("providers.slack.connectSlack")}
-      subtitle={t("providers.slack.theTestsReadTheMemberListOnlySlack")}
       onClose={onClose}
       isSubmitting={busy}
       submitLabel={installing ? t("providers.slack.continueToSlack") : t("providers.slack.saveSchedule")}
@@ -153,6 +153,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         });
       }}
     >
+      <FormSection title={t("providers.common.connection")} description={t("providers.slack.theTestsReadTheMemberListOnlySlack")}>
       <TextInput
         label={t("providers.slack.runEveryHours")}
         type="text"
@@ -187,6 +188,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
           isDisabled={busy}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

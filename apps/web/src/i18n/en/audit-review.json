@@ -101,6 +101,8 @@
   "checkReference": "Check {{id}}",
   "findingReference": "Finding {{id}}",
   "newRegression": "Creates a new finding linked to “{{title}}”. The earlier record stays unchanged.",
+  "document": "Document",
+  "people": "People",
   "findingRange_one": "{{shown}} of {{total}} finding",
   "findingRange_other": "{{shown}} of {{total}} findings",
   "pageFindings_one": "{{total}} finding on page {{page}}",
@@ -773,5 +775,6 @@
   "attendeeLink": "{{attendee}} · {{linkage}}",
   "decisionText": "{{category}}: {{summary}}",
   "inputText": "{{status}} — {{detail}}",
-  "coverageRatio": "{{covered}}/{{total}}"
+  "coverageRatio": "{{covered}}/{{total}}",
+  "basics": "Basics"
 }

@@ -1,7 +1,6 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -30,9 +29,9 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -275,7 +274,7 @@ function UpdateWorkflowDrawer({
       error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
-      <PeekBlock title={t("dsr.workflowTitle")}>
+      <FormSection title={t("dsr.workflowTitle")}>
         {WORKFLOW_STEP_DEFS.map((step) => (
           <CheckboxInput
             key={step.key}
@@ -289,10 +288,9 @@ function UpdateWorkflowDrawer({
             isDisabled={busy}
           />
         ))}
-      </PeekBlock>
+      </FormSection>
 
-      <Divider />
-
+      <FormSection title={t("dsr.sectionSafeguards")}>
       <CheckboxInput
         label={t("dsr.thirdPartyRedacted")}
         description={t("dsr.redactHint")}
@@ -341,11 +339,10 @@ function UpdateWorkflowDrawer({
           />
         </>
       )}
+      </FormSection>
 
       {systems.length > 0 && (
-        <>
-          <Divider />
-          <PeekBlock title={t("dsr.systemExecution")}>
+          <FormSection title={t("dsr.systemExecution")}>
             <ContentStack>
               {systems.map((system) => (
                 <TightStack key={system.scopeEntryId}>
@@ -381,8 +378,7 @@ function UpdateWorkflowDrawer({
                 </TightStack>
               ))}
             </ContentStack>
-          </PeekBlock>
-        </>
+          </FormSection>
       )}
     </FormDrawer>
   );

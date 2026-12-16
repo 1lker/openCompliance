@@ -5,6 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { publicAccentSwatch } from "../../appearance";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { useActionToast } from "../../ui/feedback";
@@ -19,6 +20,7 @@ import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
+import { meets } from "../../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import {
   brandAccentLabels,
@@ -53,7 +55,7 @@ import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocument
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { ToggleCard } from "../../ui/layout/SettingRow";
-import { EmptyState } from "../../ui/states/EmptyState";
+import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
 import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
@@ -174,6 +176,7 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useTrustCenter(access);
+  const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
   const requestsVm = useAccessRequests(access, route.section === "access");
@@ -599,13 +602,19 @@ export default function TrustCenterView({
     ? filteredDocuments[peekIndex + 1]
     : undefined;
 
-  async function changePublication(key: "publicVisible" | "indexingEnabled", enabled: boolean) {
+  const canManagePrivacyIntake = meets(access, "workspace_administration:workspace");
+
+  async function changePublication(key: "publicVisible" | "indexingEnabled" | "privacyRequestsEnabled", enabled: boolean) {
     const result = await vm.updateSettings({
       subprocessorsEnabled: overview.settings.subprocessorsEnabled,
       [key]: enabled,
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) toast.failed(result.message);
+      return;
+    }
+    if (key === "privacyRequestsEnabled") {
+      toast.done(enabled ? t("privacyEnabled") : t("privacyDisabled"));
       return;
     }
     toast.done(key === "publicVisible"
@@ -627,19 +636,35 @@ export default function TrustCenterView({
     />
   );
 
+  const tabs = (
+    <AreaNav
+      label={t("sections")}
+      currentId={route.section}
+      items={sections.map(({ id, label }) => ({
+        id, label: id === "updates" ? t("tab") : label, href: trustCenterHref({ section: id }),
+        endContent: id === "access" && overview.pendingRequestCount > 0 ? overview.pendingRequestCount : undefined,
+      }))}
+    />
+  );
+  const notice = vm.status === "error" ? (
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      title={t("overviewFailed")}
+      description={vm.loadedAt ? undefined : t("overviewStale")}
+      loadedAt={vm.loadedAt || undefined}
+      onRetry={vm.retry}
+    />
+  ) : undefined;
+
+  if (route.section === "updates") {
+    return <UpdatesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
+  }
+
   return (
     <Page
       type="register"
-      tabs={(
-        <AreaNav
-          label="Trust Center sections"
-          currentId={route.section}
-          items={sections.map(({ id, label }) => ({
-            id, label, href: trustCenterHref({ section: id }),
-            endContent: id === "access" && overview.pendingRequestCount > 0 ? overview.pendingRequestCount : undefined,
-          }))}
-        />
-      )}
+      tabs={tabs}
       primaryAction={route.section === "documents" && overview.documentStorageAvailable ? (
         <Button
           id={PUBLISH_DOCUMENT_BUTTON_ID}
@@ -648,16 +673,7 @@ export default function TrustCenterView({
           onClick={openPublish}
         />
       ) : undefined}
-      notice={vm.status === "error" ? (
-        <PageFailure
-          kind="refresh"
-          headingLevel={2}
-          title="Trust Center could not be refreshed"
-          description={vm.loadedAt ? undefined : "Showing the last loaded Trust Center state."}
-          loadedAt={vm.loadedAt || undefined}
-          onRetry={vm.retry}
-        />
-      ) : undefined}
+      notice={notice}
       facts={route.section === "overview" && overview.settings.publicVisible && (
         <Facts placement="page">
           <MetadataListItem label="Public page">
@@ -1024,6 +1040,13 @@ export default function TrustCenterView({
               disabled={vm.isUpdatingSettings}
               onChange={(next) => void handleFrameworks(next)}
             />
+            <ToggleCard
+              title={t("privacyRequests")}
+              description={canManagePrivacyIntake ? t("privacyDescription") : t("privacyAdminOnly")}
+              checked={overview.settings.privacyRequestsEnabled}
+              disabled={!canManagePrivacyIntake || vm.isUpdatingSettings}
+              onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
+            />
           </Region>
 
           <FrameworksSection
@@ -1324,10 +1347,6 @@ export default function TrustCenterView({
             ) : <Text color="secondary">No questions yet. Answer the ones buyers ask most, so they find them before they write.</Text>}
           </Region>
         </>
-      )}
-
-      {route.section === "updates" && (
-        <EmptyState variant="first-use" headingLevel={2}>No updates published yet</EmptyState>
       )}
     </Page>
   );

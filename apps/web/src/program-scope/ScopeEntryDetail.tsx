@@ -79,11 +79,10 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
 }) {
   const { t } = useTranslation("workspace-admin");
   useRecordTitle(entry.name);
+  const { t: tRoot } = useTranslation();
   return (
     <>
       <ContentStack>
-        <ScopeLifecycle entry={entry} />
-        <Text as="p">{entry.description}</Text>
         <Facts placement="peek">
           <MetadataListItem label={t("scope.inScope")}>
             <InScope entry={entry} periods={periods} />
@@ -99,6 +98,9 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
             <CheckTimestamp value={entry.revisedAt} />
           </MetadataListItem>
         </Facts>
+        <PeekBlock title={tRoot("scopeReturn.descriptionTitle")}>
+          <Text as="p">{entry.description}</Text>
+        </PeekBlock>
       </ContentStack>
       <PeekBlock title={t("scope.periods")}>
         <Rows aria-label={t("scope.periods")}>
@@ -200,6 +202,7 @@ export default function ScopeEntryDetail({
     <PeekPanel
       title={header.title}
       subtitle={header.subtitle}
+      status={isOpen && ready ? <ScopeLifecycle entry={ready.detail.entry} /> : undefined}
       isOpen={isOpen}
       isBusy={busy}
       wholeTimes

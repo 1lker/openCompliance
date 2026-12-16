@@ -104,6 +104,7 @@ export function FindingPeek({
     <PeekPanel
       title={title}
       subtitle={t("externalFinding")}
+      status={details && status ? <RegisterLifecycle kind="finding" state={status} /> : undefined}
       isOpen={isOpen}
       focusKey={focusKey}
       onClose={onClose}
@@ -131,7 +132,6 @@ export function FindingPeek({
       ) : details ? (
         <>
           <PeekBlock>
-            {status && <RegisterLifecycle kind="finding" state={status} />}
             <Facts placement="peek">
               <MetadataListItem label={t("assignedTester")}>
                 {people(details.tester ?? details.testerMemberId)}

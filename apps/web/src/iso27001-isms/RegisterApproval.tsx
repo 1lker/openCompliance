@@ -20,6 +20,7 @@ import { useActionToast } from "../ui/feedback";
 import { Facts, InlineFacts, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
@@ -149,12 +150,16 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
       {approval && data && (
         <InfoDrawer isOpen={showingChanges && data.changeCount > 0} title={t("changesSinceApproval")}
           subtitle={registers[kind].label} onClose={() => setShowingChanges(false)}>
-          <ApprovedBy approval={approval} withTime />
+          <PeekBlock title={t("approval")}>
+            <ApprovedBy approval={approval} withTime />
+          </PeekBlock>
           {showingChanges && (
-            <ChangePages access={access} kind={kind} onOpen={id => {
-              setShowingChanges(false);
-              onOpenRecord(id);
-            }} />
+            <PeekBlock title={t("activityChanges")}>
+              <ChangePages access={access} kind={kind} onOpen={id => {
+                setShowingChanges(false);
+                onOpenRecord(id);
+              }} />
+            </PeekBlock>
           )}
         </InfoDrawer>
       )}

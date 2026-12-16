@@ -46,7 +46,10 @@
     "revision": "Vendor revision {{number}}",
     "loading": "Loading transfer assessments",
     "missing": "Not recorded in this version",
-    "signHint": "Your name and the date will be saved with this decision."
+    "signHint": "Your name and the date will be saved with this decision.",
+    "sectionTransfer": "Transfer",
+    "sectionAssessment": "Assessment",
+    "sectionDecision": "Decision"
   },
   "automation": {
     "scopes": "Choose only the access this script needs. Up to {{count}} requests per minute. The token is shown once.",
@@ -93,7 +96,8 @@
     "reasonHint": "Explain why this entry is back in scope.",
     "reasonError": "Enter a reason.",
     "length": "Use up to {{limit}} characters.",
-    "saved": "New period saved for {{name}}."
+    "saved": "New period saved for {{name}}.",
+    "descriptionTitle": "Description"
   },
   "setupCheck": {
     "result": "Server and connector checks",
@@ -390,7 +394,9 @@
     "emptyList": "Add a risk in Risks first.",
     "noMatch": "No matching risks.",
     "moreMatch": "Type more of the risk title to narrow the list.",
-    "loadFailed": "Could not load risks."
+    "loadFailed": "Could not load risks.",
+    "basics": "Basics",
+    "ownershipAndLinks": "Ownership and links"
   },
   "cookies": {
     "publicationEvent": "Cookie banner published",

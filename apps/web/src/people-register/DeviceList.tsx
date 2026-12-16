@@ -355,7 +355,7 @@ function DevicePeek({
             </Facts>
           </ContentStack>
           {!device.sourceComplete && (
-            <PeekBlock>
+            <PeekBlock title={t("panelSections.lastSync")}>
               <Text>{t("deviceList.excludedDevice", { source: device.source })}</Text>
             </PeekBlock>
           )}

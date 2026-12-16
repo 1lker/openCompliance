@@ -13,6 +13,7 @@ import { DateField } from "../ui/DateField";
 import { useServerError } from "../ui/feedback";
 import { TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -90,6 +91,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       <FormDrawer title={t("reviewEvidence")} subtitle={t("itemWithRevision", { value: request.controlTitle, second: request.controlRevision })} size="wide"
         onClose={onCancel} onSubmit={submit} submitLabel={t("recordReview")} isSubmitting={busy}
         isDirty={decision !== null || Boolean(reason || prompt || assigneeMemberId || dueOn)} error={serverError.shown} onFormChange={serverError.edited}>
+        <FormSection title={t("submission")}>
         <TightStack>
           <WrittenText as="p" color="secondary">{request.prompt}</WrittenText>
           <Text as="p" weight="semibold">{evidence.title}</Text>
@@ -103,6 +105,8 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
           />
         </TightStack>
         <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
+        </FormSection>
+        <FormSection title={t("review")}>
         <RadioList
           label={t("decision")}
           value={decision ?? ""}
@@ -117,15 +121,18 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
           <RadioListItem value="follow_up_requested" label={t("acceptAndRequestFollowUp")} />
         </RadioList>
         <TextArea label={t("reviewReason")} value={reason} onChange={setReason} status={status("reason")} isDisabled={busy} />
+        </FormSection>
         {decision === "follow_up_requested" && (
-          <>
+          <FormSection title={t("followUpRequest")}>
+            <TextArea label={t("evidenceRequested")} value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
+            <FieldPair>
             <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
               reach={ASSIGNABLE_OPERATOR_REACH} label={t("assignee")} value={assigneeMemberId}
               onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
               isDisabled={busy} />
-            <TextArea label={t("evidenceRequested")} value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
             <DateField label={t("dueDateUTC")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
-          </>
+            </FieldPair>
+          </FormSection>
         )}
       </FormDrawer>
       <OverlayPresence value={pendingSelfAccept}>

@@ -17,6 +17,7 @@ import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem, type FieldProblems } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { describedItem } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -221,6 +222,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      <FormSection title="Basics" description="Its value is shown once, when it is created">
       <TextInput label="Name" value={name} isDisabled={busy} hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); clearProblem("name"); }}
@@ -229,6 +231,17 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           if (found) setProblems((current) => (current.name ? current : { ...current, name: found.message }));
         }}
         status={fieldStatus(shown, "name")} />
+      <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
+        min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
+        description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
+        onChange={(value) => { setExpiresOn(value); setFieldError(null); clearProblem("expiresOn"); }}
+        onEntryErrorChange={(entry) => {
+          setDateRejected(entry !== null);
+          if (entry === null) clearProblem("expiresOn");
+        }}
+        status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
+      </FormSection>
+      <FormSection title="Access">
       <CheckboxList label="Scopes" description={i18n.t("automation.scopes", { count: requestsPerMinute })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
@@ -327,15 +340,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           )}
         </>
       )}
-      <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
-        min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
-        description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
-        onChange={(value) => { setExpiresOn(value); setFieldError(null); clearProblem("expiresOn"); }}
-        onEntryErrorChange={(entry) => {
-          setDateRejected(entry !== null);
-          if (entry === null) clearProblem("expiresOn");
-        }}
-        status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
+      </FormSection>
     </FormDrawer>
   );
 }
