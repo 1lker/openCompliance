@@ -1,3 +1,6 @@
+import { i18n } from "../i18n";
+import { formatCount, formatDate } from "../ui/format";
+import { translate } from "./labels";
 import { formatAnswerLabel, type QuestionnaireAnswers } from "./questionnaireRules";
 import {
   dataSharedLabels,
@@ -10,13 +13,13 @@ import {
 } from "./transport";
 
 const ANSWER_TYPE_LABELS: Record<AnswerType, string> = {
-  short_text: "Short text",
-  yes_no: "Yes / No",
-  yes_no_na: "Yes / No / Not applicable",
-  single_choice: "Single choice",
-  multi_choice: "Multiple choice",
-  date: "Date (YYYY-MM-DD)",
-  document_or_url: "Document or URL",
+  get short_text() { return translate("shortText"); },
+  get yes_no() { return translate("booleanAnswer"); },
+  get yes_no_na() { return translate("nullableAnswer"); },
+  get single_choice() { return translate("singleChoice"); },
+  get multi_choice() { return translate("multipleChoice"); },
+  get date() { return translate("dateYYYYMMDD"); },
+  get document_or_url() { return translate("documentOrURL"); },
 };
 
 /**
@@ -55,8 +58,8 @@ export function questionnaireFileSlug(vendorName: string, tier: VendorTier): str
 }
 
 function optionsSummary(question: ReviewQuestion): string {
-  if (question.answerType === "yes_no") return "Yes; No";
-  if (question.answerType === "yes_no_na") return "Yes; No; Not applicable";
+  if (question.answerType === "yes_no") return translate("booleanOptions");
+  if (question.answerType === "yes_no_na") return translate("nullableOptions");
   return (question.options ?? []).map((option) => option.label).join("; ");
 }
 
@@ -167,8 +170,8 @@ export function populatePrintableQuestionnaireDocument(
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
 ): void {
-  const title = `${vendor.name} — Vendor review questionnaire`;
-  doc.documentElement.lang = "en";
+  const title = translate("printTitle", { name: vendor.name });
+  doc.documentElement.lang = i18n.language;
   doc.head.replaceChildren();
   doc.body.replaceChildren();
 
@@ -183,10 +186,10 @@ export function populatePrintableQuestionnaireDocument(
   const facts = doc.createElement("p");
   facts.className = "facts";
   facts.append(
-    createFactSpan(doc, "Tier:", tierLabels[questionSet.tier]),
-    createFactSpan(doc, "Data shared:", dataSharedLabels[questionSet.dataShared]),
-    createFactSpan(doc, "Questions:", String(questionSet.questions.length)),
-    createFactSpan(doc, "Date:", exportedOn),
+    createFactSpan(doc, translate("printTier"), tierLabels[questionSet.tier]),
+    createFactSpan(doc, translate("printData"), dataSharedLabels[questionSet.dataShared]),
+    createFactSpan(doc, translate("printQuestions"), formatCount(questionSet.questions.length)),
+    createFactSpan(doc, translate("printDate"), i18n.language === "en" ? exportedOn : formatDate(exportedOn)),
   );
   header.append(facts);
 
@@ -211,12 +214,12 @@ export function populatePrintableQuestionnaireDocument(
       const article = doc.createElement("article");
       article.className = "question";
       article.append(createTextElement(doc, "h3", question.text));
-      const answerTypeLine = `Answer type: ${ANSWER_TYPE_LABELS[question.answerType]}${choices ? ` · Options: ${choices}` : ""}`;
+      const answerTypeLine = translate(choices ? "printChoices" : "printAnswer", { type: ANSWER_TYPE_LABELS[question.answerType], choices });
       article.append(createTextElement(doc, "p", answerTypeLine, "meta"));
       if (question.conditionalOn) {
-        article.append(createTextElement(doc, "p", `Applies when: ${question.conditionalOn.note}`, "meta"));
+        article.append(createTextElement(doc, "p", translate("printCondition", { note: question.conditionalOn.note }), "meta"));
       }
-      article.append(createTextElement(doc, "p", `Evidence expected: ${question.evidenceExpected}`, "meta"));
+      article.append(createTextElement(doc, "p", translate("printEvidence", { evidence: question.evidenceExpected }), "meta"));
       article.append(createTextElement(doc, "div", answer || "\u00A0", "answer"));
       section.append(article);
     }

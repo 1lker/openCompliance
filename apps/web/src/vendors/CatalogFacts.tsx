@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -23,7 +25,8 @@ import { TextLink } from "../ui/layout/TextLink";
 
 /** The page a fact was read from, at the supporting line's own size, named for what it is the source of. */
 function Source({ href, of }: { href: string; of: string }) {
-  return <TextLink href={href} type="inherit" isExternalLink>Source<VisuallyHidden> of {of}</VisuallyHidden></TextLink>;
+  const { t: tVendor } = useTranslation("vendors");
+  return <TextLink href={href} type="inherit" isExternalLink>{tVendor("source")}<VisuallyHidden>{tVendor("sourceOf", { name: of })}</VisuallyHidden></TextLink>;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -37,12 +40,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function LegalEntity({ entity }: { entity: CatalogLegalEntity }) {
+  const { t: tVendor } = useTranslation("vendors");
   return (
     <TightStack>
       <Text>{entity.name}</Text>
       <InlineFacts
         items={[
-          entity.country ? countryName(entity.country.trim().toUpperCase()) : "Country not stated",
+          entity.country ? countryName(entity.country.trim().toUpperCase()) : tVendor("countryNotStated"),
           entity.role,
           entity.sourceUrl && isHttpsLink(entity.sourceUrl) ? <Source key="src" href={entity.sourceUrl} of={entity.name} /> : false,
         ]}
@@ -53,6 +57,7 @@ function LegalEntity({ entity }: { entity: CatalogLegalEntity }) {
 
 /** One certification as the vendor states it: when it was read, from which page, and never as a verified fact. */
 function Certification({ certification }: { certification: CatalogCertification }) {
+  const { t: tVendor } = useTranslation("vendors");
   const name = certification.type.charAt(0).toUpperCase() + certification.type.slice(1);
   const details = [certification.scope, certification.periodOrExpiry].filter(Boolean).join(", ");
   const access = certification.access ? certificationAccessLabels[certification.access] : undefined;
@@ -61,7 +66,7 @@ function Certification({ certification }: { certification: CatalogCertification 
       <Text>{name}</Text>
       <InlineFacts
         items={[
-          <Text key="date" as="span" type="supporting" color="secondary">Stated by the vendor on <DateText value={certification.dateRead} /></Text>,
+          <Text key="date" as="span" type="supporting" color="secondary">{tVendor("statedByTheVendorOn")} <DateText value={certification.dateRead} /></Text>,
           access,
           isHttpsLink(certification.sourceUrl)
             ? <Source key="src" href={certification.sourceUrl} of={details ? `${name}, ${details}` : name} />
@@ -92,6 +97,7 @@ export function CatalogFacts({
   showDivider?: boolean;
   defaultOpen?: boolean;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const catalog = useQuery({ ...catalogQuery(access), enabled: vendor.parent !== null });
   const parent = parentName(vendor.parent, catalog.data?.vendors ?? []);
   const mark = catalogMark(vendor);
@@ -100,20 +106,20 @@ export function CatalogFacts({
   const heading = <Heading level={3} accessibilityLevel={2} id={headingId}>{vendor.name}</Heading>;
   const typicalDataText = vendor.typicalDataAccess.map(sentenceFromToken).join(", ");
   const factItems: FactItem[] = [
-    ...(parent ? [{ label: "Part of", value: parent }] : []),
+    ...(parent ? [{ label: tVendor("partOf"), value: parent }] : []),
     ...(vendor.typicalDataAccess.length > 0
       ? [{
-        label: "Usually handles",
+        label: tVendor("usuallyHandles"),
         value: context === "form"
-          ? `${typicalDataText}. A hint; it does not answer Data shared.`
+          ? tVendor("dataHint", { data: typicalDataText })
           : typicalDataText,
       }]
       : []),
   ];
   const summaryParts = [
-    vendor.legalEntities.length > 1 ? `${vendor.legalEntities.length} legal entities` : null,
+    vendor.legalEntities.length > 1 ? tVendor("entityCount", { number: formatCount(vendor.legalEntities.length) }) : null,
     vendor.certifications.length > 0
-      ? `${vendor.certifications.length} stated ${vendor.certifications.length === 1 ? "certification" : "certifications"}`
+      ? tVendor("certificationCount", { count: vendor.certifications.length, number: formatCount(vendor.certifications.length) })
       : null,
   ].filter(Boolean).join(" · ");
   return (
@@ -126,7 +132,7 @@ export function CatalogFacts({
           <InlineFacts
             tone="body"
             items={[
-              <Text key="toggle" as="span" weight="medium">{open ? "Hide catalog details" : "View catalog details"}</Text>,
+              <Text key="toggle" as="span" weight="medium">{open ? tVendor("hideCatalogDetails") : tVendor("viewCatalogDetails")}</Text>,
               summaryParts ? <Text key="summary" as="span" type="supporting" color="secondary">{summaryParts}</Text> : false,
             ]}
           />
@@ -136,25 +142,25 @@ export function CatalogFacts({
           <TightStack>
             {mark ? <Mark kind={mark.kind} id={mark.id} size="lg">{heading}</Mark> : heading}
             <Text as="p" color="secondary">
-              From the starter catalog, checked on <DateText value={vendor.lastChecked} />.
+              {tVendor("fromTheStarterCatalogCheckedOn")} <DateText value={vendor.lastChecked} />.
             </Text>
           </TightStack>
           {factItems.length > 0 && <Facts placement="stack" items={factItems} />}
           {vendor.legalEntities.length > 1 && (
-            <Section title="Legal entities">
+            <Section title={tVendor("legalEntities")}>
               <DividerRows>
                 {vendor.legalEntities.map((entity, index) => <LegalEntity key={index} entity={entity} />)}
               </DividerRows>
             </Section>
           )}
-          <Section title="Certifications">
+          <Section title={tVendor("certifications")}>
             {vendor.certifications.length > 0
               ? (
                 <DividerRows>
                   {vendor.certifications.map((certification, index) => <Certification key={index} certification={certification} />)}
                 </DividerRows>
               )
-              : <Text color="secondary">None listed</Text>}
+              : <Text color="secondary">{tVendor("noneListed")}</Text>}
           </Section>
         </ContentStack>
       </Collapsible>

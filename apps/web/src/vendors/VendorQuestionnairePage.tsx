@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
+import { translate } from "./labels";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -43,9 +47,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { characterCount } from "./catalog";
 import {
   DocumentVersionText,
-  reviewDocumentPickerSubtitle,
   reviewDocumentPickerTitles,
-  reviewDocumentUploadSubtitle,
   reviewDocumentUploadTitles,
 } from "./DocumentField";
 import {
@@ -96,10 +98,10 @@ type QuestionnairePageOverlay =
   | { kind: "tier" };
 
 const draftStateLabels: Record<DraftSaveState, string> = {
-  empty: "Not started",
-  saving: "Saving",
-  saved: "Saved",
-  failed: "Save failed",
+  get empty() { return translate("notStarted"); },
+  get saving() { return translate("saving"); },
+  get saved() { return translate("saved"); },
+  get failed() { return translate("saveFailed"); },
 };
 
 function todayUtc() {
@@ -108,12 +110,8 @@ function todayUtc() {
 
 function formatFailureTitle(clauses: readonly string[]): string {
   if (clauses.length === 0) return "";
-  const joined = clauses.length === 1
-    ? clauses[0]!
-    : clauses.length === 2
-      ? `${clauses[0]} and ${clauses[1]}`
-      : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
-  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
+  const joined = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(clauses);
+  return `${joined.charAt(0).toLocaleUpperCase(i18n.language)}${joined.slice(1)}.`;
 }
 
 function QuestionField({
@@ -136,6 +134,7 @@ function QuestionField({
   onChange: (value: QuestionnaireAnswerValue) => void;
   onClear: () => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const [guidanceOpen, setGuidanceOpen] = useState(false);
   const label = question.text;
   const conditionNote = question.conditionalOn?.note.trim() || undefined;
@@ -147,7 +146,7 @@ function QuestionField({
   const tooLong = (question.answerType === "short_text" || question.answerType === "document_or_url")
     && characterCount(scalarValue.trim()) > TEXT_MAX;
   const lengthStatus = tooLong
-    ? { type: "error" as const, message: `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` }
+    ? { type: "error" as const, message: tVendor("characterLimit", { number: formatCount(TEXT_MAX) }) }
     : undefined;
 
   const field = (() => {
@@ -162,12 +161,12 @@ function QuestionField({
               orientation={narrow ? "vertical" : "horizontal"}
               onChange={(next) => onChange(next)}
             >
-              <RadioListItem value="yes" label="Yes" />
-              <RadioListItem value="no" label="No" />
+              <RadioListItem value="yes" label={tVendor("yes")} />
+              <RadioListItem value="no" label={tVendor("no")} />
             </RadioList>
             {scalarValue && !isReadOnly && (
               <Actions align="end">
-                <Button label="Clear" aria-label={`Clear answer for ${question.text}`} variant="ghost" onClick={onClear} />
+                <Button label={tVendor("clear")} aria-label={tVendor("clearAnswer", { question: question.text })} variant="ghost" onClick={onClear} />
               </Actions>
             )}
           </TightStack>
@@ -182,13 +181,13 @@ function QuestionField({
               orientation={narrow ? "vertical" : "horizontal"}
               onChange={(next) => onChange(next)}
             >
-              <RadioListItem value="yes" label="Yes" />
-              <RadioListItem value="no" label="No" />
-              <RadioListItem value="na" label="Not applicable" />
+              <RadioListItem value="yes" label={tVendor("yes")} />
+              <RadioListItem value="no" label={tVendor("no")} />
+              <RadioListItem value="na" label={tVendor("notApplicable")} />
             </RadioList>
             {scalarValue && !isReadOnly && (
               <Actions align="end">
-                <Button label="Clear" aria-label={`Clear answer for ${question.text}`} variant="ghost" onClick={onClear} />
+                <Button label={tVendor("clear")} aria-label={tVendor("clearAnswer", { question: question.text })} variant="ghost" onClick={onClear} />
               </Actions>
             )}
           </TightStack>
@@ -199,7 +198,7 @@ function QuestionField({
           return (
             <Selector
               label={label}
-              placeholder="Choose an answer"
+              placeholder={tVendor("chooseAnAnswer")}
               value={scalarValue}
               isDisabled
               options={choiceOptions}
@@ -209,7 +208,7 @@ function QuestionField({
         return (
           <Selector
             label={label}
-            placeholder="Choose an answer"
+            placeholder={tVendor("chooseAnAnswer")}
             value={scalarValue || null}
             hasClear
             options={choiceOptions}
@@ -238,7 +237,7 @@ function QuestionField({
           <DateField
             label={label}
             utcSuffix={false}
-            description={comparedToToday ? "A date before today (UTC) raises a finding." : undefined}
+            description={comparedToToday ? tVendor("pastDateHint") : undefined}
             value={scalarValue ? toDateValue(scalarValue) : undefined}
             isDisabled={isReadOnly}
             onChange={(next) => {
@@ -251,7 +250,7 @@ function QuestionField({
         return (
           <TextInput
             label={label}
-            placeholder="Document title or https://..."
+            placeholder={tVendor("documentTitleOrHttps")}
             value={scalarValue}
             isDisabled={isReadOnly}
             status={lengthStatus}
@@ -279,7 +278,7 @@ function QuestionField({
       {triggeredRule && (
         <StatusMark
           form="attention"
-          label="Finding rule triggered"
+          label={tVendor("findingRuleTriggered")}
           detail={[triggeredRule.suggestedTitle, triggeredRule.findingTrigger]}
         />
       )}
@@ -290,7 +289,7 @@ function QuestionField({
           chevronPosition="start"
           trigger={(
             <Text as="span" type="supporting" color="secondary">
-              {guidanceOpen ? "Hide guidance" : "Guidance"}<VisuallyHidden> for {question.text}</VisuallyHidden>
+              {guidanceOpen ? tVendor("hideGuidance") : tVendor("guidance")}<VisuallyHidden>{tVendor("guidanceFor", { question: question.text })}</VisuallyHidden>
             </Text>
           )}
         >
@@ -298,9 +297,9 @@ function QuestionField({
             <Facts
               placement="stack"
               items={[
-                ...(conditionNote ? [{ label: "Applies when", value: <Text>{conditionNote}</Text> }] : []),
-                ...(evidenceExpected ? [{ label: "Evidence expected", value: <Text>{evidenceExpected}</Text> }] : []),
-                ...(findingTrigger ? [{ label: "Finding rule", value: <Text>{findingTrigger}</Text> }] : []),
+                ...(conditionNote ? [{ label: tVendor("appliesWhen"), value: <Text>{conditionNote}</Text> }] : []),
+                ...(evidenceExpected ? [{ label: tVendor("evidenceExpected"), value: <Text>{evidenceExpected}</Text> }] : []),
+                ...(findingTrigger ? [{ label: tVendor("findingRule"), value: <Text>{findingTrigger}</Text> }] : []),
               ]}
             />
           </ContentStack>
@@ -337,11 +336,12 @@ export function VendorQuestionnairePage({
   onReviewSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const host = usePageHostContext();
   const detail = state.data;
   const vendorId = detail?.vendor.id;
-  useRecordTitle(detail ? `Review questionnaire · ${detail.vendor.name}` : "Review questionnaire");
+  useRecordTitle(detail ? tVendor("questionnaireTitle", { name: detail.vendor.name }) : tVendor("reviewQuestionnaire"));
   useEffect(() => {
     if (vendorId) headingRef.current?.focus();
   }, [vendorId]);
@@ -349,16 +349,16 @@ export function VendorQuestionnairePage({
   const listHref = vendorListHref(route);
   const recordHref = route.vendorId ? vendorRecordHref(route, route.vendorId) : listHref;
   const crumbs = (
-    <Breadcrumbs label="Vendor navigation">
+    <Breadcrumbs label={tVendor("vendorNavigation")}>
       <BreadcrumbItem href={listHref} onClick={(event) => { event.preventDefault(); onBackToList(); }}>
-        Vendors
+        {tVendor("vendors")}
       </BreadcrumbItem>
       {detail && (
         <BreadcrumbItem href={recordHref} onClick={(event) => { event.preventDefault(); onBackToVendor(); }}>
           {detail.vendor.name}
         </BreadcrumbItem>
       )}
-      <BreadcrumbItem isCurrent>Review questionnaire</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{tVendor("reviewQuestionnaire")}</BreadcrumbItem>
     </Breadcrumbs>
   );
   const resolvedCrumbs = (
@@ -370,8 +370,8 @@ export function VendorQuestionnairePage({
 
   if (state.status === "missing") {
     return (
-      <Page type="record" title="Vendor" breadcrumbs={resolvedCrumbs}>
-        <RecordNotFound title="Vendor not found" back={{ href: listHref, label: "Back to vendors" }} />
+      <Page type="record" title={tVendor("vendor")} breadcrumbs={resolvedCrumbs}>
+        <RecordNotFound title={tVendor("vendorNotFound")} back={{ href: listHref, label: tVendor("backToVendors") }} />
       </Page>
     );
   }
@@ -379,12 +379,12 @@ export function VendorQuestionnairePage({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <PageSkeleton kind="record" label="Loading review questionnaire" breadcrumbs={crumbs} />
+        <PageSkeleton kind="record" label={tVendor("loadingReviewQuestionnaire")} breadcrumbs={crumbs} />
       );
     }
     return (
-      <Page type="record" title="Review questionnaire" breadcrumbs={crumbs}>
-        <PageFailure kind="load" title="The vendor could not be loaded." onRetry={onRetryVendor} />
+      <Page type="record" title={tVendor("reviewQuestionnaire")} breadcrumbs={crumbs}>
+        <PageFailure kind="load" title={tVendor("vendorLoadFailed")} onRetry={onRetryVendor} />
       </Page>
     );
   }
@@ -432,6 +432,7 @@ function LoadedQuestionnairePage({
   onReviewSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const documentHeadingId = useId();
@@ -481,10 +482,10 @@ function LoadedQuestionnairePage({
   const actionsBlocked = vm.isUpdating || vm.refreshFailed || vm.isPlaceholderData;
   const staleReason = vm.refreshFailed
     ? readOnly
-      ? "Retry updating conditional questions before exporting."
-      : "Retry updating conditional questions before exporting or continuing."
+      ? tVendor("retryBeforeExport")
+      : tVendor("retryBeforeContinuing")
     : (vm.isUpdating || vm.isPlaceholderData)
-      ? "Updating conditional questions."
+      ? tVendor("updatingConditionalQuestions")
       : undefined;
 
   useEffect(() => {
@@ -520,14 +521,14 @@ function LoadedQuestionnairePage({
     }
     if (addedQuestions > 0 && removedQuestions === 0) {
       messages.push(
-        `${addedQuestions} conditional follow-up ${addedQuestions === 1 ? "question" : "questions"} shown. ${currentQuestions.size} questions in total.`,
+        tVendor("shown", { count: addedQuestions, number: formatCount(addedQuestions), total: formatCount(currentQuestions.size) }),
       );
     } else if (removedQuestions > 0 && addedQuestions === 0) {
       messages.push(
-        `${removedQuestions} conditional follow-up ${removedQuestions === 1 ? "question" : "questions"} hidden. ${currentQuestions.size} questions in total.`,
+        tVendor("hidden", { count: removedQuestions, number: formatCount(removedQuestions), total: formatCount(currentQuestions.size) }),
       );
     } else if (addedQuestions > 0 || removedQuestions > 0) {
-      messages.push(`Questionnaire updated: ${currentQuestions.size} questions shown.`);
+      messages.push(tVendor("updated", { total: formatCount(currentQuestions.size) }));
     }
 
     const addedRules = [...currentTriggered].filter((id) => !prevTriggered.has(id));
@@ -536,15 +537,15 @@ function LoadedQuestionnairePage({
       const addedRule = vm.triggeredById.get(addedRules[0]!);
       messages.push(
         addedRule
-          ? `Finding rule triggered: ${addedRule.suggestedTitle}. ${currentTriggered.size} triggered finding ${currentTriggered.size === 1 ? "rule" : "rules"} in total.`
-          : `1 finding rule triggered. ${currentTriggered.size} in total.`,
+          ? tVendor("ruleTitle", { title: addedRule.suggestedTitle, count: currentTriggered.size, number: formatCount(currentTriggered.size) })
+          : tVendor("newRules", { count: 1, number: formatCount(1), total: formatCount(currentTriggered.size) }),
       );
     } else if (addedRules.length > 0) {
       messages.push(
-        `${addedRules.length} finding ${addedRules.length === 1 ? "rule" : "rules"} triggered. ${currentTriggered.size} in total.`,
+        tVendor("newRules", { count: addedRules.length, number: formatCount(addedRules.length), total: formatCount(currentTriggered.size) }),
       );
     } else if (removedRules.length > 0) {
-      messages.push(`Triggered finding rules updated: ${currentTriggered.size} active.`);
+      messages.push(tVendor("activeRules", { total: formatCount(currentTriggered.size) }));
     }
 
     if (messages.length > 0) {
@@ -552,14 +553,14 @@ function LoadedQuestionnairePage({
     }
     prevQuestionIdsRef.current = currentQuestions;
     prevTriggeredIdsRef.current = currentTriggered;
-  }, [scopeKey, vm.phase, vm.data, vm.triggeredRules, vm.triggeredById, vm.isUpdating, vm.isPlaceholderData, vm.refreshFailed]);
+  }, [tVendor, scopeKey, vm.phase, vm.data, vm.triggeredRules, vm.triggeredById, vm.isUpdating, vm.isPlaceholderData, vm.refreshFailed]);
 
   async function confirmDocument() {
     if (documentPicker.mode === "upload") {
       const uploaded = await documentPicker.uploadAndSelect();
       if (!uploaded) return;
       vm.setAttachedDocument(uploaded);
-      toast.done(`${uploaded.title} uploaded.`);
+      toast.done(tVendor("fileUploaded", { title: uploaded.title }));
       setOverlay(null);
       return;
     }
@@ -573,14 +574,14 @@ function LoadedQuestionnairePage({
     if (!vm.data || actionsBlocked) return;
     const csv = buildQuestionnaireCsv(vm.data, vm.answers);
     downloadTextFile(csv, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`, "text/csv;charset=utf-8");
-    toast.done("Questionnaire CSV downloaded.");
+    toast.done(tVendor("questionnaireCSVDownloaded"));
   }
 
   function handleExportJson() {
     if (!vm.data || actionsBlocked) return;
     const json = buildQuestionnaireJson(vendor, vm.data, vm.answers, today);
     downloadTextFile(json, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.json`, "application/json;charset=utf-8");
-    toast.done("Questionnaire JSON downloaded.");
+    toast.done(tVendor("questionnaireJSONDownloaded"));
   }
 
   function handlePrint() {
@@ -592,7 +593,7 @@ function LoadedQuestionnairePage({
       today,
       `${questionnaireFileSlug(vendor.name, vm.data.tier)}.html`,
     );
-    toast.done(outcome === "printed" ? "Printable questionnaire opened." : "Printable questionnaire downloaded.");
+    toast.done(outcome === "printed" ? tVendor("printableQuestionnaireOpened") : tVendor("printableQuestionnaireDownloaded"));
   }
 
   async function handleContinueToReview() {
@@ -619,7 +620,7 @@ function LoadedQuestionnairePage({
   async function handleClearDraft() {
     const ok = await vm.clearDraft();
     setConfirmClear(false);
-    if (ok) toast.done("Questionnaire draft cleared.");
+    if (ok) toast.done(tVendor("questionnaireDraftCleared"));
   }
 
   const effectivePhase = vendor.tier === null ? "tier_required" : vm.phase;
@@ -633,51 +634,51 @@ function LoadedQuestionnairePage({
   );
 
   const crumbs = (
-    <Breadcrumbs label="Vendor navigation">
+    <Breadcrumbs label={tVendor("vendorNavigation")}>
       <BreadcrumbItem href={listHref} onClick={(event) => { event.preventDefault(); onBackToList(); }}>
-        Vendors
+        {tVendor("vendors")}
       </BreadcrumbItem>
       <BreadcrumbItem href={recordHref} onClick={(event) => { event.preventDefault(); onBackToVendor(); }}>
         {vendor.name}
       </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>Review questionnaire</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{tVendor("reviewQuestionnaire")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   const domainOptions = vm.data
     ? [
       ...vm.data.domains.map((domain) => ({ value: domain.id, label: domain.title })),
-      { value: "all", label: "All domains" },
+      { value: "all", label: tVendor("allDomains") },
     ]
     : [];
 
   const summaryFacts = effectivePhase === "ready" && vm.data ? (() => {
     const items: FactItem[] = [
-      { label: "Tier", value: <Text>{tier ? tierLabels[tier] : "No tier"}</Text> },
-      { label: "Data shared", value: <Text>{dataSharedLabels[dataShared]}</Text> },
+      { label: tVendor("tier"), value: <Text>{tier ? tierLabels[tier] : tVendor("noTier")}</Text> },
+      { label: tVendor("dataShared"), value: <Text>{dataSharedLabels[dataShared]}</Text> },
       {
-        label: "Answered",
-        value: <Text hasTabularNumbers>{vm.answeredCount} of {vm.data.questions.length}</Text>,
+        label: tVendor("answered"),
+        value: <Text hasTabularNumbers>{tVendor("answeredCount", { done: formatCount(vm.answeredCount), total: formatCount(vm.data.questions.length) })}</Text>,
       },
       {
-        label: "Triggered findings",
-        value: <Text hasTabularNumbers>{vm.triggeredRules.length}</Text>,
+        label: tVendor("triggeredFindings"),
+        value: <Text hasTabularNumbers>{formatCount(vm.triggeredRules.length)}</Text>,
       },
       ...(!readOnly ? [{
-        label: "Draft",
+        label: tVendor("draft"),
         value: vm.hasInvalidAnswer
-          ? <StatusMark form="attention" label="Not saved" />
+          ? <StatusMark form="attention" label={tVendor("notSaved")} />
           : vm.isClearingDraft
-            ? <Text>Clearing</Text>
+            ? <Text>{tVendor("clearing")}</Text>
             : vm.clearFailed
-              ? <StatusMark form="attention" label="Clear failed" />
+              ? <StatusMark form="attention" label={tVendor("clearFailed")} />
               : vm.draftSaveFailed
                 ? <StatusMark form="attention" label={draftStateLabels[vm.draftSaveState]} />
                 : <Text>{draftStateLabels[vm.draftSaveState]}</Text>,
       }] : []),
     ];
     return (
-      <ContentStack as="section" aria-label="Questionnaire summary">
+      <ContentStack as="section" aria-label={tVendor("questionnaireSummary")}>
         <Facts placement="page" items={items} />
       </ContentStack>
     );
@@ -685,12 +686,12 @@ function LoadedQuestionnairePage({
 
   const readyFailureClauses: string[] = [];
   if (effectivePhase === "ready" && vm.refreshFailed) {
-    readyFailureClauses.push("conditional questions could not be updated");
+    readyFailureClauses.push(tVendor("updateQuestionsFailed"));
   }
   if (effectivePhase === "ready" && !readOnly && vm.clearFailed) {
-    readyFailureClauses.push("the questionnaire draft could not be cleared");
+    readyFailureClauses.push(tVendor("clearDraftFailed"));
   } else if (effectivePhase === "ready" && !readOnly && vm.draftSaveFailed) {
-    readyFailureClauses.push("draft answers could not be saved");
+    readyFailureClauses.push(tVendor("saveAnswersFailed"));
   }
   const notices: ReactNode[] = [];
   if (effectivePhase === "ready" && readOnly) {
@@ -698,14 +699,14 @@ function LoadedQuestionnairePage({
       <Banner
         key="ended"
         status="info"
-        title="This vendor has ended"
-        description="This review questionnaire is read-only. Reopen the vendor from its record to edit answers."
+        title={tVendor("thisVendorHasEnded")}
+        description={tVendor("readOnlyHint")}
       />,
     );
   }
   if (showHighTierNote) {
     notices.push(
-      <Notice key="high-tier" status="info" title="High-tier reviews still require a report or certificate." />,
+      <Notice key="high-tier" status="info" title={tVendor("highTierHint")} />,
     );
   }
   if (readyFailureClauses.length > 0) {
@@ -718,7 +719,7 @@ function LoadedQuestionnairePage({
         kind="refresh"
         announcement="alert"
         title={formatFailureTitle(readyFailureClauses)}
-        description={!vm.clearFailed && vm.draftSaveFailed ? "Your entries remain on this page." : undefined}
+        description={!vm.clearFailed && vm.draftSaveFailed ? tVendor("yourEntriesRemainOnThisPage") : undefined}
         isRetrying={isRetryingReadyFailure}
         onRetry={() => {
           if (vm.refreshFailed) vm.retry();
@@ -741,7 +742,7 @@ function LoadedQuestionnairePage({
   const primaryAction = effectivePhase === "ready" && !readOnly ? (
     <Button
       ref={continueButtonRef}
-      label="Continue to review"
+      label={tVendor("continueToReview")}
       variant={readyToContinue ? "primary" : "secondary"}
       isDisabled={actionsBlocked || vm.draftSaveFailed || vm.clearFailed || vm.isClearingDraft || vm.hasInvalidAnswer}
       isLoading={continuing}
@@ -752,10 +753,10 @@ function LoadedQuestionnairePage({
   // The header menu holds only Clear draft, so it shows only while there is a draft to clear.
   const secondaryActions = effectivePhase === "ready" && !readOnly && vm.hasDraftContent ? (
     <PageHeaderMenu
-      label={`More actions for ${vendor.name} review questionnaire`}
+      label={tVendor("questionnaireMenu", { name: vendor.name })}
       items={[
         {
-          label: "Clear draft",
+          label: tVendor("clearDraft"),
           variant: "destructive",
           isDisabled: vm.isClearingDraft,
           onClick: () => setConfirmClear(true),
@@ -773,14 +774,14 @@ function LoadedQuestionnairePage({
               ? reviewDocumentUploadTitles.questionnaire
               : reviewDocumentPickerTitles.questionnaire}
             subtitle={documentPicker.mode === "upload"
-              ? reviewDocumentUploadSubtitle
-              : reviewDocumentPickerSubtitle}
+              ? tVendor("uploadSubtitle")
+              : tVendor("pickerSubtitle")}
             size="wide"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
             onSubmit={documentPicker.uploadUnavailable ? undefined : () => void confirmDocument()}
-            submitLabel={documentPicker.uploadUnavailable ? undefined : (documentPicker.mode === "upload" ? "Upload and use" : "Use this version")}
-            cancelLabel={documentPicker.uploadUnavailable ? "Close" : "Cancel"}
+            submitLabel={documentPicker.uploadUnavailable ? undefined : (documentPicker.mode === "upload" ? tVendor("uploadAndUse") : tVendor("useThisVersion"))}
+            cancelLabel={documentPicker.uploadUnavailable ? tVendor("close") : tVendor("cancel")}
             isSubmitting={documentPicker.uploading}
             isSubmitDisabled={documentPicker.isSubmitDisabled}
             isDirty={documentPicker.isDirty}
@@ -829,10 +830,10 @@ function LoadedQuestionnairePage({
       <ConfirmDialog
         isOpen={confirmClear}
         onClose={() => setConfirmClear(false)}
-        title="Clear questionnaire draft?"
-        description="Saved answers and the attached questionnaire selection for this vendor will be removed."
-        actionLabel="Clear draft"
-        cancelLabel="Keep draft"
+        title={tVendor("confirmClearDraft")}
+        description={tVendor("clearDraftHint")}
+        actionLabel={tVendor("clearDraft")}
+        cancelLabel={tVendor("keepDraft")}
         isBusy={vm.isClearingDraft}
         onConfirm={() => void handleClearDraft()}
         returnFocusFallbackRef={headingRef}
@@ -844,7 +845,7 @@ function LoadedQuestionnairePage({
     <Page
       type="record"
       breadcrumbs={crumbs}
-      title="Review questionnaire"
+      title={tVendor("reviewQuestionnaire")}
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
@@ -852,35 +853,35 @@ function LoadedQuestionnairePage({
       notice={notice}
       overlays={overlays}
     >
-      <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label="Questionnaire updates">
+      <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label={tVendor("questionnaireUpdates")}>
         {liveAnnouncement}
       </VisuallyHidden>
       {effectivePhase === "loading" ? (
-        <PageSkeleton kind="record" label="Loading review questionnaire" />
+        <PageSkeleton kind="record" label={tVendor("loadingReviewQuestionnaire")} />
       ) : effectivePhase === "tier_required" ? (
         <EmptyState
           headingLevel={2}
-          title="Tier required"
-          description="Answer the vendor's tier questions first."
+          title={tVendor("tierRequired")}
+          description={tVendor("tierFirst")}
           actions={!isVendorEnded
-            ? <Button label="Answer tier questions" variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
+            ? <Button label={tVendor("answerTierQuestions")} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
             : undefined}
         />
       ) : effectivePhase === "missing" ? (
         <EmptyState
           headingLevel={2}
-          title="Vendor not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<ActionLink href={listHref} label="Back to vendors" />}
+          title={tVendor("vendorNotFound")}
+          description={tVendor("missingHint")}
+          actions={<ActionLink href={listHref} label={tVendor("backToVendors")} />}
         />
       ) : effectivePhase === "failed" || !vm.data ? (
         <PageFailure
           kind="load"
           title={vm.questionsLoadFailed && vm.draftLoadFailed
-            ? "The review questionnaire and saved draft could not be loaded."
+            ? tVendor("questionnaireAndDraftFailed")
             : vm.draftLoadFailed
-              ? "Saved draft answers could not be loaded."
-              : "The review questionnaire could not be loaded."}
+              ? tVendor("draftLoadFailed")
+              : tVendor("questionnaireLoadFailed")}
           isRetrying={(vm.questionsLoadFailed && vm.isFetching) || (vm.draftLoadFailed && vm.isDraftFetching)}
           onRetry={() => {
             if (vm.questionsLoadFailed) vm.retry();
@@ -891,22 +892,22 @@ function LoadedQuestionnairePage({
         <>
           {!readOnly && (
             <Region
-              title="Completed questionnaire"
+              title={tVendor("completedQuestionnaire")}
               headingId={documentHeadingId}
-              meta="Optional"
+              meta={tVendor("optional")}
               actions={(
                 <>
                   <DropdownMenu
                     button={{
                       id: QUESTIONNAIRE_DOCUMENT_FIELD_ID,
-                      label: vm.attachedDocument ? "Change document" : "Add document",
-                      "aria-label": `${vm.attachedDocument ? "Change" : "Add"} document for completed questionnaire`,
+                      label: vm.attachedDocument ? tVendor("changeDocument") : tVendor("addDocument"),
+                      "aria-label": tVendor(vm.attachedDocument ? "changeCompleted" : "addCompleted"),
                       variant: "secondary",
                     }}
                     alignment="end"
                     items={[
                       {
-                        label: "Choose document",
+                        label: tVendor("chooseDocument"),
                         onClick: () => {
                           documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
                           setOverlay({ kind: "document", mode: "existing" });
@@ -914,7 +915,7 @@ function LoadedQuestionnairePage({
                       },
                       ...(canUpload
                         ? [{
-                          label: "Upload file",
+                          label: tVendor("uploadFile"),
                           onClick: () => {
                             documentTriggerRef.current = document.getElementById(QUESTIONNAIRE_DOCUMENT_FIELD_ID);
                             setOverlay({ kind: "document", mode: "upload" });
@@ -925,8 +926,8 @@ function LoadedQuestionnairePage({
                   />
                   {vm.attachedDocument && (
                     <Button
-                      label="Clear"
-                      aria-label="Clear completed questionnaire"
+                      label={tVendor("clear")}
+                      aria-label={tVendor("clearCompletedQuestionnaire")}
                       variant="ghost"
                       onClick={() => vm.setAttachedDocument(null)}
                     />
@@ -939,23 +940,23 @@ function LoadedQuestionnairePage({
           )}
           {vm.triggeredRules.length > 0 && (
             <Region
-              title="Triggered finding rules"
+              title={tVendor("triggeredFindingRules")}
               headingId={rulesHeadingId}
-              meta={!readOnly ? `${vm.selectedFindings.length} of ${vm.triggeredRules.length} selected` : undefined}
+              meta={!readOnly ? tVendor("selectedCount", { selected: formatCount(vm.selectedFindings.length), total: formatCount(vm.triggeredRules.length) }) : undefined}
             >
-              <DividerRows aria-label="Triggered finding rules">
+              <DividerRows aria-label={tVendor("triggeredFindingRules")}>
                 {vm.triggeredRules.map((rule) => (
                   <DividerRow key={rule.questionId}>
                     <TightStack>
                       <StatusMark
                         form="attention"
-                        label="Finding rule triggered"
+                        label={tVendor("findingRuleTriggered")}
                         detail={[rule.suggestedTitle, rule.answerDisplay]}
                       />
                       <Text color="secondary">{rule.findingTrigger}</Text>
                       {!readOnly && (
                         <CheckboxInput
-                          label="Include as review finding"
+                          label={tVendor("includeAsReviewFinding")}
                           value={vm.isRuleIncluded(rule.questionId)}
                           onChange={() => vm.toggleRuleIncluded(rule.questionId)}
                         />
@@ -967,16 +968,16 @@ function LoadedQuestionnairePage({
             </Region>
           )}
           <Region
-            title="Questions"
+            title={tVendor("questions")}
             headingId={questionsHeadingId}
             actions={(
               <DropdownMenu
-                button={{ label: "Export", variant: "secondary", isDisabled: actionsBlocked }}
+                button={{ label: tVendor("export"), variant: "secondary", isDisabled: actionsBlocked }}
                 alignment="end"
                 items={[
-                  { label: "Print", onClick: handlePrint },
-                  { label: "Export CSV", onClick: handleExportCsv },
-                  { label: "Export JSON", onClick: handleExportJson },
+                  { label: tVendor("print"), onClick: handlePrint },
+                  { label: tVendor("exportCSV"), onClick: handleExportCsv },
+                  { label: tVendor("exportJSON"), onClick: handleExportJson },
                 ]}
               />
             )}
@@ -984,7 +985,7 @@ function LoadedQuestionnairePage({
             <ContentStack aria-busy={vm.isUpdating}>
               {domainOptions.length > 2 && (
                 <Selector
-                  label="Domain"
+                  label={tVendor("questionDomain")}
                   value={vm.activeDomain}
                   options={domainOptions}
                   onChange={(next) => vm.setSelectedDomain(next || null)}
@@ -999,7 +1000,7 @@ function LoadedQuestionnairePage({
                     <InlineRow justify="between">
                       <Heading level={3}>{domain.title}</Heading>
                       <Text type="supporting" color="secondary" hasTabularNumbers>
-                        {doneInDomain} of {questions.length} answered
+                        {tVendor("domainAnswered", { done: formatCount(doneInDomain), total: formatCount(questions.length) })}
                       </Text>
                     </InlineRow>
                     {questions.map((question) => (
@@ -1021,19 +1022,19 @@ function LoadedQuestionnairePage({
               {vm.activeDomain !== "all" && vm.data.domains.length > 1 && (
                 <InlineRow justify="between">
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    Domain {vm.activeDomainIndex + 1} of {vm.data.domains.length}
+                    {tVendor("domainIndex", { index: formatCount(vm.activeDomainIndex + 1), total: formatCount(vm.data.domains.length) })}
                   </Text>
                   <Actions>
                     {vm.previousDomainId && (
                       <Button
-                        label="Previous domain"
+                        label={tVendor("previousDomain")}
                         variant="secondary"
                         onClick={() => vm.setSelectedDomain(vm.previousDomainId)}
                       />
                     )}
                     {vm.nextDomainId && (
                       <Button
-                        label="Next domain"
+                        label={tVendor("nextDomain")}
                         variant="secondary"
                         onClick={() => vm.setSelectedDomain(vm.nextDomainId)}
                       />
@@ -1044,7 +1045,7 @@ function LoadedQuestionnairePage({
               <Collapsible
                 defaultIsOpen={false}
                 chevronPosition="start"
-                trigger={<Text as="span" type="supporting" color="secondary">Sources and license</Text>}
+                trigger={<Text as="span" type="supporting" color="secondary">{tVendor("sourcesAndLicense")}</Text>}
               >
                 <ContentStack>
                   <TightStack>

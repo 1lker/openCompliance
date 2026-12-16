@@ -1,4 +1,6 @@
-import { lifecycleEntry } from "../ui/status/LifecycleText";
+import { formatCount } from "../ui/format";
+import { signalCount, tierAnswer, tierQuestion, translate } from "./labels";
+import { statusLabels } from "./transport";
 import { vendorPublicSignalsQuery } from "./publicSignals";
 import { CommentCount } from "../comments/CommentCount";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
@@ -69,7 +71,7 @@ import {
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import {
-  CertificateText, NO_DOCUMENT, ReviewDue, VendorRiskText, VendorStatusText, VendorTreatmentText,
+  CertificateText, ReviewDue, VendorRiskText, VendorStatusText, VendorTreatmentText,
 } from "./VendorFacts";
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
@@ -110,15 +112,15 @@ export function primaryTask(
 
 /** Button labels of the tasks that have one; a typed constant, so a label read by its key is never empty. */
 export const primaryLabels = {
-  tier: "Answer tier questions",
-  approve: "Approve",
-  use: "Mark in use",
-  review: "Record review",
+  get tier() { return translate("answerTierQuestions"); },
+  get approve() { return translate("approve"); },
+  get use() { return translate("markInUse"); },
+  get review() { return translate("recordReview"); },
 } as const satisfies Partial<Record<VendorTask, string>>;
 
 /** The label of a task's button: the first review is started, a later one is recorded. */
 export function primaryLabel(task: VendorTask, vendor: Vendor): string {
-  return task === "review" && awaitsFirstReview(vendor) ? "Start review" : (primaryLabels as Partial<Record<VendorTask, string>>)[task] ?? "";
+  return task === "review" && awaitsFirstReview(vendor) ? translate("startReview") : (primaryLabels as Partial<Record<VendorTask, string>>)[task] ?? "";
 }
 
 /**
@@ -146,10 +148,10 @@ function vendorDetailItems(vendor: Vendor, primary: VendorTask | null, startsAtQ
   if (vendor.status === "ended") return [];
   const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
   return [
-    { label: "Edit details", onClick: () => run("edit") },
+    { label: translate("editDetails"), onClick: () => run("edit") },
     ...(primary !== "tier" ? [{ label: primaryLabels.tier, onClick: () => run("tier") }] : []),
-    { label: "Assess risk", onClick: () => run("risk") },
-    ...(recordsReview ? [{ label: "Record review", onClick: () => run("review") }] : []),
+    { label: translate("assessRisk"), onClick: () => run("risk") },
+    ...(recordsReview ? [{ label: translate("recordReview"), onClick: () => run("review") }] : []),
   ];
 }
 
@@ -157,12 +159,12 @@ function vendorTransitions(vendor: Vendor, { canApprove, canManage }: VendorCapa
   const transition = (task: VendorTask, label: string, variant?: "destructive") => ({
     task, label, variant, onClick: () => run(task),
   });
-  if (vendor.status === "ended") return canManage ? [transition("reopen", "Reopen vendor")] : [];
+  if (vendor.status === "ended") return canManage ? [transition("reopen", translate("reopenVendor"))] : [];
   return [
     ...(canApprove && vendor.status === "proposed" && (vendor.tier || !canManage)
       ? [transition("approve", primaryLabels.approve)] : []),
     ...(canManage && vendor.tier && vendor.status === "approved" ? [transition("use", primaryLabels.use)] : []),
-    ...(canManage ? [transition("offboard", "Offboard", "destructive")] : []),
+    ...(canManage ? [transition("offboard", translate("offboard"), "destructive")] : []),
   ];
 }
 
@@ -183,6 +185,7 @@ export interface VendorRecordProps {
 export function VendorRecord({
   route, state, access, overlays, onTask, onRetry, onOwnerSaved, onSaved, onBack, onTab, onAccessChange,
 }: VendorRecordProps) {
+  const { t: tVendor } = useTranslation("vendors");
   const heading = useRef<HTMLHeadingElement>(null);
   const host = usePageHostContext();
   const { t } = useTranslation("recordNavigation");
@@ -203,10 +206,10 @@ export function VendorRecord({
   const runTask = (task: VendorTask) => onTask(task);
   const backHref = hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null, questionnaire: false }));
   const crumbs = (
-    <Breadcrumbs label="Vendor navigation">
+    <Breadcrumbs label={tVendor("vendorNavigation")}>
       <BreadcrumbItem href={backHref}
-        onClick={(event) => { event.preventDefault(); onBack(); }}>Vendors</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{detail?.vendor.name ?? "Vendor"}</BreadcrumbItem>
+        onClick={(event) => { event.preventDefault(); onBack(); }}>{tVendor("vendors")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{detail?.vendor.name ?? tVendor("vendor")}</BreadcrumbItem>
     </Breadcrumbs>
   );
   const resolvedCrumbs = (
@@ -217,20 +220,20 @@ export function VendorRecord({
   );
   if (state.status === "missing") {
     return (
-      <Page type="record" title="Vendor" breadcrumbs={resolvedCrumbs} overlays={overlays}>
-        <RecordNotFound title="Vendor not found" back={{ href: backHref, label: "Back to vendors" }} />
+      <Page type="record" title={tVendor("vendor")} breadcrumbs={resolvedCrumbs} overlays={overlays}>
+        <RecordNotFound title={tVendor("vendorNotFound")} back={{ href: backHref, label: tVendor("backToVendors") }} />
       </Page>
     );
   }
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <PageSkeleton kind="record" label="Loading vendor" breadcrumbs={crumbs} overlays={overlays} />
+        <PageSkeleton kind="record" label={tVendor("loadingVendor")} breadcrumbs={crumbs} overlays={overlays} />
       );
     }
     return (
-      <Page type="record" title="Vendor" breadcrumbs={crumbs} overlays={overlays}>
-        <PageFailure kind="load" title="The vendor could not be loaded." onRetry={onRetry} />
+      <Page type="record" title={tVendor("vendor")} breadcrumbs={crumbs} overlays={overlays}>
+        <PageFailure kind="load" title={tVendor("vendorLoadFailed")} onRetry={onRetry} />
       </Page>
     );
   }
@@ -244,16 +247,16 @@ export function VendorRecord({
   const menu = canManage ? vendorDetailItems(vendor, primary, startsAtQuestionnaire, runTask) : [];
   const questionnaireLink = canOpenQuestionnaire && !startsAtQuestionnaire ? (
     <Button
-      label="Review questionnaire"
+      label={tVendor("reviewQuestionnaire")}
       variant="secondary"
       href={vendorQuestionnaireHref(route, vendor.id)}
     />
   ) : null;
   // The record assesses risk from its Risk region, so its menu does not repeat that action.
-  const isAssessRisk = (item: (typeof menu)[number]) => "label" in item && item.label === "Assess risk";
+  const isAssessRisk = (item: (typeof menu)[number]) => "label" in item && item.label === tVendor("assessRisk");
   const assessesRisk = menu.some(isAssessRisk);
   const recordMenu = menu.filter((item) => !isAssessRisk(item));
-  const headerMenu = recordMenu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={recordMenu} /> : null;
+  const headerMenu = recordMenu.length > 0 ? <PageHeaderMenu label={tVendor("moreActions", { name: vendor.name })} items={recordMenu} /> : null;
   const secondaryActions = questionnaireLink && headerMenu ? (
     <Actions>
       {questionnaireLink}
@@ -264,12 +267,12 @@ export function VendorRecord({
   const tab: VendorTab = route.tab === "signals" && !canManage ? "reviews" : route.tab;
 
   const summaryFacts = (
-    <ContentStack as="section" aria-label="Vendor summary">
+    <ContentStack as="section" aria-label={tVendor("vendorSummary")}>
       <Facts
         placement="page"
         items={[
           {
-            label: "Owner",
+            label: tVendor("owner"),
             value: (
               <OwnerField
                 access={access}
@@ -285,15 +288,15 @@ export function VendorRecord({
             ),
           },
           {
-            label: "Tier",
+            label: tVendor("tier"),
             value: (
               <Text color={vendor.tier ? undefined : "secondary"}>
-                {vendor.tier ? tierLabels[vendor.tier] : "No tier"}
+                {vendor.tier ? tierLabels[vendor.tier] : tVendor("noTier")}
               </Text>
             ),
           },
-          { label: "Next review", value: <ReviewDue vendor={vendor} /> },
-          { label: "Certificate", value: <CertificateText vendor={vendor} showDocument={false} /> },
+          { label: tVendor("nextReview"), value: <ReviewDue vendor={vendor} /> },
+          { label: tVendor("certificate"), value: <CertificateText vendor={vendor} showDocument={false} /> },
         ]}
       />
     </ContentStack>
@@ -336,8 +339,8 @@ export function VendorRecord({
     <PageFailure
       kind="refresh"
       announcement="alert"
-      title="The vendor could not be refreshed."
-      description="Showing the last loaded record."
+      title={tVendor("vendorRefreshFailed")}
+      description={tVendor("showingTheLastLoadedRecord")}
       onRetry={onRetry}
     />
   ) : undefined;
@@ -353,7 +356,7 @@ export function VendorRecord({
       primaryAction={(
         <>
           {transitions.length > 0 && (
-            <RecordStatusSelect label="Vendor status" value={lifecycleEntry("vendor", vendor.status).label} transitions={transitions} />
+            <RecordStatusSelect label={tVendor("vendorStatus")} value={statusLabels[vendor.status]} transitions={transitions} />
           )}
           {primary && (
             startsAtQuestionnaire
@@ -409,33 +412,34 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, onRecor
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const canManage = reachesSection(access, "manageVendors");
   if (detail.reviews.length === 0) {
     const ended = detail.vendor.status === "ended";
     const description = ended
-      ? "No reviews were recorded before this vendor ended."
+      ? tVendor("endedWithoutReviews")
       : detail.vendor.tier
         ? startsAtQuestionnaire
-          ? "Work through the review questionnaire first, or record a review directly when you already have a report or certificate."
-          : "A review records what was examined, the findings, and the decision."
+          ? tVendor("reviewHint")
+          : tVendor("reviewDescription")
         : canManage
-          ? "Answer the tier questions first; the tier sets what a review must examine."
-          : "Tier questions have not been answered yet.";
+          ? tVendor("tierRequiredHint")
+          : tVendor("noTierAnswers");
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
         ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier} variant="secondary" onClick={onRecord} />)
         : primary === "review" && !startsAtQuestionnaire
           ? undefined
-          : <Button label="Record review" variant="secondary" onClick={onRecord} />;
+          : <Button label={tVendor("recordReview")} variant="secondary" onClick={onRecord} />;
     return (
-      <EmptyState headingLevel={2} title={ended ? "No reviews recorded" : "No reviews yet"}
+      <EmptyState headingLevel={2} title={ended ? tVendor("noReviewsRecorded") : tVendor("noReviewsYet")}
         description={description}
         actions={action} />
     );
   }
   return (
-    <Rows aria-label="Reviews">
+    <Rows aria-label={tVendor("reviews")}>
       {detail.reviews.map((review) => (
         <ReviewItem key={review.id} review={review} access={access} item={item} onSaved={onSaved}
           onAccessChange={onAccessChange} />
@@ -451,6 +455,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const opensDocuments = access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
@@ -458,26 +463,26 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
     <Text dir="auto">
       {opensDocuments ? (
         <TextLink href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
-          {document.title}, version {document.version}
+          {tVendor("version", { title: document.title, number: formatCount(document.version) })}
         </TextLink>
       ) : (
-        `${document.title}, version ${document.version}`
+        tVendor("version", { title: document.title, number: formatCount(document.version) })
       )}
-      {document.uploadedThrough && <> · Uploaded<ThroughApiToken name={document.uploadedThrough} /></>}
+      {document.uploadedThrough && <> {tVendor("uploaded")}<ThroughApiToken name={document.uploadedThrough} /></>}
     </Text>
   );
   const inAppAnswers = review.questionnaireAnswerCount ?? 0;
   const certificate = review.certificate;
   const examined: FactItem[] = [
-    ...(review.report ? [{ label: "Report", value: examinedDocument(review.report) }] : []),
+    ...(review.report ? [{ label: tVendor("report"), value: examinedDocument(review.report) }] : []),
     ...(review.questionnaire || inAppAnswers > 0
       ? [{
-        label: "Questionnaire",
+        label: tVendor("questionnaire"),
         value: (
           <TightStack>
             {review.questionnaire && examinedDocument(review.questionnaire)}
             {inAppAnswers > 0 && (
-              <Text>{inAppAnswers} {inAppAnswers === 1 ? "answer" : "answers"} recorded in app</Text>
+              <Text>{tVendor("appAnswers", { count: inAppAnswers, number: formatCount(inAppAnswers) })}</Text>
             )}
           </TightStack>
         ),
@@ -485,24 +490,24 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
       : []),
     ...(certificate
       ? [{
-        label: "Certificate",
+        label: tVendor("certificate"),
         value: (
           <TightStack>
-            <Text dir="auto">{certificate.name}, expires <DateText value={certificate.expiresOn} /></Text>
+            <Text dir="auto">{certificate.name}{tVendor("expiresDate")} <DateText value={certificate.expiresOn} /></Text>
             {certificate.document
               ? examinedDocument(certificate.document)
-              : <Text type="supporting" color="secondary">{NO_DOCUMENT}</Text>}
+              : <Text type="supporting" color="secondary">{tVendor("noDocument")}</Text>}
           </TightStack>
         ),
       }]
       : []),
     ...(review.publicSignals
       ? [{
-        label: "Public signals",
+        label: tVendor("publicSignals"),
         value: (
           <Text hasTabularNumbers>
-            {review.publicSignals.met} of {review.publicSignals.total} signals
-            {review.publicSignals.readAt && <>, read <DateText value={review.publicSignals.readAt} withTime /></>}
+            {signalCount(review.publicSignals)}
+            {review.publicSignals.readAt && <>{tVendor("readDate")} <DateText value={review.publicSignals.readAt} withTime /></>}
           </Text>
         ),
       }]
@@ -512,7 +517,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
     <ListItem
       label={(
         <ItemLines
-          lead={<Heading level={3} accessibilityLevel={2}>Review of <DateText value={review.reviewedOn} /></Heading>}
+          lead={<Heading level={3} accessibilityLevel={2}>{tVendor("reviewOf")} <DateText value={review.reviewedOn} /></Heading>}
           supporting={<InlineFacts items={[personInSentence(review.reviewer), decisionLabels[review.decision]]} />}
         />
       )}
@@ -521,16 +526,15 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
           {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
           {examined.length > 0
             ? <Facts placement="stack" items={examined} />
-            : review.documentsNotShared === 0 && <Text color="secondary">Nothing examined was recorded.</Text>}
+            : review.documentsNotShared === 0 && <Text color="secondary">{tVendor("nothingExaminedWasRecorded")}</Text>}
           {review.documentsNotShared > 0 && (
             <Text color="secondary">
-              {review.documentsNotShared === 1 ? "1 examined document is" : `${review.documentsNotShared} examined documents are`} not
-              shared with your engagement.
+              {tVendor("unshared", { count: review.documentsNotShared, number: formatCount(review.documentsNotShared) })}
             </Text>
           )}
           {review.findings.length > 0 && (
             <ContentStack>
-              <Text type="label" color="secondary">Findings</Text>
+              <Text type="label" color="secondary">{tVendor("findings")}</Text>
               {review.findings.map((finding) => (
                 <FindingRemediation key={finding.id} finding={finding} access={access} linked={item}
                   onSaved={onSaved} onAccessChange={onAccessChange} />
@@ -548,20 +552,21 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
  * Narrow, every link has a full touch height, so the links stack one to a line instead of wrapping with a wide gap.
  */
 function VendorLinks({ vendor }: { vendor: Vendor }) {
+  const { t: tVendor } = useTranslation("vendors");
   const id = useId();
   const narrow = useIsNarrow();
   const links = [
-    ["Website", vendor.website],
-    ["Trust page", vendor.trustPageUrl],
-    ["Security page", vendor.securityPageUrl],
-    ["Data processing agreement", vendor.dpaUrl],
-    ["Subprocessor list", vendor.subprocessorsUrl],
+    [tVendor("website"), vendor.website],
+    [tVendor("trustPage"), vendor.trustPageUrl],
+    [tVendor("securityPage"), vendor.securityPageUrl],
+    [tVendor("dataProcessingAgreement"), vendor.dpaUrl],
+    [tVendor("subprocessorList"), vendor.subprocessorsUrl],
   ].filter((link): link is [string, string] => typeof link[1] === "string" && isHttpsLink(link[1]));
   const items = links.map(([label, href]) => <TextLink key={label} href={href} isExternalLink>{label}</TextLink>);
   return (
-    <Region title="Links" headingId={id}>
+    <Region title={tVendor("links")} headingId={id}>
       {items.length === 0
-        ? <Text color="secondary">None recorded</Text>
+        ? <Text color="secondary">{tVendor("noneRecorded")}</Text>
         : narrow ? <TightStack>{items}</TightStack> : <InlineRow>{items}</InlineRow>}
     </Region>
   );
@@ -570,13 +575,14 @@ function VendorLinks({ vendor }: { vendor: Vendor }) {
 const TIER_RANK: Record<VendorTier, number> = { low: 0, medium: 1, high: 2 };
 
 function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess; catalogVendorId: string }) {
+  const { t: tVendor } = useTranslation("vendors");
   const id = useId();
   const canRead = meets(access, READ_VENDOR_CATALOG_REQUIRES);
   const catalog = useQuery({ ...catalogQuery(access), enabled: canRead });
   const entry = catalog.data?.vendors.find((vendor) => vendor.id === catalogVendorId);
   if (!canRead || !entry) return null;
   return (
-    <Region title="Catalog reference" headingId={id}>
+    <Region title={tVendor("catalogReference")} headingId={id}>
       <CatalogFacts access={access} vendor={entry} context="record" showDivider={false} />
     </Region>
   );
@@ -586,6 +592,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
   onAccessChange: (error?: ApiError) => void;
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onAssessRisk?: () => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
   const answers = tiering.questions
     .filter((question) => {
@@ -594,44 +601,44 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
     })
     .map((question) => {
       const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
-      return { label: question.text, value: answer?.label ?? "Not answered" };
+      return { label: tierQuestion(question), value: answer ? tierAnswer(answer.id, answer.label) : tVendor("notAnswered") };
     });
   // A reason recorded while there was no agreement stays on the record after one is given.
   const agreementOnRecord = vendor.dpaReference && vendor.dpaSignedOn
-    ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
-    : vendor.dpaUrl ? "Linked below" : null;
+    ? <>{vendor.dpaReference}{tVendor("signedDate")} <DateText value={vendor.dpaSignedOn} /></>
+    : vendor.dpaUrl ? tVendor("linkedBelow") : null;
   const agreement = agreementOnRecord
-    ? vendor.dpaExemptionReason ? <>{agreementOnRecord}. Earlier reason there was none: {vendor.dpaExemptionReason}</> : agreementOnRecord
-    : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded";
+    ? vendor.dpaExemptionReason ? <>{agreementOnRecord}{tVendor("previousReason")} {vendor.dpaExemptionReason}</> : agreementOnRecord
+    : vendor.dpaExemptionReason ? tVendor("noneReason", { reason: vendor.dpaExemptionReason }) : tVendor("noAgreementRecorded");
   const serviceItems: FactItem[] = [
-    { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
-    { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
-    { label: "Country", value: vendor.country },
-    { label: "Legal entity", value: vendor.legalEntity ?? "Not recorded" },
+    { label: tVendor("dataShared"), value: dataSharedLabels[vendor.dataShared] },
+    { label: tVendor("processingRole"), value: processingRoleLabels[vendor.processingRole] },
+    { label: tVendor("country"), value: vendor.country },
+    { label: tVendor("legalEntity"), value: vendor.legalEntity ?? tVendor("notRecorded") },
   ];
   const agreementItems: FactItem[] = [
     {
-      label: "Approval",
+      label: tVendor("approval"),
       value: vendor.approvedOn && vendor.approvedBy ? (
         <TightStack>
-          <Person person={vendor.approvedBy} secondary="Approver" inline />
-          <Text>Approved <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
+          <Person person={vendor.approvedBy} secondary={tVendor("approver")} inline />
+          <Text>{tVendor("approved")} <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
         </TightStack>
-      ) : "Not approved yet",
+      ) : tVendor("notApprovedYet"),
     },
     {
-      label: "Contract",
+      label: tVendor("contract"),
       value: vendor.contractReference && vendor.contractSignedOn
-        ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
-        : "No contract recorded",
+        ? <>{vendor.contractReference}{tVendor("signedDate")} <DateText value={vendor.contractSignedOn} /></>
+        : tVendor("noContractRecorded"),
     },
-    { label: "Data processing agreement", value: agreement },
+    { label: tVendor("dataProcessingAgreement"), value: agreement },
     ...(vendor.endedOn && vendor.dataDisposition
       ? [{
-        label: "Offboarding",
+        label: tVendor("offboarding"),
         value: (
           <TightStack>
-            <Text>Ended <DateText value={vendor.endedOn} /></Text>
+            <Text>{tVendor("ended")} <DateText value={vendor.endedOn} /></Text>
             <Text>{dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</Text>
           </TightStack>
         ),
@@ -642,29 +649,29 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
   // how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
     <ContentStack>
-      <DetailRegion title="Service">
+      <DetailRegion title={tVendor("service")}>
         <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
-        <Facts placement="pane" aria-label="Service" items={serviceItems} />
+        <Facts placement="pane" aria-label={tVendor("service")} items={serviceItems} />
       </DetailRegion>
-      <Region title="Risk"
-        actions={onAssessRisk ? <Button label="Assess risk" variant="secondary" onClick={onAssessRisk} /> : undefined}>
+      <Region title={tVendor("risk")}
+        actions={onAssessRisk ? <Button label={tVendor("assessRisk")} variant="secondary" onClick={onAssessRisk} /> : undefined}>
         {vendor.risk?.inherentScores ? (
-          <Facts placement="pane" aria-label="Risk" items={[
-            { label: "Inherent risk", value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
-            { label: "Residual risk", value: <VendorRiskText vendor={vendor} assessment="residual" /> },
-            { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
+          <Facts placement="pane" aria-label={tVendor("risk")} items={[
+            { label: tVendor("inherentRisk"), value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
+            { label: tVendor("residualRisk"), value: <VendorRiskText vendor={vendor} assessment="residual" /> },
+            { label: tVendor("treatment"), value: <VendorTreatmentText vendor={vendor} /> },
           ]} />
-        ) : <Text color="secondary">Not assessed</Text>}
+        ) : <Text color="secondary">{tVendor("notAssessed")}</Text>}
       </Region>
       {reachesSection(access, "manageVendors") && (
         <TransferAssessments key={vendor.id} vendor={vendor} access={access} onAccessChange={onAccessChange} />
       )}
-      <Region title="Approval and contracts">
-        <Facts placement="pane" aria-label="Approval and contracts" items={agreementItems} />
+      <Region title={tVendor("approvalAndContracts")}>
+        <Facts placement="pane" aria-label={tVendor("approvalAndContracts")} items={agreementItems} />
       </Region>
       {answers.length > 0 && (
-        <Region title="Tier answers">
-          <Facts placement="stack" aria-label="Tier answers" items={answers} />
+        <Region title={tVendor("tierAnswers")}>
+          <Facts placement="stack" aria-label={tVendor("tierAnswers")} items={answers} />
         </Region>
       )}
       <VendorLinks vendor={vendor} />

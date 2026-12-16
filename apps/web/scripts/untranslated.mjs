@@ -53,7 +53,7 @@ const registerScreens = new Set([
   "internal-audits/NonconformityRecord.tsx",
 ]);
 const directories = new Set([
-  "assets", "incidents", "iso27001-isms",
+  "vendors", "assets", "incidents", "iso27001-isms",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
@@ -70,7 +70,8 @@ const shellHome = new Set([
   "ui/status/SetupStageText.tsx",
 ]);
 function migrated(file) {
-  if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
+  if (["vendors/VendorPeek.tsx", "vendors/VendorDrawers.tsx",
+    "evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
     "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
   const [area] = file.split("/");
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
