@@ -19,6 +19,9 @@ export type OwnCredential =
   /** The connector has one, and only its own page shows it. */
   | { kind: "on_its_page" };
 
+/** The form a row's summary takes when it states results that are not passes. */
+export type SummaryTone = "failure" | "attention";
+
 /** A connector the inventory does not report on, as its own screen's data describes it. */
 export type OwnConnection = {
   /** Whether the server sets the connector up for this workspace. */
@@ -26,6 +29,8 @@ export type OwnConnection = {
   health: ConnectionHealthState;
   /** What it reads, where its screen data says so in a line. */
   summary?: string;
+  /** How the summary reads when it states results that are not passes: a failed result is a failure, the rest need attention. */
+  summaryTone?: SummaryTone;
   lastRunAt: string | null;
   credential: OwnCredential;
 };
@@ -48,6 +53,12 @@ type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {
   if (query.data) return { status: "ready", connection: describe(query.data) };
   return { status: query.isError ? "failed" : "loading" };
+}
+
+/** A failed result is a failure, an insufficient-evidence result needs attention, and passes are quiet. */
+function summaryToneOf(outcomes: readonly string[]): SummaryTone | undefined {
+  if (outcomes.includes("failed")) return "failure";
+  return outcomes.includes("insufficient_evidence") ? "attention" : undefined;
 }
 
 const notEnabledRead: OwnRead = {
@@ -79,6 +90,7 @@ function useOwnConnections(access: WorkspaceAccess) {
       enabled: true,
       health: emailDomainsHealth(data),
       summary: emailDomainsSummary(data),
+      summaryTone: summaryToneOf(data.domains.flatMap((domain) => domain.results.map((result) => result.outcome))),
       lastRunAt: data.lastRun?.finishedAt ?? null,
       // Public DNS records need no credential.
       credential: { kind: "none" },
