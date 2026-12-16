@@ -736,6 +736,12 @@ fn event_summary(event: &ActivityEvent) -> String {
         parts.push(format!("Refusal: {refusal}"));
     }
     if let Some(tool) = &event.ai_assistant_tool {
+        // A change an AI assistant made names its own record; the token says which assistant.
+        if let Some(token) = &event.api_token_name
+            && primary_record(event).0 != "api_token"
+        {
+            parts.push(format!("AI assistant: {token}"));
+        }
         parts.push(format!("Tool: {tool}"));
     }
     if let Some(update) = &event.trust_center_document_update {
@@ -1071,6 +1077,41 @@ mod tests {
                 open_compliance_core::canonical_json::sha256_prefixed(&rendered.bytes);
             assert_eq!(rendered.content_digest, expected_digest);
         }
+    }
+
+    #[test]
+    fn a_change_an_assistant_made_names_its_record_and_the_assistant() {
+        let mut added = sample_event("1", "record_comment_added", "owner", "Priya Shah");
+        added.api_token_name = Some("Claude".to_owned());
+        added.ai_assistant_tool = Some("add_comment".to_owned());
+        added.record_comment = Some(super::super::ActivityRecordComment {
+            record_kind: crate::record_comments::RecordKind::Test,
+            record_id: "github.change-approval".to_owned(),
+            record_title: Some("Change approval".to_owned()),
+            control_id: None,
+            comment_id: "7".to_owned(),
+        });
+        assert_eq!(
+            primary_record(&added),
+            (
+                "test",
+                "github.change-approval".to_owned(),
+                "Change approval".to_owned()
+            )
+        );
+        assert_eq!(
+            event_summary(&added),
+            "AI assistant: Claude; Tool: add_comment"
+        );
+        // A change with no record of its own, and a read, name the token as their record.
+        let mut task = sample_event("2", "ad_hoc_task_recorded", "owner", "Priya Shah");
+        task.api_token_name = Some("Claude".to_owned());
+        task.ai_assistant_tool = Some("create_task".to_owned());
+        assert_eq!(
+            primary_record(&task),
+            ("api_token", String::new(), "Claude".to_owned())
+        );
+        assert_eq!(event_summary(&task), "Tool: create_task");
     }
 
     #[test]

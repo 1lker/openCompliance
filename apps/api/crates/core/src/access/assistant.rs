@@ -5,7 +5,9 @@
 //! same narrowing apply, so the assistant reads and changes exactly what the member may in the
 //! browser. Every route that changes state refuses it with `route_guard::WRONG_ROLE` unless it is
 //! changing: a call of one of the MCP server's tools that change the workspace, with a token
-//! whose member allowed changes.
+//! whose member allowed changes. A change's transaction is marked with the token and the tool, and
+//! every Activity event it records names them (`access_events_mark_ai_assistant_change`), so a
+//! change is recorded as the assistant's in the same commit, or not made at all.
 
 use std::future::Future;
 
@@ -27,8 +29,8 @@ pub struct Assistant {
     token_id: i64,
     /// The token holds the write grant: its member allowed it to change the workspace.
     allows_changes: bool,
-    /// The call changes the workspace, and the token allows it.
-    changing: bool,
+    /// The tool whose call changes the workspace, when the token allows it.
+    changing: Option<&'static str>,
 }
 
 tokio::task_local! {
@@ -44,7 +46,7 @@ impl Assistant {
             member_id: token.created_by_member_id.clone(),
             token_id: token.id,
             allows_changes,
-            changing: false,
+            changing: None,
         })
     }
 
@@ -55,15 +57,15 @@ impl Assistant {
 
     /// Runs `read`, in which the guard admits this member to read routes in place of a session.
     pub async fn reading<F: Future>(mut self, read: F) -> F::Output {
-        self.changing = false;
+        self.changing = None;
         ASSISTANT.scope(self, read).await
     }
 
-    /// Runs `change`, in which the guard also admits this member to routes that change state,
-    /// when the token allows changes. Without the grant it runs as `reading` does, and every
-    /// route that changes state refuses it.
-    pub async fn changing<F: Future>(mut self, change: F) -> F::Output {
-        self.changing = self.allows_changes;
+    /// Runs `change`, the call of `tool`, in which the guard also admits this member to routes
+    /// that change state, when the token allows changes. Without the grant it runs as `reading`
+    /// does, and every route that changes state refuses it.
+    pub async fn changing<F: Future>(mut self, tool: &'static str, change: F) -> F::Output {
+        self.changing = self.allows_changes.then_some(tool);
         ASSISTANT.scope(self, change).await
     }
 }
@@ -80,7 +82,7 @@ pub fn is_token_read() -> bool {
 
 /// Refuses an assistant on a route that changes state, unless it is changing.
 pub(super) fn refuse_write(write: bool) -> Result<(), AppError> {
-    if write && current().is_some_and(|assistant| !assistant.changing) {
+    if write && current().is_some_and(|assistant| assistant.changing.is_none()) {
         return Err(route_guard::wrong_role_error());
     }
     Ok(())
@@ -89,14 +91,16 @@ pub(super) fn refuse_write(write: bool) -> Result<(), AppError> {
 /// Whether the request is an assistant's change. It carries no session cookie and no browser
 /// origin: the MCP server sends it from inside the token's own request.
 pub(super) fn is_change() -> bool {
-    current().is_some_and(|assistant| assistant.changing)
+    current().is_some_and(|assistant| assistant.changing.is_some())
 }
 
 /// The assistant's member as a session would read them, holding the membership row until the
 /// transaction ends. A member who left the workspace reads as no member; `session_member` refuses
 /// a reviewer whose audit access has ended, as it refuses their session. For a change it also
 /// holds the token's row, and reads as no member once the token is revoked, has expired or no
-/// longer allows changes, so a revocation cannot commit between this check and the change.
+/// longer allows changes, so a revocation cannot commit between this check and the change. While
+/// the token is current it marks the transaction with the token and the tool, and every Activity
+/// event the transaction records names them.
 pub(super) async fn member(
     connection: &mut PgConnection,
     assistant: &Assistant,
@@ -117,9 +121,9 @@ pub(super) async fn member(
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if member.is_none() || !assistant.changing {
+    let (Some(_), Some(tool)) = (&member, assistant.changing) else {
         return Ok(member);
-    }
+    };
     let current = sqlx::query_scalar::<_, bool>(
         "SELECT true FROM api_tokens
          WHERE workspace_id = $1 AND id = $2 AND created_by_member_id = $3
@@ -131,9 +135,21 @@ pub(super) async fn member(
     .bind(assistant.token_id)
     .bind(&assistant.member_id)
     .bind(api_tokens::Scope::AiAssistantWrite.as_str())
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?
     .is_some();
-    Ok(member.filter(|_| current))
+    if !current {
+        return Ok(None);
+    }
+    sqlx::query(
+        "SELECT set_config('app.ai_assistant_token', $1, true),
+                set_config('app.ai_assistant_tool', $2, true)",
+    )
+    .bind(assistant.token_id.to_string())
+    .bind(tool)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(member)
 }

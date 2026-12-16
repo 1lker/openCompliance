@@ -98,18 +98,11 @@ enum Call {
     Change,
 }
 
-impl Call {
-    /// The Activity event a call of this kind is recorded as: a read before it is made, a change
-    /// once its route made it.
-    const fn event(self) -> &'static str {
-        match self {
-            Self::Read => "ai_assistant_read",
-            Self::Change => "ai_assistant_write",
-        }
-    }
-}
+/// The Activity event of a read, recorded before it is made.
+const READ: &str = "ai_assistant_read";
 
-/// The Activity event of a change its route refused, so that Activity tells it from one made.
+/// The Activity event of a change its route refused. A change the route made is recorded by the
+/// route, in its own transaction, under the member and naming the token and the tool.
 const REFUSED_CHANGE: &str = "ai_assistant_write_refused";
 
 /// The error code of a refusal's body, or `invalid_request` when it names none.
@@ -295,7 +288,7 @@ pub async fn serve(
                         ));
                     }
                 };
-                record_call(&mut *tx, &token, Call::Read.event(), tool.name)
+                record_call(&mut *tx, &token, READ, tool.name)
                     .await
                     .map_err(errors::database_unavailable)?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
@@ -344,22 +337,22 @@ pub async fn serve(
             };
             tx.commit().await.map_err(errors::database_unavailable)?;
             let changed = assistant
-                .changing(internal.post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions))
+                .changing(
+                    tool.name,
+                    internal.post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions),
+                )
                 .await?;
-            // Recorded once the route answered, by its outcome. The route recorded a change it
-            // made under the member in its own transaction, so a failure here leaves the change
-            // in Activity, and the assistant is still told what happened.
-            let kind = if changed.status.is_success() {
-                Call::Change.event()
-            } else {
-                REFUSED_CHANGE
-            };
-            if let Err(error) = record_call(&state.pool, &token, kind, tool.name).await {
+            // A refused change made nothing for the route to record: it is recorded here, once
+            // the route answered. A failure leaves only the refusal out of Activity, and the
+            // assistant is still told what happened.
+            if !changed.status.is_success()
+                && let Err(error) =
+                    record_call(&state.pool, &token, REFUSED_CHANGE, tool.name).await
+            {
                 tracing::error!(
                     %error,
                     tool = tool.name,
-                    kind,
-                    "An AI assistant's change could not be recorded under its token"
+                    "An AI assistant's refused change could not be recorded under its token"
                 );
             }
             return Ok(called(&id, answer(changed, Call::Change)));
@@ -477,6 +470,5 @@ mod tests {
         let added = refused(StatusCode::CREATED, r#"{"id":"1"}"#);
         assert_eq!(added["isError"], false);
         assert_eq!(added["content"][0]["text"], r#"{"id":"1"}"#);
-        assert_eq!(Call::Change.event(), "ai_assistant_write");
     }
 }
