@@ -95,6 +95,7 @@ const workActions: readonly WorkAction[] = [
   "send_reminders",
   "start_renewal",
   "complete_training",
+  "complete_task",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -150,6 +151,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "policy_acknowledgement_renewal",
   "training",
   "mention",
+  "ad_hoc_task",
 ];
 const workKinds = allWorkKinds;
 
@@ -686,5 +688,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // A mention names its record as `<kind>:<id>`, or `evidence_request:<control ID>:<request ID>`, and opens its comments.
     case "mention":
       return mentionHref(item.parentId);
+    // A free-form task is done over My work: its peek completes it.
+    case "ad_hoc_task":
+      return workspaceHref("my-work", { peek: workItemKey(item) });
   }
 }

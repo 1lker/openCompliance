@@ -42,6 +42,7 @@ import { views } from "../workspace-nav";
 import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
+import { NotRelevantDialog } from "../my-work/NotRelevantDialog";
 import { CloseDecisionDialog } from "./CloseDecisionDialog";
 import { FixDocumentFact, TaskActor } from "./RemediationFacts";
 import { RemediationHistoryList } from "./RemediationHistoryList";
@@ -339,6 +340,8 @@ export default function RemediationTaskDrawer({
   const [closeDecisionOpen, setCloseDecisionOpen] = useState(false);
   const [closingByDecision, setClosingByDecision] = useState(false);
   const [closeDecisionError, setCloseDecisionError] = useState("");
+  const [notRelevantOpen, setNotRelevantOpen] = useState(false);
+  const [notRelevantError, setNotRelevantError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const requestId = useRef<string | undefined>(undefined);
   const onAccessErrorRef = useRef(onAccessError);
@@ -364,6 +367,8 @@ export default function RemediationTaskDrawer({
     setSendBackError("");
     setCloseDecisionOpen(false);
     setCloseDecisionError("");
+    setNotRelevantOpen(false);
+    setNotRelevantError("");
     setLoaded({ kind: "loading" });
     readRemediationTask(taskId, withRequestTimeout(current.signal)).then((task) => {
       if (!current.signal.aborted) setLoaded({ kind: "ready", task });
@@ -412,6 +417,9 @@ export default function RemediationTaskDrawer({
   const canReplace = byFix && task.status === "fixed" && isAssignee;
   const canCloseByDecision = retrospective && open && !task.fixDocument && access.role === "operator"
     && reachesSection(access, "assignRemediation");
+  // Only sources that close by decision and are not a check may be closed as not relevant.
+  const canMarkNotRelevant = open && !task.fixDocument && reachesSection(access, "verifyRemediation")
+    && (task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request");
   const mayManageFix = byFix && task.status === "fixed" && reachesSection(access, "verifyRemediation");
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const verifies = mayManageFix && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify);
@@ -574,6 +582,48 @@ export default function RemediationTaskDrawer({
     });
   }
 
+  function openNotRelevant() {
+    setError("");
+    setNotRelevantError("");
+    setNotRelevantOpen(true);
+  }
+
+  function closeNotRelevant() {
+    if (closingByDecision) return;
+    setNotRelevantOpen(false);
+    setNotRelevantError("");
+  }
+
+  function submitNotRelevant(justification: string) {
+    if (closingByDecision) return;
+    const current = new AbortController();
+    controller.current = current;
+    setClosingByDecision(true);
+    setNotRelevantError("");
+    closeRemediationTask(access, task.id, justification, withRequestTimeout(current.signal), true).then(() => {
+      setClosingByDecision(false);
+      setNotRelevantOpen(false);
+      onFixed("Task marked not relevant");
+    }, (failure: unknown) => {
+      if (current.signal.aborted) return;
+      setClosingByDecision(false);
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        setNotRelevantOpen(false);
+        onAccessErrorRef.current(failure);
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setNotRelevantOpen(false);
+        setLoaded({ kind: "unavailable" });
+      } else if (failure instanceof ApiError && failure.code === "remediation_self_verification") {
+        setNotRelevantError("This task is yours, so another member with program management decides this.");
+      } else if (failure instanceof ApiError && failure.status === 409) {
+        setNotRelevantOpen(false);
+        load();
+      } else {
+        setNotRelevantError("Could not mark the task not relevant. Try again.");
+      }
+    });
+  }
+
   function startReplace() {
     setError("");
     setFile(null);
@@ -624,6 +674,13 @@ export default function RemediationTaskDrawer({
     <Button label="Send back" variant="secondary" isDisabled={busy} onClick={openSendBack} />
   ) : canReplace ? (
     <Button label="Replace fix" variant="secondary" isDisabled={busy} onClick={startReplace} />
+  ) : takesFix && canMarkNotRelevant ? (
+    <MoreMenu
+      label="More actions for this task"
+      alignment="end"
+      isDisabled={busy || closingByDecision}
+      items={[{ id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant }]}
+    />
   ) : undefined;
 
   const submitAction = showFixForm ? submitFix : verifies ? verify : undefined;
@@ -644,7 +701,11 @@ export default function RemediationTaskDrawer({
         <Facts placement="peek">
           <MetadataListItem label="Status">
             <TightStack>
-              <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
+              <RemediationStatusText
+                status={task.status}
+                closedByDecision={task.closedBy === "decision"}
+                notRelevant={task.closedBy === "not_relevant"}
+              />
               {hint && <Text color="secondary">{hint}</Text>}
             </TightStack>
           </MetadataListItem>
@@ -676,18 +737,19 @@ export default function RemediationTaskDrawer({
             <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
           {/* A task a later run or a decision closed names that closure below, not a verifier of the fix. */}
-          {fixFacts && verified && task.closedBy !== "run" && task.closedBy !== "decision" && (
+          {fixFacts && verified && task.closedBy !== "run" && task.closedBy !== "decision"
+            && task.closedBy !== "not_relevant" && (
             <MetadataListItem label="Verified by">
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>
           )}
-          {verified && task.closedBy === "decision" && (
+          {verified && (task.closedBy === "decision" || task.closedBy === "not_relevant") && (
             <>
               <MetadataListItem label="Closed by">
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
               </MetadataListItem>
               {task.closureNote && (
-                <MetadataListItem label="Closure note">
+                <MetadataListItem label={task.closedBy === "not_relevant" ? "Reason" : "Closure note"}>
                   <WrittenText>{task.closureNote}</WrittenText>
                 </MetadataListItem>
               )}
@@ -770,7 +832,7 @@ export default function RemediationTaskDrawer({
     </OriginScope>
   );
 
-  const peekFooter = (canCloseByDecision || checkLink || connectorLink || findingLink || vendorLink || dsrLink || nonconformityLink || controlReviewLink) ? (
+  const peekFooter = (canCloseByDecision || canMarkNotRelevant || checkLink || connectorLink || findingLink || vendorLink || dsrLink || nonconformityLink || controlReviewLink) ? (
     <OriginScope origin={originLabel}>
       <>
         {canCloseByDecision && (
@@ -790,6 +852,14 @@ export default function RemediationTaskDrawer({
         {!checkLink && dsrLink && <Button label="Open request" variant="secondary" href={dsrLink} />}
         {!checkLink && nonconformityLink && <Button label="Open nonconformity" variant="secondary" href={nonconformityLink} />}
         {!checkLink && controlReviewLink && <Button label="Open control" variant="secondary" href={controlReviewLink} />}
+        {canMarkNotRelevant && (
+          <MoreMenu
+            label="More actions for this task"
+            alignment="end"
+            isDisabled={busy || closingByDecision}
+            items={[{ id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant }]}
+          />
+        )}
       </>
     </OriginScope>
   ) : undefined;
@@ -802,6 +872,18 @@ export default function RemediationTaskDrawer({
         error={closeDecisionError}
         onSubmit={submitCloseDecision}
         onClose={closeCloseDecision}
+      />
+    </OverlayPresence>
+  );
+
+  const notRelevantDialog = (
+    <OverlayPresence value={notRelevantOpen && canMarkNotRelevant}>
+      <NotRelevantDialog
+        taskTitle={task.title}
+        busy={closingByDecision}
+        error={notRelevantError}
+        onSubmit={submitNotRelevant}
+        onClose={closeNotRelevant}
       />
     </OverlayPresence>
   );
@@ -820,6 +902,7 @@ export default function RemediationTaskDrawer({
           {taskBody}
         </PeekPanel>
         {closeDecisionDialog}
+        {notRelevantDialog}
       </>
     );
   }
@@ -852,6 +935,7 @@ export default function RemediationTaskDrawer({
         />
       </OverlayPresence>
       {closeDecisionDialog}
+      {notRelevantDialog}
     </>
   );
 }

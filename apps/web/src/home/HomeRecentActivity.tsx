@@ -204,6 +204,8 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   risk_closed: { withTarget: "closed", withoutTarget: "closed a risk" },
   risk_reopened: { withTarget: "reopened", withoutTarget: "reopened a risk" },
   record_comment_added: { withTarget: "commented on", withoutTarget: "added a comment" },
+  record_comment_edited: { withTarget: "edited a comment on", withoutTarget: "edited a comment" },
+  record_comment_deleted: { withTarget: "deleted a comment on", withoutTarget: "deleted a comment" },
   record_comment_thread_resolved: { withTarget: "resolved a comment thread on", withoutTarget: "resolved a comment thread" },
   record_comment_thread_reopened: { withTarget: "reopened a comment thread on", withoutTarget: "reopened a comment thread" },
   risk_treatment_item_cancelled: {

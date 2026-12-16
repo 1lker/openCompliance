@@ -80,7 +80,7 @@ async function openOneTimeCodeDialog(page: Page): Promise<Locator> {
 
   await page.goto("/members");
   await page.getByRole("button", { name: "Actions for Tess Tester" }).click();
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(dialog).toBeVisible();
   return dialog;

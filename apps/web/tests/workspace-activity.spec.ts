@@ -1306,7 +1306,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   expect(actionTexts.every((text) => text.includes("1Password"))).toBe(true);
   expect(new Set(actionTexts).size).toBe(2);
 
-  await rows.nth(1).locator("td").first().getByRole("link").click();
+  await rows.nth(1).locator("td").first().getByRole("link").first().click();
   await expect(page).toHaveURL(/peek=9007199254741011/);
   const peek = page.getByRole("dialog", { name: /1Password/ });
   await expect(peek).toBeVisible();

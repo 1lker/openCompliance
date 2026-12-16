@@ -46,8 +46,22 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 189] {
+fn writers() -> [Writer; 195] {
     [
+        Writer {
+            name: "edit a comment",
+            method: Method::POST,
+            path: "/api/comments/1/edit",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "body": "Edited text"}),
+            event: Some("record_comment_edited"),
+        },
+        Writer {
+            name: "delete a comment",
+            method: Method::POST,
+            path: "/api/comments/1/delete",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("record_comment_deleted"),
+        },
         Writer {
             name: "save a custom framework draft",
             method: Method::POST,
@@ -949,6 +963,46 @@ fn writers() -> [Writer; 189] {
             path: "/api/assets/1/retire",
             body: |_, _| json!({}),
             event: Some("asset_retired"),
+        },
+        Writer {
+            name: "create a free-form task",
+            method: Method::POST,
+            path: "/api/work-items/ad-hoc",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "ad-hoc-lock-1",
+                    "title": "Policy lock task", "ownerMemberId": member,
+                    "dueOn": "2099-01-10", "repeat": "none",
+                })
+            },
+            event: Some("ad_hoc_task_recorded"),
+        },
+        Writer {
+            name: "edit a free-form task",
+            method: Method::PUT,
+            path: "/api/work-items/ad-hoc/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "expectedVersion": 1,
+                    "title": "Policy lock task", "ownerMemberId": member,
+                    "dueOn": "2099-01-10", "repeat": "none",
+                })
+            },
+            event: Some("ad_hoc_task_recorded"),
+        },
+        Writer {
+            name: "complete a free-form task",
+            method: Method::POST,
+            path: "/api/work-items/ad-hoc/1/complete",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("ad_hoc_task_recorded"),
+        },
+        Writer {
+            name: "mark a free-form task not relevant",
+            method: Method::POST,
+            path: "/api/work-items/ad-hoc/1/not-relevant",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "justification": "Lock test"}),
+            event: Some("work_marked_not_relevant"),
         },
         Writer {
             name: "create a vulnerability",

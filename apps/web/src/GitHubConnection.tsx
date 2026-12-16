@@ -7,6 +7,7 @@ import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
+import { useExampleConnectorHeader } from "./connectors/ExampleConnectorSummary";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -460,7 +461,9 @@ function NotConfiguredView({
   const headingId = useId();
   const createApp = useCreateGitHubApp(scope, onAccessFailure);
   // The example workspace cannot connect a real account (the page says so), so it offers no App to create.
-  const { isExampleWorkspace, settled } = useExampleIdentity({ workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" });
+  const operator = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
+  const { isExampleWorkspace, settled } = useExampleIdentity(operator);
+  const exampleHeader = useExampleConnectorHeader("github", operator);
   const notice = refreshNotice && createApp.notice ? (
     <ContentStack>
       {refreshNotice}
@@ -473,13 +476,15 @@ function NotConfiguredView({
       {...GITHUB_HEADER}
       headingId={headingId}
       actions={settled && !isExampleWorkspace ? createApp.action : undefined}
-      notice={notice}
+      status={exampleHeader.status}
+      notice={notice ?? exampleHeader.notice}
       overlays={createApp.overlays}
     >
       <GitHubNotSetUp
         headingId={headingId}
         consequence="Pull request approvals and repository settings cannot be tested until a GitHub App is connected."
-        access={{ workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" }}
+        access={operator}
+        exampleInHeader
       />
     </Page>
   );

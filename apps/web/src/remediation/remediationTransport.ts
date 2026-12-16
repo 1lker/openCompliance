@@ -59,7 +59,7 @@ export type RemediationTaskRecord = {
   dueReason: string | null;
   overdue: boolean;
   status: "open" | "fixed" | "verified" | "closed_without_proof";
-  closedBy: "run" | "evidence" | "decision" | "effectiveness_review" | "without_proof" | null;
+  closedBy: "run" | "evidence" | "decision" | "not_relevant" | "effectiveness_review" | "without_proof" | null;
   proofCheckId?: string | null;
   proofCheckedAt?: string | null;
   closureNote?: string | null;
@@ -91,7 +91,7 @@ const TASKS_PATH = "/api/remediations";
 const DUE_DATES_PATH = "/api/remediations/due-dates";
 const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low"];
 const HISTORY_KINDS: readonly TaskHistoryKind[] = ["assigned", "fixed", "returned", "verified", "closed_without_proof"];
-const CLOSURES = ["run", "evidence", "decision", "effectiveness_review", "without_proof"] as const;
+const CLOSURES = ["run", "evidence", "decision", "not_relevant", "effectiveness_review", "without_proof"] as const;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -502,6 +502,7 @@ export async function closeRemediationTask(
   taskId: string,
   note: string,
   signal?: AbortSignal,
+  notRelevant = false,
 ): Promise<RemediationTaskRecord> {
   const payload = await parseJson(await fetch(taskPath(taskId, "close"), {
     method: "POST",
@@ -509,7 +510,12 @@ export async function closeRemediationTask(
     credentials: "same-origin",
     mode: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, note }),
+    body: JSON.stringify({
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      note,
+      ...(notRelevant ? { notRelevant: true } : {}),
+    }),
     signal,
   }));
   return decodeRemediationTask(payload, taskId);

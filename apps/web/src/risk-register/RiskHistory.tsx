@@ -74,18 +74,18 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
   {
     key: "inherentRating",
     label: "Inherent rating",
-    read: (risk) => formatRatingPair(risk.likelihood, risk.impact),
+    read: (risk) => formatRatingPair(risk),
     show: (risk) => {
-      const pair = formatRatingPair(risk.likelihood, risk.impact);
+      const pair = formatRatingPair(risk);
       return pair ? <Text>{pair}</Text> : <Absent />;
     },
   },
   {
     key: "residualRating",
     label: "Residual rating",
-    read: (risk) => formatRatingPair(risk.residualLikelihood, risk.residualImpact),
+    read: (risk) => formatRatingPair(risk, "residual"),
     show: (risk) => {
-      const pair = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
+      const pair = formatRatingPair(risk, "residual");
       return pair ? <Text>{pair}</Text> : <Absent />;
     },
   },

@@ -118,7 +118,7 @@ fn add_body(workspace: &str, actor: &str, member: &str, role: &str) -> Value {
 fn add_body_as(workspace: &str, actor: &str, member: &str, role: &str, request: &str) -> Value {
     json!({
         "workspaceId": workspace, "memberId": actor, "newMemberId": member,
-        "displayName": format!("Person {member}"), "contactEmail": "person@example.test", "role": role,
+        "displayName": format!("Person {member}"), "contactEmail": format!("{member}@example.test"), "role": role,
         "requestId": request,
     })
 }
@@ -1052,7 +1052,30 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
     assert_eq!(status, StatusCode::OK, "{first_ada}");
     assert_eq!(first_ada["member"]["memberId"], "ada-lovelace-ops");
 
-    // 2. A second add with the same email local part gets the next free numeric suffix.
+    // 2. The same address again, in any letter case, is refused: that person is already a member
+    //    and has an invitation waiting.
+    let again = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Ada Again",
+            "contactEmail": "ada.lovelace+OPS@example.test",
+            "role": "tester",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(
+        again,
+        (StatusCode::CONFLICT, json!({ "error": "member_exists" }))
+    );
+
+    //    A second add with the same email local part at another domain gets the next free
+    //    numeric suffix.
     let (status, second_ada) = call(
         &app,
         "POST",
@@ -1062,7 +1085,7 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
             "workspaceId": workspace,
             "memberId": "owner",
             "displayName": "Ada Two",
-            "contactEmail": "Ada.Lovelace+ops@example.test",
+            "contactEmail": "Ada.Lovelace+ops@other.example",
             "role": "tester",
             "requestId": fresh_request_id(),
         })),
