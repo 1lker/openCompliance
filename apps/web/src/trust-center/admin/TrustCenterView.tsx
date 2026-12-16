@@ -586,6 +586,7 @@ export default function TrustCenterView({
   }
 
   const { overview } = vm;
+  const accessDays = overview.settings.accessDays ?? 30;
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
   const publicSummary = overview.settings.summary?.trim() || null;
@@ -681,7 +682,7 @@ export default function TrustCenterView({
           <MetadataListItem label={tc("page.title")}>
             <CopyInline
               value={fullPublicUrl}
-              label="link"
+              label={tc("page.link")}
               announce={tc("feedback.copied")}
               onCopyFailed={() => toast.failed(tc("feedback.failed"))}
             >
@@ -1135,7 +1136,7 @@ export default function TrustCenterView({
                 )}
               </MetadataListItem>
               <MetadataListItem label={tc("access.links")}>
-                <Text>{tc("access.defaultDays", { count: overview.settings.accessDays ?? 30, number: formatCount(overview.settings.accessDays ?? 30) })}</Text>
+                <Text>{tc("access.defaultDays", { count: accessDays, number: formatCount(accessDays) })}</Text>
               </MetadataListItem>
               <MetadataListItem label={tc("access.auto")}>
                 {overview.settings.autoApproveDomains.length > 0 ? (

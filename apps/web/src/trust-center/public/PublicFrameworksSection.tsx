@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
@@ -33,7 +33,7 @@ export function PublicFrameworksSection({ frameworks }: { frameworks: readonly P
                         <bdi>{framework.certificate.title}</bdi>
                       </Link>
                     ) : (
-                      <><bdi>{framework.certificate.title}</bdi>{t("visitor.onRequest")}</>
+                      <Trans t={t} i18nKey="visitor.onRequest" components={{ title: <bdi>{framework.certificate.title}</bdi> }} />
                     )}
                   </InlineFact>
                 )}

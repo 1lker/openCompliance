@@ -16,13 +16,13 @@
   "done": "Tamam",
   "requests": {
     "titles": "Talep edilen belgeler: {{titles}}",
-    "automatic": "Şu alan adı için otomatik olarak onaylandı",
-    "exempt": "Şu adres veya alan adı sözleşmeden muaf tutuldu",
+    "automatic": "<value/> alan adı için otomatik olarak onaylandı",
+    "exempt": "<value/> için sözleşme istenmedi",
     "accepted": "Sözleşme kabul edildi",
     "pending": "Sözleşme henüz kabul edilmedi",
     "download": "{{name}} tarafından imzalanan sözleşmeyi indir",
     "signed": "İmzalı sözleşme",
-    "last": ", son indirme",
+    "last": ", son indirme tarihi",
     "title": "Erişim talepleri",
     "waiting_one": "{{number}} talep bekliyor",
     "waiting_other": "{{number}} talep bekliyor",
@@ -163,7 +163,7 @@
     "empty": "Etkin çerçeve yok",
     "activate": "Herkese açık Güven Merkezi’nde listelemek için bir çerçeveyi etkinleştirin.",
     "active": "Etkin çerçeveler",
-    "compliant": "Uyumlu",
+    "compliant": "Uyum beyan edildi",
     "in_progress": "Devam ediyor"
   },
   "document": {
@@ -221,7 +221,8 @@
     "summary": "Özet",
     "empty": "Özet girilmedi",
     "look": "Görünüm",
-    "default": "Varsayılan sekme simgesi"
+    "default": "Varsayılan sekme simgesi",
+    "link": "bağlantı"
   },
   "publish": {
     "permission": "Çalışma alanındaki yetkileriniz Kanıtlar bölümündeki belgeleri okumanıza izin vermiyor.",
@@ -318,11 +319,11 @@
     "role": "Veri işleme rolü",
     "status": "Durum",
     "show": "Alt işleyenleri göster",
-    "list": "Tedarikçiler bölümündeki aktif alt işleyenleri herkese açık sayfada listeleyin.",
+    "list": "Tedarikçiler bölümünde kullanımda olan alt işleyenleri herkese açık sayfada listeleyin.",
     "register": "Alt işleyen listesi",
-    "empty": "Aktif alt işleyen yok",
-    "public": "Bir tedarikçiyi herkese açık Güven Merkezi’nde listelemek için aktif bir tedarikçiyi alt işleyen olarak işaretleyin.",
-    "here": "Burada listelemek için aktif bir tedarikçiyi alt işleyen olarak işaretleyin.",
+    "empty": "Kullanımda olan alt işleyen yok",
+    "public": "Herkese açık Güven Merkezi’nde listelemek için kullanımdaki bir tedarikçiyi alt işleyen olarak işaretleyin.",
+    "here": "Burada listelemek için kullanımdaki bir tedarikçiyi alt işleyen olarak işaretleyin.",
     "open": "Tedarikçiler bölümünü aç",
     "title": "Alt işleyenler"
   },
@@ -386,7 +387,7 @@
     "title": "Görünürlük",
     "public": "Herkese açık Güven Merkezi",
     "hidden": "Sayfa gizlendiğinde özel bağlantılar süreleri dolana veya iptal edilene kadar çalışır.",
-    "index": "Arama motorlarının dizine eklemesi",
+    "index": "Arama motoru dizinleri",
     "indexHint": "Sayfa görünür olduğunda ve herkese açık içerik barındırdığında arama motorlarının sayfayı listelemesine izin verin.",
     "frameworks": "Çerçeveleri göster",
     "frameworksHint": "Etkin çerçeveleri ve durumlarını herkese açık sayfada listeleyin."
@@ -474,7 +475,7 @@
     "ask": "Talep et",
     "requestDocument": "{{title}} belgesine erişim talep et",
     "standards": "Bu kuruluşun kontrollerini takip ederken esas aldığı standartlar.",
-    "onRequest": ", talep üzerine paylaşılır",
+    "onRequest": "<title/>, talep üzerine paylaşılır",
     "vendors": "Bu kuruluş adına veri işleyen tedarikçiler.",
     "updated": "Son güncelleme",
     "name": "Adınızı girin.",

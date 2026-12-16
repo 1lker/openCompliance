@@ -1,5 +1,5 @@
 import { formatCount } from "../../ui/format";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -24,10 +24,14 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (
         <InlineFacts>
           {request.autoApprovedDomain && (
-            <InlineFact>{t("requests.automatic")} <bdi>{request.autoApprovedDomain}</bdi></InlineFact>
+            <InlineFact>
+              <Trans t={t} i18nKey="requests.automatic" components={{ value: <bdi>{request.autoApprovedDomain}</bdi> }} />
+            </InlineFact>
           )}
           {request.ndaExemptMatch && (
-            <InlineFact>{t("requests.exempt")} <bdi>{request.ndaExemptMatch}</bdi></InlineFact>
+            <InlineFact>
+              <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />
+            </InlineFact>
           )}
           {request.ndaVersion !== null && (
             <InlineFact>

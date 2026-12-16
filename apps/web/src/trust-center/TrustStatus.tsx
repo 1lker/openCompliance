@@ -13,7 +13,8 @@ export function TrustStatus<K extends TrustKind>({ kind, state, detail }: {
 }) {
   const { t } = useTranslation("trust-center");
   const entry = lifecycleEntry(kind, state);
-  const label = t(`status.${kind}.${state}`);
+  const key: string = `status.${kind}.${state}`;
+  const label = t(key);
   return entry.form === "plain"
     ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} />
     : <StatusMark form={entry.form} label={label} detail={detail} />;

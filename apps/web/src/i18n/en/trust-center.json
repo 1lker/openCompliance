@@ -16,8 +16,8 @@
   "done": "Done",
   "requests": {
     "titles": "Asked for {{titles}}",
-    "automatic": "Approved on arrival for",
-    "exempt": "Agreement skipped for",
+    "automatic": "Approved on arrival for <value/>",
+    "exempt": "Agreement skipped for <value/>",
     "accepted": "Agreement accepted",
     "pending": "Agreement not accepted yet",
     "download": "Download the agreement {{name}} signed",
@@ -221,7 +221,8 @@
     "summary": "Summary",
     "empty": "No summary set",
     "look": "Look",
-    "default": "default favicon"
+    "default": "default favicon",
+    "link": "link"
   },
   "publish": {
     "permission": "Your workspace capabilities do not include reading Evidence documents.",
@@ -474,7 +475,7 @@
     "ask": "Request",
     "requestDocument": "Request access to {{title}}",
     "standards": "The standards this organization tracks its controls against.",
-    "onRequest": ", shared on request",
+    "onRequest": "<title/>, shared on request",
     "vendors": "Vendors that process data on this organization's behalf.",
     "updated": "Last updated",
     "name": "Enter your name.",
