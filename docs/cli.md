@@ -10,7 +10,7 @@ Create a **new** token in **Settings → API tokens** and select only the scopes
 | `create-evidence` | `create_evidence` | `POST /api/v1/evidence` |
 | `upload` | `upload_evidence` for the target | `POST /api/v1/controls/{id}/files` or `POST /api/v1/evidence-requests/{id}/files` |
 | `run` | `run_connector_check` | `POST /api/v1/connector-runs` with `{"connector":"github"}` |
-| `export` | `export_audit_handoff` | `POST /api/v1/audit-handoffs` with `{"engagementId":"7"}` |
+| `export` | `export_audit_handoff` | `POST /api/v1/audit-handoffs` with `{"engagementId":"d71a3302-e213-489c-af6d-4260d53f401a"}` |
 
 Each request checks the creator’s current membership, administration rights and the permissions of the underlying operation. Manual evidence requires contribution access to the control. Export requires program management and access to the engagement. Activity identifies the token that requested the operation. Include reads to see record requests. A request entry alone does not indicate success.
 
@@ -59,7 +59,7 @@ The client hashes the actual bytes. The [upload rules](api.md#evidence-files-upl
 
 ```sh
 oc --json run github
-oc --json export 7 handoff.zip
+oc --json export "$engagement_uuid" handoff.zip
 ```
 
 Choose a configured GitHub, AWS, Azure or Slack connection using `github`, `aws`, `azure` or `slack`. Acknowledgement means the run was requested. Read check outcomes separately with `read_records`.

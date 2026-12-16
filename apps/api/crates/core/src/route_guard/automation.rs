@@ -136,6 +136,8 @@ pub async fn records(
                 .map_err(|_| errors::invalid())?
                 .push(&id);
             url.path().to_owned()
+        } else if base == "/audit-engagements" {
+            format!("{base}/{}", engagement_id(&id)?)
         } else {
             let id = positive(&id)?;
             if base == "/controls" {
@@ -178,6 +180,16 @@ pub async fn records(
     }
     .send(Scope::ReadRecords, path, None)
     .await
+}
+
+// Engagements use UUIDs. Exclude static sibling routes such as /reviewers.
+fn engagement_id(value: &str) -> Result<&str, AppError> {
+    let valid = value.len() == 36
+        && value.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        });
+    valid.then_some(value).ok_or_else(errors::invalid)
 }
 
 fn positive(value: &str) -> Result<i64, AppError> {
@@ -303,7 +315,7 @@ pub async fn handoff(
     headers: HeaderMap,
     Json(input): Json<TokenHandoff>,
 ) -> Result<Response, AppError> {
-    let id = positive(&input.engagement_id)?;
+    let id = engagement_id(&input.engagement_id)?;
     Call {
         state,
         internal,

@@ -1269,6 +1269,25 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     .await;
     assert_eq!(hidden.status, StatusCode::NOT_FOUND);
     assert_eq!(hidden.text, missing.text);
+    let audit_id = "d71a3302-e213-489c-af6d-4260d53f401a";
+    let hidden = send(
+        &app,
+        Method::POST,
+        routes[3].2,
+        Credentials::Token(&values[3]),
+        Some(json!({"engagementId": audit_id})),
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{}", hidden.text);
+    let sibling = send(
+        &app,
+        Method::GET,
+        "/api/v1/records?kind=audits&id=reviewers",
+        read,
+        None,
+    )
+    .await;
+    assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
     // Keep administration but remove program management. Exports must stop immediately.
     sqlx::query(
         "WITH added AS (
