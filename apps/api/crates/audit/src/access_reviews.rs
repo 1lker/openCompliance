@@ -107,6 +107,7 @@ pub struct AccessReview {
     pub revoked_count: i64,
     /// Revoked accounts whose removal is not recorded yet.
     pub open_removal_count: i64,
+    pub open_change_count: i64,
     /// Still in review after its due date (UTC).
     pub overdue: bool,
 }
@@ -151,6 +152,11 @@ pub struct AccessReviewAccount {
     /// The day the access was removed in the system.
     #[schema(required = true)]
     pub removed_on: Option<NaiveDate>,
+    pub changed_on: Option<NaiveDate>,
+    pub change_reference: Option<String>,
+    #[sqlx(json(nullable))]
+    pub change_recorded_by: Option<PersonRef>,
+    pub change_recorded_at: Option<DateTime<Utc>>,
     /// The ticket or change that removed it.
     #[schema(required = true)]
     pub removal_reference: Option<String>,
@@ -168,6 +174,7 @@ impl NamesPeople for AccessReviewAccount {
         self.decided_by
             .iter_mut()
             .chain(self.removal_recorded_by.iter_mut())
+            .chain(self.change_recorded_by.iter_mut())
             .collect()
     }
 }
@@ -265,10 +272,31 @@ pub struct RecordAccessRemoval {
     pub reference: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordAccessChange {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub account_id: String,
+    pub changed_on: NaiveDate,
+    pub reference: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExportAccessReview {
+    pub workspace_id: String,
+    pub member_id: String,
+}
+
 /// Signs a review off.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SignOffAccessReview {
+    /// The independent signer's explicit second decision for each unlinked account kept.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub confirmed_keep_ids: Vec<String>,
     pub workspace_id: String,
     pub member_id: String,
 }
@@ -292,6 +320,7 @@ const REVIEW_SELECT: &str = concat!(
             counts.decided AS decided_count,
             counts.revoked AS revoked_count,
             counts.open_removals AS open_removal_count,
+            counts.open_changes AS open_change_count,
             (review.signed_off_at IS NULL
              AND review.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date) AS overdue
      FROM access_reviews review
@@ -300,7 +329,9 @@ const REVIEW_SELECT: &str = concat!(
                 count(*) FILTER (WHERE account.decision IS NOT NULL) AS decided,
                 count(*) FILTER (WHERE account.decision = 'revoke') AS revoked,
                 count(*) FILTER (WHERE account.decision = 'revoke'
-                                   AND account.removed_on IS NULL) AS open_removals
+                                   AND account.removed_on IS NULL) AS open_removals,
+                count(*) FILTER (WHERE account.decision = 'change'
+                                   AND account.changed_on IS NULL) AS open_changes
          FROM access_review_accounts account
          WHERE (account.workspace_id, account.review_id) = (review.workspace_id, review.id)
      ) counts
@@ -333,7 +364,13 @@ const ACCOUNT_SELECT: &str = concat!(
     ),
     " AS removal_recorded_by,
             account.removal_recorded_at,
-            account.member_id IS NOT DISTINCT FROM $3 AS own
+            account.changed_on, account.change_reference, account.change_recorded_at, ",
+    person_sql!(
+        "account.workspace_id",
+        "account.change_recorded_by_member_id"
+    ),
+    " AS change_recorded_by,
+            (account.member_id IS NOT DISTINCT FROM $3 OR $3 = ANY(account.linked_members)) AS own
      FROM access_review_accounts account
      WHERE account.workspace_id = $1 AND account.review_id = $2
      ORDER BY account.id"
@@ -565,7 +602,9 @@ async fn lock_open_review(
 
 #[derive(FromRow)]
 struct LockedAccount {
-    member_id: Option<String>,
+    own: bool,
+    changed_on: Option<NaiveDate>,
+    change_reference: Option<String>,
     decision: Option<AccessDecision>,
     removed_on: Option<NaiveDate>,
     removal_reference: Option<String>,
@@ -578,7 +617,8 @@ async fn lock_account(
     account: i64,
 ) -> Result<LockedAccount, AppError> {
     sqlx::query_as::<_, LockedAccount>(
-        "SELECT member_id, decision, removed_on, removal_reference
+        "SELECT (member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(linked_members)) AS own,
+                decision, removed_on, removal_reference, changed_on, change_reference
          FROM access_review_accounts
          WHERE workspace_id = $1 AND review_id = $2 AND id = $3
          FOR UPDATE",
@@ -586,6 +626,7 @@ async fn lock_account(
     .bind(&member.workspace_id)
     .bind(review)
     .bind(account)
+    .bind(&member.member_id)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -773,6 +814,80 @@ async fn require_collection(db: &mut PgConnection) -> Result<(), AppError> {
     Ok(())
 }
 
+async fn replay_start(
+    db: &mut PgConnection,
+    member: &Member,
+    valid: &ValidStart,
+) -> Result<Option<AccessReviewDetail>, AppError> {
+    // Serialize only the database phase. The first lock is released before any provider read.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+            jsonb_build_array('access-review-start'::text,$1::text,$2::text,$3::text)::text,0))",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&valid.request_id)
+    .execute(&mut *db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let earlier = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            AccessReviewSource,
+            Option<String>,
+            NaiveDate,
+            String,
+        ),
+    >(
+        "SELECT id, system_name, source, source_note, due_on, reviewer_member_id
+         FROM access_reviews
+         WHERE workspace_id = $1 AND started_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&valid.request_id)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some((id, system_name, source, source_note, due_on, reviewer)) = earlier {
+        if (system_name, source, source_note, due_on, reviewer)
+            != (
+                valid.system_name.clone(),
+                valid.source,
+                valid.source_note.clone(),
+                valid.due_on,
+                valid.reviewer_member_id.clone(),
+            )
+        {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        // A workspace members review froze whoever was a member then; a pasted list is the body's.
+        if matches!(
+            source,
+            AccessReviewSource::PastedList | AccessReviewSource::Csv
+        ) {
+            let frozen = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+                "SELECT account, display_name, role
+                 FROM access_review_accounts
+                 WHERE workspace_id = $1 AND review_id = $2
+                 ORDER BY id",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .fetch_all(&mut *db)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if frozen != valid.accounts {
+                return Err(errors::conflict(ErrorCode::RequestIdReused));
+            }
+        }
+        return read_detail(db, member, id).await.map(Some);
+    }
+    Ok(None)
+}
+
 #[utoipa::path(
     post,
     path = "/api/access-reviews",
@@ -803,61 +918,7 @@ pub async fn start(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let valid = input.validate(&member)?;
 
-    let earlier = sqlx::query_as::<
-        _,
-        (
-            i64,
-            String,
-            AccessReviewSource,
-            Option<String>,
-            NaiveDate,
-            String,
-        ),
-    >(
-        "SELECT id, system_name, source, source_note, due_on, reviewer_member_id
-         FROM access_reviews
-         WHERE workspace_id = $1 AND started_by_member_id = $2 AND request_id = $3",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(&valid.request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if let Some((id, system_name, source, source_note, due_on, reviewer)) = earlier {
-        if (system_name, source, source_note, due_on, reviewer)
-            != (
-                valid.system_name,
-                valid.source,
-                valid.source_note,
-                valid.due_on,
-                valid.reviewer_member_id,
-            )
-        {
-            return Err(errors::conflict(ErrorCode::RequestIdReused));
-        }
-        // A workspace members review froze whoever was a member then; a pasted list is the body's.
-        if matches!(
-            source,
-            AccessReviewSource::PastedList | AccessReviewSource::Csv
-        ) {
-            let frozen = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
-                "SELECT account, display_name, role
-                 FROM access_review_accounts
-                 WHERE workspace_id = $1 AND review_id = $2
-                 ORDER BY id",
-            )
-            .bind(&member.workspace_id)
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-            if frozen != valid.accounts {
-                return Err(errors::conflict(ErrorCode::RequestIdReused));
-            }
-        }
-        let detail = read_detail(&mut tx, &member, id).await?;
-        tx.commit().await.map_err(errors::database_unavailable)?;
+    if let Some(detail) = replay_start(&mut tx, &member, &valid).await? {
         return Ok(Json(detail).into_response());
     }
 
@@ -881,6 +942,9 @@ pub async fn start(
             .map_err(errors::database_unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
         require_collection(&mut tx).await?;
+        if let Some(detail) = replay_start(&mut tx, &member, &valid).await? {
+            return Ok(Json(detail).into_response());
+        }
         for read in &reads {
             read.check(&mut tx, &member.workspace_id, &mut failed)
                 .await?;
@@ -1082,10 +1146,10 @@ pub async fn decide(
     }
     lock_open_review(&mut tx, &member, id).await?;
     let account = lock_account(&mut tx, &member, id, account_id).await?;
-    if account.member_id.as_deref() == Some(member.member_id.as_str()) {
+    if account.own {
         return Err(errors::forbidden(ErrorCode::AccessReviewOwnAccount));
     }
-    if account.removed_on.is_some() {
+    if account.removed_on.is_some() || account.changed_on.is_some() {
         return Err(errors::conflict(ErrorCode::AccessReviewRemovalRecorded));
     }
     sqlx::query(
@@ -1130,25 +1194,83 @@ pub async fn record_removal(
     headers: HeaderMap,
     payload: Result<Json<RecordAccessRemoval>, JsonRejection>,
 ) -> Result<Json<AccessReviewDetail>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let id = validation::positive_id(&id)?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
-    let account_id = validation::positive_id(&input.account_id)?;
+    complete_action(
+        tx,
+        member,
+        id,
+        &input.account_id,
+        input.removed_on,
+        &input.reference,
+        AccessDecision::Revoke,
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/access-reviews/{id}/changes", operation_id = "recordAccessChange",
+    params(("id" = String, Path, description = "Access review ID")),
+    request_body = RecordAccessChange,
+    responses(
+        (status = 200, description = "Change completed", body = AccessReviewDetail),
+        (status = 400, description = "Invalid completion date or reference", body = ApiError),
+        (status = 403, description = "Cannot confirm own account", body = ApiError),
+        (status = 404, description = "Review or account unavailable", body = ApiError),
+        (status = 409, description = "Review or decision changed", body = ApiError)
+    )
+)]
+pub async fn record_change(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RecordAccessChange>, JsonRejection>,
+) -> Result<Json<AccessReviewDetail>, AppError> {
+    let (tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    complete_action(
+        tx,
+        member,
+        id,
+        &input.account_id,
+        input.changed_on,
+        &input.reference,
+        AccessDecision::Change,
+    )
+    .await
+}
+
+async fn complete_action(
+    mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+    member: Member,
+    id: i64,
+    account_id: &str,
+    completed_on: NaiveDate,
+    reference: &str,
+    expected: AccessDecision,
+) -> Result<Json<AccessReviewDetail>, AppError> {
+    let account_id = validation::positive_id(account_id)?;
     let reference =
-        validation::single_line_text(&input.reference, TITLE_MAX).ok_or_else(errors::invalid)?;
+        validation::single_line_text(reference, TITLE_MAX).ok_or_else(errors::invalid)?;
     lock_open_review(&mut tx, &member, id).await?;
     let account = lock_account(&mut tx, &member, id, account_id).await?;
-    if account.member_id.as_deref() == Some(member.member_id.as_str()) {
+    if account.own {
         return Err(errors::forbidden(ErrorCode::AccessReviewOwnAccount));
     }
-    if account.decision != Some(AccessDecision::Revoke) {
+    if account.decision != Some(expected) {
         return Err(errors::conflict(ErrorCode::AccessReviewAccountNotRevoked));
     }
-    if let Some(removed_on) = account.removed_on {
-        if removed_on == input.removed_on
-            && account.removal_reference.as_deref() == Some(reference.as_str())
-        {
+    let (date, recorded) = if expected == AccessDecision::Change {
+        (account.changed_on, account.change_reference)
+    } else {
+        (account.removed_on, account.removal_reference)
+    };
+    if let Some(removed_on) = date {
+        if removed_on == completed_on && recorded.as_deref() == Some(reference.as_str()) {
             let detail = read_detail(&mut tx, &member, id).await?;
             tx.commit().await.map_err(errors::database_unavailable)?;
             return Ok(Json(detail));
@@ -1162,28 +1284,34 @@ pub async fn record_removal(
     )
     .bind(&member.workspace_id)
     .bind(id)
-    .bind(input.removed_on)
+    .bind(completed_on)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     if !within {
         return Err(errors::invalid());
     }
-    sqlx::query(
+    let update = if expected == AccessDecision::Change {
+        "UPDATE access_review_accounts
+         SET changed_on = $4, change_reference = $5, change_recorded_by_member_id = $6,
+             change_recorded_at = statement_timestamp()
+         WHERE workspace_id = $1 AND review_id = $2 AND id = $3"
+    } else {
         "UPDATE access_review_accounts
          SET removed_on = $4, removal_reference = $5, removal_recorded_by_member_id = $6,
              removal_recorded_at = statement_timestamp()
-         WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(account_id)
-    .bind(input.removed_on)
-    .bind(&reference)
-    .bind(&member.member_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_input)?;
+         WHERE workspace_id = $1 AND review_id = $2 AND id = $3"
+    };
+    sqlx::query(update)
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(account_id)
+        .bind(completed_on)
+        .bind(&reference)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
@@ -1235,14 +1363,25 @@ pub async fn sign_off(
     let outstanding: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_review_accounts
          WHERE workspace_id = $1 AND review_id = $2
-           AND (decision IS NULL OR (decision = 'revoke' AND removed_on IS NULL))",
+           AND (decision IS NULL OR (decision = 'revoke' AND removed_on IS NULL)
+                OR (decision = 'change' AND changed_on IS NULL))",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if outstanding > 0 {
+    let unlinked = sqlx::query_scalar::<_, String>(
+        "SELECT id::text FROM access_review_accounts
+         WHERE workspace_id=$1 AND review_id=$2 AND provider IS NOT NULL
+           AND member_id IS NULL AND decision='keep' ORDER BY id",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if outstanding > 0 || input.confirmed_keep_ids != unlinked {
         return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
     }
     sqlx::query(
@@ -1257,6 +1396,44 @@ pub async fn sign_off(
     .await
     .map_err(errors::database_input)?;
     let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(detail))
+}
+
+#[utoipa::path(
+    post, path = "/api/access-reviews/{id}/export", operation_id = "exportAccessReview",
+    params(("id" = String, Path, description = "Access review ID")),
+    request_body = ExportAccessReview,
+    responses(
+        (status = 200, description = "Signed review and its decisions", body = AccessReviewDetail),
+        (status = 404, description = "Review unavailable", body = ApiError),
+        (status = 409, description = "The review is not signed off", body = ApiError)
+    )
+)]
+pub async fn export(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ExportAccessReview>, JsonRejection>,
+) -> Result<Json<AccessReviewDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let id = validation::positive_id(&id)?;
+    let detail = read_detail(&mut tx, &member, id).await?;
+    if detail.review.signed_off_at.is_none() {
+        return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
+    }
+    sqlx::query(
+        "INSERT INTO access_events(workspace_id,member_id,kind,access_review_id)
+                 VALUES ($1,$2,'evidence_exported',$3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

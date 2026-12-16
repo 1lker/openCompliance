@@ -32,6 +32,8 @@ use open_compliance_github_client::{github_approval, github_transport};
 /// The subset of directory data that may be frozen for a review. Never retain raw responses.
 #[derive(Default, serde::Serialize)]
 pub struct ReviewIdentity {
+    /// Provider subject used only to match workspace identities, never exported.
+    pub subject: Option<String>,
     pub account: String,
     pub display_name: Option<String>,
     pub email: Option<String>,

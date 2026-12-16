@@ -34,8 +34,18 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/access-reviews/{id}/changes",
+            route_guard::post(Members(ANY_INTERNAL_MEMBER), access_reviews::record_change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/access-reviews/{id}/export",
+            route_guard::post(Members(ANY_INTERNAL_MEMBER), access_reviews::export)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/access-reviews/{id}/sign-off",
             route_guard::post(Members(MANAGE_PROGRAM), access_reviews::sign_off)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
 }

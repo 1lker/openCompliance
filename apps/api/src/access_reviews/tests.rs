@@ -1047,3 +1047,121 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["accounts"], detail["accounts"]);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connected_identities_cannot_decide_or_complete_their_own_access() {
+    use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+    use open_compliance_github::github_tests::linked_people;
+    let mut f = fixture().await;
+    let (connection, server) = crate::github_tests::tests::review_connection(&f.workspace).await;
+    f.app = crate::app(
+        AppState {
+            pool: f.pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: Some(std::sync::Arc::new(connection)),
+        },
+        Path::new("unused"),
+    );
+    let mut tx = f.pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &f.workspace,
+        linked_people::PARAMETERS.rule_id,
+        &linked_people::ACCOUNT_LINKS,
+        Change::Operator {
+            value: SettingValue::Names {
+                names: vec!["priya-shah:dana@example.com".to_owned()],
+            },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO oidc_identities(workspace_id,issuer,subject,member_id)
+                 VALUES ($1,'https://login.example.test','2','dana')",
+    )
+    .bind(&f.workspace)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let input = json!({"source":"connected","providers":["github"]});
+    let (a, b) = tokio::join!(
+        f.start("identity", input.clone()),
+        f.start("identity", input.clone())
+    );
+    server.abort();
+    let ((created, detail), (repeated, replay)) = if a.0 == StatusCode::CREATED {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    assert_eq!(created, StatusCode::CREATED, "{detail}");
+    assert_eq!(repeated, StatusCode::OK, "{replay}");
+    assert_eq!(detail["review"]["id"], replay["review"]["id"]);
+    let review = detail["review"]["id"].as_str().unwrap();
+    let today = f.today().await;
+    let mut unlinked = Vec::new();
+    for row in detail["accounts"].as_array().unwrap() {
+        let account = row["id"].as_str().unwrap();
+        let (status, body) = f
+            .decide(&f.dana, "dana", review, account, "keep", None)
+            .await;
+        if matches!(row["account"].as_str(), Some("priya-shah" | "tomas-berg")) {
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"], "access_review_own_account");
+            let (status, body) = f
+                .decide(
+                    &f.priya,
+                    "priya",
+                    review,
+                    account,
+                    "change",
+                    Some("Limit access"),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        } else {
+            assert_eq!(status, StatusCode::OK, "{body}");
+            unlinked.push(account);
+        }
+    }
+    let lena = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "lena",
+        "Lena",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let sign = json!({"workspaceId":f.workspace,"memberId":"lena","confirmedKeepIds":unlinked});
+    let path = format!("{REVIEWS}/{review}/sign-off");
+    assert_eq!(
+        call(&f.app, &path, Some(&lena), Some(sign.clone())).await.0,
+        StatusCode::CONFLICT
+    );
+    for login in ["priya-shah", "tomas-berg"] {
+        for (actor, cookie, expected) in [
+            ("dana", &f.dana, StatusCode::FORBIDDEN),
+            ("priya", &f.priya, StatusCode::OK),
+        ] {
+            let (status,body)=call(&f.app,&format!("{REVIEWS}/{review}/changes"),Some(cookie),Some(json!({
+                "workspaceId":f.workspace,"memberId":actor,"accountId":account_id(&detail,login),
+                "changedOn":today,"reference":"CHG-42"
+            }))).await;
+            assert_eq!(status, expected, "{body}");
+        }
+    }
+    assert_eq!(
+        f.sign_off(&lena, "lena", review).await.0,
+        StatusCode::CONFLICT
+    );
+    let (status, body) = call(&f.app, &path, Some(&lena), Some(sign)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

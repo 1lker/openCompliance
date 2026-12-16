@@ -46,8 +46,21 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 213] {
+fn start_review(workspace: &str, member: &str) -> Value {
+    json!({"workspaceId": workspace, "memberId": member, "requestId": "review-lock",
+           "systemName": "GitHub", "reviewerMemberId": member, "dueOn": "2027-03-01",
+           "source": "connected", "providers": ["github"]})
+}
+
+fn writers() -> [Writer; 214] {
     [
+        Writer {
+            name: "start an access review",
+            method: Method::POST,
+            path: "/api/access-reviews",
+            body: start_review,
+            event: None,
+        },
         Writer {
             name: "add a comment",
             method: Method::POST,
@@ -2222,8 +2235,15 @@ struct HeldWriter {
     reads_github_settings: bool,
 }
 
-fn held_writers() -> [HeldWriter; 5] {
+fn held_writers() -> [HeldWriter; 6] {
     [
+        HeldWriter {
+            name: "freeze connected access review accounts after collection",
+            path: "/api/access-reviews",
+            body: start_review,
+            table: "access_review_accounts",
+            reads_github_settings: true,
+        },
         HeldWriter {
             name: "add a vendor",
             path: "/api/vendors",

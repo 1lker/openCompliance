@@ -1032,6 +1032,7 @@ pub async fn review_accounts(
         users
             .into_iter()
             .map(|u| open_compliance_connectors::ReviewIdentity {
+                subject: None,
                 account: u.user_id,
                 display_name: u.name.and_then(|n| n.full_name),
                 email: u.primary_email,

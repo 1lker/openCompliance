@@ -834,7 +834,7 @@ fn kind(principal: &Value) -> PrincipalKind {
 
 /// An object ID Microsoft Graph returned, in lowercase; None when it is not a GUID, so it never
 /// shapes a request path.
-fn object_id(value: &Value, key: &str) -> Option<String> {
+pub(super) fn object_id(value: &Value, key: &str) -> Option<String> {
     text(value, key)
         .map(|id| id.to_ascii_lowercase())
         .filter(|id| valid_guid(id))

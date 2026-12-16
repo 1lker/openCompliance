@@ -236,20 +236,39 @@ pub async fn review_accounts(
         .collect();
     let assignments = list_all(&graph, collect::active_url()).await;
     let definitions = list_all(&graph, collect::roles_url()).await;
-    let names: std::collections::HashMap<_, _> = definitions
-        .items
-        .iter()
-        .filter_map(|v| Some((v["id"].as_str()?, v["displayName"].as_str()?)))
-        .collect();
+    // A user type is not a substitute for a missing privileged role.
+    if assignments.gap.is_some() || definitions.gap.is_some() {
+        return None;
+    }
+    let mut names = std::collections::HashMap::new();
+    for definition in &definitions.items {
+        let id = definition["id"].as_str()?.to_ascii_lowercase();
+        let name = definition["displayName"].as_str()?;
+        if id.is_empty() || name.trim().is_empty() || names.insert(id, name).is_some() {
+            return None;
+        }
+    }
     let mut grants = std::collections::HashMap::<_, Vec<String>>::new();
-    if assignments.gap.is_none() && definitions.gap.is_none() {
-        for a in &assignments.items {
-            if let (Some(id), Some(role)) = (
-                a["principalId"].as_str(),
-                a["roleDefinitionId"].as_str().and_then(|k| names.get(k)),
-            ) {
-                grants.entry(id).or_default().push((*role).to_owned());
+    for assignment in &assignments.items {
+        let principal = collect::object_id(assignment, "principalId")?;
+        let role = assignment["roleDefinitionId"]
+            .as_str()?
+            .to_ascii_lowercase();
+        let name = *names.get(&role)?;
+        match assignment["principal"]["@odata.type"].as_str()? {
+            "#microsoft.graph.user" => grants.entry(principal).or_default().push(name.to_owned()),
+            "#microsoft.graph.group" => {
+                let members = list_all(&graph, collect::members_url(&principal)).await;
+                if members.gap.is_some() {
+                    return None;
+                }
+                for member in members.items {
+                    let id = collect::object_id(&member, "id")?;
+                    grants.entry(id).or_default().push(name.to_owned());
+                }
             }
+            "#microsoft.graph.servicePrincipal" => continue,
+            _ => return None,
         }
     }
     users
@@ -257,11 +276,12 @@ pub async fn review_accounts(
         .iter()
         .map(|v| {
             let id = v["id"].as_str()?;
-            let mut roles = grants.remove(id).unwrap_or_default();
+            let mut roles = grants.remove(&id.to_ascii_lowercase()).unwrap_or_default();
             if let Some(kind) = v["userType"].as_str() {
                 roles.push(kind.to_owned());
             }
             Some(open_compliance_connectors::ReviewIdentity {
+                subject: Some(id.to_owned()),
                 account: v["userPrincipalName"].as_str().unwrap_or(id).to_owned(),
                 display_name: v["displayName"].as_str().map(str::to_owned),
                 email: v["mail"].as_str().map(str::to_owned),

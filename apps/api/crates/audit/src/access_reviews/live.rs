@@ -58,6 +58,7 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
                 AccountKind::Members => "Member",
             };
             rows.push(ReviewIdentity {
+                subject: Some(account.id.to_string()),
                 account: account.login,
                 roles: vec![role.to_owned()],
                 mfa: disabled.as_ref().map(|ids| !ids.contains(&account.id)),
@@ -194,16 +195,60 @@ impl Snapshot {
         workspace: &str,
         id: i64,
     ) -> Result<(), AppError> {
-        sqlx::query("INSERT INTO access_review_accounts
-          (workspace_id,review_id,provider,fetched_at,account,display_name,email,groups,mfa,last_activity,member_id)
-          SELECT $1,$2,$3,$4,r.account,r.display_name,r.email,r.roles,r.mfa,r.last_activity,
-            (SELECT min(m.member_id) FROM workspace_members m
-              LEFT JOIN workspace_member_profiles p USING(workspace_id,member_id)
-              WHERE m.workspace_id=$1 AND (m.member_id=r.account OR lower(p.contact_email) IN (lower(r.email),lower(r.account))))
-          FROM jsonb_to_recordset($5) AS r(account text,display_name text,email text,roles text[],mfa boolean,last_activity timestamptz)
-          ORDER BY r.account")
-        .bind(workspace).bind(id).bind(self.provider.as_str()).bind(self.fetched_at).bind(sqlx::types::Json(self.rows))
-        .execute(db).await.map_err(errors::database_input)?;
+        use open_compliance_github::github_tests::linked_people;
+        let mut links = std::collections::BTreeMap::<String, Vec<String>>::new();
+        if self.provider == Provider::Github {
+            let settings = crate::test_settings::resolve(db, workspace, &linked_people::PARAMETERS)
+                .await
+                .map_err(errors::database_unavailable)?;
+            for link in settings
+                .names(linked_people::ACCOUNT_LINKS.key)
+                .unwrap_or_default()
+            {
+                if let Some((login, email)) = link.trim().split_once(':') {
+                    links
+                        .entry(login.to_ascii_lowercase())
+                        .or_default()
+                        .push(email.to_ascii_lowercase());
+                }
+            }
+        }
+        // Preserve every match. Picking just one could allow another matching member
+        // to decide their own access when the directory has ambiguous links.
+        sqlx::query(
+            "INSERT INTO access_review_accounts
+              (workspace_id, review_id, provider, fetched_at, account, display_name, email,
+               groups, mfa, last_activity, member_id, linked_members)
+             SELECT $1, $2, $3, $4, r.account, r.display_name, r.email,
+                    r.roles, r.mfa, r.last_activity, matched.ids[1], matched.ids
+             FROM jsonb_to_recordset($5) AS r(account text, subject text, display_name text,
+                  email text, roles text[], mfa boolean, last_activity timestamptz)
+             CROSS JOIN LATERAL (
+               SELECT ARRAY(
+                 SELECT DISTINCT m.member_id FROM workspace_members m
+                 LEFT JOIN workspace_member_profiles p USING(workspace_id, member_id)
+                 LEFT JOIN oidc_identities i USING(workspace_id, member_id)
+                 WHERE m.workspace_id = $1 AND (
+                    lower(m.member_id) = lower(r.account)
+                    OR i.subject IN (r.subject, r.account)
+                    OR lower(i.subject) = lower(r.email)
+                    OR lower(p.contact_email) IN (lower(r.email), lower(r.account))
+                    OR ($6::jsonb -> lower(r.account)) ? lower(p.contact_email)
+                    OR ($6::jsonb -> lower(r.account)) ? lower(i.subject)
+                 ) ORDER BY m.member_id
+               ) AS ids
+             ) matched
+             ORDER BY r.account",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(self.provider.as_str())
+        .bind(self.fetched_at)
+        .bind(sqlx::types::Json(self.rows))
+        .bind(sqlx::types::Json(links))
+        .execute(db)
+        .await
+        .map_err(errors::database_input)?;
         Ok(())
     }
 }

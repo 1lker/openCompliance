@@ -541,6 +541,7 @@ pub async fn review_accounts(
                 Enrollment::Undetermined => None,
             };
             Some(open_compliance_connectors::ReviewIdentity {
+                subject: Some(details.user_id.clone()),
                 account: details.login.unwrap_or(details.user_id),
                 display_name,
                 email,
