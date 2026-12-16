@@ -12,7 +12,7 @@ import {
   type PagerdutyConnection,
   type PagerdutyIncidentOverviewRow,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DEFAULT_LOOKBACK_DAYS = 30;
 
@@ -258,8 +258,8 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
       description="Incidents in the lookback window with acknowledgement and resolution times, post-incident review status and follow-up completion."
       actions={(
         <InlineRow>
-          <TextLink href={testHref(INCIDENT_TIMINGS_RULE_ID)}>Timing settings</TextLink>
-          <TextLink href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)}>Review settings</TextLink>
+          <ActionLink href={testHref(INCIDENT_TIMINGS_RULE_ID)} label="Timing settings" />
+          <ActionLink href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} label="Review settings" />
         </InlineRow>
       )}
     >

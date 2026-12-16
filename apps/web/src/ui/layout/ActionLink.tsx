@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
+import type { MouseEvent } from "react";
 import "../icons";
 import "../ui.css";
 
@@ -10,6 +11,10 @@ export type ActionLinkProps = {
   label: string;
   /** Opens an outside page in a new tab. */
   isExternal?: boolean;
+  /** A longer accessible name when the visible label repeats on a page (`Open the Change approval check`). */
+  "aria-label"?: string;
+  /** Runs before the shell follows the link, as on any `<a>` (keeping a page cursor, stamping an origin). */
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
 };
 
 /**
@@ -20,7 +25,7 @@ export type ActionLinkProps = {
  * reads as plain text. A link inside a sentence is a `TextLink` (no underline at rest); a row title stays
  * a `Link`.
  */
-export function ActionLink({ href, label, isExternal = false }: ActionLinkProps) {
+export function ActionLink({ href, label, isExternal = false, "aria-label": ariaLabel, onClick }: ActionLinkProps) {
   const back = /^Back\b/.test(label);
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
@@ -34,6 +39,8 @@ export function ActionLink({ href, label, isExternal = false }: ActionLinkProps)
         endContent={back ? undefined : <Icon icon={isExternal ? "externalLink" : "oc:goTo"} />}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
+        aria-label={ariaLabel ?? (isExternal ? `${label} (opens in a new tab)` : undefined)}
+        onClick={onClick}
       />
     </span>
   );

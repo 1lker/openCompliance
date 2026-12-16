@@ -42,6 +42,7 @@ import type {
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
@@ -158,7 +159,7 @@ function PageNotice({
         status="warning"
         title="Google Cloud is disconnected"
         description="Scheduled runs are stopped and earlier results stay. Reconnect Google Cloud on Connectors to run the tests again."
-        endContent={<TextLink href={views.connectors.href}>Open Connectors</TextLink>}
+        endContent={<ActionLink href={views.connectors.href} label="Open Connectors" />}
       />
     );
   }

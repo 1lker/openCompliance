@@ -25,6 +25,7 @@ import {
 } from "./testResults";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
 export const GITHUB_PERMISSIONS_GUIDE_URL = `${CONNECTOR_SETUP_GUIDE_URL}#install-the-app-and-set-the-connection`;
@@ -79,9 +80,7 @@ function TestRow({ test }: { test: SettingsTest }) {
       </InlineRow>
       <TestGap test={test} />
       <InlineRow>
-        <TextLink href={evidenceHref(test.checkId)} aria-label={`Open the ${test.title} check`}>
-          Open check
-        </TextLink>
+        <ActionLink href={evidenceHref(test.checkId)} label="Open check" aria-label={`Open the ${test.title} check`} />
       </InlineRow>
     </TightStack>
   );

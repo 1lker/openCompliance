@@ -9,6 +9,7 @@ import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { RenderTestRow } from "./rules";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** Compact log table of all Render tests, stacking cleanly into one column below 640 px. */
 export function RenderTestsTable({
@@ -44,7 +45,7 @@ export function RenderTestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>
+        <ActionLink href={evidenceHref(row.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -68,7 +69,7 @@ export function RenderTestsTable({
               />
             )}
             {time && <Text type="supporting" color="secondary">{time}</Text>}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

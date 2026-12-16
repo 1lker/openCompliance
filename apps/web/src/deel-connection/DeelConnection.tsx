@@ -55,6 +55,7 @@ import {
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DEEL_MARK = { kind: "connector", id: "deel" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -257,7 +258,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -274,7 +275,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
           <InlineFacts items={[row.relation, row.summary, time]} />
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

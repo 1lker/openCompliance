@@ -55,6 +55,7 @@ import {
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const JAMF_PRO_MARK = { kind: "connector", id: "jamf_pro" } as const;
 
@@ -257,7 +258,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -274,7 +275,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

@@ -8,6 +8,7 @@ import { InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { BITBUCKET_RULES, type BitbucketRunSummary, type BitbucketTestResult } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type TestRow = {
   ruleId: string;
@@ -116,9 +117,7 @@ export function BitbucketTestsSection({
       <TightStack>
         <DateText value={row.checkedAt} withTime />
         {singleCheck && (
-          <TextLink href={evidenceHref(singleCheck.checkId)}>
-            Open check
-          </TextLink>
+          <ActionLink href={evidenceHref(singleCheck.checkId)} label="Open check" />
         )}
       </TightStack>
     );
@@ -142,9 +141,7 @@ export function BitbucketTestsSection({
             <InlineRow>
               {resultCell(row)}
               {singleCheck && (
-                <TextLink href={evidenceHref(singleCheck.checkId)}>
-                  Open check
-                </TextLink>
+                <ActionLink href={evidenceHref(singleCheck.checkId)} label="Open check" />
               )}
             </InlineRow>
           </TightStack>

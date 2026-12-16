@@ -15,6 +15,7 @@ import {
   type GitlabRunSummary,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type GitlabCatalogState = "disabled" | "loading" | "error" | "ready";
 
@@ -246,7 +247,7 @@ export function GitlabTestsRegion({
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -274,7 +275,7 @@ export function GitlabTestsRegion({
           )}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

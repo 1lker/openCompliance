@@ -188,7 +188,7 @@ function TestsTable({
             {test.latest && finishedAt && (
               <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
             )}
-            {test.latest && <TextLink href={evidenceHref(test.latest.checkId)}>Open check</TextLink>}
+            {test.latest && <ActionLink href={evidenceHref(test.latest.checkId)} label="Open check" />}
           </InlineRow>
         </ItemLines>
       ),
@@ -224,7 +224,7 @@ function TestsTable({
         test.latest ? (
           <TightStack>
             {finishedAt && <DateText value={finishedAt} withTime />}
-            <TextLink href={evidenceHref(test.latest.checkId)}>Open check</TextLink>
+            <ActionLink href={evidenceHref(test.latest.checkId)} label="Open check" />
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>

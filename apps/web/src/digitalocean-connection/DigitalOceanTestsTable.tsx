@@ -9,6 +9,7 @@ import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DigitalOceanTestRow } from "./catalog";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function resourceCountText(row: DigitalOceanTestRow): string | null {
   if (row.evaluatedCount === null || row.evaluatedCount === 0) return null;
@@ -43,7 +44,7 @@ export default function DigitalOceanTestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>
+        <ActionLink href={evidenceHref(row.checkId)} label="Open check" />
       </TightStack>
     ) : running ? (
       <LifecycleText kind="connector_run" state="running" />
@@ -68,7 +69,7 @@ export default function DigitalOceanTestsTable({
               {row.checkId && finishedAt && (
                 <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
               )}
-              {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+              {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
             </InlineRow>
           </TightStack>
         );

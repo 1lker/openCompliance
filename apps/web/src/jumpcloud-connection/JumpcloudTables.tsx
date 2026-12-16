@@ -16,6 +16,7 @@ import {
   type JumpcloudTestResult,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export const DISK_ENCRYPTION_PARAMETER_NAMES: Record<string, string> = {
   maxDaysSinceLastCheckin: "Check-in age window",
@@ -117,7 +118,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
     row.check && row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        <TextLink href={evidenceHref(row.check.checkId)}>Open check</TextLink>
+        <ActionLink href={evidenceHref(row.check.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -136,7 +137,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.check && <TextLink href={evidenceHref(row.check.checkId)}>Open check</TextLink>}
+            {row.check && <ActionLink href={evidenceHref(row.check.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

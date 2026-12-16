@@ -54,6 +54,7 @@ import {
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const KANDJI_MARK = { kind: "connector", id: "kandji" } as const;
 
@@ -248,7 +249,7 @@ function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; r
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -265,7 +266,7 @@ function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; r
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

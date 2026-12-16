@@ -5,7 +5,7 @@ import { views } from "../workspace-nav";
 import { notObservedReads, type NotObservedRead } from "./notObserved";
 import type { EntraConnection } from "./transport";
 import type { EntraDataFailure } from "./useEntraConnection";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -143,7 +143,7 @@ export default function EntraNotice({
         status="warning"
         title="Microsoft Entra ID is disconnected"
         description="Scheduled runs are stopped and earlier results stay. Reconnect it on Connectors to run the tests again."
-        endContent={<TextLink href={views.connectors.href}>Open Connectors</TextLink>}
+        endContent={<ActionLink href={views.connectors.href} label="Open Connectors" />}
       />
     );
   }

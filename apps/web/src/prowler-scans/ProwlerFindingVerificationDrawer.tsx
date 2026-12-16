@@ -23,6 +23,7 @@ import {
 import { formatVerifyProwlerEvidenceCommand } from "./prowlerShared";
 import { useProwlerFindingVerification } from "./useProwlerScanFindings";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type ProwlerFindingVerificationDrawerProps = {
   access: WorkspaceAccess;
@@ -229,11 +230,7 @@ export function ProwlerFindingVerificationDrawer({
                 </Text>
               )}
 
-              <TextLink
-                href={workspaceHref("evidence", { check: receipt.finding.checkId })}
-              >
-                Open recorded check in Evidence
-              </TextLink>
+              <ActionLink href={workspaceHref("evidence", { check: receipt.finding.checkId })} label="Open recorded check in Evidence" />
             </ContentStack>
           </PeekBlock>
 

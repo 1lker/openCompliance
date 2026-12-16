@@ -62,6 +62,7 @@ import {
   type ProwlerRevisionFilter,
 } from "./useControlProwlerEvidence";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -831,9 +832,7 @@ export default function ControlProwlerEvidence({
                         .
                       </Text>
                     )}
-                    <TextLink href={evidenceHref(verification.finding.checkId)}>
-                      Open recorded check in Evidence
-                    </TextLink>
+                    <ActionLink href={evidenceHref(verification.finding.checkId)} label="Open recorded check in Evidence" />
                   </ContentStack>
                 </PeekBlock>
 

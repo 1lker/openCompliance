@@ -10,6 +10,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTestRows, type MongodbAtlasTestRow } from "./catalog";
 import type { MongodbAtlasRun } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export function TestsTable({
   latestRun,
@@ -45,7 +46,7 @@ export function TestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>
+        <ActionLink href={evidenceHref(row.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -64,7 +65,7 @@ export function TestsTable({
             <InlineRow>
               {resultCell(row)}
               {time && <Text type="supporting" color="secondary">{time}</Text>}
-              {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+              {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
             </InlineRow>
           </TightStack>
         );

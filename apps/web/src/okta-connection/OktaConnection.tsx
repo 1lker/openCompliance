@@ -55,6 +55,7 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const OKTA_MARK = { kind: "connector", id: "okta" } as const;
 
@@ -271,7 +272,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
     row.run ? (
       <TightStack>
         <DateText value={row.run.finishedAt} withTime />
-        <TextLink href={evidenceHref(row.run.checkId)}>Open check</TextLink>
+        <ActionLink href={evidenceHref(row.run.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -287,7 +288,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.run && <TextLink href={evidenceHref(row.run.checkId)}>Open check</TextLink>}
+            {row.run && <ActionLink href={evidenceHref(row.run.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

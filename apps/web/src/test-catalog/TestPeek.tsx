@@ -47,6 +47,7 @@ import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
 import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRun } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
 const RECENT_RUNS_LIMIT = 5;
@@ -302,7 +303,7 @@ export default function TestPeek({
               {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
                 <TextLink href={provider.setup.href}>{provider.setup.label}</TextLink>
               ) : (
-                <TextLink href={setupGuideHref("people_joins")} isExternalLink>Open setup guide</TextLink>
+                <ActionLink href={setupGuideHref("people_joins")} label="Open setup guide" isExternal />
               )}
             </TightStack>
           ) : (

@@ -54,6 +54,7 @@ import {
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const PAGERDUTY_MARK = { kind: "connector", id: "pagerduty" } as const;
 
@@ -194,7 +195,7 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -211,7 +212,7 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
           {time && <InlineFacts items={[time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

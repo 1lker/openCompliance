@@ -14,6 +14,11 @@
   min-inline-size: 0;
 }
 
+/* The back button's chevron lines up with the page title: pull it back by the small ghost button's inline padding. */
+.oc-arrival-back > a {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
 .oc-area-nav {
   min-inline-size: 0;
   inline-size: 100%;

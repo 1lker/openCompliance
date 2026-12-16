@@ -30,6 +30,7 @@ import type {
   NarrowedGoogleSelectedListRun,
 } from "./types";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
 const ADMIN_2SV_TITLE = "Super admin 2-Step Verification";
@@ -118,7 +119,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
         <InlineRow>
           <CheckResultBadge result={item.outcome} />
           {item.checkedAt && <Text type="supporting" color="secondary"><DateText value={item.checkedAt} withTime /></Text>}
-          {item.checkId && <TextLink href={evidenceHref(item.checkId)}>Open check</TextLink>}
+          {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label="Open check" />}
         </InlineRow>
       </TightStack>
     ),
@@ -144,7 +145,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
         item.checkedAt ? (
           <TightStack>
             <DateText value={item.checkedAt} withTime />
-            {item.checkId && <TextLink href={evidenceHref(item.checkId)}>Open check</TextLink>}
+            {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label="Open check" />}
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>

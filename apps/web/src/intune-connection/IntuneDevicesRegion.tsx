@@ -28,7 +28,7 @@ import type {
   IntuneDiskEncryptionDeviceResult,
   IntuneRun,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function deviceCell(device: {
   id: string;
@@ -326,7 +326,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
     <Region title="Devices">
       <Rows aria-label="Microsoft Intune parameters by check">
         {parameterRows.map((row) => {
-          const settingsLink = <TextLink href={testRecordHref(row.ruleId, "settings")}>Settings</TextLink>;
+          const settingsLink = <ActionLink href={testRecordHref(row.ruleId, "settings")} label="Settings" />;
           return (
             <ListItem
               key={row.ruleId}

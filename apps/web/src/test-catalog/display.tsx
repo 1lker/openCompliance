@@ -7,7 +7,7 @@ import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/st
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import type { TestStatusFilter } from "./route";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRun, TestScopeState } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -212,7 +212,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
-      {settingsLink && <TextLink href={settingsLink}>Open test settings</TextLink>}
+      {settingsLink && <ActionLink href={settingsLink} label="Open test settings" />}
     </TightStack>
   );
 }

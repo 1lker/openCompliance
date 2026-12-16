@@ -32,6 +32,7 @@ import {
 } from "./publicSignals";
 import type { Vendor } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The domain a vendor's website names, offered when no domain is listed yet. */
 function websiteDomain(vendor: Vendor): string {
@@ -144,7 +145,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
       </Region>
       <Region title="Trust page" level={2}>
         {data.trustPage && isHttpsLink(data.trustPage)
-          ? <TextLink href={data.trustPage} isExternalLink>Open the vendor's trust page</TextLink>
+          ? <ActionLink href={data.trustPage} label="Open the vendor's trust page" isExternal />
           : <Text color="secondary">None recorded. Edit the vendor's details to add its trust or security page.</Text>}
       </Region>
       <OverlayPresence value={adding ? vendor : null}>

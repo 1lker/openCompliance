@@ -51,6 +51,7 @@ import type {
 import { usePeopleJoins } from "./usePeopleJoins";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
 
@@ -102,7 +103,7 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
   const checked = (row: TestRow) => (row.checkedAt ? (
     <TightStack>
       <DateText value={row.checkedAt} withTime />
-      {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+      {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
     </TightStack>
   ) : null);
   const narrowColumns: TableColumn<TestRow>[] = [{

@@ -9,6 +9,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { HEROKU_TESTS, HEROKU_TEST_TITLES } from "./rules";
 import type { HerokuTestResult } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type HerokuTestRow = {
   ruleId: string;
@@ -53,7 +54,7 @@ export function HerokuTestsTable({
             ) : running ? (
               <LifecycleText kind="connector_run" state="running" />
             ) : null}
-            {row.result && <TextLink href={evidenceHref(row.result.checkId)}>Open check</TextLink>}
+            {row.result && <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       ),
@@ -86,7 +87,7 @@ export function HerokuTestsTable({
         row.result && finishedAt ? (
           <TightStack>
             <DateText value={finishedAt} withTime />
-            <TextLink href={evidenceHref(row.result.checkId)}>Open check</TextLink>
+            <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />
           </TightStack>
         ) : running ? (
           <LifecycleText kind="connector_run" state="running" />

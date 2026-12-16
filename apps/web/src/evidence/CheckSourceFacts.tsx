@@ -6,7 +6,7 @@ import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const coverage: Record<CheckSource["coverage"], Coverage> = {
   complete: "covered",
@@ -188,7 +188,7 @@ export function CheckSourceFacts({
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <TextLink href={settingsHref} color="inherit">Open test settings</TextLink>
+            <ActionLink href={settingsHref} label="Open test settings" />
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

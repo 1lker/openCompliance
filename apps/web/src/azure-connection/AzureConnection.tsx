@@ -46,6 +46,7 @@ import { useAzureConnection, type AzureVerificationState } from "./useAzureConne
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const AZURE_MARK = { kind: "connector", id: "azure" } as const;
 
@@ -361,7 +362,7 @@ export default function AzureConnection({ access }: {
       status="warning"
       title="Azure is disconnected"
       description="Scheduled runs are stopped and earlier results stay. Reconnect Azure on Connectors to run the tests again."
-      endContent={<TextLink href={views.connectors.href}>Open Connectors</TextLink>}
+      endContent={<ActionLink href={views.connectors.href} label="Open Connectors" />}
     />
   ) : undefined;
 

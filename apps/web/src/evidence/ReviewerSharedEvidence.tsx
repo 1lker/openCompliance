@@ -64,7 +64,7 @@ import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidencePageSearch, openCheckSearch } from "./route";
 import { RecordNotFound } from "../ui/states";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -507,15 +507,11 @@ export default function ReviewerSharedEvidence({
           title="Audit engagement"
           level={3}
           actions={
-            <TextLink
-              href={pinnedCheckEngagementHref(
+            <ActionLink href={pinnedCheckEngagementHref(
                 activeItem.engagement.id,
                 activeItem.selection.checkId,
                 activeItem.selection.evidenceRevisionDigest,
-              )}
-            >
-              Open in engagement
-            </TextLink>
+              )} label="Open in engagement" />
           }
         >
           <InlineFacts

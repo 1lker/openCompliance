@@ -19,7 +19,7 @@ import {
   type Knowbe4UnmatchedRosterPerson,
   type Knowbe4UnmatchedUser,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function PersonIdentity({ workEmail, fallbackId }: { workEmail: string | null; fallbackId: string }) {
   const email = workEmail?.trim();
@@ -279,9 +279,7 @@ export default function KnowBe4PeopleRegion({
       title="People & enrolments"
       description="Active people from the workspace's latest HR roster matched by work email against active KnowBe4 users and non-cancelled training enrolments."
       actions={
-        <TextLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")}>
-          Test settings
-        </TextLink>
+        <ActionLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")} label="Test settings" />
       }
     >
       <Facts placement="page" aria-label="Training completion settings">

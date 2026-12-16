@@ -612,7 +612,7 @@ A review on 16 Dec found underlined text that looked dated, `Active` badges that
 | What the link is | How it is drawn |
 | --- | --- |
 | A row title | `Link` in primary ink (as before, R5); the row is the target |
-| Words inside a sentence or a fact (`Link one from Policies`, a document name, a vendor's DPA) | `TextLink` (`src/ui/layout`): medium weight, no underline; the underline shows on hover and keyboard focus only. Medium weight is the cue that is not colour (WCAG 1.4.1); forced-colours mode underlines it |
+| Words inside a sentence or a fact (`Link one from Policies`, a document name, a vendor's DPA) | `TextLink` (`src/ui/layout`): semibold, in the text colour, no underline; the underline shows on hover and keyboard focus only. Weight is the cue that is not colour (WCAG 1.4.1); an accent colour is not used because not every Appearance accent reaches 4.5:1 on text. Forced-colours mode underlines it |
 | A step on its own: `Review gaps`, `View all`, an empty state's way out, a row's next step | `ActionLink`: ghost button with an arrow |
 | The way back to where the person came from (`‹ My work`, `‹ Settings · Server health`) | `ArrivalBackLink`: a small ghost button with a chevron, never underlined text |
 | Going somewhere from a whole card | The card is the link (`Tile href`, `ClickableCard`); nothing inside it is a second link |

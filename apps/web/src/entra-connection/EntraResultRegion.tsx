@@ -13,6 +13,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import type { EntraCatalogState } from "./useEntraConnection";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -145,7 +146,7 @@ export default function EntraResultRegion({
     row.outcome ? (
       <TightStack>
         <DateText value={row.outcome.checkedAt} withTime />
-        {row.outcome.checkId && <TextLink href={evidenceHref(row.outcome.checkId)}>Open check</TextLink>}
+        {row.outcome.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -162,7 +163,7 @@ export default function EntraResultRegion({
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.outcome?.checkId && <TextLink href={evidenceHref(row.outcome.checkId)}>Open check</TextLink>}
+            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

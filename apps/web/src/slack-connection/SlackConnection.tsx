@@ -46,6 +46,7 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const SLACK_MARK = { kind: "connector", id: "slack" } as const;
 
@@ -218,7 +219,7 @@ function ResultsTable({
           {row.result && finishedAt && (
             <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
           )}
-          {row.result && <TextLink href={evidenceHref(row.result.checkId)}>Open check</TextLink>}
+          {row.result && <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />}
         </InlineRow>
       </TightStack>
     ),
@@ -249,7 +250,7 @@ function ResultsTable({
         row.result && finishedAt ? (
           <TightStack>
             <DateText value={finishedAt} withTime />
-            <TextLink href={evidenceHref(row.result.checkId)}>Open check</TextLink>
+            <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>

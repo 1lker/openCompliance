@@ -15,12 +15,11 @@ export type ArrivalBackLinkProps = {
 
 /**
  * Cross-area arrival back link ("Why am I here", IAN-601): names the origin the user came from
- * (e.g. "Home · Needs attention") inside a dedicated navigation landmark while preserving a real
- * `<Link href>` for middle-click and copy-link (DESIGN.md §4.4).
+ * (e.g. "Home · Needs attention") inside a dedicated navigation landmark. It is a small ghost button with a chevron,
+ * never underlined text, and still a real `<a href>` for middle-click and copy-link (DESIGN.md §4.4 and §4.10). Its
+ * label lines up with the page title: `.oc-arrival-back` pulls the button back by its own inline padding.
  */
 export function ArrivalBackLink({ label, href, onNavigateBack }: ArrivalBackLinkProps) {
-  // A quiet (ghost) button with a chevron, as `ActionLink` draws `Back to …`: a way back is a step on its own,
-  // never underlined text (DESIGN.md §4.4).
   return (
     <nav aria-label="Back to previous location" className="oc-arrival-back" data-oc-arrival-back>
       <Button

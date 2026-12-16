@@ -46,6 +46,7 @@ import type {
   AzureDevopsScopePurpose,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function SupportingLine({ facts }: { facts: readonly (ReactNode | false | null | undefined)[] }) {
   const shown = facts.filter((fact): fact is ReactNode => Boolean(fact));
@@ -153,7 +154,7 @@ export function TestsTable({
     row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -170,7 +171,7 @@ export function TestsTable({
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );

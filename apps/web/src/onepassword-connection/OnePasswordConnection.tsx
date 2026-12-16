@@ -61,6 +61,7 @@ import {
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const ONEPASSWORD_MARK = { kind: "connector", id: "onepassword" } as const;
 
@@ -304,7 +305,7 @@ function OnePasswordTestsTable({ rows, running }: { rows: readonly OnePasswordTe
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -321,7 +322,7 @@ function OnePasswordTestsTable({ rows, running }: { rows: readonly OnePasswordTe
           {(row.summaryParts.length > 0 || time) && <InlineFacts items={[...row.summaryParts, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
