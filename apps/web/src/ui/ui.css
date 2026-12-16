@@ -1140,6 +1140,15 @@ textarea::placeholder {
   font-family: var(--font-family-code);
 }
 
+/*
+ * Monospace takes Figtree's x-height (0.5 of the size), so a repository name or a fingerprint is no taller than the
+ * words beside it: SF Mono, Consolas and Liberation Mono run about 6 % larger at the same size.
+ */
+:where(code, kbd, samp, pre),
+.oc-machine-text {
+  font-size-adjust: 0.5;
+}
+
 /* A hyphen of a requirement code with the character after it: the line never breaks between them (RequirementCode). */
 .oc-code-hyphen {
   white-space: nowrap;
@@ -1179,13 +1188,9 @@ time:not(:has(.oc-date-part)) {
   white-space: pre;
 }
 
-/*
- * An identifier chip: monospace one step under its line (a monospace face at the line's size reads a size larger than
- * Figtree beside it), the muted fill with a hairline ring, so it reads as a value to copy and not as a button.
- */
+/* An identifier chip: the muted fill with a hairline ring, so it reads as a value to copy and not as a button. */
 .oc-identifier code {
   white-space: nowrap;
-  font-size: 0.9em;
   padding-inline: var(--spacing-1-5);
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
