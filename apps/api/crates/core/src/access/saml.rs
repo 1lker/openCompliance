@@ -85,9 +85,7 @@ pub(super) async fn check_fallback(
 pub(crate) mod tests {
     use super::*;
 
-    pub(crate) async fn check_break_glass_enforcement(
-        pool: &sqlx::PgPool,
-    ) {
+    pub(crate) async fn check_break_glass_enforcement(pool: &sqlx::PgPool) {
         let w = format!("saml-{}", &crate::access::random_token().unwrap()[..16]);
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces(id) VALUES ($1)")
