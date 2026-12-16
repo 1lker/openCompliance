@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listMembers, type MemberRow, type SignInMethod } from "../members/transport";
+import type { SignInMethod } from "../members/transport";
 import { withRequestTimeout } from "../shared/timeouts";
+import { listAuditReviewers, type WorkspaceReviewer } from "./teamTransport";
 
 export type ReviewerDirectory =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; signInMethod: SignInMethod; reviewers: MemberRow[] };
+  | { status: "ready"; signInMethod: SignInMethod; reviewers: WorkspaceReviewer[] };
 
 /**
  * The workspace's active reviewer members, by name, and how the workspace signs in. Pickers offer people
- * from here; every page of the member directory is read so nobody is missing from the choice.
+ * from here; every page of the reviewer directory is read so nobody is missing from the choice. The
+ * directory needs program management only, so a compliance manager who does not administer the workspace
+ * can pick a reviewer too.
  */
 export function useReviewerDirectory(access: WorkspaceAccess, enabled: boolean, reloadKey = 0): ReviewerDirectory {
   const [directory, setDirectory] = useState<ReviewerDirectory>({ status: "loading" });
@@ -21,13 +24,13 @@ export function useReviewerDirectory(access: WorkspaceAccess, enabled: boolean, 
     setDirectory({ status: "loading" });
     void (async () => {
       try {
-        const reviewers: MemberRow[] = [];
+        const reviewers: WorkspaceReviewer[] = [];
         let after: string | null = null;
         let signInMethod: SignInMethod | undefined;
         do {
-          const page = await listMembers(access, after, withRequestTimeout(controller.signal));
+          const page = await listAuditReviewers(access, after, withRequestTimeout(controller.signal));
           signInMethod = page.signInMethod;
-          reviewers.push(...page.members.filter((member) => member.role === "reviewer"));
+          reviewers.push(...page.reviewers);
           after = page.nextAfter;
         } while (after !== null && !controller.signal.aborted);
         if (controller.signal.aborted || !signInMethod) return;
