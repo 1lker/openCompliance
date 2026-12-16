@@ -9,7 +9,7 @@ export type BarSegment = {
   /** What the segment counts, as its legend entry says it. */
   label: string;
   count: number;
-  variant: Extract<ProgressBarVariant, "success" | "warning" | "neutral">;
+  variant: Extract<ProgressBarVariant, "accent" | "warning" | "neutral">;
 };
 
 /**

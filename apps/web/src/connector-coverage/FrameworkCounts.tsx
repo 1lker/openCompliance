@@ -42,7 +42,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
         <SegmentedBar
           total={framework.requirementCount}
           segments={[
-            { label: COMPLETE_RUN_COUNT_LABEL, count: framework.covered, variant: "success" },
+            { label: COMPLETE_RUN_COUNT_LABEL, count: framework.covered, variant: "accent" },
             { label: INCOMPLETE_RUN_COUNT_LABEL, count: Math.max(framework.withTest - framework.covered, 0), variant: "warning" },
             { label: MANUAL_ONLY_COUNT_LABEL, count: framework.manualOnly, variant: "neutral" },
           ]}
