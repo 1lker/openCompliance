@@ -114,10 +114,11 @@ const kinds: Kind[] = [
     setup: async (page) => {
       await mockSession(page);
       await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({ json: {
-        access: operator, signInMethod: "accessCode", nextAfter: null,
+        access: operator, signInMethod: "accessCode", nextAfter: null, totals: { needsAction: 0, active: 1, deactivated: 0 },
         members: [{
           memberId: "priya-shah", displayName: "Priya Shah", contactEmail: "priya@northwind.example", role: "operator",
           deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z", exampleRoster: false,
+          standing: "active",
         }],
       } }));
       await page.goto("/?view=members");

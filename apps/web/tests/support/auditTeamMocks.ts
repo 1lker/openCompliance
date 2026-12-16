@@ -28,7 +28,7 @@ export const check = {
 export function memberRow(memberId: string, displayName: string, contactEmail: string, role = "reviewer") {
   return {
     memberId, displayName, contactEmail, role, deactivatedAt: null, identityLinked: true,
-    codeExpiresAt: null, lastSignedInAt: "2026-11-30T09:00:00Z", exampleRoster: false,
+    codeExpiresAt: null, lastSignedInAt: "2026-11-30T09:00:00Z", exampleRoster: false, standing: "active" as const,
   };
 }
 
@@ -67,6 +67,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
       access: operator, signInMethod: "accessCode", nextAfter: null,
+      totals: { needsAction: 0, active: 4, deactivated: 0 },
       members: [
         memberRow(operator.memberId, "Ilker Yoru", "ilker@northwind.example", "operator"),
         memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example"),

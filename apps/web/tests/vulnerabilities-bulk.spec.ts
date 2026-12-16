@@ -108,18 +108,26 @@ async function mockWorkspace(page: Page, access: WorkspaceAccess, getList: () =>
   );
 }
 
+/** The Open section, the first section these lists open: none of their vulnerabilities is past due. */
 function table(page: Page): Locator {
-  return page.getByRole("table", { name: "Vulnerabilities" });
+  return page.getByRole("table", { name: "Open" });
 }
 
+/** A row in whichever open section holds it. */
 function row(page: Page, vulnerability: Vulnerability): Locator {
-  return table(page).getByRole("row").filter({ hasText: vulnerability.title });
+  return page.getByRole("main").getByRole("row").filter({ hasText: vulnerability.title });
 }
 
 async function select(page: Page, ...vulnerabilities: Vulnerability[]) {
   for (const vulnerability of vulnerabilities) {
-    await table(page).getByRole("checkbox", { name: vulnerability.title }).check();
+    await page.getByRole("main").getByRole("checkbox", { name: vulnerability.title }).check();
   }
+}
+
+/** Opens the folded Fixed section, so its rows can be selected beside the open ones. */
+async function openFixed(page: Page) {
+  await page.getByRole("button", { name: "Fixed 1", exact: true }).click();
+  await expect(row(page, patched)).toBeVisible();
 }
 
 test("an operator reassigns the selected vulnerabilities, retries a failed attempt with the same request, and is told which were left unchanged", async ({ page }) => {
@@ -147,6 +155,7 @@ test("an operator reassigns the selected vulnerabilities, retries a failed attem
 
   await page.goto("/vulnerabilities");
   await expect(table(page)).toContainText(gateway.title);
+  await openFixed(page);
   await select(page, gateway, billing, staging, patched);
 
   const toolbar = page.getByRole("toolbar", { name: "Selected vulnerabilities" });
@@ -214,6 +223,7 @@ test("an operator moves the selected vulnerabilities between open and in progres
 
   await page.goto("/vulnerabilities");
   await expect(table(page)).toContainText(gateway.title);
+  await openFixed(page);
   await select(page, gateway, billing, patched);
   await page.getByRole("toolbar", { name: "Selected vulnerabilities" })
     .getByRole("button", { name: "Change status", exact: true }).click();
@@ -294,7 +304,7 @@ test("a vulnerability whose owner has left moves to in progress on its own and i
 
   // On its own: the edit carries the owner the vulnerability already has, never someone else.
   await page.goto("/vulnerabilities");
-  await table(page).getByRole("link", { name: single.title, exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: single.title, exact: true }).click();
   const peek = page.getByRole("dialog", { name: single.title });
   await peek.getByRole("button", { name: `More actions for ${single.title}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();

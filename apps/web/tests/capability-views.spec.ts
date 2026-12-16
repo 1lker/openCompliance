@@ -1050,9 +1050,9 @@ test("a change of presets alone reaches the open tab at its next session read", 
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: current }));
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({ json: {
-    access: current, signInMethod: "accessCode", nextAfter: null,
+    access: current, signInMethod: "accessCode", nextAfter: null, totals: { needsAction: 1, active: 0, deactivated: 0 },
     members: [{ memberId: "mia", displayName: "Mia Chen", contactEmail: null, role: "operator", presets: current.presets,
-      deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: null, exampleRoster: false }],
+      deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: null, exampleRoster: false, standing: "needsAction" }],
   } }));
   await page.goto("/members");
   await expect(page.getByRole("table")).toBeVisible();

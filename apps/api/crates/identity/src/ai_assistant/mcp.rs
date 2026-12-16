@@ -1,6 +1,8 @@
 //! The MCP server: the Model Context Protocol's streamable HTTP transport, answered with one JSON
 //! message per POST and no event stream. It is stateless: no session is kept between calls, and
-//! every call proves its AI assistant token again. It offers tools only, and every tool reads.
+//! every call proves its AI assistant token again. It offers tools only. Every tool reads, except
+//! the few in `write_tools`, which change the workspace and are listed and answered only for a
+//! token whose member allowed changes, each only while the member's role may use it.
 
 use axum::{
     Extension,
@@ -12,12 +14,15 @@ use axum::{
 use serde_json::{Value, json};
 
 use open_compliance_core::{
-    access::assistant::Assistant,
+    access::{Member, assistant::Assistant},
     api_tokens::{self, ApiToken},
-    route_guard::InternalApi,
+    route_guard::{InternalAnswer, InternalApi},
 };
 
-use super::{enabled, tools};
+use super::{
+    enabled, tools,
+    write_tools::{self, Caller},
+};
 use crate::{AppError, AppState, ErrorCode, errors};
 
 /// The protocol versions the server speaks, newest first.
@@ -30,7 +35,7 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools read it as the member who created the token, with that member's role: a register the role cannot open answers that the role cannot read it. Nothing here changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed.";
+const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools act as the member who connected this assistant, with that member's role: a register the role cannot open answers that the role cannot read it. Most tools only read. Only when the member allowed this connection to make changes does tools/list also offer the few that change the workspace that the member's role may use: add_comment, resolve_comment_thread and reopen_comment_thread, and for a member who manages the program create_task; each change is made as the member and recorded in Activity. Nothing else changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed. To check evidence, call list_controls with freshness=stale, then list_control_evidence for one control; list_evidence_documents reads the document library and get_connector_coverage what the connectors cover. To find the discussion on a record, call list_comments with its kind and ID; a thread's opening comment id is what a reply, resolve or reopen names. create_task assigns a free-form task to one member with a due date: use the member's own memberId from an answer's access, or the id of a person an earlier answer names.";
 
 fn json_response(status: StatusCode, message: &Value) -> Response {
     (
@@ -76,52 +81,110 @@ fn initialize(params: Option<&Value>) -> Value {
     })
 }
 
-fn list_tools() -> Value {
-    json!({"tools": tools::TOOLS.iter().map(tools::describe).collect::<Vec<_>>()})
+/// The tools a connection may call: the reads, and when its member allowed changes (`changer`),
+/// the changes that member's role may make.
+fn list_tools(changer: Option<&Member>) -> Value {
+    let mut listed: Vec<Value> = tools::TOOLS.iter().map(tools::describe).collect();
+    if let Some(member) = changer {
+        listed.extend(write_tools::usable_by(member).map(write_tools::describe));
+    }
+    json!({"tools": listed})
 }
 
-/// What a tool's read answered, as the assistant reads it.
-fn answer(read: open_compliance_core::route_guard::InternalAnswer) -> Value {
-    if read.too_large {
-        return tool_failure(
-            "The answer is too long to return. Narrow the call with a filter, or read one record.",
-        );
+/// Whether a tool call reads or changes the workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Call {
+    Read,
+    Change,
+}
+
+impl Call {
+    /// The Activity event a call of this kind is recorded as: a read before it is made, a change
+    /// once its route made it.
+    const fn event(self) -> &'static str {
+        match self {
+            Self::Read => "ai_assistant_read",
+            Self::Change => "ai_assistant_write",
+        }
     }
-    match read.status {
-        status if status.is_success() => {
-            let text = String::from_utf8_lossy(&read.body).into_owned();
+}
+
+/// The Activity event of a change its route refused, so that Activity tells it from one made.
+const REFUSED_CHANGE: &str = "ai_assistant_write_refused";
+
+/// The error code of a refusal's body, or `invalid_request` when it names none.
+fn refusal_code(body: &[u8]) -> String {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned))
+        .unwrap_or_else(|| "invalid_request".to_owned())
+}
+
+/// What a tool's call answered, as the assistant reads it.
+fn answer(answered: InternalAnswer, call: Call) -> Value {
+    if answered.too_large {
+        return tool_failure(match call {
+            Call::Read => {
+                "The answer is too long to return. Narrow the call with a filter, or read one record."
+            }
+            Call::Change if answered.status.is_success() => {
+                "The change was made, but its answer is too long to return."
+            }
+            Call::Change => "The change could not be made. Try again later.",
+        });
+    }
+    match (answered.status, call) {
+        (status, _) if status.is_success() => {
+            let text = String::from_utf8_lossy(&answered.body).into_owned();
             json!({"content": [{"type": "text", "text": text}], "isError": false})
         }
-        StatusCode::FORBIDDEN => {
+        (StatusCode::FORBIDDEN, Call::Read) => {
             tool_failure("The member's role in this workspace cannot read this. Nothing was read.")
         }
-        StatusCode::NOT_FOUND => tool_failure("Not found, or not visible to the member's role."),
-        StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => {
-            let code = serde_json::from_slice::<Value>(&read.body)
-                .ok()
-                .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned))
-                .unwrap_or_else(|| "invalid_request".to_owned());
-            tool_failure(&format!("The workspace refused the arguments ({code})."))
+        (StatusCode::FORBIDDEN, Call::Change) => tool_failure(
+            "The member's role in this workspace cannot make this change. Nothing changed.",
+        ),
+        (StatusCode::NOT_FOUND, _) => {
+            tool_failure("Not found, or not visible to the member's role.")
         }
-        StatusCode::UNAUTHORIZED => tool_failure(
+        (StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY, Call::Read) => {
+            tool_failure(&format!(
+                "The workspace refused the arguments ({}).",
+                refusal_code(&answered.body)
+            ))
+        }
+        (
+            StatusCode::BAD_REQUEST | StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY,
+            Call::Change,
+        ) => tool_failure(&format!(
+            "The workspace refused the change ({}). Nothing changed.",
+            refusal_code(&answered.body)
+        )),
+        (StatusCode::UNAUTHORIZED, Call::Read) => tool_failure(
             "The member can no longer read this workspace: their membership or audit access has ended.",
         ),
-        _ => tool_failure("The workspace could not answer. Try again later."),
+        (StatusCode::UNAUTHORIZED, Call::Change) => tool_failure(
+            "This connection can no longer change the workspace: it was revoked or has expired, or the member's membership has ended. Nothing changed.",
+        ),
+        (_, Call::Read) => tool_failure("The workspace could not answer. Try again later."),
+        (_, Call::Change) => tool_failure("The change could not be made. Try again later."),
     }
 }
 
-/// Records in Activity that the token's assistant called `tool`.
+/// Records in Activity, as the event `kind`, that the token's assistant called `tool`.
 async fn record_call(
-    connection: &mut sqlx::PgConnection,
+    connection: impl sqlx::PgExecutor<'_>,
     token: &ApiToken,
+    kind: &str,
     tool: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, ai_assistant_tool)
-         VALUES ($1, $2, 'ai_assistant_read', $3, $4)",
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(&token.workspace_id)
     .bind(&token.created_by_member_id)
+    .bind(kind)
     .bind(token.id)
     .bind(tool)
     .execute(connection)
@@ -129,11 +192,16 @@ async fn record_call(
     Ok(())
 }
 
+/// The JSON-RPC answer to a `tools/call`, whose result is the tool's `outcome`.
+fn called(id: &Value, outcome: Value) -> Response {
+    json_response(StatusCode::OK, &result(id, outcome))
+}
+
 #[utoipa::path(
     post, path = "/api/v1/mcp", operation_id = "callMcpServer",
     request_body(content = Object, description = "One JSON-RPC 2.0 message of the Model Context Protocol (streamable HTTP transport): initialize, ping, tools/list, tools/call, or a notification", content_type = "application/json"),
     responses(
-        (status = 200, description = "The JSON-RPC answer. A tool that cannot read what it was asked answers with isError set; a call is recorded in Activity", body = Object),
+        (status = 200, description = "The JSON-RPC answer. A tool that cannot read or change what it was asked answers with isError set; a call is recorded in Activity. Tools that change the workspace are listed and answered only for a token whose member allowed changes", body = Object),
         (status = 202, description = "A notification or a response was accepted; no body"),
         (status = 400, description = "The body is not one JSON-RPC message", body = Object),
         (status = 403, description = "The workspace's MCP server is off (ai_assistant_access_off), or the token is not an AI assistant token", body = crate::ApiError),
@@ -207,39 +275,94 @@ pub async fn serve(
     let answer = match method {
         "initialize" => result(&id, initialize(params)),
         "ping" => result(&id, json!({})),
-        "tools/list" => result(&id, list_tools()),
+        "tools/list" => result(
+            &id,
+            list_tools(assistant.allows_changes().then_some(&token.creator)),
+        ),
         "tools/call" => {
             let name = params
                 .and_then(|params| params.get("name"))
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            let Some(tool) = tools::find(name) else {
+            let arguments = params.and_then(|params| params.get("arguments"));
+            if let Some(tool) = tools::find(name) {
+                let address = match tools::address(tool, arguments) {
+                    Ok(address) => address,
+                    Err(refused) => {
+                        return Ok(called(
+                            &id,
+                            tool_failure(&format!("Invalid arguments. {}", refused.0)),
+                        ));
+                    }
+                };
+                record_call(&mut *tx, &token, Call::Read.event(), tool.name)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                tx.commit().await.map_err(errors::database_unavailable)?;
+                let read = assistant
+                    .reading(internal.get(&address, ANSWER_LIMIT, &extensions))
+                    .await?;
+                return Ok(called(&id, answer(read, Call::Read)));
+            }
+            let Some(tool) = write_tools::find(name) else {
                 return Ok(json_response(
                     StatusCode::OK,
                     &error(&id, INVALID_PARAMS, &format!("Unknown tool: {name}")),
                 ));
             };
-            let address =
-                match tools::address(tool, params.and_then(|params| params.get("arguments"))) {
-                    Ok(address) => address,
-                    Err(refused) => {
-                        return Ok(json_response(
-                            StatusCode::OK,
-                            &result(
-                                &id,
-                                tool_failure(&format!("Invalid arguments. {}", refused.0)),
-                            ),
-                        ));
-                    }
-                };
-            record_call(&mut tx, &token, tool.name)
-                .await
-                .map_err(errors::database_unavailable)?;
+            let refused = if !assistant.allows_changes() {
+                Some("the member did not allow this connection to make changes")
+            } else if !tool.admits.admits(&token.creator) {
+                Some("the member's role may not use it")
+            } else {
+                None
+            };
+            if let Some(why) = refused {
+                return Ok(json_response(
+                    StatusCode::OK,
+                    &error(
+                        &id,
+                        INVALID_PARAMS,
+                        &format!("{name} changes the workspace, and {why}"),
+                    ),
+                ));
+            }
+            let request_id = format!("mcp-{}", api_tokens::draw()?.public_id);
+            let caller = Caller {
+                workspace_id: &token.workspace_id,
+                member_id: &token.created_by_member_id,
+                request_id: &request_id,
+            };
+            let sent = match write_tools::request(tool, arguments, &caller) {
+                Ok(sent) => sent,
+                Err(refused) => {
+                    return Ok(called(
+                        &id,
+                        tool_failure(&format!("Invalid arguments. {}", refused.0)),
+                    ));
+                }
+            };
             tx.commit().await.map_err(errors::database_unavailable)?;
-            let read = assistant
-                .reading(internal.get(&address, ANSWER_LIMIT, &extensions))
+            let changed = assistant
+                .changing(internal.post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions))
                 .await?;
-            return Ok(json_response(StatusCode::OK, &result(&id, answer(read))));
+            // Recorded once the route answered, by its outcome. The route recorded a change it
+            // made under the member in its own transaction, so a failure here leaves the change
+            // in Activity, and the assistant is still told what happened.
+            let kind = if changed.status.is_success() {
+                Call::Change.event()
+            } else {
+                REFUSED_CHANGE
+            };
+            if let Err(error) = record_call(&state.pool, &token, kind, tool.name).await {
+                tracing::error!(
+                    %error,
+                    tool = tool.name,
+                    kind,
+                    "An AI assistant's change could not be recorded under its token"
+                );
+            }
+            return Ok(called(&id, answer(changed, Call::Change)));
         }
         _ => error(
             &id,
@@ -254,6 +377,7 @@ pub async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use open_compliance_core::{access::Role, capabilities::Preset};
 
     #[test]
     fn initialize_answers_the_clients_version_when_it_is_spoken_and_the_newest_otherwise() {
@@ -267,11 +391,92 @@ mod tests {
         );
     }
 
+    fn names(listed: &Value) -> Vec<&str> {
+        listed["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect()
+    }
+
+    fn member(role: Role) -> Member {
+        Member::new(
+            "w",
+            "m",
+            role,
+            &[Preset::Administrator, Preset::ComplianceManager],
+        )
+    }
+
     #[test]
-    fn every_listed_tool_is_read_only() {
-        for tool in list_tools()["tools"].as_array().unwrap() {
-            assert_eq!(tool["annotations"]["readOnlyHint"], true);
+    fn a_read_only_connection_lists_only_tools_that_read() {
+        let listed = list_tools(None);
+        for tool in listed["tools"].as_array().unwrap() {
+            assert_eq!(
+                tool["annotations"]["readOnlyHint"], true,
+                "{}",
+                tool["name"]
+            );
             assert_eq!(tool["annotations"]["destructiveHint"], false);
         }
+        for name in names(&listed) {
+            assert!(
+                write_tools::find(name).is_none(),
+                "{name} changes the workspace"
+            );
+        }
+        assert_eq!(names(&listed).len(), tools::TOOLS.len());
+    }
+
+    #[test]
+    fn a_connection_allowed_to_change_lists_the_reads_and_then_the_changes_its_role_may_make() {
+        // A reviewer whose connection holds the grant, from a role they no longer hold, still
+        // only reads.
+        assert_eq!(
+            names(&list_tools(Some(&member(Role::Reviewer)))),
+            names(&list_tools(None))
+        );
+        let listed = list_tools(Some(&member(Role::Operator)));
+        let names = names(&listed);
+        assert_eq!(names.len(), tools::TOOLS.len() + write_tools::TOOLS.len());
+        let (reads, changes) = names.split_at(tools::TOOLS.len());
+        assert!(reads.iter().all(|name| tools::find(name).is_some()));
+        assert!(changes.contains(&"add_comment") && changes.contains(&"create_task"));
+        for tool in &listed["tools"].as_array().unwrap()[tools::TOOLS.len()..] {
+            assert_eq!(tool["annotations"]["readOnlyHint"], false);
+            assert_eq!(tool["annotations"]["destructiveHint"], false);
+        }
+        // A participant takes part in discussions and does not manage the program.
+        let participant = list_tools(Some(&member(Role::Participant)));
+        let offered = self::names(&participant);
+        let changes = &offered[tools::TOOLS.len()..];
+        assert!(changes.contains(&"add_comment"), "{changes:?}");
+        assert!(!changes.contains(&"create_task"), "{changes:?}");
+    }
+
+    #[test]
+    fn a_refused_change_says_nothing_changed_and_names_the_code() {
+        let refused = |status, body: &str| {
+            answer(
+                InternalAnswer {
+                    status,
+                    body: axum::body::Bytes::from(body.to_owned()),
+                    too_large: false,
+                },
+                Call::Change,
+            )
+        };
+        let resolved = refused(
+            StatusCode::CONFLICT,
+            r#"{"error":"comment_thread_resolved"}"#,
+        );
+        assert_eq!(resolved["isError"], true);
+        let text = resolved["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("comment_thread_resolved") && text.contains("Nothing changed"));
+        let added = refused(StatusCode::CREATED, r#"{"id":"1"}"#);
+        assert_eq!(added["isError"], false);
+        assert_eq!(added["content"][0]["text"], r#"{"id":"1"}"#);
+        assert_eq!(Call::Change.event(), "ai_assistant_write");
     }
 }
