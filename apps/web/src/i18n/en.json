@@ -1,14 +1,36 @@
 {
-  "awsInventory": {
-    "service": "AWS {{service}}",
-    "cluster": "RDS cluster",
-    "owner": "Owner tag “{{owner}}”",
-    "unassigned": "No member assigned",
-    "unreadable": "Owner tag unavailable",
-    "untagged": "No owner tag",
-    "partial": "Some AWS listings are incomplete.",
-    "retry": "Check the connector’s read permissions and run it again. Affected resources still show their last complete listing.",
-    "empty": "Connect a source to discover assets, or add a system by hand."
+  "impact": {
+    "title": "Transfer impact assessments",
+    "new": "New TIA",
+    "form": "New transfer impact assessment",
+    "save": "Record decision",
+    "saved": "Transfer assessment recorded.",
+    "empty": "No transfers outside the EEA have been assessed.",
+    "destination": "Destination outside the EEA",
+    "choose": "Choose a destination",
+    "description": "Data and purpose",
+    "descriptionHint": "Which personal data will the recipient use, and why?",
+    "mechanism": "Transfer mechanism",
+    "mechanismHint": "Identify the agreement or other basis for this transfer.",
+    "risks": "Risks at destination",
+    "risksHint": "Consider local laws, public authority access and available remedies.",
+    "safeguards": "Supplementary measures",
+    "safeguardsHint": "Describe technical, contractual and organisational protections.",
+    "residualRisk": "Residual risk",
+    "residualRiskHint": "What harm could still occur after these measures, and how likely is it?",
+    "decision": "Transfer decision",
+    "proceed": "Proceed with transfer",
+    "suspend": "Suspend transfer",
+    "invalid": "Complete this field.",
+    "invalidRisk": "Describe the remaining risk in up to 16,000 characters.",
+    "failed": "Could not load transfer assessments.",
+    "savingFailed": "Could not record the assessment. Try again.",
+    "stale": "The vendor changed. Reopen the latest vendor record before signing off.",
+    "signer": "Recorded by",
+    "revision": "Vendor revision {{number}}",
+    "loading": "Loading transfer assessments",
+    "missing": "Not recorded in this version",
+    "signHint": "Your name and the date will be saved with this decision."
   },
   "account": {
     "language": "Interface language",
@@ -230,5 +252,16 @@
       "import": "Import",
       "activity": "Activity log"
     }
+  },
+  "awsInventory": {
+    "service": "AWS {{service}}",
+    "cluster": "RDS cluster",
+    "owner": "Owner tag “{{owner}}”",
+    "unassigned": "No member assigned",
+    "unreadable": "Owner tag unavailable",
+    "untagged": "No owner tag",
+    "partial": "Some AWS listings are incomplete.",
+    "retry": "Check the connector’s read permissions and run it again. Affected resources still show their last complete listing.",
+    "empty": "Connect a source to discover assets, or add a system by hand."
   }
 }

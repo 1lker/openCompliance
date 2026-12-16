@@ -306,6 +306,7 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     || !isNonEmptyString(value.necessityAndProportionality)
     || !Array.isArray(value.risks)
     || !isNonEmptyString(value.measures)
+    || !isNullableString(value.residualRisk)
     || !isNullableString(value.dpoAdvice)
     || !isOneOf<DpiaDecision>(DPIA_DECISIONS, value.decision)
     || !isNonEmptyString(value.approverMemberId)
@@ -325,6 +326,7 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     necessityAndProportionality: value.necessityAndProportionality,
     risks: value.risks.map(decodeLinkedRisk),
     measures: value.measures,
+    residualRisk: value.residualRisk,
     dpoAdvice: value.dpoAdvice,
     decision: value.decision,
     approverMemberId: value.approverMemberId,
