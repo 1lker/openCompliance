@@ -1,0 +1,310 @@
+{
+  "formatVersion": 2,
+  "framework": "iso-iec-42001",
+  "name": "ISO/IEC 42001",
+  "edition": "2023",
+  "sourceEdition": "ISO/IEC 42001:2023",
+  "sourceNote": "Clauses 4–10 and Annex A for AI management. Select controls based on risk treatment and justify applicability. See https://www.iso.org/standard/42001",
+  "licenceNote": "The standard is copyrighted by ISO and IEC. The descriptions are summaries in this project's own words. Consult the licensed edition for authoritative wording.",
+  "requirements": [
+    {
+      "identifier": "4",
+      "title": "Context of the organization",
+      "description": "Identify affected groups, applicable rules and your roles in developing or using AI. Document which systems and business units the programme covers."
+    },
+    {
+      "identifier": "5",
+      "title": "Leadership",
+      "description": "Have leaders approve an AI policy, assign authority and fund its operation across business functions."
+    },
+    {
+      "identifier": "6",
+      "title": "Planning",
+      "description": "Define criteria for assessing AI risks and impacts. Record treatment decisions, justify control selections and exclusions, and set measurable goals for planned changes."
+    },
+    {
+      "identifier": "7",
+      "title": "Support",
+      "description": "Provide skilled staff, training and communication channels. Keep programme documents current and restrict who can change them."
+    },
+    {
+      "identifier": "8",
+      "title": "Operation",
+      "description": "Control operations and suppliers. Repeat AI risk and impact reviews on schedule and after significant changes, implement treatments and retain results."
+    },
+    {
+      "identifier": "9",
+      "title": "Performance evaluation",
+      "description": "Measure results against AI objectives. Schedule impartial audits and have leadership review findings and decide what needs to change."
+    },
+    {
+      "identifier": "10",
+      "title": "Improvement",
+      "description": "Contain problems, remove their causes and verify that fixes improve the way AI risks are managed."
+    },
+    {
+      "identifier": "A.2",
+      "title": "Policies related to AI"
+    },
+    {
+      "identifier": "A.2.2",
+      "title": "AI policy",
+      "parent": "A.2",
+      "description": "Publish a policy governing how the organization develops, buys and uses AI."
+    },
+    {
+      "identifier": "A.2.3",
+      "title": "Alignment with other organizational policies",
+      "parent": "A.2",
+      "description": "Check security, privacy and other policies for conflicts with the AI policy and reconcile them."
+    },
+    {
+      "identifier": "A.2.4",
+      "title": "Review of the AI policy",
+      "parent": "A.2",
+      "description": "Revisit AI rules on a schedule and when the technology or operating context changes."
+    },
+    {
+      "identifier": "A.3",
+      "title": "Internal organization"
+    },
+    {
+      "identifier": "A.3.2",
+      "title": "AI roles and responsibilities",
+      "parent": "A.3",
+      "description": "Assign responsibility for AI decisions at each stage and explain who can intervene."
+    },
+    {
+      "identifier": "A.3.3",
+      "title": "Reporting of concerns",
+      "parent": "A.3",
+      "description": "Give staff a route to flag possible harm throughout a system’s life and route reports to someone who can act."
+    },
+    {
+      "identifier": "A.4",
+      "title": "Resources for AI systems"
+    },
+    {
+      "identifier": "A.4.2",
+      "title": "Resource documentation",
+      "parent": "A.4",
+      "description": "Document which resources support each AI system and where they enter its life cycle."
+    },
+    {
+      "identifier": "A.4.3",
+      "title": "Data resources",
+      "parent": "A.4",
+      "description": "Describe the datasets used for development, evaluation and operation."
+    },
+    {
+      "identifier": "A.4.4",
+      "title": "Tooling resources",
+      "parent": "A.4",
+      "description": "Identify the models, libraries and tools used to build and operate the system."
+    },
+    {
+      "identifier": "A.4.5",
+      "title": "System and computing resources",
+      "parent": "A.4",
+      "description": "Document the hardware, processing capacity and infrastructure the system depends on."
+    },
+    {
+      "identifier": "A.4.6",
+      "title": "Human resources",
+      "parent": "A.4",
+      "description": "Identify the people and skills needed to build, oversee and maintain AI safely."
+    },
+    {
+      "identifier": "A.5",
+      "title": "Assessing impacts of AI systems"
+    },
+    {
+      "identifier": "A.5.2",
+      "title": "AI system impact assessment process",
+      "parent": "A.5",
+      "description": "Define when to assess likely consequences for people and society, including after material changes."
+    },
+    {
+      "identifier": "A.5.3",
+      "title": "Documentation of AI system impact assessments",
+      "parent": "A.5",
+      "description": "Keep assessment results and make them available to the parties who need them."
+    },
+    {
+      "identifier": "A.5.4",
+      "title": "Assessing AI system impact on individuals or groups of individuals",
+      "parent": "A.5",
+      "description": "Examine how decisions may affect different groups, including those exposed to unequal outcomes."
+    },
+    {
+      "identifier": "A.5.5",
+      "title": "Assessing societal impacts of AI systems",
+      "parent": "A.5",
+      "description": "Consider collective effects such as changes to employment, public services and the environment."
+    },
+    {
+      "identifier": "A.6",
+      "title": "AI system life cycle"
+    },
+    {
+      "identifier": "A.6.1.2",
+      "title": "Objectives for responsible development of AI system",
+      "parent": "A.6",
+      "description": "Set responsible development objectives and connect them to design decisions."
+    },
+    {
+      "identifier": "A.6.1.3",
+      "title": "Processes for responsible AI system design and development",
+      "parent": "A.6",
+      "description": "Define the work and approvals needed to turn responsible design principles into practice."
+    },
+    {
+      "identifier": "A.6.2.2",
+      "title": "AI system requirements and specification",
+      "parent": "A.6",
+      "description": "Record intended behaviour, limits and acceptance criteria before building or substantially changing the system."
+    },
+    {
+      "identifier": "A.6.2.3",
+      "title": "Documentation of AI system design and development",
+      "parent": "A.6",
+      "description": "Keep a record of design choices, implementation steps and trade-offs."
+    },
+    {
+      "identifier": "A.6.2.4",
+      "title": "AI system verification and validation",
+      "parent": "A.6",
+      "description": "Test against specifications and intended conditions of use. Keep the evaluation results."
+    },
+    {
+      "identifier": "A.6.2.5",
+      "title": "AI system deployment",
+      "parent": "A.6",
+      "description": "Document rollout steps and verify that the system meets release conditions before deployment."
+    },
+    {
+      "identifier": "A.6.2.6",
+      "title": "AI system operation and monitoring",
+      "parent": "A.6",
+      "description": "Track behaviour in service and decide when performance changes require maintenance or withdrawal."
+    },
+    {
+      "identifier": "A.6.2.7",
+      "title": "AI system technical documentation",
+      "parent": "A.6",
+      "description": "Keep the technical information needed by operators, users and oversight bodies up to date."
+    },
+    {
+      "identifier": "A.6.2.8",
+      "title": "AI system recording of event logs",
+      "parent": "A.6",
+      "description": "Determine which events need recording and make logs available for investigation and oversight."
+    },
+    {
+      "identifier": "A.7",
+      "title": "Data for AI systems"
+    },
+    {
+      "identifier": "A.7.2",
+      "title": "Data for development and enhancement of AI system",
+      "parent": "A.7",
+      "description": "Document how teams select, manage and use data across the AI life cycle."
+    },
+    {
+      "identifier": "A.7.3",
+      "title": "Acquisition of data",
+      "parent": "A.7",
+      "description": "Record criteria for obtaining data and check that sources permit the proposed use."
+    },
+    {
+      "identifier": "A.7.4",
+      "title": "Quality of data for AI systems",
+      "parent": "A.7",
+      "description": "Set quality criteria for each use and check datasets against them."
+    },
+    {
+      "identifier": "A.7.5",
+      "title": "Data provenance",
+      "parent": "A.7",
+      "description": "Track where datasets came from and what changed before each use."
+    },
+    {
+      "identifier": "A.7.6",
+      "title": "Data preparation",
+      "parent": "A.7",
+      "description": "Document how teams clean, label and transform inputs and why those methods fit the task."
+    },
+    {
+      "identifier": "A.8",
+      "title": "Information for interested parties of AI systems"
+    },
+    {
+      "identifier": "A.8.2",
+      "title": "System documentation and information for users",
+      "parent": "A.8",
+      "description": "Give users enough information to operate the system and recognize its limitations."
+    },
+    {
+      "identifier": "A.8.3",
+      "title": "External reporting",
+      "parent": "A.8",
+      "description": "Provide a channel for outside parties to report adverse consequences."
+    },
+    {
+      "identifier": "A.8.4",
+      "title": "Communication of incidents",
+      "parent": "A.8",
+      "description": "Plan who will tell affected parties about AI incidents and when."
+    },
+    {
+      "identifier": "A.8.5",
+      "title": "Information for interested parties",
+      "parent": "A.8",
+      "description": "Identify external reporting commitments and assign owners for meeting them."
+    },
+    {
+      "identifier": "A.9",
+      "title": "Use of AI systems"
+    },
+    {
+      "identifier": "A.9.2",
+      "title": "Processes for responsible use of AI systems",
+      "parent": "A.9",
+      "description": "Define how people must use and oversee AI in routine work."
+    },
+    {
+      "identifier": "A.9.3",
+      "title": "Objectives for responsible use of AI system",
+      "parent": "A.9",
+      "description": "Document the outcomes responsible use should produce and check actual use against those goals."
+    },
+    {
+      "identifier": "A.9.4",
+      "title": "Intended use of the AI system",
+      "parent": "A.9",
+      "description": "Keep use within the intended purpose and operating conditions in the accompanying documentation."
+    },
+    {
+      "identifier": "A.10",
+      "title": "Third-party and customer relationships"
+    },
+    {
+      "identifier": "A.10.2",
+      "title": "Allocating responsibilities",
+      "parent": "A.10",
+      "description": "Agree who is accountable for each stage when several organizations supply or operate an AI system."
+    },
+    {
+      "identifier": "A.10.3",
+      "title": "Suppliers",
+      "parent": "A.10",
+      "description": "Check that third-party AI components and services support the organization’s responsible use commitments."
+    },
+    {
+      "identifier": "A.10.4",
+      "title": "Customers",
+      "parent": "A.10",
+      "description": "Identify customer needs and consider them when developing and providing the system."
+    }
+  ]
+}

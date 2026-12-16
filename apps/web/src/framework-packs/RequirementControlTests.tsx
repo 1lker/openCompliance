@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ export default function RequirementControlTests({
   peekedControlId?: string;
   onOpenControl?: (controlId: string, options?: { revision?: number }) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const queryKey = packKeys.controlTests(access, pack, identifier, controlIds);
   const keyHash = JSON.stringify(queryKey);
@@ -80,18 +82,18 @@ export default function RequirementControlTests({
   const tests = query.data?.length ? query.data : undefined;
   if (!tests && !failure) return null;
   return (
-    <Region title="Tests of mapped controls" level={3} headingId="framework-control-tests-heading">
+    <Region title={t("testsOfMappedControls")} level={3} headingId="framework-control-tests-heading">
       {failure && (tests ? (
         <PageFailure
           kind="refresh"
-          title="Could not refresh the tests of mapped controls."
+          title={t("couldNotRefreshTheTestsOfMappedControls")}
           loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
           onRetry={() => void query.refetch()}
         />
       ) : (
         <PageFailure
           kind="load"
-          title="Could not load the tests of mapped controls."
+          title={t("couldNotLoadTheTestsOfMappedControls")}
           onRetry={() => void query.refetch()}
         />
       ))}
@@ -112,7 +114,7 @@ export default function RequirementControlTests({
                   <ConnectorHealthText state={connection.health} reason={connection.detail} size="supporting" />
                 )}
                 <Text type="supporting" color="secondary">
-                  Checks{" "}
+                  {t("checks")}{" "}
                   <CommaList>
                     {test.controls.map((control) => (
                       <Fragment key={control.controlId}>

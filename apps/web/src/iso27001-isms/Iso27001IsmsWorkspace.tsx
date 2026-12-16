@@ -449,7 +449,7 @@ export default function Iso27001IsmsWorkspace({
       ) : undefined}
     >
       {readinessQuery.isLoading && !data ? (
-        <PageSkeleton kind="register" label="Loading ISO 27001 ISMS" />
+        <PageSkeleton kind="overview" label="Loading ISO 27001 ISMS" />
       ) : isEngagementNotFound ? (
         <PageFailure
           kind="load"

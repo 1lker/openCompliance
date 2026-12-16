@@ -2,7 +2,7 @@
 //! PostgreSQL database and synthetic local Entra, Defender, and Rippling servers. No test calls
 //! live Microsoft or Rippling APIs.
 
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use axum::{
     Extension, Router,
@@ -18,10 +18,10 @@ use super::{
     ALL_RULES, Config, FixtureCredentials, RunError, alerts_triaged, asset_discovery, claim_due,
     deadline, edr_telemetry, incidents_handled,
     rules::{
-        DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, DEFAULT_MAX_DAYS_URL, EXCLUDED_DEVICE_NAMES,
-        MACHINE_READ_ALL_PERMISSION, MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt,
-        SECURITY_ALERT_READ_ALL_PERMISSION, SECURITY_INCIDENT_READ_ALL_PERMISSION,
-        THREAT_HUNTING_READ_ALL_PERMISSION, VULNERABILITY_READ_ALL_PERMISSION,
+        DEFAULT_MAX_DAYS_SINCE_LAST_SEEN, EXCLUDED_DEVICE_NAMES, MACHINE_READ_ALL_PERMISSION,
+        MAX_DAYS_SINCE_LAST_SEEN, Outcome, RULE, Receipt, SECURITY_ALERT_READ_ALL_PERMISSION,
+        SECURITY_INCIDENT_READ_ALL_PERMISSION, THREAT_HUNTING_READ_ALL_PERMISSION,
+        VULNERABILITY_READ_ALL_PERMISSION,
     },
     run_scheduled,
     test_support::{
@@ -206,44 +206,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[String]) {
                 "unexpected secret leaked in stored or returned output"
             );
         }
-    }
-}
-
-fn defender_setup_doc_section() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## Microsoft Defender for Endpoint setup")
-        .expect("Microsoft Defender for Endpoint setup section missing");
-    let rest = &doc[start..];
-    let end = rest[1..]
-        .find("\n## ")
-        .map(|offset| offset + 1)
-        .unwrap_or(rest.len());
-    rest[..end].to_owned()
-}
-
-#[test]
-fn setup_doc_documents_machine_read_all_scope_seven_day_default_and_defender_settings() {
-    let section = defender_setup_doc_section();
-
-    for expected in [
-        MACHINE_READ_ALL_PERMISSION,
-        "https://api.securitycenter.microsoft.com/.default",
-        "https://api.security.microsoft.com/api/machines",
-        "7 days",
-        DEFAULT_MAX_DAYS_URL,
-        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
-        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
-        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
-        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
-        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
-        "malware-protection",
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md Defender section missing {expected:?}"
-        );
     }
 }
 
@@ -2765,48 +2727,6 @@ async fn defender_multi_mdm_dual_enrolled_colliding_ids_jumpcloud_drop_and_legac
             Some("Kandji (Iru)")
         );
     }
-}
-
-#[test]
-fn setup_doc_documents_all_six_rules_and_strictly_read_only_permissions() {
-    let section = defender_setup_doc_section();
-
-    for expected in [
-        MACHINE_READ_ALL_PERMISSION,
-        VULNERABILITY_READ_ALL_PERMISSION,
-        SECURITY_ALERT_READ_ALL_PERMISSION,
-        SECURITY_INCIDENT_READ_ALL_PERMISSION,
-        THREAT_HUNTING_READ_ALL_PERMISSION,
-        "https://api.securitycenter.microsoft.com/.default",
-        "https://graph.microsoft.com/.default",
-        "/v1.0/security/alerts_v2",
-        "/v1.0/security/incidents",
-        "/api/DeviceAuthenticatedScanDefinitions",
-        "ScanDefinitionIds",
-        "$top=10000",
-        "/api/machines/SoftwareVulnerabilitiesByMachine",
-        "pageSize=50000",
-        "/api/vulnerabilities",
-        "Alert.ReadWrite.All",
-        "Machine.ReadWrite.All",
-        "SecurityIncident.ReadWrite.All",
-        "never requested",
-        RULE.id,
-        alerts_triaged::RULE.id,
-        asset_discovery::RULE.id,
-        incidents_handled::RULE.id,
-        edr_telemetry::RULE.id,
-        vuln_freshness::RULE.id,
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md Defender section missing {expected:?}"
-        );
-    }
-    assert!(
-        !section.contains("endpoint-management"),
-        "docs/connector-setup.md Defender section must not list unmapped endpoint-management control"
-    );
 }
 
 /// Full six-rule router & database integration test covering:

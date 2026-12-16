@@ -186,23 +186,6 @@ impl Config {
             okta: Okta::new(origin).unwrap(),
         })
     }
-
-    #[cfg(test)]
-    pub(crate) fn fixture_with_max_pages(
-        workspace: &str,
-        origin: Url,
-        key_file: PathBuf,
-        max_pages: usize,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            org: origin.host_str().unwrap_or_default().to_owned(),
-            client_id: "0oanorthwind0service".to_owned(),
-            key_file,
-            key_id: Some("northwind-key-1".to_owned()),
-            okta: Okta::new(origin).unwrap().with_max_pages(max_pages),
-        })
-    }
 }
 
 /// Who started a run.

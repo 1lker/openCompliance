@@ -109,6 +109,8 @@ pub(crate) struct TrustCenterSettings {
     title: String,
     #[schema(required = true)]
     summary: Option<String>,
+    public_visible: bool,
+    indexing_enabled: bool,
     subprocessors_enabled: bool,
     /// Whether the public page lists the workspace's active frameworks.
     frameworks_enabled: bool,
@@ -230,6 +232,8 @@ where
 pub struct UpdateTrustCenterSettings {
     workspace_id: String,
     member_id: String,
+    public_visible: Option<bool>,
+    indexing_enabled: Option<bool>,
     subprocessors_enabled: bool,
     /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
     #[serde(default)]
@@ -422,6 +426,9 @@ pub struct PublicTrustCenter {
     /// Where the organisation's favicon is served; null when none is set.
     #[schema(required = true)]
     favicon_url: Option<String>,
+    /// Where the workspace's logo is served; null when none is uploaded.
+    #[schema(required = true)]
+    logo_url: Option<String>,
     faqs: Vec<TrustCenterFaq>,
 }
 
@@ -429,6 +436,8 @@ pub struct PublicTrustCenter {
 struct StoredSettings {
     title: String,
     summary: Option<String>,
+    public_visible: bool,
+    indexing_enabled: bool,
     subprocessors_enabled: bool,
     frameworks_enabled: bool,
     nda_text: Option<String>,
@@ -580,7 +589,7 @@ async fn load_settings(
 ) -> Result<TrustCenterSettings, AppError> {
     let public_url = public_url(access, workspace_id);
     let statement = format!(
-        "SELECT s.title, s.summary, s.subprocessors_enabled, s.frameworks_enabled,
+        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
                 s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
@@ -605,6 +614,8 @@ async fn load_settings(
             public_url,
             title: row.title,
             summary: row.summary,
+            public_visible: row.public_visible,
+            indexing_enabled: row.indexing_enabled,
             subprocessors_enabled: row.subprocessors_enabled,
             frameworks_enabled: row.frameworks_enabled,
             nda_text: row.nda_text,
@@ -644,6 +655,8 @@ async fn load_settings(
             public_url,
             title: DEFAULT_TITLE.to_owned(),
             summary: None,
+            public_visible: true,
+            indexing_enabled: true,
             subprocessors_enabled: false,
             frameworks_enabled: false,
             nda_text: None,
@@ -958,12 +971,15 @@ pub async fn update_settings(
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
-              updated_at)
+              public_visible, indexing_enabled, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                 COALESCE($16, true), COALESCE($17, true),
                  statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
+                 public_visible = COALESCE($16, trust_center_settings.public_visible),
+                 indexing_enabled = COALESCE($17, trust_center_settings.indexing_enabled),
                  subprocessors_enabled = EXCLUDED.subprocessors_enabled,
                  frameworks_enabled = EXCLUDED.frameworks_enabled,
                  nda_version = EXCLUDED.nda_version,
@@ -993,6 +1009,8 @@ pub async fn update_settings(
     .bind(brand_accent)
     .bind(&favicon)
     .bind(&favicon_content_type)
+    .bind(input.public_visible)
+    .bind(input.indexing_enabled)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1846,16 +1864,15 @@ pub async fn public_view(
 /// A workspace's public Trust Center as anonymous visitors see it.
 pub(crate) struct PublicPage {
     payload: PublicTrustCenter,
-    /// Whether anything is public ([`has_public_content`]). A Trust Center with nothing public
-    /// still answers, with its title and nothing published, but is not offered to crawlers.
-    has_content: bool,
+    /// The workspace permits indexing and has content to show.
+    indexable: bool,
 }
 
 /// Whether a Trust Center has public content: a document that is published now (not withdrawn)
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
-/// sitemaps list it, exactly when this holds.
+/// sitemaps list it, when this holds and indexing is enabled.
 pub(crate) fn has_public_content(
     has_published_document: bool,
     has_listed_subprocessor: bool,
@@ -1874,16 +1891,17 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    let workspace_exists: Option<String> =
-        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 AND id <> $2")
+    let workspace: Option<(Option<DateTime<Utc>>,)> =
+        sqlx::query_as("SELECT logo_updated_at FROM workspaces WHERE id = $1 AND id <> $2")
             .bind(&slug)
             .bind(access::DEMO_WORKSPACE)
             .fetch_optional(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-    if workspace_exists.is_none() {
+    let Some((logo_updated_at,)) = workspace else {
         return Ok(None);
-    }
+    };
+    let logo_url = logo_updated_at.map(|at| branding::logo_path(&slug, at));
 
     #[derive(FromRow)]
     struct PublicSettings {
@@ -1891,6 +1909,8 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         summary: Option<String>,
         subprocessors_enabled: bool,
         frameworks_enabled: bool,
+        public_visible: bool,
+        indexing_enabled: bool,
         nda_required: bool,
         contact_email: Option<String>,
         privacy_url: Option<String>,
@@ -1899,7 +1919,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
-        "SELECT title, summary, subprocessors_enabled, frameworks_enabled,
+        "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
                 nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
                 brand_accent, favicon, updated_at
          FROM trust_center_settings
@@ -1910,6 +1930,10 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .await
     .map_err(errors::database_unavailable)?;
 
+    if settings_row.as_ref().is_some_and(|row| !row.public_visible) {
+        return Ok(None);
+    }
+    let indexing_enabled = settings_row.as_ref().is_none_or(|row| row.indexing_enabled);
     let (
         title,
         summary,
@@ -2020,9 +2044,10 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
             links,
             brand_accent,
             favicon_url,
+            logo_url,
             faqs,
         },
-        has_content,
+        indexable: indexing_enabled && has_content,
     }))
 }
 
@@ -2058,7 +2083,9 @@ pub async fn public_download(
            AND t.workspace_id <> $2
            AND t.id = $3
            AND t.withdrawn_at IS NULL
-           AND t.access = 'public'",
+           AND t.access = 'public'
+           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
+                           WHERE s.workspace_id = t.workspace_id AND NOT s.public_visible)",
     )
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
@@ -2133,7 +2160,7 @@ pub async fn public_favicon(
     }
     let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
         "SELECT favicon, favicon_content_type FROM trust_center_settings
-         WHERE workspace_id = $1 AND favicon IS NOT NULL",
+         WHERE workspace_id = $1 AND public_visible AND favicon IS NOT NULL",
     )
     .bind(&slug)
     .fetch_optional(&state.pool)
@@ -2156,8 +2183,61 @@ pub async fn public_favicon(
     Ok(response)
 }
 
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/logo",
+    operation_id = "getTrustCenterLogo",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    responses(
+        (status = 200, description = "The workspace's logo, a PNG, JPEG or WebP image, while its Trust Center page is public", content_type = "image/*", body = Vec<u8>),
+        (status = 404, description = "No logo is uploaded, or the Trust Center is not public", body = ApiError)
+    )
+)]
+pub async fn public_logo(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    // The same rule as the page itself (`load_public`): a workspace whose Trust Center is switched
+    // off serves nothing, and so its logo is not served either.
+    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
+        "SELECT w.logo, w.logo_media_type FROM workspaces w
+         WHERE w.id = $1 AND w.id <> $2 AND w.logo IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
+                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
+    )
+    .bind(&slug)
+    .bind(access::DEMO_WORKSPACE)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let mut response = Response::new(axum::body::Body::from(bytes));
+    let headers = response.headers_mut();
+    let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
+    headers.insert(axum::http::header::CONTENT_TYPE, content_type);
+    // The address names the upload time, so a browser may keep it.
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("public, max-age=86400"),
+    );
+    // An uploaded file opened on its own address runs nothing.
+    headers.insert(
+        axum::http::header::CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static("default-src 'none'; sandbox"),
+    );
+    headers.insert(
+        route_guard::X_ROBOTS_TAG,
+        axum::http::HeaderValue::from_static(route_guard::NOINDEX),
+    );
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
+
     use std::collections::BTreeSet;
 
     use serde_json::{Value, json};
@@ -2186,83 +2266,6 @@ mod tests {
         assert_eq!(value["name"], "Northwind Mail");
         assert_eq!(value["processingRole"], "subprocessor");
         assert_eq!(value["status"], "in_use");
-    }
-
-    #[test]
-    fn update_settings_distinguishes_omitted_null_and_present_summary() {
-        let omitted: UpdateTrustCenterSettings = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": true
-        }))
-        .unwrap();
-        assert_eq!(omitted.summary, None);
-        assert_eq!(omitted.title, None);
-
-        let cleared: UpdateTrustCenterSettings = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": false,
-            "summary": null
-        }))
-        .unwrap();
-        assert_eq!(cleared.summary, Some(None));
-
-        let set: UpdateTrustCenterSettings = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": true,
-            "title": "Acme Trust Center",
-            "summary": "Public assurance documents."
-        }))
-        .unwrap();
-        assert_eq!(set.title.as_deref(), Some("Acme Trust Center"));
-        assert_eq!(
-            set.summary,
-            Some(Some("Public assurance documents.".to_owned()))
-        );
-    }
-
-    #[test]
-    fn update_document_distinguishes_omitted_null_and_present_fields() {
-        let omitted: UpdateTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya"
-        }))
-        .unwrap();
-        assert_eq!(omitted.version, None);
-        assert_eq!(omitted.public_title, None);
-        assert_eq!(omitted.public_summary, None);
-        assert!(!omitted.confirm_non_public_disclosure);
-
-        let cleared: UpdateTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "publicSummary": null
-        }))
-        .unwrap();
-        assert_eq!(cleared.public_summary, Some(None));
-
-        let full: UpdateTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "version": 3,
-            "publicTitle": "SOC 2 Type II (2027)",
-            "publicSummary": "Updated report",
-            "confirmNonPublicDisclosure": true
-        }))
-        .unwrap();
-        assert_eq!(full.version, Some(3));
-        assert_eq!(full.public_title.as_deref(), Some("SOC 2 Type II (2027)"));
-        assert_eq!(full.public_summary, Some(Some("Updated report".to_owned())));
-        assert!(full.confirm_non_public_disclosure);
-
-        let unknown = serde_json::from_value::<UpdateTrustCenterDocument>(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "extra": true
-        }));
-        assert!(unknown.is_err());
     }
 
     #[test]

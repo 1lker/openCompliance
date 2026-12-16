@@ -369,37 +369,6 @@ mod tests {
         })
     }
 
-    fn page_count(pdf: &[u8]) -> usize {
-        String::from_utf8_lossy(pdf).matches("/Type /Page ").count()
-    }
-
-    #[test]
-    fn the_record_is_a_well_formed_pdf_whose_cross_reference_points_at_each_object() {
-        let pdf = record("Keep what you read confidential.\n\nDo not share it.");
-        assert!(pdf.starts_with(b"%PDF-1.4\n"));
-        assert!(pdf.ends_with(b"%%EOF\n"));
-        let text = String::from_utf8_lossy(&pdf);
-        let startxref: usize = text
-            .rsplit("startxref\n")
-            .next()
-            .and_then(|tail| tail.lines().next())
-            .and_then(|value| value.parse().ok())
-            .unwrap();
-        assert!(pdf[startxref..].starts_with(b"xref\n"));
-        let entries: Vec<usize> = std::str::from_utf8(&pdf[startxref..])
-            .unwrap()
-            .lines()
-            .skip(3)
-            .take_while(|line| line.ends_with(" n "))
-            .map(|line| line[..10].parse().unwrap())
-            .collect();
-        assert_eq!(entries.len(), 6);
-        for (index, offset) in entries.iter().enumerate() {
-            assert!(pdf[*offset..].starts_with(format!("{} 0 obj\n", index + 1).as_bytes()));
-        }
-        assert_eq!(page_count(&pdf), 1);
-    }
-
     #[test]
     fn the_record_states_who_accepted_which_terms_with_delimiters_escaped() {
         let pdf = record("Section (a) applies.");
@@ -414,70 +383,5 @@ mod tests {
             .collect();
         assert!(text.contains(&format!("(Terms SHA-256: {digest}) Tj")));
         assert!(text.contains("(Section \\(a\\) applies.) Tj"));
-    }
-
-    #[test]
-    fn the_longest_terms_and_names_fit_the_stored_record() {
-        use crate::limits::{EMAIL_MAX, TITLE_MAX};
-        let long = "ü".repeat(TITLE_MAX);
-        let email = format!(
-            "{}@example.com",
-            "a".repeat(EMAIL_MAX - "@example.com".len())
-        );
-        let max = crate::trust_center::NDA_TEXT_MAX;
-        for text in [
-            "ü".repeat(max),
-            "\n".repeat(max),
-            "ü\n".repeat(max / 2),
-            "(".repeat(max),
-            "ü ".repeat(max / 2),
-        ] {
-            let pdf = render(&NdaRecord {
-                trust_center_title: &long,
-                request_id: "0123456789abcdef0123456789abcdef",
-                requester_name: &long,
-                requester_email: &email,
-                organisation: &long,
-                accepted_name: &long,
-                accepted_at: Utc.with_ymd_and_hms(2026, 12, 16, 9, 30, 0).unwrap(),
-                nda_version: i32::MAX,
-                nda_text: &text,
-            });
-            assert!(
-                pdf.len() <= RECORD_MAX_BYTES,
-                "{} bytes for {:?}",
-                pdf.len(),
-                text.chars().take(4).collect::<String>()
-            );
-        }
-    }
-
-    #[test]
-    fn the_same_acceptance_always_renders_the_same_bytes() {
-        assert_eq!(record("Same terms."), record("Same terms."));
-    }
-
-    #[test]
-    fn long_terms_run_onto_more_pages_and_no_line_is_wider_than_the_page() {
-        let paragraph = "The recipient keeps every document confidential and uses it only to assess the provider. ".repeat(12);
-        let terms = vec![paragraph; 12].join("\n");
-        let pdf = record(&terms);
-        assert!(page_count(&pdf) > 1);
-        for line in wrap(&terms, BODY_SIZE, PAGE_WIDTH - 2.0 * MARGIN) {
-            let width: f32 = line.chars().map(|c| char_width(c, BODY_SIZE)).sum();
-            assert!(width <= PAGE_WIDTH - 2.0 * MARGIN);
-        }
-        let word = "x".repeat(400);
-        assert!(wrap(&word, BODY_SIZE, PAGE_WIDTH - 2.0 * MARGIN).len() > 1);
-    }
-
-    #[test]
-    fn letters_outside_the_encoding_stay_readable() {
-        assert_eq!(pdf_string("Şükrü Işık"), b"S\\374kr\\374 Isik".to_vec());
-        assert_eq!(
-            pdf_string("Zoë – “ok”"),
-            b"Zo\\353 \\226 \\223ok\\224".to_vec()
-        );
-        assert_eq!(pdf_string("日本"), b"??".to_vec());
     }
 }

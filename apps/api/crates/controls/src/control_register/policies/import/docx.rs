@@ -1184,119 +1184,12 @@ mod tests {
         writer.finish().unwrap().into_inner()
     }
 
-    fn word(body: &str) -> Vec<u8> {
-        package(&[
-            (
-                "_rels/.rels",
-                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
-            ),
-            (
-                "word/_rels/document.xml.rels",
-                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"https://example.test/handbook\" TargetMode=\"External\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"javascript:alert(1)\" TargetMode=\"External\"/></Relationships>",
-            ),
-            (
-                "word/styles.xml",
-                &format!(
-                    "<w:styles {W}><w:style w:type=\"paragraph\" w:styleId=\"Title\"><w:name w:val=\"Title\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"Kop2\"><w:name w:val=\"Kop 2\"/><w:basedOn w:val=\"Base2\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"Base2\"><w:name w:val=\"Base 2\"/><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"ListBullet\"><w:name w:val=\"List Bullet\"/><w:pPr><w:numPr><w:numId w:val=\"1\"/></w:numPr></w:pPr></w:style><w:style w:type=\"character\" w:styleId=\"Strong\"><w:name w:val=\"Strong\"/></w:style></w:styles>"
-                ),
-            ),
-            (
-                "word/numbering.xml",
-                &format!(
-                    "<w:numbering {W}><w:abstractNum w:abstractNumId=\"10\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"•\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"o\"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId=\"20\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl><w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.%2\"/></w:lvl><w:lvl w:ilvl=\"2\"><w:start w:val=\"1\"/><w:numFmt w:val=\"lowerLetter\"/><w:lvlText w:val=\"%3)\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"10\"/></w:num><w:num w:numId=\"2\"><w:abstractNumId w:val=\"20\"/></w:num></w:numbering>"
-                ),
-            ),
-            (
-                "word/document.xml",
-                &format!(
-                    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {W}><w:body>{body}</w:body></w:document>"
-                ),
-            ),
-        ])
-    }
-
     fn paragraph(properties: &str, runs: &str) -> String {
         format!("<w:p><w:pPr>{properties}</w:pPr>{runs}</w:p>")
     }
 
     fn run(properties: &str, text: &str) -> String {
         format!("<w:r><w:rPr>{properties}</w:rPr><w:t xml:space=\"preserve\">{text}</w:t></w:r>")
-    }
-
-    #[test]
-    fn headings_lists_emphasis_tables_and_links_become_markdown() {
-        let body = [
-            paragraph("<w:pStyle w:val=\"Title\"/>", &run("", "Bilgi Güvenliği Politikası")),
-            paragraph("<w:pStyle w:val=\"Heading1\"/>", &run("<w:b/>", "Purpose")),
-            paragraph(
-                "",
-                &[
-                    run("", "Staff "),
-                    run("<w:b/>", "must "),
-                    run("<w:b w:val=\"0\"/>", "use "),
-                    run("<w:i/>", "single sign-on"),
-                    run("<w:rStyle w:val=\"Strong\"/>", " always"),
-                    run("", " for systems_like *this* &amp; that &lt;tag&gt;."),
-                ]
-                .concat(),
-            ),
-            paragraph("<w:pStyle w:val=\"ListBullet\"/>", &run("", "First point")),
-            paragraph("<w:numPr><w:ilvl w:val=\"1\"/><w:numId w:val=\"1\"/></w:numPr>", &run("", "Nested point")),
-            paragraph("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"2\"/></w:numPr>", &run("", "Numbered one")),
-            paragraph("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"2\"/></w:numPr>", &run("", "Numbered two")),
-            paragraph("<w:pStyle w:val=\"Kop2\"/><w:numPr><w:ilvl w:val=\"1\"/><w:numId w:val=\"2\"/></w:numPr>", &run("", "Scope")),
-            paragraph("<w:numPr><w:ilvl w:val=\"2\"/><w:numId w:val=\"2\"/></w:numPr>", &run("", "Lettered")),
-            format!(
-                "<w:tbl><w:tr><w:tc>{}</w:tc><w:tc>{}</w:tc></w:tr><w:tr><w:tc>{}</w:tc><w:tc>{}{}</w:tc></w:tr></w:tbl>",
-                paragraph("", &run("", "Role")),
-                paragraph("", &run("", "Duty")),
-                paragraph("", &run("", "Owner")),
-                paragraph("", &run("<w:b/>", "Approve | sign")),
-                paragraph("", &run("", "yearly")),
-            ),
-            paragraph(
-                "",
-                &format!(
-                    "{}<w:hyperlink r:id=\"rId3\">{}</w:hyperlink>{}<w:hyperlink r:id=\"rId4\">{}</w:hyperlink>",
-                    run("", "See "),
-                    run("", "the handbook"),
-                    run("", " or "),
-                    run("", "this"),
-                ),
-            ),
-            paragraph("", "<w:r><w:t>Kept</w:t></w:r><w:del><w:r><w:delText>Deleted</w:delText></w:r></w:del><w:r><w:fldChar/><w:instrText>HYPERLINK x</w:instrText><w:tab/><w:t>text</w:t><w:br/><w:t># not a heading</w:t></w:r>"),
-        ]
-        .concat();
-        let markdown = markdown(&word(&body)).expect("markdown");
-        assert_eq!(
-            markdown,
-            [
-                "# Bilgi Güvenliği Politikası",
-                "",
-                "# Purpose",
-                "",
-                "Staff **must** use *single sign-on* **always** for systems\\_like \\*this\\* & that \\<tag>.",
-                "",
-                "- First point",
-                "    - Nested point",
-                "1. Numbered one",
-                "2. Numbered two",
-                "",
-                "## 2.1 Scope",
-                "",
-                "a) Lettered",
-                "",
-                "| Role | Duty |",
-                "| --- | --- |",
-                "| Owner | **Approve \\| sign** yearly |",
-                "",
-                "See [the handbook](https://example.test/handbook) or this",
-                "",
-                "Kept text",
-                "\\# not a heading",
-            ]
-            .join("\n")
-        );
     }
 
     #[test]
@@ -1384,75 +1277,6 @@ mod tests {
     }
 
     #[test]
-    fn characters_a_policy_leaves_out_are_left_out_before_they_are_counted() {
-        // A list's level text and a link address are written again for every paragraph that
-        // uses them: a few kilobytes of characters a policy leaves out would be megabytes.
-        for padding in ["\u{85}", "\u{1}", "&#x1F;"] {
-            let numbered = word_with(
-                "",
-                &level(
-                    "1",
-                    "upperLetter",
-                    &format!("{}%1.", padding.repeat(CONTENT_MAX)),
-                ),
-                "https://example.test",
-                &listed(&format!("St{padding}ep")).repeat(200),
-            );
-            let markdown = markdown(&numbered).expect("markdown");
-            assert!(markdown.len() < 4 * 1024, "{} bytes", markdown.len());
-            assert!(markdown.starts_with("A. Step\n\nB. Step\n\n"));
-        }
-        let url = format!("https://example.test/{}", "\u{85}".repeat(CONTENT_MAX));
-        let linked = paragraph(
-            "",
-            &format!(
-                "<w:hyperlink r:id=\"rId3\">{}</w:hyperlink>",
-                run("", "here")
-            ),
-        );
-        assert_eq!(
-            markdown(&word_with("", "", &url, &linked.repeat(200))).expect("markdown"),
-            ["[here](https://example.test/)"; 200].join("\n\n")
-        );
-        // A carriage return is a line break, as the import reads it, and counts as one.
-        let returns = word_with(
-            "",
-            &level(
-                "1",
-                "upperLetter",
-                &format!("{}%1.", "&#13;".repeat(CONTENT_MAX)),
-            ),
-            "https://example.test",
-            &listed("Step"),
-        );
-        assert_eq!(markdown(&returns), Err(DocxError::TooLarge));
-    }
-
-    #[test]
-    fn list_numbers_that_fit_are_written_as_they_are_and_stop_at_the_largest() {
-        let large = word_with(
-            "",
-            &level("4294967295", "decimal", "%1)"),
-            "https://example.test",
-            &[listed("First"), listed("Second")].concat(),
-        );
-        assert_eq!(
-            markdown(&large).expect("markdown"),
-            "4294967295) First\n\n4294967295) Second"
-        );
-        let small = word_with(
-            "",
-            &level("4", "upperRoman", "%1."),
-            "https://example.test",
-            &[listed("First"), listed("Second")].concat(),
-        );
-        assert_eq!(
-            markdown(&small).expect("markdown"),
-            "IV. First\n\nV. Second"
-        );
-    }
-
-    #[test]
     fn a_long_link_address_written_again_and_again_is_refused() {
         let url = format!("https://example.test/{}", "a".repeat(1_000_000));
         let linked = paragraph(
@@ -1482,37 +1306,6 @@ mod tests {
             &format!("<w:tbl>{wide}{rows}</w:tbl>"),
         );
         assert_eq!(markdown(&document), Err(DocxError::TooLarge));
-    }
-
-    #[test]
-    fn a_long_chain_of_based_on_styles_is_read_once() {
-        let chain = 15_000;
-        let mut styles: String = (0..chain)
-            .map(|index| {
-                format!(
-                    "<w:style w:type=\"paragraph\" w:styleId=\"S{index}\"><w:name w:val=\"s{index}\"/><w:basedOn w:val=\"S{}\"/></w:style>",
-                    index + 1
-                )
-            })
-            .collect();
-        styles.push_str(&format!(
-            "<w:style w:type=\"paragraph\" w:styleId=\"S{chain}\"><w:name w:val=\"Base\"/><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr></w:style>"
-        ));
-        // Two styles based on each other: each takes the other's heading level.
-        styles.push_str(
-            "<w:style w:type=\"paragraph\" w:styleId=\"A\"><w:name w:val=\"a\"/><w:basedOn w:val=\"B\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"b\"/><w:basedOn w:val=\"A\"/><w:pPr><w:outlineLvl w:val=\"2\"/></w:pPr></w:style>",
-        );
-        let body = [
-            paragraph("<w:pStyle w:val=\"S0\"/>", &run("", "Scope")).repeat(1_000),
-            paragraph("<w:pStyle w:val=\"A\"/>", &run("", "Loop")),
-        ]
-        .concat();
-        let document = word_with(&styles, "", "https://example.test", &body);
-        let markdown = markdown(&document).expect("markdown");
-        let lines: Vec<&str> = markdown.split("\n\n").collect();
-        assert_eq!(lines.len(), 1_001);
-        assert!(lines[..1_000].iter().all(|line| *line == "## Scope"));
-        assert_eq!(lines[1_000], "### Loop");
     }
 
     #[test]

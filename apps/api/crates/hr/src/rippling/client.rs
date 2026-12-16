@@ -13,9 +13,6 @@ use url::Url;
 
 use super::rules::{Department, Device, SourceError, Worker};
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// The production API.
 pub const API_ORIGIN: &str = "https://rest.ripplingapis.com";
 /// The largest page the API serves.

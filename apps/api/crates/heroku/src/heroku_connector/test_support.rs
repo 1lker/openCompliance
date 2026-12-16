@@ -22,14 +22,14 @@ use sqlx::PgPool;
 use tokio::{net::TcpListener, sync::Notify};
 use url::Url;
 
+#[cfg(test)]
+use super::rules::Inputs;
 use super::{
     Config,
     client::HEROKU_ACCEPT,
     rules::{Parameters, Receipt, RuleOutcome},
     store,
 };
-#[cfg(test)]
-use super::{client::SourceError, rules::Inputs};
 use crate::{
     connector_contract::Provider,
     hr_roster::{self, Person, Roster, Status},
@@ -814,23 +814,6 @@ pub(crate) fn northwind_passing_inputs(now: DateTime<Utc>) -> Inputs {
     }];
     inputs.ssh_keys = Vec::new();
 
-    inputs
-}
-
-/// Helper building a personal-account `Inputs` fixture cleanly in tests.
-#[cfg(test)]
-pub(crate) fn personal_account_inputs(now: DateTime<Utc>) -> Inputs {
-    let mut inputs = Inputs::empty(now);
-    inputs.account = Some(super::client::Account {
-        id: "acc-personal-1".to_owned(),
-        email: "solo@northwind.example".to_owned(),
-        name: Some("Solo Personal".to_owned()),
-        two_factor_authentication: Some(true),
-        federated: Some(false),
-        identity_provider: None,
-    });
-    inputs.enterprise_accounts_error = Some(SourceError::PlanNotIncluded);
-    inputs.spaces_error = Some(SourceError::PlanNotIncluded);
     inputs
 }
 

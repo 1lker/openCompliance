@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,17 +19,17 @@ import { ActionLink } from "../ui/layout/ActionLink";
 const DEFAULT_LOOKBACK_DAYS = 30;
 
 function daysText(days: number): string {
-  return days === 1 ? "1 day" : `${days} days`;
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function majorRuleText(priorities: readonly string[] | null): string {
-  if (!priorities || priorities.length === 0) return "High urgency";
+  if (!priorities || priorities.length === 0) return connectorText("providers.pagerduty.highUrgency");
   return priorities.join(", ");
 }
 
 function urgencyLabel(row: PagerdutyIncidentOverviewRow): string {
   if (row.priorityName) return row.priorityName;
-  return row.urgency.toLowerCase() === "high" ? "High urgency" : "Low urgency";
+  return row.urgency.toLowerCase() === "high" ? connectorText("providers.pagerduty.highUrgency") : connectorText("providers.pagerduty.lowUrgency");
 }
 
 function incidentHeading(row: PagerdutyIncidentOverviewRow): string {
@@ -56,42 +58,42 @@ function followUpsText(
   reviewsComplete: boolean,
 ): string | null {
   if (!row.majorIncident || row.status.toLowerCase() !== "resolved") return null;
-  if (planGated) return "Not on this plan";
-  if (!reviewsComplete || row.reviewStatus === null) return "Not evaluated";
-  if (row.reviewStatus === "missing_review") return "No review";
-  if (row.actionItemsTotal === 0) return "No follow-ups";
-  return `${row.actionItemsCompleted} of ${row.actionItemsTotal} completed`;
+  if (planGated) return connectorText("providers.pagerduty.notOnThisPlan");
+  if (!reviewsComplete || row.reviewStatus === null) return connectorText("providers.common.notEvaluated");
+  if (row.reviewStatus === "missing_review") return connectorText("providers.pagerduty.noReview");
+  if (row.actionItemsTotal === 0) return connectorText("providers.pagerduty.noFollowUps");
+  return connectorText("providers.common.ofCompleted", { v0: connectorCount(row.actionItemsCompleted), v1: connectorCount(row.actionItemsTotal) });
 }
 
 function notEvaluatedReason(connection: PagerdutyConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect PagerDuty to read incidents and post-incident reviews."
-      : "No run yet. Choose Run now to read PagerDuty incidents, acknowledgement and resolution times, and post-incident reviews.";
+      ? connectorText("providers.pagerduty.noRunYetReconnectPagerDutyToReadIncidents")
+      : connectorText("providers.pagerduty.noRunYetChooseRunNowToRead4");
   }
   if (run.failure !== null) {
     switch (run.failure) {
       case "rate_limited":
-        return "PagerDuty rate-limited token issuance, so incidents were not evaluated.";
+        return connectorText("providers.pagerduty.pagerdutyRateLimitedTokenIssuanceSoIncidentsWere");
       case "token_unavailable":
-        return "PagerDuty could not be reached, so incidents were not evaluated.";
+        return connectorText("providers.pagerduty.pagerdutyCouldNotBeReachedSoIncidentsWere");
       case "secret_unreadable":
       case "token_refused":
-        return "The latest run could not authenticate with PagerDuty, so incidents were not evaluated.";
+        return connectorText("providers.pagerduty.theLatestRunCouldNotAuthenticateWithPagerDuty");
     }
   }
   const reasons = run.incidentTimings.coverageReasons;
   if (reasons.includes("missing_permission")) {
-    return "PagerDuty refused the incidents.read scope, so incidents were not evaluated.";
+    return connectorText("providers.pagerduty.pagerdutyRefusedTheIncidentsReadScopeSoIncidents");
   }
   if (reasons.includes("rate_limit")) {
-    return "PagerDuty rate-limited the incident listing or log entries, so incidents were not evaluated.";
+    return connectorText("providers.pagerduty.pagerdutyRateLimitedTheIncidentListingOrLog");
   }
   if (reasons.includes("pagination_gap")) {
-    return "The incident listing ended before all pages were read, so incidents were not evaluated.";
+    return connectorText("providers.pagerduty.theIncidentListingEndedBeforeAllPagesWere");
   }
-  return "The latest run did not read PagerDuty incidents in full.";
+  return connectorText("providers.pagerduty.theLatestRunDidNotReadPagerDutyIncidents");
 }
 
 function IncidentsTable({
@@ -103,9 +105,10 @@ function IncidentsTable({
   planGated: boolean;
   reviewsComplete: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<PagerdutyIncidentOverviewRow>[] = [{
     key: "incident",
-    header: "Incident",
+    header: t("providers.pagerduty.incident"),
     width: proportional(1),
     renderCell: (row) => {
       const timingState = timingStateFor(row);
@@ -117,8 +120,8 @@ function IncidentsTable({
         && row.reviewStatus !== null
         && row.reviewStatus !== "missing_review";
       const narrowFollowUps = row.actionItemsTotal === 0
-        ? "No follow-ups"
-        : `Follow-ups: ${row.actionItemsCompleted} of ${row.actionItemsTotal} completed`;
+        ? t("providers.pagerduty.noFollowUps")
+        : t("providers.pagerduty.followUpsOfCompleted", { v0: connectorCount(row.actionItemsCompleted), v1: connectorCount(row.actionItemsTotal) });
       return (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={incidentHeading(row)} /></Text>
@@ -131,7 +134,7 @@ function IncidentsTable({
           />
           <InlineRow>
             {timingState === "not_evaluated" && reviewState === "not_evaluated" ? (
-              <Text type="supporting" color="secondary">Times and review not evaluated</Text>
+              <Text type="supporting" color="secondary">{t("providers.pagerduty.timesAndReviewNotEvaluated")}</Text>
             ) : (
               <>
                 <LifecycleText kind="pagerduty_timing" state={timingState} size="supporting" />
@@ -158,7 +161,7 @@ function IncidentsTable({
   const columns: TableColumn<PagerdutyIncidentOverviewRow>[] = [
     {
       key: "incident",
-      header: "Incident",
+      header: t("providers.pagerduty.incident"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -167,7 +170,7 @@ function IncidentsTable({
             items={[
               row.serviceName,
               urgencyLabel(row),
-              row.majorIncident ? "Major incident" : null,
+              row.majorIncident ? t("providers.pagerduty.majorIncident") : null,
             ]}
           />
         </TightStack>
@@ -175,16 +178,16 @@ function IncidentsTable({
     },
     {
       key: "timing",
-      header: "Lifecycle times",
+      header: t("providers.pagerduty.lifecycleTimes"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
           <LifecycleText kind="pagerduty_timing" state={timingStateFor(row)} />
           <InlineFacts
             items={[
-              <>Created <DateText value={row.createdAt} withTime /></>,
-              row.acknowledgedAt ? <>Acknowledged <DateText value={row.acknowledgedAt} withTime /></> : null,
-              row.resolvedAt ? <>Resolved <DateText value={row.resolvedAt} withTime /></> : null,
+              <>{t("providers.common.created")} <DateText value={row.createdAt} withTime /></>,
+              row.acknowledgedAt ? <>{t("providers.pagerduty.acknowledged")} <DateText value={row.acknowledgedAt} withTime /></> : null,
+              row.resolvedAt ? <>{t("providers.pagerduty.resolved")} <DateText value={row.resolvedAt} withTime /></> : null,
             ]}
           />
         </TightStack>
@@ -192,17 +195,17 @@ function IncidentsTable({
     },
     {
       key: "review",
-      header: "Post-incident review",
+      header: t("providers.pagerduty.postIncidentReview"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (row) => <LifecycleText kind="pagerduty_review" state={reviewStateFor(row, planGated, reviewsComplete)} />,
     },
     {
       key: "followUps",
-      header: "Follow-ups",
+      header: t("providers.pagerduty.followUps"),
       width: proportional(0.8, { minWidth: 0 }),
       renderCell: (row) => {
         const text = followUpsText(row, planGated, reviewsComplete);
-        if (!text) return <Text color="secondary">Not required</Text>;
+        if (!text) return <Text color="secondary">{t("providers.common.notRequired")}</Text>;
         const isCounts = row.actionItemsTotal > 0
           && !planGated
           && reviewsComplete
@@ -218,7 +221,7 @@ function IncidentsTable({
   return (
     <RegisterTable
       kind="log"
-      aria-label="PagerDuty incidents"
+      aria-label={t("providers.pagerduty.pagerdutyIncidents")}
       data={incidents}
       idKey="incidentId"
       columns={columns}
@@ -232,6 +235,7 @@ function IncidentsTable({
  * and follow-up action item counts from the latest PagerDuty run.
  */
 export default function PagerDutyIncidentsRegion({ connection }: { connection: PagerdutyConnection }) {
+  const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
   const timingLookbackDays = run?.incidentTimings.lookbackDays
     ?? parameters.incidentLookbackDays
@@ -247,50 +251,50 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
 
   const meta = timingsComplete
     ? lookbacksDiffer
-      ? `${run.incidentTimings.totalIncidents} ${run.incidentTimings.totalIncidents === 1 ? "incident" : "incidents"} in ${daysText(timingLookbackDays)} · reviews ${daysText(reviewLookbackDays)}`
-      : `${run.incidentTimings.totalIncidents} ${run.incidentTimings.totalIncidents === 1 ? "incident" : "incidents"} in ${daysText(timingLookbackDays)}`
+      ? t("providers.pagerduty.inReviews", { count: run.incidentTimings.totalIncidents, amount: connectorCount(run.incidentTimings.totalIncidents), v2: daysText(timingLookbackDays), v3: daysText(reviewLookbackDays) })
+      : t("providers.pagerduty.in", { count: run.incidentTimings.totalIncidents, amount: connectorCount(run.incidentTimings.totalIncidents), v2: daysText(timingLookbackDays) })
     : undefined;
 
   return (
     <Region
-      title="Incidents and post-incident reviews"
+      title={t("providers.pagerduty.incidentsAndPostIncidentReviews")}
       meta={meta}
-      description="Incidents in the lookback window with acknowledgement and resolution times, post-incident review status and follow-up completion."
+      description={t("providers.pagerduty.incidentsInTheLookbackWindowWithAcknowledgementAnd")}
       actions={(
         <InlineRow>
-          <ActionLink href={testHref(INCIDENT_TIMINGS_RULE_ID)} label="Timing settings" />
-          <ActionLink href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} label="Review settings" />
+          <ActionLink href={testHref(INCIDENT_TIMINGS_RULE_ID)} label={t("providers.pagerduty.timingSettings")} />
+          <ActionLink href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} label={t("providers.pagerduty.reviewSettings")} />
         </InlineRow>
       )}
     >
-      <Facts placement="page" aria-label="Incident and review settings">
+      <Facts placement="page" aria-label={t("providers.pagerduty.incidentAndReviewSettings")}>
         {!lookbacksDiffer && (
-          <MetadataListItem label="Lookback window">{daysText(timingLookbackDays)}</MetadataListItem>
+          <MetadataListItem label={t("providers.pagerduty.lookbackWindow")}>{daysText(timingLookbackDays)}</MetadataListItem>
         )}
         {lookbacksDiffer && (
-          <MetadataListItem label="Timing lookback">{daysText(timingLookbackDays)}</MetadataListItem>
+          <MetadataListItem label={t("providers.pagerduty.timingLookback")}>{daysText(timingLookbackDays)}</MetadataListItem>
         )}
         {lookbacksDiffer && (
-          <MetadataListItem label="Review lookback">{daysText(reviewLookbackDays)}</MetadataListItem>
+          <MetadataListItem label={t("providers.pagerduty.reviewLookback")}>{daysText(reviewLookbackDays)}</MetadataListItem>
         )}
-        <MetadataListItem label="Major incidents">
+        <MetadataListItem label={t("providers.pagerduty.majorIncidents")}>
           <BreakAtSeparators value={majorRuleText(parameters.majorIncidentPriorities)} />
         </MetadataListItem>
-        <MetadataListItem label="Incidents in window">
-          {timingsComplete ? String(run.incidentTimings.totalIncidents) : "Not evaluated"}
+        <MetadataListItem label={t("providers.pagerduty.incidentsInWindow")}>
+          {timingsComplete ? String(run.incidentTimings.totalIncidents) : t("providers.common.notEvaluated")}
         </MetadataListItem>
-        <MetadataListItem label="Major reviews">
+        <MetadataListItem label={t("providers.pagerduty.majorReviews")}>
           {planGated
-            ? "Not on this plan"
+            ? t("providers.pagerduty.notOnThisPlan")
             : reviewsComplete
-              ? `${run.postIncidentReviews.completedReviews} of ${run.postIncidentReviews.majorIncidents} completed`
-              : "Not evaluated"}
+              ? t("providers.common.ofCompleted", { v0: connectorCount(run.postIncidentReviews.completedReviews), v1: connectorCount(run.postIncidentReviews.majorIncidents) })
+              : t("providers.common.notEvaluated")}
         </MetadataListItem>
       </Facts>
 
       {planGated && (
         <Text color="secondary">
-          Post-incident reviews are not on this PagerDuty plan, so the post-incident review check records insufficient evidence.
+          {t("providers.pagerduty.postIncidentReviewsAreNotOnThisPagerDuty")}
         </Text>
       )}
 
@@ -299,7 +303,7 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
       ) : incidents.length > 0 ? (
         <IncidentsTable incidents={incidents} planGated={planGated} reviewsComplete={reviewsComplete} />
       ) : (
-        <Text color="secondary">No incidents occurred in the observed lookback window.</Text>
+        <Text color="secondary">{t("providers.pagerduty.noIncidentsOccurredInTheObservedLookbackWindow")}</Text>
       )}
     </Region>
   );

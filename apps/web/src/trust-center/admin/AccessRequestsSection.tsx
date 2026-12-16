@@ -88,7 +88,6 @@ export default function AccessRequestsSection({
     <Region
       title="Access requests"
       meta={pending > 0 ? `${pending} waiting` : undefined}
-      description="Visitors ask for documents shared on request. An approval sends them a private link that ends on its own."
     >
       {status === "loading" && !requests ? (
         <RegionSkeleton label="Loading access requests" rows={2} />
@@ -100,7 +99,7 @@ export default function AccessRequestsSection({
           headingLevel={3}
           title="No requests yet"
           description={hasOnRequestDocuments
-            ? "Requests from visitors appear here."
+            ? "Visitors can request private documents from the Trust Center."
             : "Publish a document as “On request” to let visitors ask for it."}
         />
       ) : (

@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { isCheckStatus } from "../api";
@@ -65,9 +67,9 @@ function targetSummary(checks: BitbucketTestResult[]): string | null {
   if (checks.length === 1) return checks[0]!.targetName;
   const failed = checks.filter((item) => item.outcome === "failed").length;
   const insufficient = checks.filter((item) => item.outcome === "insufficient_evidence").length;
-  const parts = [`${checks.length} targets`];
-  if (failed > 0) parts.push(`${failed} failed`);
-  if (insufficient > 0) parts.push(`${insufficient} insufficient`);
+  const parts = [connectorText("providers.common.targets", { v0: checks.length })];
+  if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
+  if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
   return parts.join(" · ");
 }
 
@@ -84,15 +86,16 @@ export function BitbucketTestsSection({
   connected: boolean;
   scheduleEnabled: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const rows = buildRows(latestRun);
 
   const description = !connected
-    ? "The nine tests Bitbucket Cloud runs once a workspace is connected. Open a test to inspect its rule definition and settings."
+    ? t("providers.bitbucket.theNineTestsBitbucketCloudRunsOnceA")
     : latestRun === null
       ? scheduleEnabled
-        ? "No result yet. The first scheduled run records results for the workspace and selected repositories."
-        : "No result yet. Run now, or enable the schedule, to record results for the workspace and selected repositories."
-      : "Latest results from the most recent Bitbucket Cloud run. Open any test to inspect its history, rule version, and settings.";
+        ? t("providers.bitbucket.noResultYetTheFirstScheduledRunRecords2")
+        : t("providers.bitbucket.noResultYetRunNowOrEnableThe2")
+      : t("providers.bitbucket.latestResultsFromTheMostRecentBitbucketCloud");
 
   const testCell = (row: TestRow) => {
     const summary = targetSummary(row.checks);
@@ -111,13 +114,13 @@ export function BitbucketTestsSection({
   const resultCell = (row: TestRow) => <CheckResultBadge result={row.outcome} />;
 
   const checkedCell = (row: TestRow) => {
-    if (!row.checkedAt) return <Text color="secondary">Not run yet</Text>;
+    if (!row.checkedAt) return <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
     const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
     return (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
         {singleCheck && (
-          <ActionLink isFlush href={evidenceHref(singleCheck.checkId)} label="Open check" />
+          <ActionLink isFlush href={evidenceHref(singleCheck.checkId)} label={t("providers.common.openCheck2")} />
         )}
       </TightStack>
     );
@@ -126,7 +129,7 @@ export function BitbucketTestsSection({
   const narrowColumns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(1),
       renderCell: (row) => {
         const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
@@ -141,7 +144,7 @@ export function BitbucketTestsSection({
             <InlineRow>
               {resultCell(row)}
               {singleCheck && (
-                <ActionLink href={evidenceHref(singleCheck.checkId)} label="Open check" />
+                <ActionLink href={evidenceHref(singleCheck.checkId)} label={t("providers.common.openCheck2")} />
               )}
             </InlineRow>
           </TightStack>
@@ -153,29 +156,29 @@ export function BitbucketTestsSection({
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: testCell,
     },
     {
       key: "result",
-      header: "Result",
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: resultCell,
     },
     {
       key: "checked",
-      header: "Checked",
+      header: t("providers.common.checked"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: checkedCell,
     },
   ];
 
   return (
-    <Region title="Tests" description={description}>
+    <Region title={t("providers.common.tests")} description={description}>
       <RegisterTable
         kind="log"
-        aria-label="Bitbucket Cloud tests"
+        aria-label={t("providers.bitbucket.bitbucketCloudTests")}
         data={rows}
         idKey="ruleId"
         columns={columns}

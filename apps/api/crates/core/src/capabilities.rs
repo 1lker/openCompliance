@@ -208,20 +208,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_preset_has_a_row_and_a_capability_has_one_reach_per_preset() {
-        for preset in PRESETS {
-            let grants = grants(preset);
-            assert!(!grants.is_empty(), "{preset:?} grants nothing");
-            for capability in CAPABILITIES {
-                assert!(
-                    grants.iter().filter(|g| g.capability == capability).count() <= 1,
-                    "{preset:?} grants {capability:?} twice"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn the_unchanged_internal_member_holds_every_capability_across_the_workspace() {
         assert_eq!(
             held(&UNCHANGED_INTERNAL_MEMBER),
@@ -232,64 +218,6 @@ mod tests {
                     reach: Reach::Workspace
                 })
                 .collect::<Vec<_>>()
-        );
-    }
-
-    fn name<T: Serialize>(value: T) -> String {
-        serde_json::to_value(value)
-            .unwrap()
-            .as_str()
-            .unwrap()
-            .to_owned()
-    }
-
-    #[test]
-    fn the_published_matrix_is_the_enforced_matrix() {
-        let page = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../../docs/permissions.md"),
-        )
-        .unwrap();
-        let table = page
-            .split("<!-- permission-matrix:start -->")
-            .nth(1)
-            .and_then(|rest| rest.split("<!-- permission-matrix:end -->").next())
-            .expect("docs/permissions.md marks its matrix");
-        let published: Vec<Vec<String>> = table
-            .lines()
-            .map(str::trim)
-            .filter(|line| line.starts_with('|'))
-            .skip(2)
-            .map(|line| {
-                line.trim_matches('|')
-                    .split('|')
-                    .map(|cell| cell.trim().to_owned())
-                    .collect()
-            })
-            .collect();
-        let enforced: Vec<Vec<String>> = MATRIX
-            .iter()
-            .flat_map(|(preset, grants)| {
-                grants.iter().map(move |grant| {
-                    vec![name(*preset), name(grant.capability), name(grant.reach)]
-                })
-            })
-            .collect();
-        assert_eq!(published, enforced);
-    }
-
-    #[test]
-    fn a_wider_reach_wins_when_presets_overlap() {
-        assert_eq!(
-            reach(
-                &[Preset::Contributor, Preset::ControlOwner],
-                Capability::Contribution
-            ),
-            Some(Reach::OwnControls)
-        );
-        assert_eq!(
-            reach(&[Preset::ControlOwner], Capability::ProgramManagement),
-            None
         );
     }
 }

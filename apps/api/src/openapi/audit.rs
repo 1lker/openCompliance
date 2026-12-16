@@ -1,5 +1,7 @@
 //! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
+use open_compliance_audit::cookies;
+
 use crate::{
     access_reviews, audit_engagement, data_subject_requests, evidence_retention, gdpr_profile,
     governance, handoff_package, incidents, platform_migration, processing_activities,
@@ -12,6 +14,8 @@ define_openapi! {
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,
+        audit_engagement::programme::list,
+        audit_engagement::programme::save,
         audit_engagement::candidates::list,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
@@ -76,6 +80,8 @@ define_openapi! {
         vendors::change_owner,
         vendors::bulk::reassign_owner,
         vendors::reopen,
+        vendors::transfers::list,
+        vendors::transfers::record,
         vendors::reviews::record,
         vendors::reviews::for_risk,
         vendors::questions::for_vendor,
@@ -120,6 +126,10 @@ define_openapi! {
         governance::nonconformities::append_revision,
         governance::nonconformities::record_effectiveness_review,
         gdpr_profile::update,
+        cookies::dashboard,
+        cookies::publish,
+        cookies::notice,
+        cookies::report,
         processing_activities::routes::list,
         processing_activities::routes::create,
         processing_activities::routes::detail,
@@ -191,6 +201,7 @@ define_openapi! {
         trust_center::public_view,
         trust_center::public_download,
         trust_center::public_favicon,
+        trust_center::public_logo,
         trust_center::access_requests::list,
         trust_center::access_requests::approve,
         trust_center::access_requests::decline,

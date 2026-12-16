@@ -1,0 +1,630 @@
+import { Button } from "@astryxdesign/core/Button";
+import { ListItem } from "@astryxdesign/core/List";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { resolveRunUnsetSettings } from "../connectors/runCoverage";
+import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
+import { setConnected } from "../connectors/transport";
+import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { REVALIDATE_INTERVAL_MS } from "../google-workspace/useGoogleWorkspaceConnector";
+import { evidenceHref } from "../overview-workflow/workflowState";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { reasonText, testHref } from "../test-catalog/display";
+import { readCatalog, type CoverageReason, type TestCatalogEntry, type TestScopeState } from "../test-catalog/transport";
+import { useIsNarrow } from "../ui/breakpoints";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import {
+  ContentStack,
+  Facts,
+  InlineFacts,
+  InlineRow,
+  MachineText,
+  Page,
+  PageFailure,
+  PageHeaderMenu,
+  Region,
+  RegisterTable,
+  Rows,
+  TightStack,
+} from "../ui/layout";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
+import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import ConnectorScreenNotice, { type DataFailure } from "./ConnectorScreenNotice";
+import {
+  loadConnection,
+  saveSchedule as postSchedule,
+  startRun as postRun,
+  type AccessGrant,
+  type BaseConnection,
+  type ConnectorScreenDefinition,
+} from "./definition";
+
+type ScheduleChange = { intervalHours: number; enabled: boolean };
+type CatalogLoadState = "loading" | "error" | "ready";
+
+type TestRow = {
+  ruleId: string;
+  title: string;
+  summary: string | null;
+  status: "ready" | "loading" | "unavailable";
+  result: CheckResult | null;
+  coverage: Coverage | null;
+  coverageReasons: CoverageReason[];
+  unsetSettings?: readonly string[];
+  checkedAt: string | null;
+  checkId: string | null;
+};
+
+const COVERAGE_KINDS: Record<"complete" | "partial" | "unknown", Coverage> = {
+  complete: "covered",
+  partial: "partial",
+  unknown: "not_assessed",
+};
+
+function timestampMs(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+}
+
+function latestScope(entry: TestCatalogEntry | undefined, targetId: string | null): TestScopeState | undefined {
+  if (!entry || entry.scopes.length === 0) return undefined;
+  const matching = targetId ? entry.scopes.filter((scope) => scope.targetId === targetId) : entry.scopes;
+  const scopes = matching.length > 0 ? matching : entry.scopes;
+  return [...scopes].sort((a, b) => timestampMs(a.checkedAt) - timestampMs(b.checkedAt)).at(-1);
+}
+
+/** Each test's newest answer: the latest run's when it is the newest, otherwise the catalogue's last recorded check. */
+function buildTestRows<C extends BaseConnection>(
+  definition: ConnectorScreenDefinition<C>,
+  connection: C,
+  entries: readonly TestCatalogEntry[] | undefined,
+  catalogState: CatalogLoadState,
+): TestRow[] {
+  const byId = new Map((entries ?? []).map((entry) => [entry.ruleId, entry]));
+  const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
+  const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
+
+  const toRow = (ruleId: string, fallbackTitle: string): TestRow => {
+    const entry = byId.get(ruleId);
+    const title = entry?.title ?? fallbackTitle;
+    const scope = latestScope(entry, definition.targetId(connection));
+    const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
+
+    if (run && fromRun && (!scope || runFinishedAt >= timestampMs(scope.checkedAt))) {
+      const scopeMatchesRun = scope !== undefined
+        && ((fromRun.checkId !== "" && scope.checkId === fromRun.checkId)
+          || (Number.isFinite(runFinishedAt) && timestampMs(scope.checkedAt) === runFinishedAt));
+      return {
+        ruleId,
+        title,
+        summary: fromRun.summary,
+        status: "ready",
+        result: fromRun.outcome,
+        coverage: COVERAGE_KINDS[fromRun.coverage],
+        coverageReasons: fromRun.coverageReasons,
+        unsetSettings: resolveRunUnsetSettings(
+          fromRun.coverageReasons,
+          scope,
+          scopeMatchesRun,
+          fromRun.missingParameters,
+          (name) => definition.parameterNames[name] ?? name,
+        ),
+        checkedAt: run.finishedAt,
+        checkId: fromRun.checkId || null,
+      };
+    }
+    if (scope) {
+      return {
+        ruleId,
+        title,
+        summary: null,
+        status: "ready",
+        result: scope.result,
+        coverage: COVERAGE_KINDS[scope.coverage],
+        coverageReasons: scope.coverageReasons,
+        unsetSettings: scope.unsetSettings,
+        checkedAt: scope.checkedAt,
+        checkId: scope.checkId,
+      };
+    }
+    const blank = { ruleId, title, summary: null, coverage: null, coverageReasons: [], checkedAt: null, checkId: null };
+    if (catalogState !== "ready") {
+      return { ...blank, status: catalogState === "loading" ? "loading" : "unavailable", result: null };
+    }
+    return { ...blank, status: "ready", result: "not_run" };
+  };
+
+  const seen = new Set<string>();
+  const rows: TestRow[] = [];
+  for (const known of definition.tests) {
+    seen.add(known.ruleId);
+    rows.push(toRow(known.ruleId, known.title));
+  }
+  for (const entry of entries ?? []) {
+    if (entry.provider === definition.provider && !seen.has(entry.ruleId)) {
+      seen.add(entry.ruleId);
+      rows.push(toRow(entry.ruleId, entry.title));
+    }
+  }
+  return rows;
+}
+
+function TestsTable({ label, rows, running }: { label: string; rows: readonly TestRow[]; running: boolean }) {
+  const resultCell = (row: TestRow) => {
+    if (row.status === "loading") return <CellPendingSkeleton />;
+    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">Not available</Text>;
+    return (
+      <TightStack>
+        <CheckResultBadge result={row.result} />
+        {row.coverage && (
+          <CoverageText
+            coverage={row.coverage}
+            detail={row.coverageReasons.length > 0 ? reasonText(row.coverageReasons, row.unsetSettings) : undefined}
+          />
+        )}
+      </TightStack>
+    );
+  };
+
+  const checkedTime = (row: TestRow) => (
+    row.status !== "ready"
+      ? null
+      : row.checkedAt
+        ? <DateText value={row.checkedAt} withTime />
+        : running
+          ? <LifecycleText kind="connector_run" state="running" />
+          : null
+  );
+
+  const checkedCell = (row: TestRow) => {
+    if (row.status === "loading") return <CellPendingSkeleton />;
+    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    return row.checkedAt ? (
+      <TightStack>
+        <DateText value={row.checkedAt} withTime />
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+      </TightStack>
+    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+  };
+
+  const narrowColumns: TableColumn<TestRow>[] = [{
+    key: "test",
+    header: "Test",
+    width: proportional(1),
+    renderCell: (row) => {
+      const time = checkedTime(row);
+      return (
+        <TightStack>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
+          <InlineRow>
+            {resultCell(row)}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+          </InlineRow>
+        </TightStack>
+      );
+    },
+  }];
+
+  const columns: TableColumn<TestRow>[] = [
+    {
+      key: "test",
+      header: "Test",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (row) => (
+        <TightStack>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
+          {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
+        </TightStack>
+      ),
+    },
+    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+  ];
+
+  return (
+    <RegisterTable
+      kind="log"
+      aria-label={`${label} tests`}
+      data={rows}
+      idKey="ruleId"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
+function AccessRegion({ label, grants, noun, description }: {
+  label: string;
+  grants: readonly AccessGrant[];
+  noun: readonly [string, string];
+  description: string;
+}) {
+  const narrow = useIsNarrow();
+  return (
+    <Region
+      title="Access"
+      meta={`${grants.length} ${grants.length === 1 ? noun[0] : noun[1]}`}
+      description={description}
+    >
+      <Rows aria-label={`${label} ${noun[1]}`}>
+        {grants.map((item) => {
+          const status = (
+            <LifecycleText
+              kind="connector_scope"
+              state={item.granted === null ? "unchecked" : item.granted ? "granted" : "missing"}
+            />
+          );
+          return (
+            <ListItem
+              key={item.permission}
+              label={<MachineText>{item.permission}</MachineText>}
+              description={(
+                <TightStack>
+                  <Text color="secondary">{item.purpose}</Text>
+                  {narrow && status}
+                </TightStack>
+              )}
+              endContent={narrow ? undefined : status}
+            />
+          );
+        })}
+      </Rows>
+    </Region>
+  );
+}
+
+/**
+ * The connection page of a connector that reads one account on a schedule (DESIGN.md "Record page template",
+ * connection type): its health in the title line, the account and schedule in the Properties panel, then its tests,
+ * what the latest run read, and the access its credential needs. Run now, the schedule and Disconnect are the
+ * header's actions. Each connector supplies only what differs, as a `ConnectorScreenDefinition`.
+ */
+export default function ConnectorScreen<C extends BaseConnection>({ access, definition }: {
+  access: WorkspaceAccess;
+  definition: ConnectorScreenDefinition<C>;
+}) {
+  const { provider, view, path } = definition;
+  const label = providerDisplay[provider].label;
+  const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
+  const headingId = useId();
+  const toast = useActionToast();
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const [disconnectError, setDisconnectError] = useState("");
+
+  const queryClient = useQueryClient();
+  const keys = useMemo(() => ({
+    connection: [`${view}-connection`, ...sessionScopeKey(access)] as const,
+    tests: [`${view}-tests`, ...sessionScopeKey(access)] as const,
+  }), [view, access]);
+  // Read again while a run holds the lease, so its result appears when it ends.
+  const query = useQuery(queryOptions({
+    queryKey: keys.connection,
+    queryFn: ({ signal }) => loadConnection<C>(access, path, label, signal),
+    refetchInterval: (current) => (current.state.data?.running ? REVALIDATE_INTERVAL_MS : false),
+  }));
+  const connection = query.data;
+  const failed = query.isError && !query.isFetching && !connection;
+  const configured = connection?.configured ?? false;
+  const testsQuery = useQuery(queryOptions({
+    queryKey: keys.tests,
+    queryFn: ({ signal }) => readCatalog(access, signal),
+    enabled: configured,
+    retry: false,
+  }));
+  const catalogState: CatalogLoadState = testsQuery.data
+    ? "ready"
+    : testsQuery.isError && !testsQuery.isFetching ? "error" : "loading";
+
+  const { isError: connectionErrored, refetch: refetchConnection } = query;
+  const { isError: testsErrored, refetch: refetchTests } = testsQuery;
+  const retryFailed = useCallback(() => {
+    if (connectionErrored) void refetchConnection();
+    if (testsErrored) void refetchTests();
+  }, [connectionErrored, refetchConnection, testsErrored, refetchTests]);
+
+  const wasRunning = useRef(false);
+  const isRunning = configured && (connection?.running ?? false);
+  useEffect(() => {
+    if (wasRunning.current && !isRunning) void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
+    wasRunning.current = isRunning;
+  }, [isRunning, keys, queryClient]);
+
+  const setConnection = useCallback((next: C) => {
+    queryClient.setQueryData(keys.connection, next);
+    void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
+  }, [keys, queryClient]);
+  const refresh = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: keys.connection, exact: true });
+    void queryClient.invalidateQueries({ queryKey: keys.tests, exact: true });
+  }, [keys, queryClient]);
+
+  const { mutate: startRun, isPending: starting } = useMutation({
+    mutationFn: () => postRun<C>(access, path, label),
+    onSuccess: setConnection,
+  });
+  const { mutate: saveSchedule, isPending: savingSchedule } = useMutation({
+    mutationFn: ({ intervalHours, enabled }: ScheduleChange) => postSchedule<C>(access, path, label, intervalHours, enabled),
+    onSuccess: setConnection,
+  });
+  const { mutate: mutateConnection, isPending: togglingConnection } = useMutation({
+    mutationFn: (connected: boolean) => setConnected(access, provider, connected),
+    onSuccess: () => refresh(),
+  });
+
+  const runNow = useCallback(() => {
+    startRun(undefined, {
+      onSuccess: () => toast.done("Run started"),
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        if (error instanceof ApiError && error.status === 409) {
+          if (error.code?.endsWith("run_in_progress")) toast.failed("A run is already in progress");
+          else if (error.code === "connector_disconnected") toast.failed(`${label} is disconnected`);
+          else if (error.code === "collection_paused") {
+            toast.failed("Collection is paused until an administrator confirms this restored installation.");
+          } else toast.failed(`The ${label} run could not start.`);
+          refresh();
+          return;
+        }
+        if (error instanceof ApiError && error.status === 404) {
+          toast.failed(`${label} is not connected to this workspace.`);
+          refresh();
+          return;
+        }
+        toast.failed(`The ${label} run could not start.`, { retry: runNow });
+      },
+    });
+  }, [startRun, refresh, toast, label]);
+
+  const openSchedule = useCallback(() => {
+    toast.clearFailures();
+    setScheduleError("");
+    setEditingSchedule(true);
+  }, [toast]);
+
+  const changeSchedule = useCallback((change: ScheduleChange, fromDialog: boolean) => {
+    setScheduleError("");
+    saveSchedule(change, {
+      onSuccess: () => {
+        setEditingSchedule(false);
+        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+      },
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        const message = error instanceof ApiError && error.code === "connector_disconnected"
+          ? `${label} is disconnected.`
+          : error instanceof ApiError && error.code === "invalid_schedule_interval"
+            ? "Enter a whole number from 1 to 168 hours."
+            : error instanceof ApiError && error.status === 404
+              ? `${label} is not connected to this workspace.`
+              : "The schedule could not be saved. Try again.";
+        if (fromDialog) setScheduleError(message);
+        else toast.failed(message);
+        refresh();
+      },
+    });
+  }, [saveSchedule, toast, refresh, label]);
+
+  const confirmDisconnect = useCallback(() => {
+    setDisconnectError("");
+    mutateConnection(false, {
+      onSuccess: () => {
+        setConfirmingDisconnect(false);
+        toast.done(`${label} is disconnected.`);
+      },
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        setDisconnectError(`${label} could not be disconnected. Try again.`);
+      },
+    });
+  }, [mutateConnection, toast, label]);
+
+  const reconnect = useCallback(() => {
+    mutateConnection(true, {
+      onSuccess: () => toast.done(`${label} is connected again.`),
+      onError: (error) => {
+        if (isAuthError(error)) return;
+        toast.failed(`${label} could not be reconnected. Try again.`);
+      },
+    });
+  }, [mutateConnection, toast, label]);
+
+  const testRows = useMemo(
+    () => (connection?.configured ? buildTestRows(definition, connection, testsQuery.data?.entries, catalogState) : []),
+    [definition, connection, testsQuery.data, catalogState],
+  );
+
+  if (!connection) {
+    if (!failed || (query.error instanceof ApiError && query.error.status === 401)) return <WorkspacePending view={view} />;
+    return (
+      <Page type="connection" mark={mark} actions={null}>
+        {query.error instanceof ApiError && query.error.status === 403 ? (
+          <PageUnavailable reason="role" />
+        ) : (
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={`Could not load the ${label} connection`}
+            description="The connection and the latest result could not be read. Try again."
+            onRetry={() => refresh()}
+          />
+        )}
+      </Page>
+    );
+  }
+
+  const grants = definition.access.grants(connection);
+  if (!connection.configured) {
+    return (
+      <Page type="connection" mark={mark} headingId={headingId} actions={null}>
+        <ConnectorNotSetUp
+          provider={provider}
+          labelledBy={headingId}
+          access={access}
+          consequence={definition.consequence}
+          permissions={grants.length > 0 && (
+            <AccessRegion
+              label={label}
+              grants={grants}
+              noun={definition.access.noun}
+              description={definition.access.setupDescription}
+            />
+          )}
+        />
+      </Page>
+    );
+  }
+
+  const { running, disconnected, schedule } = connection;
+  const scheduleOn = schedule?.enabled ?? false;
+  const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
+  const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
+
+  const headerActions = (
+    <>
+      {!scheduleOn && (
+        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+      )}
+      <Button
+        label={run ? "Run again" : "Run now"}
+        variant="secondary"
+        isLoading={starting || running}
+        isDisabled={starting || running || disconnected}
+        onClick={runNow}
+      />
+      <PageHeaderMenu
+        label={`${label} connection actions`}
+        items={[
+          ...(scheduleOn ? [
+            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            {
+              label: "Disable schedule",
+              isDisabled: savingSchedule,
+              onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
+            },
+            { type: "divider" as const },
+          ] : []),
+          ...connectionHeaderLinks,
+          { type: "divider" as const },
+          ...(disconnected
+            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            : [{
+              label: "Disconnect",
+              variant: "destructive" as const,
+              isDisabled: togglingConnection,
+              onClick: () => {
+                setDisconnectError("");
+                setConfirmingDisconnect(true);
+              },
+            }]),
+        ]}
+      />
+    </>
+  );
+
+  const connectionRefetchFailed = query.isRefetchError;
+  const testsRefetchFailed = testsQuery.isRefetchError;
+  const testsLoadFailed = catalogState === "error";
+  const dataFailure: DataFailure | null = connectionRefetchFailed || testsRefetchFailed || testsLoadFailed
+    ? {
+      connectionRefetchFailed,
+      connectionLoadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
+      testsLoadFailed,
+      testsRefetchFailed,
+      testsLoadedAt: testsQuery.dataUpdatedAt > 0 ? new Date(testsQuery.dataUpdatedAt).toISOString() : null,
+      retry: retryFailed,
+    }
+    : null;
+
+  const facts = (
+    <ContentStack as="section" aria-label="Connection">
+      <Facts placement="page">
+        {definition.accountFacts(connection).map((fact) => (
+          <MetadataListItem key={fact.label} label={fact.label}>{fact.value}</MetadataListItem>
+        ))}
+        <MetadataListItem label="Schedule">{scheduleOn ? intervalText(intervalHours) : "Off"}</MetadataListItem>
+        <MetadataListItem label="Latest run">
+          {running ? <LifecycleText kind="connector_run" state="running" />
+            : run ? <DateText value={run.finishedAt} withTime /> : "No run yet"}
+        </MetadataListItem>
+        <MetadataListItem label="Next run">
+          {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
+            : disconnected ? "Stopped" : "Not scheduled"}
+        </MetadataListItem>
+      </Facts>
+    </ContentStack>
+  );
+
+  const overlays = (
+    <>
+      <OverlayPresence value={editingSchedule}>
+        <ScheduleDialog
+          enabled={scheduleOn}
+          intervalHours={intervalHours}
+          busy={savingSchedule}
+          error={scheduleError}
+          subtitle={`Scheduled runs read ${label} at this interval, in UTC, until you turn the schedule off.`}
+          onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
+          onClose={() => setEditingSchedule(false)}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={confirmingDisconnect}>
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title={`Disconnect ${label}?`}
+          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
+          actionLabel="Disconnect"
+          isBusy={togglingConnection}
+          error={disconnectError || undefined}
+          onConfirm={confirmDisconnect}
+        />
+      </OverlayPresence>
+    </>
+  );
+
+  const { Details } = definition;
+  return (
+    <Page
+      type="connection"
+      mark={mark}
+      status={<ConnectorHealthText state={disconnected ? "not_configured" : connection.health} />}
+      actions={headerActions}
+      notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
+      facts={facts}
+      overlays={overlays}
+    >
+      <Region title="Tests" meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}>
+        <TestsTable label={label} rows={testRows} running={running} />
+      </Region>
+      <Details connection={connection} run={run && !run.failure ? run : null} />
+      {grants.length > 0 && (
+        <AccessRegion
+          label={label}
+          grants={grants}
+          noun={definition.access.noun}
+          description={definition.access.connectedDescription}
+        />
+      )}
+    </Page>
+  );
+}

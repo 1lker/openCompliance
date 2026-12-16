@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -19,6 +20,7 @@ export function TestsTable({
   latestRun: MongodbAtlasRun | null;
   running: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const rows = buildTestRows(latestRun);
   const finishedAt = latestRun?.finishedAt ?? null;
 
@@ -46,15 +48,15 @@ export function TestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />
+        <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<MongodbAtlasTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(1),
       renderCell: (row) => {
         const time = checkedTime(row);
@@ -65,7 +67,7 @@ export function TestsTable({
             <InlineRow>
               {resultCell(row)}
               {time && <Text type="supporting" color="secondary">{time}</Text>}
-              {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+              {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
             </InlineRow>
           </TightStack>
         );
@@ -76,7 +78,7 @@ export function TestsTable({
   const columns: TableColumn<MongodbAtlasTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -87,13 +89,13 @@ export function TestsTable({
     },
     {
       key: "result",
-      header: "Result",
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: resultCell,
     },
     {
       key: "checked",
-      header: "Checked",
+      header: t("providers.common.checked"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: checkedCell,
     },
@@ -102,7 +104,7 @@ export function TestsTable({
   return (
     <RegisterTable
       kind="log"
-      aria-label="MongoDB Atlas tests"
+      aria-label={t("providers.mongodbAtlas.mongodbAtlasTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}

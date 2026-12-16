@@ -7,10 +7,21 @@ use open_compliance_core::route_guard::{
     self, ANY_INTERNAL_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM,
 };
 
-use crate::{control_register, isms_registers};
+use crate::{control_register, governance_registers, isms_registers};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/governance",
+            route_guard::get(Members(MANAGE_PROGRAM), governance_registers::list)
+                .post(Members(MANAGE_PROGRAM), governance_registers::create)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/governance/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), governance_registers::revise)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
         .route(
             "/iso-27001/registers",
             route_guard::get(Members(MANAGE_PROGRAM), isms_registers::list)
@@ -158,6 +169,13 @@ pub(super) fn routes() -> ApiRoutes {
                 control_register::program_risks::create,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/risks/ratings",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::ratings::list,
+            ),
         )
         .route(
             "/program/risks/reassign-owner",

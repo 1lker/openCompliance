@@ -1364,16 +1364,6 @@ impl EssentialEightSettings {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_no_backup_admin_principals(mut self) -> Self {
-        self.backup_vault_access = self.backup_vault_access.with_for(
-            BACKUP_VAULT_ACCESS_PARAMS.parameters,
-            BACKUP_ADMIN_PRINCIPALS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    #[cfg(test)]
     pub(crate) fn with_app_control_compliance_type(mut self, value: &str) -> Self {
         self.ssm_app_control = self.ssm_app_control.with_for(
             SSM_APP_CONTROL_PARAMS.parameters,
@@ -1393,50 +1383,6 @@ impl EssentialEightSettings {
             SettingValue::Label {
                 label: value.to_owned(),
             },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_support_date_overrides(mut self, overrides: &[&str]) -> Self {
-        self.ssm_os_eol = self.ssm_os_eol.with_for(
-            SSM_OS_EOL_PARAMS.parameters,
-            SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|s| (*s).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_no_support_date_overrides(mut self) -> Self {
-        self.ssm_os_eol = self.ssm_os_eol.with_for(
-            SSM_OS_EOL_PARAMS.parameters,
-            SUPPORT_DATE_OVERRIDES.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_release_currency_overrides(mut self, overrides: &[&str]) -> Self {
-        self.ssm_os_currency = self.ssm_os_currency.with_for(
-            SSM_OS_CURRENCY_PARAMS.parameters,
-            RELEASE_CURRENCY_OVERRIDES.key,
-            SettingValue::Names {
-                names: overrides.iter().map(|s| (*s).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_no_release_currency_overrides(mut self) -> Self {
-        self.ssm_os_currency = self.ssm_os_currency.with_for(
-            SSM_OS_CURRENCY_PARAMS.parameters,
-            RELEASE_CURRENCY_OVERRIDES.key,
-            SettingValue::Names { names: Vec::new() },
         );
         self
     }
@@ -1542,43 +1488,11 @@ impl EssentialEightSettings {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_no_s3_backup_buckets(mut self) -> Self {
-        self.s3_object_lock = self.s3_object_lock.with_for(
-            S3_OBJECT_LOCK_PARAMS.parameters,
-            S3_BACKUP_BUCKETS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    #[cfg(test)]
     pub(crate) fn with_s3_object_lock_min_retention_days(mut self, days: u16) -> Self {
         self.s3_object_lock = self.s3_object_lock.with_for(
             S3_OBJECT_LOCK_PARAMS.parameters,
             S3_OBJECT_LOCK_MIN_RETENTION_DAYS.key,
             SettingValue::Days { days },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_approved_security_contacts(mut self, contacts: &[&str]) -> Self {
-        self.account_security_contact = self.account_security_contact.with_for(
-            ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
-            APPROVED_SECURITY_CONTACTS.key,
-            SettingValue::Names {
-                names: contacts.iter().map(|s| (*s).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_no_approved_security_contacts(mut self) -> Self {
-        self.account_security_contact = self.account_security_contact.with_for(
-            ACCOUNT_SECURITY_CONTACT_PARAMS.parameters,
-            APPROVED_SECURITY_CONTACTS.key,
-            SettingValue::Names { names: Vec::new() },
         );
         self
     }
@@ -1591,16 +1505,6 @@ impl EssentialEightSettings {
             SettingValue::Names {
                 names: principals.iter().map(|s| (*s).to_owned()).collect(),
             },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_no_cloudtrail_log_admin_principals(mut self) -> Self {
-        self.cloudtrail_log_protection = self.cloudtrail_log_protection.with_for(
-            CLOUDTRAIL_LOG_PROTECTION_PARAMS.parameters,
-            CLOUDTRAIL_APPROVED_LOG_ADMIN_PRINCIPALS.key,
-            SettingValue::Names { names: Vec::new() },
         );
         self
     }
@@ -1662,16 +1566,6 @@ impl EssentialEightSettings {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_no_cw_log_admin_principals(mut self) -> Self {
-        self.cw_log_group_protection = self.cw_log_group_protection.with_for(
-            CW_LOG_GROUP_PROTECTION_PARAMS.parameters,
-            CW_APPROVED_LOG_ADMIN_PRINCIPALS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    #[cfg(test)]
     pub(crate) fn with_server_log_groups(mut self, groups: &[&str]) -> Self {
         self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
             CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
@@ -1706,44 +1600,12 @@ impl EssentialEightSettings {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_no_siem_destination_arns(mut self) -> Self {
-        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
-            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
-            SIEM_DESTINATION_ARNS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    #[cfg(test)]
     pub(crate) fn with_required_metric_filter_alarms(mut self, names: &[&str]) -> Self {
         self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
             CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
             REQUIRED_METRIC_FILTER_ALARMS.key,
             SettingValue::Names {
                 names: names.iter().map(|s| (*s).to_owned()).collect(),
-            },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_no_required_metric_filter_alarms(mut self) -> Self {
-        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
-            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
-            REQUIRED_METRIC_FILTER_ALARMS.key,
-            SettingValue::Names { names: Vec::new() },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_verify_ssm_manage_agent(mut self, verify: bool) -> Self {
-        self.cw_server_log_forwarding = self.cw_server_log_forwarding.with_for(
-            CW_SERVER_LOG_FORWARDING_PARAMS.parameters,
-            VERIFY_SSM_MANAGE_AGENT.key,
-            SettingValue::Label {
-                label: if verify { "true" } else { "false" }.to_owned(),
             },
         );
         self
@@ -1816,18 +1678,6 @@ impl EssentialEightSettings {
             LOW_TRIAGE_SLA_HOURS.key,
             SettingValue::Label {
                 label: hours.to_string(),
-            },
-        );
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_securityhub_threat_products(mut self, products: &[&str]) -> Self {
-        self.security_findings_triage = self.security_findings_triage.with_for(
-            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
-            SECURITYHUB_THREAT_PRODUCTS.key,
-            SettingValue::Names {
-                names: products.iter().map(|s| (*s).to_owned()).collect(),
             },
         );
         self

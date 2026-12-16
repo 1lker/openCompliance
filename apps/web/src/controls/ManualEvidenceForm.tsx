@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
@@ -12,9 +14,9 @@ export default function ManualEvidenceForm({
   error,
   onRecord,
   onCancel,
-  heading = "Record manual evidence",
+  heading = translate("recordManualEvidence"),
   subtitle,
-  submitLabel = "Save manual evidence",
+  submitLabel = translate("saveManualEvidence"),
 }: {
   busy: boolean;
   error: string;
@@ -24,6 +26,7 @@ export default function ManualEvidenceForm({
   subtitle?: string;
   submitLabel?: string;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState<ISODateString>();
   const [documentReference, setDocumentReference] = useState("");
@@ -62,22 +65,22 @@ export default function ManualEvidenceForm({
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
     >
-      <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isDisabled={busy}
+      <TextInput label={t("evidenceTitle")} value={title} onChange={setTitle} hasAutoFocus isDisabled={busy}
         status={fieldStatus(problem, "title")} />
-      <DateField label="Evidence date" utcSuffix={false} value={date} onChange={setDate} isDisabled={busy}
+      <DateField label={t("evidenceDate")} utcSuffix={false} value={date} onChange={setDate} isDisabled={busy}
         status={fieldStatus(problem, "evidenceOn")} />
       <TextInput
-        label="Document reference"
-        description="URL, folder path, or identifier of the file kept outside Open Compliance."
+        label={t("documentReference")}
+        description={t("urlFolderPathOrIdentifierOfTheFile")}
         value={documentReference}
         onChange={setDocumentReference}
         isDisabled={busy}
         status={fieldStatus(problem, "documentReference")}
       />
       <TextInput
-        label="File checksum"
+        label={t("fileChecksum")}
         isOptional
-        description="64-character checksum from the file (the sha256: prefix is optional)."
+        description={t("label64CharacterChecksumFromTheFileTheSha256")}
         value={documentDigest}
         onChange={setDocumentDigest}
         autoCapitalize="none"

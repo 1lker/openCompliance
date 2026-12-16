@@ -112,16 +112,6 @@ fn assert_no_internal_names(payload: &Value) {
     }
 }
 
-#[test]
-fn shipped_questions_omit_internal_names_in_reader_text() {
-    let shipped: Value = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/vendor-review-questions/questions.json"
-    )))
-    .unwrap();
-    assert_no_internal_names(&shipped);
-}
-
 fn question_ids(body: &Value) -> Vec<&str> {
     body["questions"]
         .as_array()

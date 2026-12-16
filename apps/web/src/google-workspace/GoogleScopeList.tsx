@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -15,10 +16,11 @@ function ScopeUrl({ scope }: { scope: string }) {
 
 /** Read-only Google scopes by what they let collection read, with the scope itself as secondary text. */
 export default function GoogleScopeList({ scopes }: { scopes: readonly string[] }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Rows kind="log">
       {scopes.map((scope) => (
-        <ListItem key={scope} label={GOOGLE_SCOPE_NAMES[scope] ?? "Read-only access"} description={<ScopeUrl scope={scope} />} />
+        <ListItem key={scope} label={GOOGLE_SCOPE_NAMES[scope] ?? t("providers.googleWorkspace.readOnlyAccess")} description={<ScopeUrl scope={scope} />} />
       ))}
     </Rows>
   );

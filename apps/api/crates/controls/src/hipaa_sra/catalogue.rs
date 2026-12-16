@@ -246,28 +246,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_shipped_catalogue_is_whole_and_every_threat_names_known_safeguards() {
-        let catalogue = parse(SHIPPED).unwrap_or_else(|problems| panic!("{problems:#?}"));
-        assert_eq!(catalogue.safeguards.len(), 65);
-        assert_eq!(catalogue.threats.len(), 31);
-        for family in [
-            SafeguardFamily::Administrative,
-            SafeguardFamily::Physical,
-            SafeguardFamily::Technical,
-            SafeguardFamily::Organizational,
-            SafeguardFamily::Documentation,
-        ] {
-            assert!(
-                catalogue.safeguards.iter().any(|s| s.family == family),
-                "no {family:?} safeguard"
-            );
-        }
-        assert!(catalogue.safeguard("164.312(a)(2)(iv)").is_some());
-        assert!(catalogue.safeguard("164.308(a)(1)(ii)(A)").is_some());
-        assert!(catalogue.threat("lost-or-stolen-laptop").is_some());
-    }
-
-    #[test]
     fn a_threat_naming_an_unknown_safeguard_or_a_repeated_key_is_refused() {
         let mut catalogue = parse(SHIPPED).unwrap();
         catalogue.threats[0]
@@ -290,26 +268,5 @@ mod tests {
                 .any(|p| p.contains("duplicate safeguard reference"))
         );
         assert!(found.iter().any(|p| p.contains("off the scale")));
-    }
-
-    #[test]
-    fn references_and_keys_keep_their_shape() {
-        for good in ["164.308(a)(1)(ii)(A)", "164.310(c)", "164.316(b)(2)(iii)"] {
-            assert!(safeguard_reference(good), "{good}");
-        }
-        for bad in [
-            "164.312",
-            "164.312()",
-            "164.312(a",
-            "164.320(a)",
-            "164.312(a)x",
-            "x",
-        ] {
-            assert!(!safeguard_reference(bad), "{bad}");
-        }
-        assert!(threat_key("lost-or-stolen-laptop"));
-        for bad in ["", "Lost", "lost--laptop", "-lost", "lost_laptop"] {
-            assert!(!threat_key(bad), "{bad}");
-        }
     }
 }

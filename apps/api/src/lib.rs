@@ -1,6 +1,8 @@
 mod approval_example;
 mod azure_entra_groups;
 mod cli;
+#[cfg(test)]
+mod cookie_banner_tests;
 mod crates;
 mod deployment_check;
 #[cfg(test)]

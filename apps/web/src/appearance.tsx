@@ -23,11 +23,22 @@ import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeT
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
-const storageKey = "open-compliance.appearance";
-const legacyStorageKey = "portable-compliance.appearance";
+/** `v2` since the Indigo default (Dec 2026): a choice saved under an older key keeps its mode and any colour accent. */
+const storageKey = "open-compliance.appearance.v2";
+const legacyStorageKeys = ["open-compliance.appearance", "portable-compliance.appearance"] as const;
 const publicThemeStorageKey = "open-compliance.public-theme";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
+/**
+ * Indigo is the product's accent and the default. Its stops are the iris scale's: 35 and 85 the solid in each mode, 90
+ * and 25 the tint, 20 a selected row in dark mode. Violet stays a theme for public pages whose organisation chose it
+ * (`BrandAccent`); the workspace picker leaves it out, beside Indigo it is the same choice twice.
+ */
+const indigoPalette = {
+  light: { "35": "#5753c9", "90": "#e6e7ff" },
+  dark: { "20": "#202248", "25": "#262a65", "85": "#6562d8" },
+} as const;
 const accents = {
+  indigo: { label: "Indigo", palette: indigoPalette },
   monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
   blue: { label: "Blue", palette: neutralPalettes.blue },
   violet: { label: "Violet", palette: neutralPalettes.purple },
@@ -44,7 +55,9 @@ export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
 // A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
-const defaultAppearance: Appearance = { mode: "system", accent: "monochrome" };
+const defaultAppearance: Appearance = { mode: "system", accent: "indigo" };
+/** The accents the workspace's Appearance picker offers, a 4 x 2 grid. */
+const pickerAccents = ["indigo", "monochrome", "blue", "teal", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
@@ -75,14 +88,16 @@ function readPublicMode(): Mode {
 
 function readAppearance(): Appearance {
   try {
-    const saved = JSON.parse(
-      window.localStorage.getItem(storageKey)
-        ?? window.localStorage.getItem(legacyStorageKey)
-        ?? "null",
-    ) as Partial<Appearance> | null;
+    const current = window.localStorage.getItem(storageKey);
+    const legacy = legacyStorageKeys.map((key) => window.localStorage.getItem(key)).find((value) => value !== null);
+    const saved = JSON.parse(current ?? legacy ?? "null") as Partial<Appearance> | null;
+    // Before Indigo every visit saved "monochrome" without anyone choosing it, so an older key's monochrome (and
+    // violet, which Indigo replaces in the picker) becomes the default; a colour someone picked stays.
+    const keepsAccent = isAccent(saved?.accent)
+      && (current !== null ? saved.accent !== "violet" : saved.accent !== "monochrome" && saved.accent !== "violet");
     const appearance: Appearance = {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
-      accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
+      accent: keepsAccent && isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
     };
     if (!publicRouteActive) syncDocumentMode(appearance.mode);
     return appearance;
@@ -93,64 +108,209 @@ function readAppearance(): Appearance {
 }
 
 /**
- * The control edge (`--color-border-emphasized`: field, checkbox, radio and switch-track borders, scrollbar thumbs). It
- * keeps WCAG 1.4.11's 3:1 against the surface it sits on (neutral 60 on white 3.2:1, dark 50 on the dark page 3.9:1)
- * without the dark grey outline neutral 45 drew around every checkbox, radio and outlined field (foundations, 16 Dec 2026).
+ * Colour scales (colour roles, 16 Dec 2026; DESIGN.md "Foundations", "Colour scales"). Every colour the app paints
+ * comes from one of five 12-step scales, each step with one job, as Radix Colors defines them
+ * (radix-ui.com/colors/docs/palette-composition/understanding-the-scale) and as Vercel Geist and shadcn/ui map their
+ * semantic tokens onto a scale:
+ *
+ *   1  app background            2  subtle background (canvas, a tinted callout)
+ *   3  component background      4  its hover                  5  its pressed or selected state
+ *   6  subtle border (hairline)  7  border of an interactive component (outlined button, chip ring)
+ *   8  strong border: a control's edge, held to WCAG 1.4.11's 3:1 on steps 1-3
+ *   9  solid fill                10  its hover
+ *   11 low-contrast text and icons (4.5:1 on steps 1-3)          12  high-contrast text
+ *
+ * Steps 1-7 and 12 of the hues are Radix's grass, amber, red and blue; steps 8, 9 and 11 are deepened where Radix
+ * (which measures APCA) falls under WCAG: 8 to 3:1 on steps 1-3, 9 to 4.5:1 under white text (amber keeps dark text),
+ * light 11 to 4.5:1 on its own step 3 and the neutral step 3. Neutral keeps the app's inks (Astryx Neutral 10 / 40,
+ * dark 95 / 65) and surfaces (white, dark 10 and 15); its step 9 is a quiet mid grey (a neutral part of a bar), since
+ * the monochrome accent's solid is primary ink. The dark page is step 2 and the canvas behind it step 1, so dark surfaces
+ * still climb with elevation. `colourScaleTokens` writes every step as `--oc-<scale>-<step>` for the shared
+ * stylesheets in `src/ui`; `colourRoleTokens` maps Astryx's semantic tokens onto the steps.
  */
-const emphasizedBorder: [string, string] = [
-  neutralPalettes.neutral.light["60"],
-  neutralPalettes.neutral.dark["50"],
-];
+type Steps = readonly [string, string, string, string, string, string, string, string, string, string, string, string];
+type Scale = { readonly light: Steps; readonly dark: Steps };
+type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+
+const grayScale: Scale = {
+  light: ["#ffffff", "#f8f9fb", "#f0f1f4", "#e8e9ee", "#e0e2e8", "#d8dae2", "#cccfd8", "#82859a", "#b0b3c0", "#a3a6b4", "#5c606b", "#1a1d26"],
+  dark: ["#0d0e12", "#14151a", "#1c1e24", "#23252c", "#2a2d35", "#333640", "#40444f", "#747987", "#565b68", "#626775", "#a9adb8", "#eceef2"],
+};
+
+/**
+ * Neutral steps 2-7 as translucent ink (Radix's alpha scale), for what lies over a surface it does not know: a hover or
+ * pressed fill over a card, a muted bar or the canvas, and hairlines. Over the page each reads as its solid step.
+ */
+type AlphaStep = 2 | 3 | 4 | 5 | 6 | 7;
+const grayAlpha: { readonly light: Record<AlphaStep, string>; readonly dark: Record<AlphaStep, string> } = {
+  light: { 2: "#0b103006", 3: "#0b10300f", 4: "#0b103017", 5: "#0b10301f", 6: "#0b103027", 7: "#0b103033" },
+  dark: { 2: "#dfe4ff05", 3: "#dfe4ff0b", 4: "#dfe4ff14", 5: "#dfe4ff1d", 6: "#dfe4ff29", 7: "#dfe4ff39" },
+};
+
+/** The four status hues; one design language with the severity ramp (DESIGN.md 2.1). */
+const statusScales = {
+  /** Success: Radix grass. */
+  green: {
+    light: ["#fbfefb", "#f5fbf5", "#e9f6e9", "#daf1db", "#c9e8ca", "#b2ddb5", "#94ce9a", "#469b57", "#1e8639", "#0c7c2f", "#287c39", "#203c25"],
+    dark: ["#0e1511", "#141a15", "#1b2a1e", "#1d3a24", "#25482d", "#2d5736", "#366740", "#417c4c", "#1e8639", "#2f9245", "#71d083", "#c2f0c2"],
+  },
+  /** Warning: Radix amber; its solid carries dark text. */
+  amber: {
+    light: ["#fefdfb", "#fefbe9", "#fff7c2", "#ffee9c", "#fbe577", "#f3d673", "#e9c162", "#ba7e00", "#ffc53d", "#ffba18", "#a15b00", "#4f3422"],
+    dark: ["#16120c", "#1d180f", "#302008", "#3f2700", "#4d3000", "#5c3d05", "#714f19", "#926727", "#ffc53d", "#ffd60a", "#ffca16", "#ffe7b3"],
+  },
+  /** Error: Radix red. */
+  red: {
+    light: ["#fffcfc", "#fff7f7", "#feebec", "#ffdbdc", "#ffcdce", "#fdbdbe", "#f4a9aa", "#c96f72", "#d63941", "#cb2c38", "#cd2a30", "#641723"],
+    dark: ["#191111", "#201314", "#3b1219", "#500f1c", "#611623", "#72232d", "#8c333a", "#ba4a4c", "#d63941", "#e4484d", "#ff9592", "#ffd1d9"],
+  },
+  /** Info: Radix blue. */
+  blue: {
+    light: ["#fbfdff", "#f4faff", "#e6f4fe", "#d5efff", "#c2e5ff", "#acd8fc", "#8ec8f6", "#3c90cc", "#0073e0", "#0068d4", "#006dc7", "#113264"],
+    dark: ["#0d1520", "#111927", "#0d2847", "#003362", "#004074", "#104d87", "#205d9e", "#2a72bf", "#0073e0", "#1b80ee", "#70b8ff", "#c2e6ff"],
+  },
+} as const satisfies Record<string, Scale>;
+
+/** A step of a scale in each mode: the same step (`pick(scale, 5)`) or one per mode (`pick(scale, 2, 1)`). */
+function pick(scale: Scale, light: Step, dark: Step = light): [string, string] {
+  return [scale.light[(light - 1) as StepIndex], scale.dark[(dark - 1) as StepIndex]];
+}
+
+function grayA(step: AlphaStep): [string, string] {
+  return [grayAlpha.light[step], grayAlpha.dark[step]];
+}
+
+/** `--oc-gray-1` … `--oc-gray-12`, `--oc-gray-a2` … `--oc-gray-a7`, `--oc-<hue>-1` … `--oc-<hue>-12`. */
+function scaleTokens(name: string, scale: Scale) {
+  return Object.fromEntries(
+    scale.light.map((_, index) => [`--oc-${name}-${index + 1}`, pick(scale, (index + 1) as Step)] as const),
+  );
+}
+const colourScaleTokens: Record<string, [string, string]> = {
+  ...scaleTokens("gray", grayScale),
+  ...Object.fromEntries(([2, 3, 4, 5, 6, 7] as const).map((step) => [`--oc-gray-a${step}`, grayA(step)])),
+  ...scaleTokens("green", statusScales.green),
+  ...scaleTokens("amber", statusScales.amber),
+  ...scaleTokens("red", statusScales.red),
+  ...scaleTokens("blue", statusScales.blue),
+};
+
+/**
+ * Astryx's status roles from the scales, all of them, so Astryx derives none: the solid (9) and the ink on it (white,
+ * dark for amber), the tint (3) and its text (11), the text and icon (11) and the strong border (8). Status chips
+ * (`badgeComponents`), callouts (`ui/states/states.css`), the severity grid and `SegmentedBar` (`ui/ui.css`) read the
+ * same steps through `--oc-<hue>-<step>`.
+ */
+function statusRoles(status: "success" | "warning" | "error" | "info", scale: Scale, onSolid: string) {
+  return {
+    [`--color-${status}`]: pick(scale, 9),
+    [`--color-on-${status}`]: [onSolid, onSolid],
+    [`--color-${status}-muted`]: pick(scale, 3),
+    [`--color-on-${status}-muted`]: pick(scale, 11),
+    [`--color-text-${status}`]: pick(scale, 11),
+    [`--color-icon-${status}`]: pick(scale, 11),
+    [`--color-border-${status}`]: pick(scale, 8),
+  } satisfies Record<string, [string, string]>;
+}
+
+/**
+ * Astryx's semantic tokens on the neutral scale. Light: the page, cards, dialogs and menus are step 1 on a step 2
+ * canvas; dark: the canvas is step 1, the page step 2 and menus, popovers and tinted bars step 3, so they rise above
+ * the page. Hover and pressed fills are alpha steps 4 and 5 and hairlines alpha 6 over whatever surface they cross; the
+ * control edge is step 8 (3.06:1 on the muted step 3, where neutral 60 measured 2.8:1).
+ */
+const colourRoleTokens = {
+  "--color-text-primary": pick(grayScale, 12),
+  "--color-icon-primary": pick(grayScale, 12),
+  "--color-text-secondary": pick(grayScale, 11),
+  "--color-icon-secondary": pick(grayScale, 11),
+  "--color-background-body": pick(grayScale, 2, 1),
+  "--color-background-surface": pick(grayScale, 1, 2),
+  "--color-background-card": pick(grayScale, 1, 2),
+  "--color-background-popover": pick(grayScale, 1, 3),
+  "--color-background-muted": pick(grayScale, 3),
+  "--color-background-gray": pick(grayScale, 5),
+  "--color-overlay-hover": grayA(4),
+  "--color-overlay-pressed": grayA(5),
+  "--color-border": grayA(6),
+  "--color-border-emphasized": pick(grayScale, 8),
+  ...statusRoles("success", statusScales.green, grayScale.light[0]),
+  ...statusRoles("warning", statusScales.amber, grayScale.light[11]),
+  ...statusRoles("error", statusScales.red, grayScale.light[0]),
+  ...statusRoles("info", statusScales.blue, grayScale.light[0]),
+} satisfies Record<string, [string, string]>;
+
+/** A scale step as a CSS value, for component overrides: `step("red", 3)` is `var(--oc-red-3)`. */
+function step(scale: "gray" | keyof typeof statusScales, n: Step | `a${AlphaStep}`) {
+  return `var(--oc-${scale}-${n})`;
+}
 
 /**
  * Foundations every accent shares (design-system review, 16 Dec 2026; DESIGN.md "Foundations"), measured against
  * shadcn/ui (neutral), Vercel Geist and Linear:
- * - Ink in three tiers. Primary text is near-black (neutral 10, the monochrome accent, 17:1 on white) and near-white
- *   in dark mode (dark 95), never pure #000 / #fff. Secondary text is neutral 40 (6.5:1 on white, 5.2:1 on the pressed
+ * - Ink in three tiers (`colourRoleTokens`). Primary text is gray 12 (#1b1b1b, the monochrome accent, 17:1 on white;
+ *   #f1f1f1 in dark), never pure #000 / #fff. Secondary text is gray 11 (#5e5e5e, 6.5:1 on white, 5.2:1 on the pressed
  *   row fill), one clear step under primary; Neutral's 30 (9.4:1) read as a second primary. Placeholders
  *   (`--oc-placeholder-ink`, `ui.css`) stay a step lighter again.
- * - Dark surfaces climb with elevation: the canvas behind the rail is dark 5, the page, dialogs and drawers dark 10,
- *   and menus, popovers and tinted bars (`--color-background-muted`) dark 15. Neutral drew the page at 15 and its menus
+ * - Dark surfaces climb with elevation: the canvas behind the rail is gray 1, the page, dialogs and drawers gray 2,
+ *   and menus, popovers and tinted bars (`--color-background-muted`) gray 3. Neutral drew the page at 15 and its menus
  *   at 10, so a menu sank below the page it opened over and the page read grey rather than dark.
  * - Corners: cards, row fills, popovers and the page panel take 12 px (`--radius-container`), Neutral's "Extra
  *   rounded" 18 px read soft and bubbly; controls stay 8 px and badges 6 px.
  * - Focus: the 2 px accent ring sits 2 px off the control instead of 3 px, so it hugs the control.
  * - Type: section headings (`h3`, `h4`) are semibold, as in every reference system, not bold; supporting text (12 px)
  *   sits on a 16 px line instead of 20 px, so metadata lines bind to what they describe.
- * - Elevation: shadows are short and soft (one tight contact shadow and one wide, faint ambient shadow) instead of a
- *   dark 4–8 px drop; a popover, whose shadow is its only edge in light mode, adds a hairline ring (`overlayComponents`).
+ * - Elevation (Vercel Geist "no ornamental shadows", shadcn, Linear, Radix): only a layer that floats above the page
+ *   casts a shadow, and the three tokens are its three heights. `--shadow-low` is a popover, menu, combobox list,
+ *   tooltip or hint (and the selection toolbar while it floats); `--shadow-med` a toast; `--shadow-high` a dialog,
+ *   drawer, sheet or the command menu. Each is a hairline ring (7 % black in light mode; dark mode's edge is the 1 px
+ *   white inner ring), one tight contact shadow and one wide, faint ambient shadow, so every floating surface has an
+ *   edge in both modes. What sits in the page (the page panel, cards, tiles, region cards, Properties, notices, rows,
+ *   the rail) casts none: its edge is a hairline or a surface step (`ui/shell.css`).
  */
+/** A floating surface's light-mode edge: a 7 % hairline ring under its shadow (shadcn's `border` with `shadow-md`). */
+const floatingEdge = "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent)";
+/**
+ * Inter for every piece of interface text (its optical-size axis draws headings in the display cut), JetBrains Mono for
+ * identifiers. Both ship with the app as variable woff2 files (`main.tsx`), so a page never waits on a network.
+ */
+const systemSans = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const typefaceTokens = {
+  "--font-family-body": `"Inter Variable", ${systemSans}`,
+  "--font-family-heading": `"Inter Variable", ${systemSans}`,
+  "--font-family-code": '"JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+} as const;
+
 const foundationTokens = {
-  "--color-text-primary": [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]],
-  "--color-icon-primary": [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]],
-  "--color-text-secondary": [neutralPalettes.neutral.light["40"], neutralPalettes.neutral.dark["65"]],
-  "--color-background-body": [neutralPalettes.neutral.light["95"], neutralPalettes.neutral.dark["5"]],
-  "--color-background-surface": [neutralPalettes.neutral.light["100"], neutralPalettes.neutral.dark["10"]],
-  "--color-background-card": [neutralPalettes.neutral.light["100"], neutralPalettes.neutral.dark["10"]],
-  "--color-background-popover": [neutralPalettes.neutral.light["100"], neutralPalettes.neutral.dark["15"]],
-  "--color-background-muted": [neutralPalettes.neutral.light["95"], neutralPalettes.neutral.dark["15"]],
+  ...colourRoleTokens,
+  ...typefaceTokens,
   "--radius-container": "0.75rem",
   "--focus-outline-offset": "2px",
   "--text-heading-3-weight": "var(--font-weight-semibold)",
   "--text-heading-4-weight": "var(--font-weight-semibold)",
   "--text-supporting-leading": "1.3333",
   "--shadow-low":
-    "0 1px 2px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 30%)), "
-    + "0 4px 12px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 35%)), "
-    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 8%))",
-  "--shadow-med":
-    "0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 35%)), "
+    `${floatingEdge}, `
+    + "0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 35%)), "
     + "0 8px 24px light-dark(oklch(0 0 0 / 8%), oklch(0 0 0 / 45%)), "
     + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 10%))",
+  "--shadow-med":
+    `${floatingEdge}, `
+    + "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 40%)), "
+    + "0 12px 32px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 50%)), "
+    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 10%))",
   "--shadow-high":
-    "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 45%)), "
+    `${floatingEdge}, `
+    + "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 45%)), "
     + "0 16px 40px light-dark(oklch(0 0 0 / 12%), oklch(0 0 0 / 60%)), "
     + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 12%))",
 } satisfies Record<string, string | [string, string]>;
 
 /**
  * Neutral's touch-and-narrow rule (16 px base) writes its own heading weights, bold for `h3` and `h4`; this rule, after
- * it, keeps them semibold there too.
+ * it, keeps them semibold there too. That rule also writes the font families again from Neutral's own typography, so
+ * the typefaces are restated here, or a phone would fall back to Neutral's.
  */
 const foundationAdaptations: ThemeAdaptations = {
   rules: [
@@ -158,6 +318,7 @@ const foundationAdaptations: ThemeAdaptations = {
       when: { pointer: "coarse", width: { below: "lg" } },
       value: {
         tokens: {
+          ...typefaceTokens,
           "--text-heading-3-weight": "var(--font-weight-semibold)",
           "--text-heading-4-weight": "var(--font-weight-semibold)",
         },
@@ -169,31 +330,33 @@ const foundationAdaptations: ThemeAdaptations = {
 /** Page and section titles tighten slightly as they grow (Geist and Tailwind `tracking-tight`); body text keeps 0. */
 const headingComponents = {
   heading: {
-    "level:1": { letterSpacing: "-0.015em" },
-    "level:2": { letterSpacing: "-0.01em" },
+    "level:1": { letterSpacing: "-0.022em" },
+    "level:2": { letterSpacing: "-0.017em" },
   },
 } as const;
 
+/** A progress bar's track is the pressed fill (gray 5): the whole length reads, and the accent fill stands clear of it. */
 const progressBarComponents = {
   "progress-bar": {
     base: {
-      "--color-background-muted": `light-dark(${neutralPalettes.neutral.light["85"]}, ${neutralPalettes.neutral.dark["35"]})`,
+      "--color-background-muted": step("gray", 5),
     },
   },
 } as const;
 
 /**
  * Status chips (DESIGN.md 2.1, "Two weights"): a 20 px pill with 12 px medium text and a 12 px leading shape icon.
- * - Quiet (`success`, `info`, `neutral`: On, Done, In progress, Plain): no fill, a hairline ring, primary text (secondary
- *   for `neutral`); only the icon carries the hue (`StatusMark` colours it). A list of normal states reads calm, as in
- *   shadcn's dashboard table and Linear's status column.
- * - Loud (`warning`, `error`: Attention, Failure, a failed check): the hue's soft fill (light 95 / dark 25) with a ring
- *   one step stronger and strong text of the hue, so the rows someone must act on are the only coloured ones.
+ * - Quiet (`success`, `info`, `neutral`: On, Done, In progress, Plain): no fill, a gray alpha 7 ring (the border of an
+ *   interactive component), primary text (secondary for `neutral`); only the icon carries the hue in step 11
+ *   (`StatusMark` colours it). A list of normal states reads calm, as in shadcn's dashboard table and Linear's status column.
+ * - Loud (`warning`, `error`: Attention, Failure, a failed check): the hue's component background (step 3), its
+ *   subtle border (step 6) as the ring and its low-contrast text (step 11, 4.6:1 or more on step 3), Radix Themes'
+ *   soft badge, so the rows someone must act on are the only coloured ones.
  * Fills never take the Appearance accent. Text keeps 4.5:1 and icons 3:1 on the surface, the muted fill and a current
  * row, light and dark. The ring is an inset shadow, so the chip keeps its 20 px box.
  */
-const chipRing = (light: string, dark: string) => `inset 0 0 0 1px light-dark(${light}, ${dark})`;
-const quietChipRing = chipRing("rgb(0 0 0 / 0.12)", "rgb(255 255 255 / 0.16)");
+const chipRing = (color: string) => `inset 0 0 0 1px ${color}`;
+const quietChipRing = chipRing(step("gray", "a7"));
 const badgeComponents = {
   badge: {
     base: {
@@ -218,14 +381,14 @@ const badgeComponents = {
       color: "var(--color-text-secondary)",
     },
     "variant:warning": {
-      backgroundColor: `light-dark(${neutralPalettes.yellow.light["95"]}, ${neutralPalettes.yellow.dark["25"]})`,
-      boxShadow: chipRing(neutralPalettes.yellow.light["85"], neutralPalettes.yellow.dark["35"]),
-      color: "var(--color-on-warning-muted)",
+      backgroundColor: step("amber", 3),
+      boxShadow: chipRing(step("amber", 6)),
+      color: step("amber", 11),
     },
     "variant:error": {
-      backgroundColor: `light-dark(${neutralPalettes.red.light["95"]}, ${neutralPalettes.red.dark["25"]})`,
-      boxShadow: chipRing(neutralPalettes.red.light["85"], neutralPalettes.red.dark["35"]),
-      color: "var(--color-on-error-muted)",
+      backgroundColor: step("red", 3),
+      boxShadow: chipRing(step("red", 6)),
+      color: step("red", 11),
     },
   },
 } as const;
@@ -262,7 +425,8 @@ const skeletonComponents = {
 const controlContrastComponents = {
   "list-item": {
     "selected:selected": {
-      backgroundColor: `light-dark(${neutralPalettes.neutral.light["95"]}, ${neutralPalettes.neutral.dark["20"]})`,
+      // Gray 3 on the white page; a dark list mostly sits on a popover, itself gray 3, so there the selected state is 5.
+      backgroundColor: `light-dark(${grayScale.light[2]}, ${grayScale.dark[4]})`,
     },
   },
   "step-indicator": {
@@ -273,7 +437,8 @@ const controlContrastComponents = {
   },
   "segmented-control-item": {
     "selected:selected": {
-      backgroundColor: `light-dark(${neutralPalettes.neutral.light["100"]}, ${neutralPalettes.neutral.dark["30"]})`,
+      // A raised surface: the page's own step 1 in light; in dark a lit step (7) above the track.
+      backgroundColor: `light-dark(${grayScale.light[0]}, ${grayScale.dark[6]})`,
       // The chosen segment lifts off its track as shadcn's active tab does (`shadow-sm`), so it reads as raised, not as a gap.
       boxShadow: "0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)), inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.04), transparent)",
     },
@@ -291,13 +456,17 @@ const controlContrastComponents = {
  * - `destructive` is the solid error fill with its own ink (`--color-error` / `--color-on-error`), the strongest
  *   button of a confirm dialog, instead of Neutral's pink tint that read weaker than the `Cancel` beside it.
  * - A toggle (`ToggleButton`) at rest is the outlined secondary button, so a row of choices reads as controls rather
- *   than a line of words; pressed, it takes the pressed fill with primary ink, as a selected filter chip does.
- * Hover and press stay Astryx's overlay (`background-image`), so every variant darkens the same way.
+ *   than a line of words; pressed, it takes the selected fill (gray 5) inside the strong edge (gray 8, 3:1 on the page)
+ *   with primary ink, so the pressed state reads by its edge as well as its fill (the fill alone measured 1.3:1 against
+ *   the button at rest).
+ * - The outlined ring is gray alpha 7, the border of an interactive component; a hairline (alpha 6) stays for
+ *   dividers and cards.
+ * Hover and press stay Astryx's overlay (`background-image`, gray alpha 4 and 5), so every variant darkens the same way.
  */
-const controlRing = "inset 0 0 0 1px var(--color-border)";
+const controlRing = `inset 0 0 0 1px ${step("gray", "a7")}`;
 const controlContact = "0 1px 2px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3))";
 const outlinedControl = {
-  backgroundColor: "light-dark(var(--color-background-surface), rgb(255 255 255 / 0.04))",
+  backgroundColor: `light-dark(var(--color-background-surface), ${grayAlpha.dark[3]})`,
   boxShadow: `${controlRing}, ${controlContact}`,
 };
 const buttonComponents = {
@@ -315,9 +484,8 @@ const buttonComponents = {
   "toggle-button": {
     "isPressed:false": outlinedControl,
     "isPressed:true": {
-      // Dark mode's pressed overlay (white 10%) sits too close to the unpressed white 4% fill, so it steps up.
-      backgroundColor: "light-dark(var(--color-overlay-pressed), rgb(255 255 255 / 0.16))",
-      boxShadow: controlRing,
+      backgroundColor: step("gray", 5),
+      boxShadow: `inset 0 0 0 1px ${step("gray", 8)}`,
       color: "var(--color-text-primary)",
     },
   },
@@ -379,14 +547,25 @@ const overlayComponents = {
   "dropdown-menu-item": {
     "size:md": { paddingBlock: "var(--spacing-1)" },
   },
-  /**
-   * A popover's shadow is its only edge in light mode, so it carries a hairline ring under the theme's medium shadow
-   * (shadcn's `border` + `shadow-md`); dark mode's ring is already in the shadow token.
-   */
+  /** Popovers, menus and combobox lists float at the lowest height; the token carries their hairline edge. */
   popover: {
     base: {
       borderRadius: "var(--oc-radius-menu)",
-      boxShadow: "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent), var(--shadow-med)",
+      boxShadow: "var(--shadow-low)",
+    },
+  },
+  /** A tooltip floats like a popover, so it takes the same low elevation on its inverted surface. */
+  tooltip: {
+    base: { boxShadow: "var(--shadow-low)" },
+  },
+  /**
+   * A tab row's scroll arrow sits in the page over the tabs it scrolls, so it casts no shadow: it is an outlined round
+   * button on the page's own surface (opaque, so the tabs under it stay hidden), as the outlined `⋯` beside it.
+   */
+  "tab-scroll-button": {
+    base: {
+      backgroundColor: "var(--color-background-surface)",
+      boxShadow: "inset 0 0 0 1px var(--color-border)",
     },
   },
   dialog: {
@@ -425,44 +604,39 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
       },
       "selected:selected": {
         backgroundColor: selectedFill,
-        "--color-icon-warning": `light-dark(${warningMark.selectedRow}, ${warningMark.dark})`,
       },
     },
   } as const;
 }
 
-/** The dark page's own step (`--color-background-surface` in `foundationTokens`). */
-const darkSurfaceStep = "10";
-
 /**
- * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
- * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner and a
- * destructive button read as the surface carrying the tone; a badge takes its own stop (`badgeComponents`). Light mode
- * keeps Neutral's pair.
+ * Indigo's inks. Its solid carries white text in both modes (6.0:1 light, 4.9:1 dark); accent text and icons take the
+ * scale's step 11 (5.6:1 on the muted step 3, 7.9:1 in dark mode), which the solid does not reach on a dark page.
  */
-const statusFills = {
-  "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
-  "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
+const indigoInkTokens = {
+  "--color-on-accent": ["#ffffff", "#ffffff"],
+  "--color-text-accent": ["#5450c4", "#b1a9ff"],
+  "--color-icon-accent": ["#5450c4", "#b1a9ff"],
 } satisfies Record<string, [string, string]>;
 
 /**
- * Neutral's light warning icon (yellow 45) reads olive brown beside the gold warning badge, so the Attention mark takes
- * yellow 55, which reads gold and keeps 3:1 on the surface, the body and the current row. On a checkbox-selected row
- * (the accent's muted fill) yellow 55 falls under 3:1 in every accent, so there it takes yellow 50, which keeps 3:1 on
- * all of them (`selectedRowComponents`). Dark mode keeps Neutral's stop.
+ * The current marker (the current tab, the current page in the sidebar): a soft fill with strong ink, one pair per
+ * accent. Indigo: the tint with the scale's step 12 ink (7.4:1 light, 8.0:1 dark). Monochrome: the neutral step 5 with
+ * primary ink. The other accents: their tint with primary ink.
  */
-const warningMark = {
-  light: neutralPalettes.yellow.light["55"],
-  selectedRow: neutralPalettes.yellow.light["50"],
-  dark: neutralPalettes.yellow.light["80"],
-} as const;
-const statusMarks = {
-  "--color-icon-warning": [warningMark.light, warningMark.dark],
-} satisfies Record<string, [string, string]>;
+function currentMarkerTokens(value: Accent): Record<string, string | [string, string]> {
+  if (value === "monochrome") {
+    return { "--oc-current-bg": pick(grayScale, 5), "--oc-current-ink": pick(grayScale, 12) };
+  }
+  if (value === "indigo") {
+    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#3f3c9a", "#c9c4ff"] };
+  }
+  return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": pick(grayScale, 12) };
+}
 
 function accentColors(value: Accent): [string, string] {
   if (value === "monochrome") {
-    return [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]];
+    return pick(grayScale, 12);
   }
   const { palette } = accents[value];
   return [palette.light["35"], palette.dark["85"]];
@@ -475,13 +649,10 @@ const monochromeTheme = defineTheme({
   motion: appMotion,
   adaptations: foundationAdaptations,
   tokens: {
-    "--color-border-emphasized": emphasizedBorder,
     ...foundationTokens,
     ...controlRadiusTokens,
-    ...statusFills,
-    ...statusMarks,
   },
-  localTokens: measuredLocalTokens,
+  localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens("monochrome") },
   components: {
     ...appComponents,
     ...headingComponents,
@@ -505,13 +676,11 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
-      "--color-border-emphasized": emphasizedBorder,
+      ...(value === "indigo" ? indigoInkTokens : {}),
       ...foundationTokens,
       ...controlRadiusTokens,
-      ...statusFills,
-      ...statusMarks,
     },
-    localTokens: measuredLocalTokens,
+    localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens(value) },
     components: { ...appComponents, ...headingComponents, ...overlayComponents, ...selectedRowComponents(palette) },
   });
 }
@@ -628,7 +797,7 @@ function subscribeAppearance(listener: () => void) {
           notifyAppearanceListeners();
         }
       }
-      if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
+      if (event.key !== null && event.key !== storageKey) return;
       const next = readAppearance();
       const current = getAppearanceSnapshot();
       if (current.mode === next.mode && current.accent === next.accent) return;
@@ -801,7 +970,8 @@ export function AppearanceMenuItems({
       </DropdownMenuGroup>
       <DropdownMenuDivider />
       <AppearanceAccentGrid
-        options={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+        options={pickerAccents.map((value) => {
+          const { label } = accents[value];
           const [lightColor, darkColor] = accentColors(value);
           return {
             value,
@@ -839,7 +1009,8 @@ export function AppearanceDialogHost() {
         onModeChange={(mode) => {
           if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
         }}
-        accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+        accents={pickerAccents.map((value) => {
+          const { label } = accents[value];
           const [lightColor, darkColor] = accentColors(value);
           return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
         })}

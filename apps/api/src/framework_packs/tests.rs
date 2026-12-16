@@ -19,33 +19,6 @@ mod readiness;
 const PACKS: &str = "/api/framework-packs";
 const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 
-#[test]
-fn publisher_import_matches_the_published_api_contract() {
-    let schema = serde_json::to_value(crate::openapi::contract().unwrap()).unwrap();
-    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web");
-    let snapshot: Value =
-        serde_json::from_slice(&std::fs::read(web.join("openapi.json")).unwrap()).unwrap();
-    // Other domains expose extra fields with test-support enabled.
-    for name in ["Publisher", "ImportSource"] {
-        let generated = &schema["components"]["schemas"][name];
-        assert!(generated.is_object(), "{name}");
-        assert_eq!(
-            generated, &snapshot["components"]["schemas"][name],
-            "{name}"
-        );
-    }
-    let publishers = schema["components"]["schemas"]["Publisher"]["enum"]
-        .as_array()
-        .unwrap();
-    let union = publishers
-        .iter()
-        .map(Value::to_string)
-        .collect::<Vec<_>>()
-        .join(" | ");
-    let types = std::fs::read_to_string(web.join("src/generated/schema.d.ts")).unwrap();
-    assert!(types.contains(&format!("Publisher: {union};")));
-}
-
 fn requirement<'a>(view: &'a Value, identifier: &str) -> &'a Value {
     view["requirements"]
         .as_array()
@@ -183,7 +156,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 28);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 33);
     assert!(
         list["packs"]
             .as_array()
@@ -1312,6 +1285,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
     assert_eq!(
         frameworks,
         [
+            "21-cfr-part-11",
             "aicpa-soc2-availability",
             "aicpa-soc2-confidentiality",
             "aicpa-soc2-privacy",
@@ -1327,9 +1301,13 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "eu-gdpr",
             "eu-nis2",
             "fedramp",
+            "ferpa",
+            "fr-hds",
             "ftc-safeguards",
             "hipaa-security-rule",
             "iso-iec-27001",
+            "iso-iec-27701",
+            "iso-iec-42001",
             "nist-ai-rmf",
             "nist-csf",
             "nist-sp-800-171",

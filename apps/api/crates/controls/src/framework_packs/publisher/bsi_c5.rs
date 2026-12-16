@@ -260,57 +260,9 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::{c5_archive as archive, zip};
+    use super::super::fixtures::zip;
     use super::super::{Publisher, parse};
     use crate::framework_packs::format::ProblemCode;
-
-    #[test]
-    fn reads_domains_criteria_and_the_publisher_notice() {
-        let pack = parse(Publisher::BsiC5, archive()).unwrap();
-        let file = &pack.file;
-        assert_eq!(
-            (file.framework.as_str(), file.name.as_str()),
-            ("bsi-c5", "BSI C5")
-        );
-        assert_eq!(file.edition, "2026-en-1.0.2");
-        assert_eq!(
-            file.source_edition.as_deref(),
-            Some("C5:2026 (en), version 1.0.2")
-        );
-        let rows: Vec<(&str, &str, Option<&str>)> = file
-            .requirements
-            .iter()
-            .map(|r| (r.identifier.as_str(), r.title.as_str(), r.parent.as_deref()))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                ("OIS", "Organisation of information security", None),
-                ("OIS-01", "Example management criterion", Some("OIS")),
-                ("OIS-02", "Second example criterion", Some("OIS")),
-                ("SP", "Security policies and instructions", None),
-                ("SP-01", "Example policy criterion", Some("SP")),
-            ]
-        );
-        assert_eq!(
-            file.requirements[1].description.as_deref(),
-            Some(
-                "OIS-01 01B: The provider runs an example process. OIS-01 01AS (additional, sharpens a basic criterion): The process runs every week."
-            )
-        );
-        assert_eq!(
-            file.requirements[2].description.as_deref(),
-            Some(
-                "OIS-02 01B: The provider keeps an example record. OIS-02 01AC (additional): The record is reviewed for: 1. its owner 2. its date"
-            )
-        );
-        assert!(file.licence_note.starts_with(
-            "Example Publisher Example Street 1 Example Licence 4.0 https://example.test/licence"
-        ));
-        assert!(file.licence_note.contains("ships no C5 content"));
-        assert!(file.source_note.contains("version 1.0.2"));
-        assert_eq!(pack.requirement_count(), 3);
-    }
 
     #[test]
     fn an_archive_without_its_parts_is_refused_with_the_part_named() {

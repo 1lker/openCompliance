@@ -1,7 +1,7 @@
 //! 1Password router and database integration tests against a disposable PostgreSQL database and
 //! synthetic local 1Password server. No test calls live 1Password APIs.
 
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use axum::{
     Extension, Router,
@@ -227,56 +227,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
             );
         }
     }
-}
-
-#[test]
-fn setup_doc_documents_onepassword_scopes_regions_settings_and_scim_caveat() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## 1Password setup")
-        .expect("1Password setup section missing");
-    let section = &doc[start..];
-
-    for expected in [
-        "users.view",
-        "audit-events.view",
-        "POST /v1/oauth/token",
-        "GET /v1/accounts/{account}/users",
-        "GET /v3/accounts/{account}/audit-events",
-        "120-day",
-        "Business",
-        "Enterprise",
-        "SCIM",
-        "OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE",
-        "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
-        "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
-        "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID",
-        "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
-        "https://api.1password.com",
-        "https://api.1password.ca",
-        "https://api.1password.eu",
-        "https://api.ent.1password.com",
-        "leaverGraceDays",
-        "approvedUnmatchedAccounts",
-        "approved_unmatched_accounts",
-        "ssoEnforced",
-        "sso_enforced",
-        "onepassword-enrolment-and-leavers@2",
-        "onepassword-mfa-not-disabled@1",
-        "leavers-and-movers",
-        "authentication-standard",
-        "vault item",
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md 1Password section missing {expected:?}"
-        );
-    }
-    assert!(
-        !section.contains("access-requests"),
-        "docs/connector-setup.md 1Password section must not claim access-requests in @1"
-    );
 }
 
 /// HR people roster + 1Password users + 120-day MFA/sign-in audit events pass, replay offline

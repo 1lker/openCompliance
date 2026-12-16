@@ -22,9 +22,6 @@ use super::rules::{
     ProjectDomain, SamlConnection, SamlInfo, SourceError, TeamInfo, TeamMember,
 };
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// The production Vercel REST API origin.
 pub const API_ORIGIN: &str = "https://api.vercel.com";
 /// Page size requested on paginated Vercel listings.

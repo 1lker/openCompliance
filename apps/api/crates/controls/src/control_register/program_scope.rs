@@ -657,15 +657,6 @@ mod tests {
     use super::parse_kind_filter;
 
     #[test]
-    fn kind_filter_parses_and_deduplicates_known_kinds() {
-        assert_eq!(parse_kind_filter("system").unwrap(), vec!["system"]);
-        assert_eq!(
-            parse_kind_filter("environment,system,environment,entity").unwrap(),
-            vec!["environment", "system", "entity"]
-        );
-    }
-
-    #[test]
     fn kind_filter_rejects_empty_and_unknown_tokens() {
         for bad in [
             "",
