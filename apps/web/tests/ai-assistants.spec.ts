@@ -209,7 +209,7 @@ test("an assistant's sign-in asks the member to allow it and returns the browser
   expect(decisions).toEqual([{ allow: true, allowChanges: false, request: Object.fromEntries(new URLSearchParams(signIn)) }]);
 });
 
-test("an assistant that asks to make changes is allowed to read only unless the member chooses otherwise @narrow", async ({ page }) => {
+test("an assistant that asks to make changes is allowed to read only unless the member chooses otherwise", async ({ page }) => {
   await mockAssistant(page, operator, true);
   const decisions = await mockSignIn(page, operator, { enabled: true, requestsChanges: true });
   await page.goto(`/settings/ai-assistants?${signIn}`);
@@ -221,7 +221,7 @@ test("an assistant that asks to make changes is allowed to read only unless the 
   expect(decisions.map(({ allow, allowChanges }) => ({ allow, allowChanges }))).toEqual([{ allow: true, allowChanges: false }]);
 });
 
-test("a member allows an assistant to read and make changes @narrow", async ({ page }) => {
+test("a member allows an assistant to read and make changes", async ({ page }) => {
   await mockAssistant(page, operator, true);
   const decisions = await mockSignIn(page, operator, { enabled: true, requestsChanges: true });
   await page.goto(`/settings/ai-assistants?${signIn}`);
