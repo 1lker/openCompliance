@@ -364,7 +364,7 @@ function CatalogList({
   // Without a result filter, every test the list shows, in its result's group; the groups replace the pages. The groups
   // that need action open; when there is none, the first group opens, so the list never starts with every group folded.
   const sections = useMemo(() => {
-    if (filters.status.length > 0 || filtered.length === 0) return null;
+    if (filters.status.length > 0 || filters.page > 1 || filtered.length === 0) return null;
     const groups = TEST_STATUS_VALUES
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);

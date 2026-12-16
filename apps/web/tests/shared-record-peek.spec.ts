@@ -1183,7 +1183,7 @@ test.describe("IAN-468 peek history unwind", () => {
     await mockControls(page);
     await mockTestCatalog(page);
 
-    const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+    const testsTable = page.getByRole("table", { name: "Failed", exact: true });
     const firstLink = testsTable.getByRole("link", { name: "Change approval", exact: true });
     const testPeek = page.getByRole("dialog", { name: "Change approval" });
 
@@ -1362,7 +1362,7 @@ test.describe("IAN-468 peek history unwind", () => {
       {
         label: "tests-comma-providers",
         url: "/tests?provider=aws,github",
-        tableName: "Tests",
+        tableName: "Failed",
         title: "Change approval",
       },
       {
