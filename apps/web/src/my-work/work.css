@@ -153,7 +153,8 @@
 
 .work-list .oc-list-row-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 10.5rem 12.5rem var(--spacing-6) var(--size-element-md);
+  /* The owner column holds the "No owner" mark of a record that needs one, so it is as wide as that mark. */
+  grid-template-columns: minmax(0, 1fr) 10.5rem 12.5rem 6rem var(--size-element-md);
   gap: var(--spacing-3);
   align-items: center;
   color: var(--color-text-secondary);
@@ -248,7 +249,7 @@
 .work-owner {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--spacing-1);
 }
 
@@ -286,8 +287,25 @@
     grid-area: title;
   }
 
+  /* The panel scrolls under its own top bar on a phone, so the band stops below that bar. */
+  .work-group-band {
+    inset-block-start: var(--oc-inset-header-size, 0px);
+  }
+
+  /* The source keeps its own line under the title, so two accounts of one connector stay apart. */
+  .work-title {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .work-name,
+  .work-title .oc-mark {
+    flex: 1 1 0;
+  }
+
   .work-detail {
-    display: none;
+    flex: 1 0 100%;
+    padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
   }
 
   .work-group-select:empty {
