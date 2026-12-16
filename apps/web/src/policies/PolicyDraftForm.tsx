@@ -1,12 +1,14 @@
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState, type RefObject } from "react";
+import { lazy, Suspense, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { PolicyEditor } from "../ui/forms/PolicyEditor";
+import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+
+const PolicyEditor = lazy(() => import("../ui/forms/PolicyEditor"));
 
 type Errors = { title?: string; content?: string; changeClass?: string; reason?: string };
 
@@ -88,7 +90,7 @@ export default function PolicyDraftForm({
       submitLabel="Save draft" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={
-        title !== (initial?.title ?? "")
+        unsafe || title !== (initial?.title ?? "")
         || content !== (initial?.content ?? "")
         || changeClass !== initialChangeClass
         || reason !== initialChangeReason
@@ -97,10 +99,12 @@ export default function PolicyDraftForm({
         onChange={(value) => { setTitle(value); setErrors((current) => ({ ...current, title: undefined })); }}
         onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` })); }}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
-      <PolicyEditor access={access} onUnsafe={setUnsafe} value={content} isDisabled={busy} placeholders={placeholders}
-        onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
-        onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
-        status={errors.content ? { type: "error", message: errors.content } : undefined} />
+      <Suspense fallback={<InlineTextSkeleton label="Loading policy editor" />}>
+        <PolicyEditor access={access} onUnsafe={setUnsafe} value={content} isDisabled={busy} placeholders={placeholders}
+          onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
+          onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
+          status={errors.content ? { type: "error", message: errors.content } : undefined} />
+      </Suspense>
       {needsChangeClass && (
         <RadioList label="Change class" value={changeClass ?? ""} isDisabled={busy}
           status={errors.changeClass ? { type: "error", message: errors.changeClass } : undefined}

@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node } from "@tiptap/pm/model";
 import { useEffect, useState } from "react";
@@ -30,7 +30,7 @@ function locations(doc: Node, placeholders: readonly string[]) {
   return { tokens, headings };
 }
 
-export function PolicyEditor(props: Props) {
+export default function PolicyEditor(props: Props) {
   const [source, setSource] = useState(false);
   return source ? (
     <>
@@ -49,7 +49,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     extensions,
     content: initial.doc ?? "",
     editable: !isDisabled,
-    shouldRerenderOnTransaction: true,
+    shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: { role: "textbox", "aria-label": "Policy text", "aria-multiline": "true", spellcheck: "true" },
       decorations: ({ doc }) => DecorationSet.create(doc, locations(doc, placeholders).tokens.map(({ from, to }) =>
@@ -62,6 +62,14 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
       onUnsafe(next === null);
       if (next !== null) onChange(next);
     },
+  });
+  // Ignore menu positioning and other metadata-only transactions.
+  useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      doc: editor.state.doc, selection: editor.state.selection, marks: editor.state.storedMarks, focused: editor.isFocused,
+    }),
+    equalityFn: (a, b) => !!b && a.doc === b.doc && a.selection.eq(b.selection) && a.marks === b.marks && a.focused === b.focused,
   });
   useEffect(() => { editor.setEditable(!isDisabled, false); }, [editor, isDisabled]);
 

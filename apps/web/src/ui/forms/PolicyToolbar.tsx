@@ -7,6 +7,8 @@ import { AtSign, Bold, Check, Code, Columns2, Columns3, Italic, Link2, Link2Off,
 import { useState } from "react";
 import { safeLink } from "./policyMarkdown";
 
+const bubbleOptions = { placement: "top", offset: 8 } as const;
+
 function Tool({ label, icon: Icon, action, active, disabled }: {
   label: string; icon: LucideIcon; action: () => void; active?: boolean; disabled?: boolean;
 }) {
@@ -115,7 +117,7 @@ export function PolicyToolbar({ editor }: { editor: Editor }) {
           <Tool label="Cancel link" icon={X} action={closeLink} />
         </div>
       ) : inTable && <TableTools editor={editor} />}
-      {link === undefined && <BubbleMenu editor={editor} className="pe-tools pe-bubble" options={{ placement: "top", offset: 8 }}>
+      {link === undefined && <BubbleMenu editor={editor} className="pe-tools pe-bubble" options={bubbleOptions}>
         {marks}
       </BubbleMenu>}
     </>
