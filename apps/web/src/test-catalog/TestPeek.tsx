@@ -16,7 +16,6 @@ import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
-  ContentStack,
   Facts,
   FoldedRows,
   InlineFact,
@@ -226,6 +225,7 @@ export default function TestPeek({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(entry.version) })}
+      status={!reviewer ? <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} /> : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -235,8 +235,6 @@ export default function TestPeek({
       focusKey={entry.ruleId}
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={fullRecordHref} />}
     >
-      <ContentStack>
-        {!reviewer && <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
         <Facts placement="peek">
           {!reviewer && entry.state === "disabled" ? (
             <MetadataListItem label={t("tests.connection")}>
@@ -282,8 +280,11 @@ export default function TestPeek({
             </MetadataListItem>
           )}
         </Facts>
-        {summary && <Text color="secondary">{summary}</Text>}
-      </ContentStack>
+      {summary && (
+        <PeekBlock title={t("vulnerabilities.summary")}>
+          <Text color="secondary">{summary}</Text>
+        </PeekBlock>
+      )}
       <PeekBlock title={t("tests.latestRuns")}>
         {!loaded && detail.status === "loading" && (
           <RegionSkeleton label={t("tests.loadingRuns")} rows={2} />

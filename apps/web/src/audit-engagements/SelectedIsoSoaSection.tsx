@@ -157,7 +157,6 @@ function SelectIsoSoaDrawer({
   return (
     <FormDrawer
       title={currentId ? "Replace ISO 27001 Statement of Applicability" : "Select ISO 27001 Statement of Applicability"}
-      subtitle="Only approved versions can be shared with the audit team."
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -177,6 +176,7 @@ function SelectIsoSoaDrawer({
       )}
       <Selector
         label="Approved Statement of Applicability"
+        description="Only approved versions can be shared with the audit team."
         placeholder={versions.status === "loading" ? "Loading approved versions…" : options.length > 0 ? "Choose an approved version" : "No approved versions yet"}
         options={options}
         value={selectedId || null}

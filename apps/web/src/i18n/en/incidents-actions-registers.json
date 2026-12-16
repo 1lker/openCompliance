@@ -1926,5 +1926,21 @@
     }
   },
   "basics": "Basics",
-  "peopleAndTiming": "People and timing"
+  "peopleAndTiming": "People and timing",
+  "assessment": "Assessment",
+  "ownershipAndReview": "Ownership and review",
+  "ownershipAndTarget": "Ownership and target",
+  "ownershipAndSchedule": "Ownership and schedule",
+  "applicabilityAndControls": "Applicability and controls",
+  "approval": "Approval",
+  "ownershipAndScope": "Ownership and scope",
+  "classificationAndReview": "Classification and review",
+  "checklist": "Checklist",
+  "breachNotification": "Breach notification",
+  "sectionReview": "Review",
+  "sectionEntry": "Entry",
+  "permanentLogEntryHelp": "Permanent log entry. Choose Correction to update an earlier entry.",
+  "phaseAndTime": "Phase and time",
+  "sectionOwnership": "Ownership",
+  "linkedRecords": "Linked records"
 }

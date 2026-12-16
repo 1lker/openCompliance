@@ -16,6 +16,7 @@ import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { EmptyState, Facts, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -188,13 +189,15 @@ export default function ControlScopeAssignments({
               />
             ) : undefined}
           >
-            <WrittenText as="p">{target.scopeEntry.description}</WrittenText>
             <Facts placement="peek" aria-label={t("scopeAssignmentDetails")}>
               <MetadataListItem label={t("kind")}>{scopeKinds[target.scopeEntry.kind]}</MetadataListItem>
               <MetadataListItem label={t("assignedBy")}>{personInSentence(target.linkedBy)}</MetadataListItem>
               <MetadataListItem label={t("assignedOn")}><DateText value={target.linkedAt} withTime /></MetadataListItem>
               <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: target.controlRevision })}</MetadataListItem>
             </Facts>
+            <PeekBlock title={t("description")}>
+              <WrittenText as="p">{target.scopeEntry.description}</WrittenText>
+            </PeekBlock>
           </InfoDrawer>
         )}
       </OverlayPresence>

@@ -675,7 +675,11 @@
     "dueLabel": "son tarih",
     "reviewedAt": "Son inceleme <date/>",
     "asOfDateSummary": "Geçerlilik tarihi <date/>",
-    "missingRetentionFirst": "Saklama süresi ve hukuki dayanak eksik"
+    "missingRetentionFirst": "Saklama süresi ve hukuki dayanak eksik",
+    "sectionOwnershipReview": "Sahiplik ve gözden geçirme",
+    "sectionTransfers": "Aktarımlar",
+    "sectionLinks": "Bağlantılar",
+    "sectionRisksMeasures": "Riskler ve önlemler"
   },
   "dsr": {
     "navigation": "İlgili kişi başvurusu gezinme menüsü",
@@ -1367,7 +1371,15 @@
     "accessEnd": "Denetim ekibinin son erişim tarihi <date/>",
     "retentionScheduler": "Saklama zamanlayıcısı",
     "awaitingVerification": "Doğrulama bekliyor",
-    "taskClosedStatus": "Kapalı"
+    "taskClosedStatus": "Kapalı",
+    "eraseDescription": "Seçilen kanıtı kaldırır ve silme makbuzunu saklar.",
+    "sectionSafeguards": "Güvenceler",
+    "verifyDescription": "GDPR m. 12(6) uyarınca kimliği ölçülü biçimde doğrulayın.",
+    "extensionDescription": "GDPR m. 12(3), ilk ay içinde bildirim yapılması koşuluyla süreyi bir defaya mahsus en fazla 2 ay uzatmaya izin verir.",
+    "sectionResponse": "Yanıt",
+    "sectionEvidence": "Kanıt",
+    "sectionRecipientNotice": "Alıcı bildirimi",
+    "sectionHandling": "İşleme alma"
   },
   "hipaa": {
     "assessment": "Değerlendirme",

@@ -252,13 +252,13 @@ export function ReviewerFeedbackDrawers({
       : "Bound to this pinned evidence record.";
   const followUpSubtitle = selectionLabel
     ? `Ask the operator for clarification on ${selectionLabel}.`
-    : "Ask the operator for clarification on this selected item.";
+    : "Request clarification from the operator on this selected item.";
 
   return (
     <>
       <FormDrawer
         title="Record disposition"
-        subtitle={dispositionSubtitle}
+        subtitle={selectionLabel ? dispositionSubtitle : undefined}
         size="wide"
         isOpen={activeDrawer === "disposition"}
         onClose={closeDisposition}
@@ -273,6 +273,7 @@ export function ReviewerFeedbackDrawers({
       >
         <RadioList
           label="Disposition"
+          description={selectionLabel ? undefined : dispositionSubtitle}
           value={disposition ?? ""}
           onChange={(value) => {
             if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
@@ -299,7 +300,6 @@ export function ReviewerFeedbackDrawers({
 
       <FormDrawer
         title="Open follow-up question"
-        subtitle={followUpSubtitle}
         size="wide"
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
@@ -312,7 +312,7 @@ export function ReviewerFeedbackDrawers({
       >
         <TextArea
           label="Follow-up prompt"
-          description="Request clarification from the operator on this selected item."
+          description={followUpSubtitle}
           value={prompt}
           onChange={setPrompt}
           isRequired

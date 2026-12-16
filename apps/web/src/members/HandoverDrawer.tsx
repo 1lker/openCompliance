@@ -8,7 +8,8 @@ import { memberLabel } from "../people/personRecord";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
-import { FoldedRows, ListRow, Region, Rows } from "../ui/layout";
+import { FoldedRows, ListRow, Rows } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Notice } from "../ui/states";
@@ -252,7 +253,7 @@ export default function HandoverDrawer({
       {plan.map(({ group, items, itemGone }) => {
         const more = group.total - group.items.length;
         return (
-          <Region key={group.kind} title={GROUP_TITLES[group.kind]} level={3}>
+          <FormSection key={group.kind} title={GROUP_TITLES[group.kind]}>
             {ownerPicker(group.kind, group.kind, OWNER_LABELS[group.kind])}
             <FoldedRows
               key={itemGone ? "open" : "folded"}
@@ -280,9 +281,11 @@ export default function HandoverDrawer({
                 {more > 0 && <ListRow title={`${count(more, ITEM_NOUNS[group.kind])} more`} />}
               </Rows>
             </FoldedRows>
-          </Region>
+          </FormSection>
         );
       })}
+      {(leftCount > 0 || handingOver) && (
+        <FormSection title="Confirmation">
       {leftCount > 0 && (
         <CheckboxInput
           label={`Leave ${count(leftCount, ["item", "items"])} without an active owner`}
@@ -299,6 +302,8 @@ export default function HandoverDrawer({
           isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         />
+      )}
+        </FormSection>
       )}
     </FormDrawer>
   );

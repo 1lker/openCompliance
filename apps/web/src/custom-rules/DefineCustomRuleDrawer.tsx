@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { codePointLength } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { useServerError, type FieldProblem } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CADENCE_MAX_HOURS, isRuleId, type CustomRuleDefinition, type NewCustomRule } from "./transport";
 
@@ -137,13 +138,14 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
   return (
     <FormDrawer
       title={rule ? "Edit custom rule" : "Define custom rule"}
-      subtitle={rule ? rule.title : "A script reports its results through an API token"}
+      subtitle={rule ? rule.title : undefined}
       size="wide"
       onClose={onClose} onSubmit={submit} submitLabel={rule ? "Save changes" : "Define rule"} isSubmitting={busy}
       isDirty={isDirty}
       isSubmitDisabled={Boolean(rule) && !isDirty}
       disabledReason={rule && !isDirty ? "No changes to save." : undefined}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      <FormSection title="Basics" description={rule ? undefined : "A script reports its results through an API token."}>
       {rule ? (
         <TextInput label="Identifier" value={rule.id} isReadOnly />
       ) : (
@@ -158,6 +160,8 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
       <TextArea label="What it checks" value={description} isDisabled={busy}
         onChange={(value) => { setDescription(value); clear("description"); }}
         onBlur={() => blur("description", Boolean(description.trim()))} status={problemStatus(problems, fieldError, "description")} />
+      </FormSection>
+      <FormSection title="Results">
       <TextArea label="Passes when" value={passesWhen} isDisabled={busy}
         onChange={(value) => { setPassesWhen(value); clear("passesWhen"); }}
         onBlur={() => blur("passesWhen", Boolean(passesWhen.trim()))} status={problemStatus(problems, fieldError, "passesWhen")} />
@@ -186,6 +190,7 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
           }
         }}
         status={problemStatus(problems, fieldError, "cadenceHours")} />
+      </FormSection>
     </FormDrawer>
   );
 }

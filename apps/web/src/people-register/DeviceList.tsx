@@ -350,7 +350,7 @@ function DevicePeek({
             </Facts>
           </ContentStack>
           {!device.sourceComplete && (
-            <PeekBlock>
+            <PeekBlock title="Last sync">
               <Text>{device.source} could not read every device at the last sync, so this device does not count as meeting its checks.</Text>
             </PeekBlock>
           )}

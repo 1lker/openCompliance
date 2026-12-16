@@ -127,7 +127,6 @@ export default function OffboardingSetupDrawer({
     <>
       <InfoDrawer
         title={hasChecklist ? "Offboarding settings" : "Systems & deadline"}
-        subtitle={hasChecklist ? "Access removal and checklist items" : "What every leaver's access is checked against"}
         isOpen={isOpen && opened === null}
         isBusy={busy}
         onClose={onClose}

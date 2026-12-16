@@ -5,6 +5,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
 import { DateField } from "../ui/DateField";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { localTodayIso, validatePolicyDecisionDates } from "./dates";
 import PlaceholderRefusal from "./PlaceholderRefusal";
@@ -117,6 +118,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
             description="It cannot be approved until each one is replaced in the draft. A request for changes can still be recorded." />
         )}
+        <FormSection title="Decision">
         <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}
           onChange={(value) => {
@@ -144,8 +146,10 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
             ? "After all approvals, each signatory will receive a request. Publication waits for every signature."
             : "The last approver sets the effective date."}</Text>
         )}
+        </FormSection>
         {decision === "approved" && !deferPublication && (
-          <>
+          <FormSection title="Schedule">
+            <FieldPair>
             <DateField label="Effective from" utcSuffix={false} description="Today or later. Any earlier revision stays in force until then."
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
@@ -156,7 +160,8 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
               onChange={(value) => { setNextReviewOn(value); setErrors((current) => ({ ...current, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy}
               status={errors.nextReviewOn ? { type: "error", message: errors.nextReviewOn } : undefined} />
-          </>
+            </FieldPair>
+          </FormSection>
         )}
       </FormDrawer>
       <ConfirmDialog

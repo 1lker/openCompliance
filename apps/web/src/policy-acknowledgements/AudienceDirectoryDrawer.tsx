@@ -867,9 +867,7 @@ export default function AudienceDirectoryDrawer({
     <>
       <InfoDrawer
         title={policyTitle ? "Audience directory & exclusions" : "Groups, people & exclusions"}
-        subtitle={policyTitle
-          ? `Workspace groups, people, and exclusions for ${policyTitle}`
-          : "The workspace directory that policies and trainings are assigned from"}
+        subtitle={policyTitle || undefined}
         isOpen={isOpen && dialog === null}
         onClose={onClose}
         isBusy={actionBusy}

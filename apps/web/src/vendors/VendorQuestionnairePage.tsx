@@ -772,9 +772,7 @@ function LoadedQuestionnairePage({
             title={documentPicker.mode === "upload"
               ? reviewDocumentUploadTitles.questionnaire
               : reviewDocumentPickerTitles.questionnaire}
-            subtitle={documentPicker.mode === "upload"
-              ? reviewDocumentUploadSubtitle
-              : reviewDocumentPickerSubtitle}
+            subtitle={vendor.name}
             size="wide"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
@@ -787,7 +785,11 @@ function LoadedQuestionnairePage({
             disabledReason={documentPicker.disabledReason}
             error={documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined}
           >
-            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
+            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef}>
+              <Text type="supporting" color="secondary">
+                {documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle}
+              </Text>
+            </DocumentVersionPickerFields>
           </FormDrawer>
         )}
       </OverlayPresence>

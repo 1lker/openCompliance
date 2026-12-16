@@ -19,6 +19,7 @@ import { TEXT_MAX, TITLE_MAX, TRAINING_URL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { trainingsQuery } from "./queries";
 import {
@@ -249,6 +250,7 @@ export default function TrainingDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      <FormSection title="Basics">
       <TextInput
         label="Title"
         placeholder="For example Security awareness 2027"
@@ -257,6 +259,17 @@ export default function TrainingDrawer({
         status={status("title")}
         isDisabled={busy}
       />
+      <TextArea
+        label="Instructions"
+        isOptional
+        description="Shown to each person beside the material."
+        value={description}
+        maxLength={TEXT_MAX}
+        onChange={setDescription}
+        isDisabled={busy}
+      />
+      </FormSection>
+      <FormSection title="Material">
       <RadioList
         label="Material"
         value={materialKind}
@@ -298,15 +311,9 @@ export default function TrainingDrawer({
           isDisabled={busy}
         />
       )}
-      <TextArea
-        label="Instructions"
-        isOptional
-        description="Shown to each person beside the material."
-        value={description}
-        maxLength={TEXT_MAX}
-        onChange={setDescription}
-        isDisabled={busy}
-      />
+      </FormSection>
+      <FormSection title="Schedule">
+      <FieldPair>
       <TextInput
         label="Days to complete"
         description="Counted from the day it is assigned to each person."
@@ -324,6 +331,9 @@ export default function TrainingDrawer({
         onChange={(value) => setRenewal(value ?? "once")}
         isDisabled={busy}
       />
+      </FieldPair>
+      </FormSection>
+      <FormSection title="Audience">
       <CheckboxInput
         label="Assign to everyone"
         description="Every active person in the directory, including people who join later. Auditors and testers are left out."
@@ -361,6 +371,7 @@ export default function TrainingDrawer({
           isDisabled={busy}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

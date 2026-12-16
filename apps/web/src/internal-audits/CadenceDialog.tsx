@@ -1,5 +1,4 @@
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,6 +6,7 @@ import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CADENCE_HELPER_NOTE } from "./constants";
 import { updateGovernanceCadence } from "./transport";
@@ -145,49 +145,56 @@ export default function CadenceDialog({
       isDirty={isDirty}
       error={error || undefined}
     >
-      <Text as="p" color="secondary">{CADENCE_HELPER_NOTE}</Text>
-      <TextInput
-        label="Internal audit interval (months)"
-        type="text"
-        inputMode="numeric"
-        value={auditMonths}
-        onChange={(value) => change("auditMonths", setAuditMonths, value)}
-        onBlur={() => checkField("auditMonths", auditMonths)}
-        isDisabled={busy}
-        status={fieldStatus(problems, "auditMonths")}
-      />
-      <DateField
-        label="Next internal audit due (UTC)"
-        value={toDateValue(auditNextDue)}
-        onChange={(value) => setAuditNextDue(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextInput
-        label="Management review interval (months)"
-        type="text"
-        inputMode="numeric"
-        value={reviewMonths}
-        onChange={(value) => change("reviewMonths", setReviewMonths, value)}
-        onBlur={() => checkField("reviewMonths", reviewMonths)}
-        isDisabled={busy}
-        status={fieldStatus(problems, "reviewMonths")}
-      />
-      <DateField
-        label="Next management review due (UTC)"
-        value={toDateValue(reviewNextDue)}
-        onChange={(value) => setReviewNextDue(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextInput
-        label="Effectiveness check target (days)"
-        type="text"
-        inputMode="numeric"
-        value={effectDays}
-        onChange={(value) => change("effectDays", setEffectDays, value)}
-        onBlur={() => checkField("effectDays", effectDays)}
-        isDisabled={busy}
-        status={fieldStatus(problems, "effectDays")}
-      />
+      <FormSection title="Internal audits" description={CADENCE_HELPER_NOTE}>
+        <FieldPair>
+          <TextInput
+            label="Internal audit interval (months)"
+            type="text"
+            inputMode="numeric"
+            value={auditMonths}
+            onChange={(value) => change("auditMonths", setAuditMonths, value)}
+            onBlur={() => checkField("auditMonths", auditMonths)}
+            isDisabled={busy}
+            status={fieldStatus(problems, "auditMonths")}
+          />
+          <DateField
+            label="Next internal audit due (UTC)"
+            value={toDateValue(auditNextDue)}
+            onChange={(value) => setAuditNextDue(value ?? "")}
+            isDisabled={busy}
+          />
+        </FieldPair>
+        <TextInput
+          label="Effectiveness check target (days)"
+          type="text"
+          inputMode="numeric"
+          value={effectDays}
+          onChange={(value) => change("effectDays", setEffectDays, value)}
+          onBlur={() => checkField("effectDays", effectDays)}
+          isDisabled={busy}
+          status={fieldStatus(problems, "effectDays")}
+        />
+      </FormSection>
+      <FormSection title="Management reviews">
+        <FieldPair>
+          <TextInput
+            label="Management review interval (months)"
+            type="text"
+            inputMode="numeric"
+            value={reviewMonths}
+            onChange={(value) => change("reviewMonths", setReviewMonths, value)}
+            onBlur={() => checkField("reviewMonths", reviewMonths)}
+            isDisabled={busy}
+            status={fieldStatus(problems, "reviewMonths")}
+          />
+          <DateField
+            label="Next management review due (UTC)"
+            value={toDateValue(reviewNextDue)}
+            onChange={(value) => setReviewNextDue(value ?? "")}
+            isDisabled={busy}
+          />
+        </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

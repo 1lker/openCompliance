@@ -9,6 +9,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Facts, ListRow, Rows } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { workRowHref } from "./transport";
 import type { OpenItem, QueueRow } from "./WorkTable";
@@ -70,6 +71,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
           <MetadataListItem label="Account">{group.targetName}</MetadataListItem>
         )}
       </Facts>
+      <PeekBlock title="Checks">
       <CheckboxInput
         label={`Select all (${chosen.length} selected)`}
         value={chosen.length === checks.length || (chosen.length > 0 && "indeterminate")}
@@ -104,6 +106,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
           />
         ))}
       </Rows>
+      </PeekBlock>
     </PeekPanel>
   );
 }

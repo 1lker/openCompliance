@@ -13,7 +13,7 @@ import {
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { FormRow } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import {
@@ -236,7 +236,6 @@ export function RecordRestoreDrillDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Record restore drill"
-      subtitle="Log a verified backup restore so it can be attached to controls as evidence."
       size="wide"
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -247,6 +246,7 @@ export function RecordRestoreDrillDrawer({
       onFormChange={() => { if (submitError) setSubmitError(""); }}
       formRef={formRef}
     >
+      <FormSection title="Restore" description="Log a verified backup restore so it can be attached to controls as evidence.">
       <DateTimeField
         label="Performed"
         value={draft.performedAt}
@@ -257,7 +257,7 @@ export function RecordRestoreDrillDrawer({
         isDisabled={busy}
         error={errors.performedAt ?? null}
       />
-      <FormRow>
+      <FieldPair>
         <TextInput
           label="Source backup digest"
           placeholder="sha256:..."
@@ -285,8 +285,10 @@ export function RecordRestoreDrillDrawer({
           autoComplete="off"
           status={fieldStatus(errors.durationSeconds)}
         />
-      </FormRow>
-      <FormRow>
+      </FieldPair>
+      </FormSection>
+      <FormSection title="Checks and notes">
+      <FieldPair>
         <Selector
           label="Database check"
           options={DATABASE_OPTIONS}
@@ -305,8 +307,8 @@ export function RecordRestoreDrillDrawer({
           }}
           isDisabled={busy}
         />
-      </FormRow>
-      <FormRow>
+      </FieldPair>
+      <FieldPair>
         <Selector
           label="Private evidence check"
           options={PRIVATE_EVIDENCE_OPTIONS}
@@ -325,7 +327,7 @@ export function RecordRestoreDrillDrawer({
           }}
           isDisabled={busy}
         />
-      </FormRow>
+      </FieldPair>
       <TextArea
         label="Notes"
         value={draft.notes}
@@ -338,6 +340,7 @@ export function RecordRestoreDrillDrawer({
         description="Observations, environment details, or follow-up actions."
         status={fieldStatus(errors.notes)}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

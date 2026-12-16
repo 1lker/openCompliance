@@ -7,6 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { focusFirstInvalid } from "./formFocus";
 import { useUpdateRetentionRuleMutation } from "./queries";
@@ -128,7 +129,6 @@ export function ConfigureRetentionDrawer({
   return (
     <FormDrawer
       title={`Configure ${classLabel.toLowerCase()}`}
-      subtitle={rule ? EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass] : undefined}
       size="default"
       isOpen={open && rule !== null}
       onClose={onClose}
@@ -141,6 +141,7 @@ export function ConfigureRetentionDrawer({
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
+      <FormSection title="Schedule" description={rule ? EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass] : undefined}>
       <Text color="secondary">
         Updates scheduled deletion dates for existing and future records in this class. Held records are skipped until
         released.
@@ -189,6 +190,7 @@ export function ConfigureRetentionDrawer({
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         isDisabled={mutation.isPending}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

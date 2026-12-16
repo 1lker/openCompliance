@@ -3,6 +3,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { CreateFindingValidation } from "./helpers";
@@ -59,7 +60,6 @@ export function CreateFindingForm({
     <FormDrawer
       isOpen={isOpen}
       title={regressionOf ? "Record regression" : "New finding"}
-      subtitle={regressionOf ? `Creates a new finding linked to “${regressionOf.title}”. The earlier record stays unchanged.` : undefined}
       size="wide"
       onClose={onCancel}
       onSubmit={() => void onSubmit()}
@@ -69,45 +69,51 @@ export function CreateFindingForm({
       disabledReason={validation.missing}
       error={error || undefined}
     >
-      <TextInput
-        label="Title"
-        value={title}
-        onChange={onTitleChange}
-        isDisabled={busy}
-        status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
-      />
-      <TextArea
-        label="Scope"
-        value={scope}
-        onChange={onScopeChange}
-        isDisabled={busy}
-        rows={4}
-        maxLength={TEXT_MAX}
-        description="What was tested and where."
-        status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
-      />
-      <PersonPicker
-        access={access}
-        role="tester"
-        label="Tester"
-        value={testerId}
-        onChange={onTesterIdChange}
-        onReturnedIdsChange={onReturnedTesterIdsChange}
-        onAuthFailure={onAuthFailure}
-        isDisabled={busy}
-        status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
-      />
-      <PersonPicker
-        access={access}
-        role="operator"
-        label="Remediation owner"
-        value={ownerId}
-        onChange={onOwnerIdChange}
-        onReturnedIdsChange={onReturnedOwnerIdsChange}
-        onAuthFailure={onAuthFailure}
-        isDisabled={busy}
-        status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
-      />
+      <FormSection title="Basics" description={regressionOf ? `Creates a new finding linked to “${regressionOf.title}”. The earlier record stays unchanged.` : undefined}>
+        <TextInput
+          label="Title"
+          value={title}
+          onChange={onTitleChange}
+          isDisabled={busy}
+          status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
+        />
+        <TextArea
+          label="Scope"
+          value={scope}
+          onChange={onScopeChange}
+          isDisabled={busy}
+          rows={4}
+          maxLength={TEXT_MAX}
+          description="What was tested and where."
+          status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
+        />
+      </FormSection>
+      <FormSection title="People">
+        <FieldPair>
+          <PersonPicker
+            access={access}
+            role="tester"
+            label="Tester"
+            value={testerId}
+            onChange={onTesterIdChange}
+            onReturnedIdsChange={onReturnedTesterIdsChange}
+            onAuthFailure={onAuthFailure}
+            isDisabled={busy}
+            status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
+          />
+          <PersonPicker
+            access={access}
+            role="operator"
+            label="Remediation owner"
+            value={ownerId}
+            onChange={onOwnerIdChange}
+            onReturnedIdsChange={onReturnedOwnerIdsChange}
+            onAuthFailure={onAuthFailure}
+            isDisabled={busy}
+            status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
+          />
+        </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

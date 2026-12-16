@@ -13,6 +13,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import AudiencePicker from "./AudiencePicker";
 import {
@@ -263,6 +264,7 @@ export default function PolicyAssignDrawer({
       isDirty={dirty}
       error={submitError || loadError || undefined}
     >
+      <FormSection title="Audience">
       <AudiencePicker
         groups={groupsPicker.groups}
         people={peoplePicker.people}
@@ -295,7 +297,9 @@ export default function PolicyAssignDrawer({
         isLoading={overviewLoading || (!groupsPicker.hasLoaded && groupsPicker.loading)}
         isDisabled={submitting || Boolean(loadError)}
       />
+      </FormSection>
 
+      <FormSection title="Schedule">
       <RadioList
         label="Due date"
         value={dueMode}
@@ -381,6 +385,7 @@ export default function PolicyAssignDrawer({
           setDirty(true);
         }}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

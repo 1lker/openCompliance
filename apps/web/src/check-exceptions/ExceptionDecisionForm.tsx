@@ -8,6 +8,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WrittenText } from "../ui/WrittenText";
 import { exceptionReasons, normalizeReason, type CheckException, type Decision, type ExceptionDraft } from "./transport";
@@ -66,6 +67,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
     <FormDrawer title="Record exception decision" subtitle={checkTitle}
       submitLabel="Save exception decision" isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
+      <FormSection title="Proposal">
       <Facts placement="peek">
         <MetadataListItem label="Proposed by">
           <MemberPerson person={proposal.proposedBy} inline />
@@ -83,6 +85,8 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
         <Text type="label">Proposal rationale</Text>
         <WrittenText as="p" color="secondary">{proposal.reason}</WrittenText>
       </TightStack>
+      </FormSection>
+      <FormSection title="Decision">
       <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {
@@ -101,6 +105,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
           value={singleOperator} isDisabled={busy} status={fieldStatus(problem, "approver") ?? refusalStatus}
           onChange={(value) => { setSingleOperator(value); choiceChanged(); }} />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

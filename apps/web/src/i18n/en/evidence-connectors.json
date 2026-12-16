@@ -541,7 +541,14 @@
     "verifyCommand": "verify command",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "This check has no connector record.",
-    "thisConnectorRecordCannotBeReplayed": "This connector record cannot be replayed, so it was not downloaded."
+    "thisConnectorRecordCannotBeReplayed": "This connector record cannot be replayed, so it was not downloaded.",
+    "history": "History",
+    "basics": "Basics",
+    "collection": "Collection",
+    "answers": "Answers",
+    "revisions": "Revisions",
+    "documentVersionReference": "{{documentTitle}} · Version {{version}}",
+    "theOriginalStaysUnchanged": "The original stays unchanged."
   },
   "connectors": {
     "checked": "Checked",
@@ -2595,7 +2602,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Why this emergency change was approved retrospectively (up to {{v0}} characters).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "with an RSA certificate and key, then run again.",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "app": "App",
+      "credentials": "Credentials",
+      "exclusion": "Exclusion",
+      "mergeRequest": "Merge request",
+      "requirements": "Requirements",
+      "source": "Source",
+      "thresholds": "Thresholds"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "A CrowdStrike Falcon run is already in progress.",

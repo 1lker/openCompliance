@@ -7,6 +7,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMemo, useState } from "react";
 import { fieldStatus } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   applyParameterDraft,
@@ -137,7 +138,6 @@ export function HerokuParametersDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={t("providers.heroku.editRuleParameters")}
-      subtitle={t("providers.heroku.optionalThresholdsAndAllowlistsStoredOnThisConnection")}
       size="wide"
       submitLabel={t("providers.heroku.saveParameters")}
       isSubmitting={busy}
@@ -149,6 +149,7 @@ export function HerokuParametersDrawer({
         if (!problem && !busy) onSave(applyParameterDraft(parameters, draft, touched));
       }}
     >
+      <FormSection title={t("providers.common.scope")} description={t("providers.heroku.optionalThresholdsAndAllowlistsStoredOnThisConnection")}>
       <TextArea
         label={t("providers.heroku.productionApps")}
         description={t("providers.heroku.commaOrNewlineSeparatedHerokuAppNamesTreated")}
@@ -167,6 +168,8 @@ export function HerokuParametersDrawer({
         isOptional
         isDisabled={busy}
       />
+      </FormSection>
+      <FormSection title={t("providers.common.thresholds")}>
       <TextInput
         label={t("providers.heroku.leaverGraceDays")}
         description={t("providers.heroku.daysAfterAnHREndDateBeforeRemaining")}
@@ -178,6 +181,7 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "leaverGraceDays")}
       />
+      <FieldPair>
       <TextInput
         label={t("providers.heroku.minTeamAdmins")}
         type="text"
@@ -198,6 +202,8 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "maxTeamAdmins")}
       />
+      </FieldPair>
+      <FieldPair>
       <TextInput
         label={t("providers.heroku.minEnterpriseManagers")}
         type="text"
@@ -218,6 +224,8 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "maxEnterpriseManagers")}
       />
+      </FieldPair>
+      <FieldPair>
       <TextInput
         label={t("providers.heroku.maxInvitationAgeDays")}
         type="text"
@@ -238,6 +246,8 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "maxTokenAgeDays")}
       />
+      </FieldPair>
+      <FieldPair>
       <TextInput
         label={t("providers.heroku.minArchiveRetentionMonths")}
         type="text"
@@ -258,6 +268,7 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "minCertDaysRemaining")}
       />
+      </FieldPair>
       <TextInput
         label={t("providers.heroku.minIPv4CIDRPrefixLength")}
         description={t("providers.heroku.prefixLengthFrom0To32ForPrivate")}
@@ -269,6 +280,8 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "minIpv4PrefixLength")}
       />
+      </FormSection>
+      <FormSection title={t("providers.common.requirements")}>
       <CheckboxInput
         label={t("providers.heroku.requireOAuthTokenExpiry")}
         description={t("providers.heroku.failWhenAnyCallingAccountOAuthAuthorizationHas")}
@@ -304,6 +317,7 @@ export function HerokuParametersDrawer({
         onChange={(value) => setField("failOnAllowlistExceptions", value)}
         isDisabled={busy}
       />
+      </FormSection>
     </FormDrawer>
   );
 }
