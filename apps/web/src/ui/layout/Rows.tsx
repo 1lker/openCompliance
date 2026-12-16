@@ -1,4 +1,5 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -170,7 +171,14 @@ export function RowSection({ label, count, defaultIsOpen = true, children }: { l
     <Collapsible
       defaultIsOpen={defaultIsOpen}
       chevronPosition="start"
-      trigger={<Text weight="medium">{label} <Text color="secondary">{count}</Text></Text>}
+      trigger={(
+        // One row, so a label drawn as a status badge keeps its count beside it.
+        <HStack as="span" gap={1.5} vAlign="center">
+          <Text weight="medium">{label}</Text>
+          {" "}
+          <Text color="secondary">{count}</Text>
+        </HStack>
+      )}
     >
       {children}
     </Collapsible>
