@@ -25,6 +25,8 @@ export const CORE_SPECS = [
 
 // A change here can reach every screen, so the pull request runs every test.
 const SHARED = [
+  /^\.github\/workflows\/checks\.yml$/,
+  /^apps\/web\/scripts\/pr-e2e-specs\.mjs$/,
   /^apps\/web\/(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vite\.config\.ts|playwright\.config\.ts|tsconfig\.json|index\.html)$/,
   /^apps\/web\/tests\/(support|fixtures)\//,
   /^apps\/web\/tests\/[^/]+\.ts$/,
