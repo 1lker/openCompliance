@@ -362,14 +362,13 @@ pub async fn review(
                 return Err(invalid());
             }
         }
-        let mut approvers = current.participants.iter().filter(|p| p.duty=="approver").peekable();
         if !current.participants.is_empty() && current.submission.is_none() {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
-        if approvers.peek().is_some() {
+        if current.participants.iter().any(|p| p.duty=="approver") {
             let mut remaining=0;
             let mut assigned=false;
-            for p in approvers {
+            for p in &current.participants { if p.duty!="approver" {continue;}
                 if p.person.id==member.member_id {
                     assigned=true;
                     if p.decision.is_some(){return Err(errors::conflict(ErrorCode::RevisionAlreadyReviewed));}
