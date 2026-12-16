@@ -40,6 +40,8 @@ async fn pool() -> PgPool {
 }
 
 fn router_with_store(pool: &PgPool, store: Option<EvidenceStore>, public_demo: bool) -> Router {
+    // A test binary has no stamp command, so a grant download stamps its PDF on a thread.
+    crate::trust_center::access_requests::watermark::stamp_on_this_process();
     crate::app(
         AppState {
             pool: pool.clone(),

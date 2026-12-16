@@ -1,0 +1,251 @@
+//! The child process a stamp runs in: the API's own program, started with `STAMP_COMMAND`.
+//!
+//! lopdf reads some structures before the load filter sees them: a stream whose length is an
+//! object inside an object stream makes it parse every member of that object stream, and a chain
+//! of cross-reference streams makes it keep every entry of every one. A file of a few kilobytes
+//! can so take gigabytes of memory, or as long as it likes. In a child process the kernel stops
+//! that at the limits below, which every PDF within the store's limit fits, and the parent stops
+//! it once it has run too long, so the server only refuses the file.
+//!
+//! The parent writes the request to the child's standard input: the line's length in four
+//! big-endian bytes, the line, and the PDF. The child limits itself before it reads a byte of it,
+//! stamps, and writes one byte for the outcome to its standard output, followed by the stamped
+//! copy when there is one. A child that ends any other way, by a signal, with an exit code, with a
+//! reply cut short or with none in time, leaves the file refused as unreadable.
+
+use std::{
+    io::{self, Read, Write},
+    mem::size_of,
+    path::Path,
+    process::{Command, Stdio},
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+
+use lopdf::Object;
+use rustix::process::{Resource, Rlimit, setrlimit};
+
+use super::{MAX_WATERMARK_BYTES, Unstampable, stamp};
+
+/// The argument that runs the API's program as one stamp.
+pub const STAMP_COMMAND: &str = "stamp-pdf";
+
+/// How long one stamp may run, on the processor and on the clock: the time the server gives a
+/// connector response of the same limit (`MAX_RESPONSE_BODY_BYTES`, which is `MAX_OBJECT_BYTES`),
+/// to arrive and be read.
+pub const STAMP_TIME: Duration = open_compliance_connectors::http_support::REQUEST_TIMEOUT;
+
+/// The memory one stamp may take beyond what its process held before it read the request. `M`
+/// is the store's limit, which bounds every PDF the stamp reads and every copy it serves.
+/// - Bytes: the request as read, lopdf's copy of the file, and the stamped copy, which is refused
+///   once it is past `M`: `3 M`.
+/// - Objects: lopdf parses the file, `M` bytes at most, and what its object streams inflate to,
+///   `M` bytes in all (`bounded_object_streams`). An object takes two bytes of that text at least
+///   (`0 `, `()`, `/a`), so there are `M` objects at most. Each is one `Object` in the vector of
+///   its array or dictionary, which while it grows holds up to three times its length (twice its
+///   length, and its old buffer while it moves), and a name or a string also holds a block for its
+///   bytes, smaller than an `Object`: four `Object`s at most. The update copies each object it
+///   changes once, at its length, with its block: two more. `6 M` objects in all.
+pub const STAMP_MEMORY: usize =
+    3 * MAX_WATERMARK_BYTES + 6 * MAX_WATERMARK_BYTES * size_of::<Object>();
+
+/// The outcome byte of a reply that carries the stamped copy.
+const STAMPED: u8 = 0;
+
+/// Stamps `pdf` with `line` in a child process of this program.
+pub(super) async fn stamp_in_child(line: &str, pdf: &[u8]) -> Result<Vec<u8>, Unstampable> {
+    let program = std::env::current_exe().map_err(|_| {
+        tracing::error!("The program to stamp a PDF with could not be found");
+        Unstampable::Unreadable
+    })?;
+    stamp_in(stamp_command_of(&program), line, pdf, STAMP_TIME).await
+}
+
+/// Stamps `pdf` with `line` through `program`'s stamp command, as the server does, for tests that
+/// can name the API's program.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn stamp_with_program(
+    program: &Path,
+    line: &str,
+    pdf: &[u8],
+) -> Result<Vec<u8>, Unstampable> {
+    stamp_in(stamp_command_of(program), line, pdf, STAMP_TIME).await
+}
+
+fn stamp_command_of(program: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.arg(STAMP_COMMAND);
+    command
+}
+
+/// Runs `command` as a stamp of `pdf` with `line`, and stops it once it has run for `time`. The
+/// child gets no environment, so none of the server's settings or secrets.
+async fn stamp_in(
+    mut command: Command,
+    line: &str,
+    pdf: &[u8],
+    time: Duration,
+) -> Result<Vec<u8>, Unstampable> {
+    let request = request(line, pdf).ok_or(Unstampable::Unreadable)?;
+    let mut child = command
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| {
+            tracing::error!("The process that stamps a PDF could not be started");
+            Unstampable::Unreadable
+        })?;
+    let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(Unstampable::Unreadable);
+    };
+    // The child is waited for and killed under one lock, so it is never killed once reaped,
+    // when its process ID may already name another process.
+    let child = Arc::new(Mutex::new(child));
+    let waited = Arc::clone(&child);
+    let mut exchange = tokio::task::spawn_blocking(move || {
+        // The child reads the whole request before it writes, so this cannot wait on a full
+        // reply pipe.
+        let sent = input.write_all(&request);
+        drop(input);
+        let mut reply = Vec::new();
+        let read = output.take(REPLY_LIMIT).read_to_end(&mut reply);
+        let status = waited.lock().unwrap_or_else(PoisonError::into_inner).wait();
+        match (sent, read, status) {
+            (Ok(()), Ok(_), Ok(status)) if status.success() => Some(reply),
+            _ => None,
+        }
+    });
+    let reply = match tokio::time::timeout(time, &mut exchange).await {
+        Ok(joined) => joined.ok().flatten(),
+        Err(_) => {
+            // Killed, the child closes its pipes; the exchange then ends and reaps it.
+            let _ = child.lock().unwrap_or_else(PoisonError::into_inner).kill();
+            let _ = exchange.await;
+            None
+        }
+    };
+    read_reply(reply.ok_or(Unstampable::Unreadable)?)
+}
+
+/// The longest reply read: the outcome, a copy at the limit, and one byte more, which refuses it.
+const REPLY_LIMIT: u64 = MAX_WATERMARK_BYTES as u64 + 2;
+
+/// A request: the line's length in four big-endian bytes, the line, then the PDF.
+fn request(line: &str, pdf: &[u8]) -> Option<Vec<u8>> {
+    let length = u32::try_from(line.len()).ok()?;
+    let mut request = Vec::with_capacity(4 + line.len() + pdf.len());
+    request.extend(length.to_be_bytes());
+    request.extend(line.as_bytes());
+    request.extend(pdf);
+    Some(request)
+}
+
+/// The line and the PDF of a request, the PDF read to one byte past the limit, which refuses it.
+fn read_request(mut input: impl Read) -> Result<(String, Vec<u8>), Unstampable> {
+    let mut length = [0; 4];
+    input
+        .read_exact(&mut length)
+        .map_err(|_| Unstampable::Unreadable)?;
+    let length = usize::try_from(u32::from_be_bytes(length))
+        .ok()
+        .filter(|&length| length <= MAX_WATERMARK_BYTES)
+        .ok_or(Unstampable::Unreadable)?;
+    let mut line = vec![0; length];
+    input
+        .read_exact(&mut line)
+        .map_err(|_| Unstampable::Unreadable)?;
+    let line = String::from_utf8(line).map_err(|_| Unstampable::Unreadable)?;
+    let mut pdf = Vec::with_capacity(MAX_WATERMARK_BYTES + 1);
+    input
+        .take(MAX_WATERMARK_BYTES as u64 + 1)
+        .read_to_end(&mut pdf)
+        .map_err(|_| Unstampable::Unreadable)?;
+    Ok((line, pdf))
+}
+
+/// The outcome byte of a reply that refuses the file for `reason`.
+fn refusal(reason: Unstampable) -> u8 {
+    match reason {
+        Unstampable::TooLarge => 1,
+        Unstampable::Encrypted => 2,
+        Unstampable::Unreadable => 3,
+    }
+}
+
+/// The stamped copy a reply carries, or why there is none.
+fn read_reply(mut reply: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
+    match (reply.first().copied(), reply.len()) {
+        (Some(STAMPED), length) if length <= MAX_WATERMARK_BYTES + 1 => {
+            reply.remove(0);
+            Ok(reply)
+        }
+        (Some(1), 1) => Err(Unstampable::TooLarge),
+        (Some(2), 1) => Err(Unstampable::Encrypted),
+        _ => Err(Unstampable::Unreadable),
+    }
+}
+
+/// Runs the stamp command: limits this process, reads one request from standard input, and
+/// writes the reply to standard output. Returns the process's exit code.
+pub fn stamp_command() -> i32 {
+    if limit_this_process().is_err() {
+        return 1;
+    }
+    let outcome = read_request(io::stdin().lock()).and_then(|(line, pdf)| stamp(&pdf, &line));
+    let mut output = io::stdout().lock();
+    let written = match &outcome {
+        Ok(stamped) => output
+            .write_all(&[STAMPED])
+            .and_then(|()| output.write_all(stamped)),
+        Err(reason) => output.write_all(&[refusal(*reason)]),
+    };
+    match written.and_then(|()| output.flush()) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}
+
+/// Sets this process's limits: no core file, which would write the document to disk;
+/// `STAMP_TIME` on the processor; and on Linux, which the server ships on, `STAMP_MEMORY` more
+/// address space than the process holds now, and first pick of the kernel's out-of-memory killer,
+/// before the server. A limit that cannot be set refuses the stamp.
+fn limit_this_process() -> io::Result<()> {
+    let exactly = |limit: u64| Rlimit {
+        current: Some(limit),
+        maximum: Some(limit),
+    };
+    setrlimit(Resource::Core, exactly(0))?;
+    setrlimit(Resource::Cpu, exactly(STAMP_TIME.as_secs()))?;
+    #[cfg(target_os = "linux")]
+    {
+        let held = address_space()?;
+        let limit = u64::try_from(STAMP_MEMORY)
+            .ok()
+            .and_then(|memory| held.checked_add(memory))
+            .ok_or_else(|| io::Error::other("address space limit out of range"))?;
+        setrlimit(Resource::As, exactly(limit))?;
+        // The highest score the kernel takes (OOM_SCORE_ADJ_MAX). Raising one's own score needs
+        // no privilege; a kernel without it still has the limit above.
+        let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
+    }
+    Ok(())
+}
+
+/// The address space this process holds, in bytes (`VmSize` in `/proc/self/status`).
+#[cfg(target_os = "linux")]
+fn address_space() -> io::Result<u64> {
+    std::fs::read_to_string("/proc/self/status")?
+        .lines()
+        .find_map(|line| line.strip_prefix("VmSize:"))
+        .and_then(|size| size.trim().strip_suffix("kB"))
+        .and_then(|kilobytes| kilobytes.trim().parse::<u64>().ok())
+        .and_then(|kilobytes| kilobytes.checked_mul(1024))
+        .ok_or_else(|| io::Error::other("VmSize missing from /proc/self/status"))
+}
+
+#[cfg(test)]
+mod tests;

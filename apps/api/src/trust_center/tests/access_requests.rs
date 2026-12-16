@@ -562,13 +562,14 @@ async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored(
         text.contains(&format!("Shared with {email} on ")),
         "{text:?}"
     );
-    // A HEAD request reads the stored file only.
+    // A HEAD request answers as the GET did, and is not a download.
     let (status, headers, _) = send_raw(&fx.app, Method::HEAD, &download, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         headers[header::CONTENT_LENGTH],
-        report_bytes.len().to_string().as_str()
+        stamped.len().to_string().as_str()
     );
+    assert_eq!(requests(&fx).await["requests"][0]["downloadCount"], 1);
 
     let (status, _, public) = send_raw(
         &fx.app,
@@ -658,18 +659,15 @@ async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
     let (status, decision) = decide(&fx, &id, "approve", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{decision}");
     let token = token_of(decision["accessUrl"].as_str().unwrap());
-    let (status, body) = call_json(
-        &fx.app,
-        Method::GET,
-        &format!("/api/public/trust-center/{slug}/access/{token}/documents/{published}/download"),
-        None,
-        None,
-    )
-    .await;
+    let download =
+        format!("/api/public/trust-center/{slug}/access/{token}/documents/{published}/download");
+    let (status, body) = call_json(&fx.app, Method::GET, &download, None, None).await;
     assert_eq!(
         (status, body["error"].as_str()),
         (StatusCode::INTERNAL_SERVER_ERROR, Some("pdf_unreadable"))
     );
+    let (status, _, _) = send_raw(&fx.app, Method::HEAD, &download, None, None).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     let list = requests(&fx).await;
     let request = list["requests"]
         .as_array()
@@ -678,4 +676,109 @@ async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
         .find(|request| request["id"] == id.as_str())
         .unwrap();
     assert_eq!(request["downloadCount"], 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pdf_shared_on_request_is_checked_with_no_transaction_open() {
+    let fx = fixture().await;
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+    let uploaded = upload_pdf(
+        &actor,
+        "up-report",
+        "SOC 2 report",
+        "soc2.pdf",
+        &one_page_pdf("report v1"),
+    )
+    .await;
+    let document = uploaded["document"]["id"].as_str().unwrap().to_owned();
+    let document_id: i64 = document.parse().unwrap();
+    let publish_call = |request_id: &'static str| {
+        let (app, cookie, workspace, document) = (
+            fx.app.clone(),
+            fx.operator.clone(),
+            fx.workspace.clone(),
+            document.clone(),
+        );
+        tokio::spawn(async move {
+            call_json(
+                &app,
+                Method::POST,
+                "/api/trust-center/documents",
+                Some(&cookie),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": "priya", "requestId": request_id,
+                    "documentId": document, "confirmNonPublicDisclosure": true,
+                    "access": "on_request",
+                })),
+            )
+            .await
+        })
+    };
+
+    // The publish reads the document's row while this holds it, so it is known to have started.
+    let mut holder = fx.pool.begin().await.unwrap();
+    let holder_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM evidence_documents WHERE workspace_id = $1 AND id = $2 FOR SHARE")
+        .bind(&fx.workspace)
+        .bind(document_id)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let slots = crate::trust_center::access_requests::watermark::hold_every_stamp_slot().await;
+    let publishing = publish_call("pub-checked");
+    until_waiting(&fx.pool, holder_pid, 1).await;
+    holder.commit().await.unwrap();
+
+    // The check waits for a stamp slot, and meanwhile the publish holds no lock on the document:
+    // its first pass ended before the check.
+    let mut free = false;
+    for _ in 0..400 {
+        let locked = sqlx::query(
+            "SELECT 1 FROM evidence_documents WHERE workspace_id = $1 AND id = $2
+             FOR UPDATE NOWAIT",
+        )
+        .bind(&fx.workspace)
+        .bind(document_id)
+        .execute(&fx.pool)
+        .await;
+        if locked.is_ok() {
+            free = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(
+        free,
+        "the publish held the document while it checked the PDF"
+    );
+
+    // A newer version added meanwhile is not what was checked, so it is not published unchecked.
+    upload_pdf_version(
+        &actor,
+        &document,
+        "up-report-v2",
+        "soc2.pdf",
+        &one_page_pdf("report v2"),
+    )
+    .await;
+    drop(slots);
+    let (status, body) = publishing.await.unwrap();
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("conflict"))
+    );
+
+    // Asked again, it checks and publishes the newest version.
+    let (status, body) = publish_call("pub-again").await.unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["document"]["documentVersion"], 2);
 }

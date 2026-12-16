@@ -94267,7 +94267,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file; a HEAD request reads the stored file only */
+            /** @description The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -99084,7 +99084,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Non-public disclosure confirmation required, request ID reused with different inputs, or this document version is already published */
+            /** @description Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (conflict) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -99174,7 +99174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published */
+            /** @description Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (conflict) */
             409: {
                 headers: {
                     [name: string]: unknown;

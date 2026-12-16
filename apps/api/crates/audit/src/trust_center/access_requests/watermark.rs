@@ -7,16 +7,21 @@
 //!
 //! The stored file is untrusted input. A PDF that cannot carry the line is never served without
 //! it: publishing it on request is refused with the reason, and so is a download of one published
-//! before that check. Every file that is not a PDF is served as stored.
+//! before that check. Every file that is not a PDF is served as stored. The stamp runs in a child
+//! process with its own limits (`process`), so that a file the PDF library reads at a cost out of
+//! proportion to its size stops that process, not the server.
 
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
     num::NonZeroUsize,
-    sync::{Arc, LazyLock},
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike as _, TimeZone as _, Utc};
 use lopdf::{
     DecompressError, Dictionary, Document, IncrementalDocument, LoadOptions, Object, ObjectId,
     ObjectStream, Stream, StringFormat,
@@ -43,12 +48,40 @@ const GRAY: f32 = 0.5;
 /// The line's font resource on a page is this name and the first free number.
 const FONT_NAME: &str = "Watermark";
 
+mod process;
+
+pub use process::{STAMP_COMMAND, stamp_command};
+#[cfg(any(test, feature = "test-support"))]
+pub use process::{STAMP_MEMORY, STAMP_TIME, stamp_with_program};
+
 /// Stamps that run at once, one for each processor, so that downloads of large PDFs cannot take
-/// every thread of the blocking pool that file reads also use.
-static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| {
-    let processors = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    Arc::new(Semaphore::new(processors))
-});
+/// every processor, nor every thread of the blocking pool that file reads also use.
+static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(stamp_slots())));
+
+fn stamp_slots() -> usize {
+    std::thread::available_parallelism().map_or(1, NonZeroUsize::get)
+}
+
+/// Takes every stamp slot until the permit is dropped, for tests of what waits for one.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn hold_every_stamp_slot() -> tokio::sync::OwnedSemaphorePermit {
+    let slots = u32::try_from(stamp_slots()).expect("stamp slots fit a semaphore");
+    Arc::clone(&STAMPS)
+        .acquire_many_owned(slots)
+        .await
+        .expect("the stamp semaphore is never closed")
+}
+
+/// Whether a stamp runs on a thread of this process instead of in a child process. Only tests
+/// set it: their program is a test binary, which has no stamp command.
+static ON_THIS_PROCESS: AtomicBool = AtomicBool::new(cfg!(test));
+
+/// Runs every later stamp of this process on one of its own threads, for tests whose program has
+/// no stamp command.
+#[cfg(any(test, feature = "test-support"))]
+pub fn stamp_on_this_process() {
+    ON_THIS_PROCESS.store(true, Ordering::Relaxed);
+}
 
 thread_local! {
     /// How many more bytes the object streams of the PDF this thread is loading may inflate to,
@@ -60,7 +93,7 @@ thread_local! {
 
 /// Why a PDF cannot carry the line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Unstampable {
+pub enum Unstampable {
     /// The file, what it inflates to, or the stamped copy is past the evidence store's limit.
     TooLarge,
     /// The file is encrypted, and a copy must neither drop nor bypass its protection.
@@ -107,12 +140,12 @@ pub(crate) async fn served(
     if !stamps(content_type) {
         return Ok(bytes);
     }
-    off_the_workers(move || stamp(&bytes, &line)).await
+    off_the_workers(line, bytes).await
 }
 
 /// Whether every grant download of this file can carry its line: the stamp runs with the longest
 /// line a download can have, in every printable ASCII letter, so that its font is as large as an
-/// address's.
+/// address's, on the day whose date the line prints longest this year.
 pub(crate) async fn check(content_type: &str, bytes: Vec<u8>) -> Result<(), Unstampable> {
     if !stamps(content_type) {
         return Ok(());
@@ -121,24 +154,41 @@ pub(crate) async fn check(content_type: &str, bytes: Vec<u8>) -> Result<(), Unst
     let longest = line(
         &letters().take(EMAIL_MAX).collect::<String>(),
         &letters().take(TITLE_MAX).collect::<String>(),
-        Utc::now(),
+        longest_date(Utc::now().year()),
     );
-    off_the_workers(move || stamp(&bytes, &longest).map(drop)).await
+    off_the_workers(longest, bytes).await.map(drop)
 }
 
-/// Runs `work` off the async workers once a stamp slot is free. The slot stays taken until the
-/// work ends, also when the request that asked for it is gone; a panic in the PDF library counts
-/// as an unreadable file.
-async fn off_the_workers<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, Unstampable> + Send + 'static,
-) -> Result<T, Unstampable> {
+/// The day of `year` whose date the line prints longest: the 28th, which every month has with two
+/// digits, of the month with the longest name.
+fn longest_date(year: i32) -> DateTime<Utc> {
+    (1..=12)
+        .filter_map(|month| Utc.with_ymd_and_hms(year, month, 28, 0, 0, 0).single())
+        .max_by_key(|day| line("", "", *day).len())
+        .unwrap_or_else(Utc::now)
+}
+
+/// Stamps `pdf` with `line` once a stamp slot is free, in a child process, or on a blocking
+/// thread in tests. The slot stays taken until the stamp ends, also when the request that asked
+/// for it is gone; a panic in the PDF library counts as an unreadable file.
+async fn off_the_workers(line: String, pdf: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
+    if pdf.len() > MAX_WATERMARK_BYTES {
+        return Err(Unstampable::TooLarge);
+    }
     let slot = Arc::clone(&STAMPS)
         .acquire_owned()
         .await
         .map_err(|_| Unstampable::Unreadable)?;
-    tokio::task::spawn_blocking(move || {
+    let on_this_process = ON_THIS_PROCESS.load(Ordering::Relaxed);
+    tokio::spawn(async move {
         let _slot = slot;
-        work()
+        if on_this_process {
+            tokio::task::spawn_blocking(move || stamp(&pdf, &line))
+                .await
+                .unwrap_or(Err(Unstampable::Unreadable))
+        } else {
+            process::stamp_in_child(&line, &pdf).await
+        }
     })
     .await
     .unwrap_or(Err(Unstampable::Unreadable))

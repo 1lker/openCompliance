@@ -63,7 +63,7 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
 function unstampableMessage(code: string | undefined): string | undefined {
   switch (code) {
     case "pdf_encrypted":
-      return "This PDF is password-protected, so it can't carry the line that names each requester. Upload a copy without a password to share it on request.";
+      return "This PDF is encrypted, so it can't carry the line that names each requester. Upload a copy that isn't encrypted to share it on request.";
     case "pdf_unreadable":
       return "This PDF couldn't be read to add the line that names each requester. Save it again as a PDF, upload it as a new version, and try again.";
     case "pdf_too_large":

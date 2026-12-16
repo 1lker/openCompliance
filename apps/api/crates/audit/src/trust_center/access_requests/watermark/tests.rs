@@ -468,3 +468,16 @@ fn pages_that_share_a_long_list_of_contents_are_refused_before_it_is_copied() {
     assert!(stored.len() <= MAX_WATERMARK_BYTES);
     assert_eq!(stamp(&stored, LINE), Err(Unstampable::TooLarge));
 }
+
+#[test]
+fn the_check_dates_its_line_on_the_day_whose_line_is_longest() {
+    use chrono::{Datelike as _, Days, TimeZone as _};
+    for year in [2026, 2027, 2028] {
+        let longest = line("", "", longest_date(year)).len();
+        let mut day = Utc.with_ymd_and_hms(year, 1, 1, 0, 0, 0).unwrap();
+        while day.year() == year {
+            assert!(line("", "", day).len() <= longest, "{day}");
+            day = day.checked_add_days(Days::new(1)).unwrap();
+        }
+    }
+}

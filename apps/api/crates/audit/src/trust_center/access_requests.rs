@@ -31,7 +31,7 @@ use crate::{
     validation::{optional_text, single_line_text, valid_email},
 };
 
-pub(super) mod watermark;
+pub mod watermark;
 
 /// Maximum JSON body of a public access request.
 pub const REQUEST_BODY_LIMIT: usize = BODY_LIMIT_8K;
@@ -1353,7 +1353,7 @@ pub async fn accept_terms(
         ("id" = String, Path, description = "Trust Center publication ID")
     ),
     responses(
-        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file; a HEAD request reads the stored file only", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
@@ -1405,25 +1405,24 @@ pub async fn download(
         tracing::error!("Granted Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
-    // A HEAD request sends no file, so it is not stamped.
-    let bytes = if method == Method::HEAD {
-        bytes
-    } else {
-        watermark::served(
-            &content_type,
-            bytes,
-            watermark::line(&grant.requester_email, &grant.title, Utc::now()),
-        )
-        .await
-        .map_err(|reason| {
-            tracing::warn!(
-                reason = reason.code().as_str(),
-                "A granted Trust Center PDF could not be watermarked and was not served"
-            );
-            AppError::internal(reason.code())
-        })?
-    };
-    record_download(&state, &slug, &id, version, Some(&grant.id)).await;
+    // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so it
+    // is not a download.
+    let bytes = watermark::served(
+        &content_type,
+        bytes,
+        watermark::line(&grant.requester_email, &grant.title, Utc::now()),
+    )
+    .await
+    .map_err(|reason| {
+        tracing::warn!(
+            reason = reason.code().as_str(),
+            "A granted Trust Center PDF could not be watermarked and was not served"
+        );
+        AppError::internal(reason.code())
+    })?;
+    if method != Method::HEAD {
+        record_download(&state, &slug, &id, version, Some(&grant.id)).await;
+    }
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
