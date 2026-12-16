@@ -28,6 +28,7 @@ pub struct Assistant {
     token_id: i64,
     /// The token holds the write grant: its member allowed it to change the workspace.
     allows_changes: bool,
+    allows_record_changes: bool,
     /// The tool whose call changes the workspace, when the token allows it.
     changing: Option<&'static str>,
 }
@@ -45,6 +46,7 @@ impl Assistant {
             member_id: token.created_by_member_id.clone(),
             token_id: token.id,
             allows_changes,
+            allows_record_changes: token.allows_record_changes,
             changing: None,
         })
     }
@@ -121,17 +123,25 @@ pub(super) async fn member(
     if member.is_none() || assistant.changing.is_none() {
         return Ok(member);
     }
+    // A member can have lost the ability to delegate writes since tools/list.
+    if !member
+        .as_ref()
+        .is_some_and(|m| route_guard::COMMENTERS.admits(m))
+    {
+        return Err(route_guard::wrong_role_error());
+    }
     let current = sqlx::query_scalar::<_, bool>(
         "SELECT true FROM api_tokens
          WHERE workspace_id = $1 AND id = $2 AND created_by_member_id = $3
            AND revoked_at IS NULL AND expires_at > statement_timestamp()
-           AND $4 = ANY (scopes)
+           AND $4 = ANY (scopes) AND (NOT $5 OR allows_record_changes)
          FOR SHARE",
     )
     .bind(&assistant.workspace_id)
     .bind(assistant.token_id)
     .bind(&assistant.member_id)
     .bind(api_tokens::Scope::AiAssistantWrite.as_str())
+    .bind(assistant.allows_record_changes)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

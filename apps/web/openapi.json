@@ -84741,6 +84741,10 @@
             "type": "boolean",
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
           },
+          "allowsRecordChanges": {
+            "type": "boolean",
+            "description": "Present and true when the member explicitly allowed MCP record changes."
+          },
           "controls": {
             "type": "array",
             "items": {
@@ -88375,6 +88379,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest unless `requestsChanges` is true."
+          },
+          "allowRecordChanges": {
+            "type": "boolean",
+            "description": "Also allow record creation, edits and status changes. Requires allowChanges and fresh consent."
           },
           "request": {
             "$ref": "#/components/schemas/AuthorizationRequest",
@@ -98976,6 +98984,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads.\nRefused as an invalid request when the member's role may make no change through them (a\nreviewer's or a tester's)."
+          },
+          "allowRecordChanges": {
+            "type": "boolean",
+            "description": "Also allow record creation, edits and status changes. Requires allowChanges and fresh consent."
           },
           "expiresOn": {
             "type": "string",

@@ -16,3 +16,13 @@ b77072917f6eeb1440b1c5a6f0e103d869621069:apps/api/tests/cli/installation_recover
 0438b051a358b1ce8a9f5414c4a7b924c284724d:apps/api/src/snyk/tests.rs:generic-api-key:2812
 # Vendor logo manifest: public asset download URL with a signed path segment.
 d14afdda7e39f73c36ac59ff7da7ec9ca13bdf99:apps/web/src/ui/marks/manifest.ts:generic-api-key:2680
+# Screenshot branch pr-assets/component-catalogue (15 Dec 2026): its root commit 94b6527d copied
+# the whole tree, so the same reviewed values above show up again under a new commit. Checked by
+# hand on 2026-12-16: identical lines, none is a credential.
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/api/crates/github-client/src/github_transport.rs:private-key:1021
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/api/crates/snowflake/src/snowflake/client.rs:private-key:724
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/api/crates/snowflake/src/snowflake/client.rs:private-key:730
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/api/src/snyk/tests.rs:generic-api-key:2813
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/api/tests/cli/installation_recovery.rs:generic-api-key:560
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/api/tests/cli/installation_recovery.rs:generic-api-key:759
+94b6527d74b7b6e7e1ad1cf2b8354c0e02ed6659:apps/web/src/ui/marks/manifest.ts:generic-api-key:2693
