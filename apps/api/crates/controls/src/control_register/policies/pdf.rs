@@ -1,6 +1,7 @@
 //! Policy revisions as PDF files: one approved revision with its owner, approval record and dates,
 //! every revision in force in one file, and the revision assigned to a participant. The server
-//! lays them out and writes them itself, with the fonts it ships, so no network is needed.
+//! lays them out and writes them itself, with the fonts it ships, so no network is needed. A
+//! workspace with a logo gets it in the top margin of each document's first page.
 
 mod markdown;
 mod render;
@@ -11,11 +12,12 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::workspace_logo::{self, StoredLogo};
 
 pub(crate) use markdown::Style;
 pub(super) use render::{Document, render};
 pub use render::{EmbeddedFont, EmbeddedLine, RenderError, embedded_line};
-pub(crate) use render::{Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, write};
+pub(crate) use render::{Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, letterhead, write};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
@@ -100,11 +102,16 @@ pub(super) async fn respond(
     title: String,
     documents: Vec<Document>,
     file_name: &str,
+    logo: Option<StoredLogo>,
 ) -> Result<Response, AppError> {
-    let bytes = tokio::task::spawn_blocking(move || render::render(&title, &documents))
-        .await
-        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    // The logo is decoded here too: the caller's transaction has ended.
+    let bytes = tokio::task::spawn_blocking(move || {
+        let logo = logo.and_then(StoredLogo::decode);
+        render::render(&title, &documents, logo.as_ref())
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
     Ok(open_compliance_core::attachment::response(
         PDF, file_name, bytes,
     ))
@@ -133,6 +140,9 @@ pub async fn revision_pdf(
     require_policy(&mut tx, &member, id, false).await?;
     let saved = revision(&mut tx, &member, id, number).await?;
     let policy = summary(&mut tx, &member, id).await?;
+    let logo = workspace_logo::load(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if !approved(&saved) {
         return Err(errors::conflict(ErrorCode::RevisionNotApproved));
@@ -142,6 +152,7 @@ pub async fn revision_pdf(
         saved.title,
         vec![document],
         &format!("policy-{id}-revision-{number}.pdf"),
+        logo,
     )
     .await
 }
@@ -183,6 +194,9 @@ pub async fn in_force_pdf(
             revision_document(&policy.owner, &saved),
         ));
     }
+    let logo = workspace_logo::load(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if documents.is_empty() {
         return Err(errors::conflict(ErrorCode::PolicyRevisionNotInForce));
@@ -196,6 +210,7 @@ pub async fn in_force_pdf(
             .map(|(_, _, document)| document)
             .collect(),
         &format!("policies-in-force-{today}.pdf"),
+        logo,
     )
     .await
 }

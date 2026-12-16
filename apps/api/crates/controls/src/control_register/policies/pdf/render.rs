@@ -7,6 +7,7 @@
 use std::{borrow::Cow, collections::BTreeMap, io::Write};
 
 use flate2::{Compression, write::ZlibEncoder};
+use open_compliance_core::workspace_logo::PrintLogo;
 use pdf_writer::{
     Content, Filter, Name, Pdf, Rect, Ref, Str, TextStr,
     types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap},
@@ -30,6 +31,7 @@ const FONT_NAMES: [&str; 4] = [
     "Roboto-BoldItalic",
 ];
 const FONT_KEYS: [&[u8]; 4] = [b"F0", b"F1", b"F2", b"F3"];
+const LOGO_KEY: &[u8] = b"L0";
 const REPLACEMENT: char = '\u{FFFD}';
 
 // Page geometry in PDF points: A4 with 20 mm margins and the footer 10 mm above the bottom edge.
@@ -54,6 +56,12 @@ const CELL_PADDING: f32 = 4.0;
 const PARAGRAPH_GAP: f32 = 6.0;
 const ITEM_GAP: f32 = 2.0;
 const FACT_GAP: f32 = 12.0;
+
+/// The box the workspace's logo fits in, and how far its top edge sits below the page's: it
+/// stands in the top margin, above the first line, flush with the right edge of the text.
+const LOGO_MAX_WIDTH: f32 = 120.0;
+const LOGO_MAX_HEIGHT: f32 = 28.0;
+const LOGO_TOP_INSET: f32 = 20.0;
 
 const TEXT_GRAY: f32 = 0.0;
 const MUTED_GRAY: f32 = 0.4;
@@ -232,6 +240,29 @@ pub(crate) enum Op {
         width: f32,
         height: f32,
     },
+    /// The workspace's logo handed to [`write`], with its lower left corner at `x`, `y`.
+    Logo {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    },
+}
+
+/// Where `logo` stands on the first page of a document: in the top margin, at the right.
+pub(crate) fn letterhead(logo: &PrintLogo) -> Op {
+    let (pixels_wide, pixels_high) = (logo.width().max(1) as f32, logo.height().max(1) as f32);
+    // Never printed above 144 pixels to the inch, so a small picture stays sharp.
+    let scale = (LOGO_MAX_WIDTH / pixels_wide)
+        .min(LOGO_MAX_HEIGHT / pixels_high)
+        .min(0.5);
+    let (width, height) = (pixels_wide * scale, pixels_high * scale);
+    Op::Logo {
+        x: PAGE_WIDTH - MARGIN - width,
+        y: PAGE_HEIGHT - LOGO_TOP_INSET - height,
+        width,
+        height,
+    }
 }
 
 #[derive(Clone)]
@@ -923,9 +954,12 @@ fn footer(fonts: &Fonts<'_>, text: &str, page: usize, pages: usize) -> Vec<Op> {
 
 /// Lays out every document, each from a new page with its own page numbers, and writes one PDF
 /// titled `title`.
+/// The documents as one PDF, each from a new page. With the workspace's `logo` every document's
+/// first page carries it in the top margin; without one the file is the same as it ever was.
 pub(in crate::control_register::policies) fn render(
     title: &str,
     documents: &[Document],
+    logo: Option<&PrintLogo>,
 ) -> Result<Vec<u8>, RenderError> {
     let fonts = Fonts::load()?;
     let mut pages = Vec::new();
@@ -934,21 +968,28 @@ pub(in crate::control_register::policies) fn render(
         composer.document(document);
         let count = composer.pages.len();
         for (index, mut page) in composer.pages.into_iter().enumerate() {
+            if let (0, Some(logo)) = (index, logo) {
+                page.push(letterhead(logo));
+            }
             page.extend(footer(&fonts, &document.footer, index + 1, count));
             pages.push(page);
         }
     }
-    write(&fonts, title, &pages)
+    write(&fonts, title, &pages, logo)
 }
 
+/// Writes the pages as a PDF. `logo` is the picture every [`Op::Logo`] places; it is embedded
+/// once, as the server's own pixels, and only when a page places it.
 pub(crate) fn write(
     fonts: &Fonts<'_>,
     title: &str,
     pages: &[Vec<Op>],
+    logo: Option<&PrintLogo>,
 ) -> Result<Vec<u8>, RenderError> {
     let mut remappers: [GlyphRemapper; 4] = std::array::from_fn(|_| GlyphRemapper::new());
     let mut to_unicode: [BTreeMap<u16, char>; 4] = Default::default();
     let mut used = [false; 4];
+    let mut placed_logo = false;
     let mut contents = Vec::with_capacity(pages.len());
     for page in pages {
         let mut content = Content::new();
@@ -994,6 +1035,20 @@ pub(crate) fn write(
                     content.rect(*x, *y, *width, *height);
                     content.fill_nonzero();
                 }
+                Op::Logo {
+                    x,
+                    y,
+                    width,
+                    height,
+                } => {
+                    if logo.is_some() {
+                        placed_logo = true;
+                        content.save_state();
+                        content.transform([*width, 0.0, 0.0, *height, *x, *y]);
+                        content.x_object(Name(LOGO_KEY));
+                        content.restore_state();
+                    }
+                }
             }
         }
         contents.push(deflate(&content.finish())?);
@@ -1019,6 +1074,10 @@ pub(crate) fn write(
         })
         .collect();
 
+    let logo_refs = logo
+        .filter(|_| placed_logo)
+        .map(|logo| (logo, next.bump(), next.bump()));
+
     let mut pdf = Pdf::new();
     pdf.catalog(catalog).pages(tree);
     pdf.pages(tree)
@@ -1037,6 +1096,10 @@ pub(crate) fn write(
                 if let Some(refs) = refs {
                     font_dict.pair(Name(FONT_KEYS[face]), refs[0]);
                 }
+            }
+            drop(font_dict);
+            if let Some((_, picture, _)) = logo_refs {
+                resources.x_objects().pair(Name(LOGO_KEY), picture);
             }
         }
         pdf.stream(*content_ref, content)
@@ -1088,6 +1151,35 @@ pub(crate) fn write(
                 Name(b"Length1"),
                 i32::try_from(embedded.font_file.len()).unwrap_or(i32::MAX),
             );
+    }
+    if let Some((logo, picture, opacity)) = logo_refs {
+        let (width, height) = (
+            i32::try_from(logo.width()).map_err(|_| RenderError)?,
+            i32::try_from(logo.height()).map_err(|_| RenderError)?,
+        );
+        let mut colour = Vec::with_capacity(logo.rgba().len() / 4 * 3);
+        let mut alpha = Vec::with_capacity(logo.rgba().len() / 4);
+        for pixel in logo.rgba().chunks_exact(4) {
+            colour.extend_from_slice(&pixel[..3]);
+            alpha.push(pixel[3]);
+        }
+        let see_through = alpha.iter().any(|&value| value != u8::MAX);
+        let colour = deflate(&colour)?;
+        let mut image = pdf.image_xobject(picture, &colour);
+        image.filter(Filter::FlateDecode);
+        image.width(width).height(height).bits_per_component(8);
+        image.color_space().device_rgb();
+        if see_through {
+            image.s_mask(opacity);
+        }
+        drop(image);
+        if see_through {
+            let alpha = deflate(&alpha)?;
+            let mut mask = pdf.image_xobject(opacity, &alpha);
+            mask.filter(Filter::FlateDecode);
+            mask.width(width).height(height).bits_per_component(8);
+            mask.color_space().device_gray();
+        }
     }
     Ok(pdf.finish())
 }

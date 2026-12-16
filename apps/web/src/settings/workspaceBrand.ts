@@ -90,11 +90,45 @@ export function logoSource(brand: WorkspaceBrand): string | undefined {
 
 export const workspaceBrandKeys = {
   read: (access: WorkspaceAccess) => ["workspace-brand", ...sessionScopeKey(access)] as const,
+  logoData: (access: WorkspaceAccess, updatedAt: string | undefined) =>
+    ["workspace-brand", ...sessionScopeKey(access), "logo-data", updatedAt ?? null] as const,
 };
+
+const LOGO_MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+/**
+ * The logo as a `data:` address, for a page that leaves the app (a print page or a downloaded file) and so cannot
+ * load it from the server. Null when the workspace has no logo or the answer is not one of the image types the
+ * server keeps.
+ */
+export async function readWorkspaceLogoData(signal: AbortSignal): Promise<string | null> {
+  const response = await fetch("/api/workspace/logo", { cache: "no-store", signal });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new ApiError(response.status);
+  const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!LOGO_MEDIA_TYPES.includes(mediaType)) return null;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > LOGO_MAX_BYTES) return null;
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+  return `data:${mediaType};base64,${btoa(binary)}`;
+}
 
 export function workspaceBrandQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: workspaceBrandKeys.read(access),
     queryFn: ({ signal }) => readWorkspaceBrand(withRequestTimeout(signal)),
+  });
+}
+
+/** The logo for a page that leaves the app; it is read only while the workspace has a logo. */
+export function workspaceLogoDataQuery(access: WorkspaceAccess, brand: WorkspaceBrand | undefined) {
+  return queryOptions({
+    queryKey: workspaceBrandKeys.logoData(access, brand?.logo?.updatedAt),
+    queryFn: ({ signal }) => readWorkspaceLogoData(withRequestTimeout(signal)),
+    enabled: Boolean(brand?.logo),
+    staleTime: Infinity,
   });
 }
