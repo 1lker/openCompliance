@@ -2,7 +2,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -14,7 +14,7 @@ import "../ui.css";
 import "./page.css";
 import "./record-page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { RecordHeaderFacts, RecordPropertiesContext } from "./Facts";
+import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { TabPanel } from "./TextHelpers";
@@ -347,14 +347,6 @@ export function Page({
   const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
-  // While a record's facts open the content because one row did not fit the pinned header: the strip width then.
-  const [headerFactsMisfitAt, setHeaderFactsMisfitAt] = useState<number | null>(null);
-  const headerFactsMisfit = useCallback((width: number) => setHeaderFactsMisfitAt(width), []);
-  // Back in the header once one row fits a wider strip than the one it did not fit, so the facts never flip at one width.
-  const headerFactsFit = useCallback(
-    (width: number) => setHeaderFactsMisfitAt((misfitAt) => (misfitAt !== null && width > misfitAt ? null : misfitAt)),
-    [],
-  );
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
 
   useEffect(() => {
@@ -497,29 +489,15 @@ export function Page({
   );
   // A record's facts live in the Properties panel beside its content (product owner, 16 Dec 2026): sticky at the end
   // of the column from 1024 px, above the content below that, the same on every tab. `factsOnTab` keeps them on one tab.
-  const asideFacts = showHeader && isRecord && !factsOnTab && facts ? facts : undefined;
+  // Connection pages (a connector's own page) share the record template, Properties panel included.
+  const isDetailPage = isRecord || type === "connection" || type === "settings";
+  const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
   const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   const recordDescription = showHeader && isRecord && resolvedDescription ? (
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
   ) : null;
-  // A record's facts sit between its title and its tab row (record-page-body anatomy), so they read the same on every
-  // tab; the description stays under the tabs and scrolls with the content. Without a tab row, or when they belong to
-  // one tab (`factsOnTab`), they open the content. A pinned header keeps them only on one row; as pairs they open the
-  // content and scroll with it, until one row fits again.
-  const hasTabRow = Boolean(resolvedTabs || resolvedAreaTabs);
-  const recordHeaderFacts = !asideFacts && showHeader && isRecord && hasTabRow && !factsOnTab && facts ? facts : undefined;
-  const headerPinned = !isAutoHeight;
-  const factsInHeader = Boolean(recordHeaderFacts) && (!headerPinned || headerFactsMisfitAt === null);
-  const headerFacts = recordHeaderFacts && factsInHeader ? (
-    <RecordHeaderFacts place="header" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
-      {recordHeaderFacts}
-    </RecordHeaderFacts>
-  ) : undefined;
-  const contentFacts = asideFacts ? undefined : recordHeaderFacts ? (factsInHeader ? undefined : (
-    <RecordHeaderFacts place="content" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
-      {recordHeaderFacts}
-    </RecordHeaderFacts>
-  )) : facts;
+  // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
+  const contentFacts = asideFacts ? undefined : facts;
   const recordIntro = recordDescription && contentFacts ? (
     <VStack gap={4}>
       {recordDescription}
@@ -556,7 +534,6 @@ export function Page({
           titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
         />
-        {headerFacts}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -598,14 +575,16 @@ export function Page({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {asideFacts ? (
+            // The Properties panel comes first in reading order (a summary of the record), beside the content from the
+            // container width where both fit, above it below that (record-page.css).
             <div className="oc-record-columns">
-              <div className="oc-record-main">
-                {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
-              </div>
               <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
                 <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>Properties</Text>
                 <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
               </aside>
+              <div className="oc-record-main">
+                {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
+              </div>
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
@@ -617,7 +596,11 @@ export function Page({
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
-      className={contentWidth === 640 ? "oc-page-layout oc-page-layout-narrow" : "oc-page-layout"}
+      className={[
+        "oc-page-layout",
+        contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
+        isDetailPage && showHeader ? "oc-detail-page" : undefined,
+      ].filter(Boolean).join(" ")}
       header={headerSlot}
       content={contentSlot}
     />
