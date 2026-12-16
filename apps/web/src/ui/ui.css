@@ -2009,6 +2009,16 @@ a:has(.oc-break-at-separators) {
   .astryx-dialog-header.astryx-dialog-header {
     --_dialog-header-title-offset: calc(var(--spacing-11) / 2 - var(--spacing-2) - var(--text-heading-2-size) * var(--text-heading-2-leading) / 2);
   }
+
+  /*
+   * Astryx hangs the close button 8 px past the content edge, which lines its 16 px glyph up with the fields at the
+   * 32 px size. At 44 px the glyph sits 14 px inside the button, so the button hangs 14 px out and the cross still ends
+   * where the fields, the footer buttons and the title block end.
+   */
+  .astryx-drawer-header-end-content:has(.astryx-drawer-header-close-icon),
+  .astryx-dialog-header-end-content:has(.astryx-dialog-header-close-icon) {
+    margin-inline-end: calc((var(--spacing-4) - var(--spacing-11)) / 2);
+  }
 }
 
 /*
@@ -2018,6 +2028,14 @@ a:has(.oc-break-at-separators) {
  */
 .oc-form-drawer-content {
   --oc-field-max: 40rem;
+}
+
+/*
+ * With no rule under the header, the first field needs its own distance from the title: 16 px above the form, so the
+ * title reads as the drawer's heading and not as the first field's label.
+ */
+.oc-form-drawer-content.oc-overlay-body {
+  padding-block-start: var(--spacing-4);
 }
 
 .oc-peek-header-stacked {
