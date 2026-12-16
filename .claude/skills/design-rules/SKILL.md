@@ -1,0 +1,58 @@
+---
+name: design-rules
+description: Master checklist for any UI change in apps/web. Read it before you build, restyle or review a screen, a shared component in apps/web/src/ui, a stylesheet, or a frontend pull request, even a small one.
+---
+
+# Design rules (apps/web)
+
+The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)" right after §0, then §1–§5) and
+`docs/design/component-map.md` (which component for which job). This is the checklist; the topic skills hold the detail:
+`links-and-actions`, `badges-and-status`, `cards-and-tiles`, `tables-and-lists`, `tabs-and-page-headers`,
+`forms-and-overlays`, `empty-loading-error-states`, `data-viz`, `foundations-tokens`, `component-map`,
+`before-after-screenshots`.
+
+## Before you write code
+
+1. Name the page type (`register`, `record`, `connection`, `settings`, `form`, `overview`, `split`, `dashboard`, DESIGN §4.9).
+2. Pick each component from `docs/design/component-map.md` ("Which component do I use for…"). A screen composes
+   `src/ui` wrappers; it never sets spacing, width, density, `className` or inline `style`.
+3. Fix it in the shared layer (`apps/web/src/ui`) when the same look is wrong on more than one screen.
+
+## Checklist (every item is checkable in the diff or on screen)
+
+- [ ] Nothing underlined at rest: inline words are `TextLink`, a standalone step is `ActionLink`, a row title is the row `Link`. No `hasUnderline`.
+- [ ] Button variants: one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
+- [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; create primaries start with New / Add / Create (the plus is automatic).
+- [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
+- [ ] Every status comes from a `src/ui/status` family; no chip repeats the title, tab, filter or heading; one chip per row.
+- [ ] Titles: `PageHeader` alone draws the `h1` (28 / 34 semibold); regions come from `Region` (15 / 20 semibold); no `weight`/`size`/`type` on `Heading`.
+- [ ] Tabs use `Page tabs`, `AreaNav` or `ViewTabs`: 28 px pills, current on the muted fill, never black, never underline-only.
+- [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows and hairlines on the content edge; group headers plain on a hairline.
+- [ ] Filters through `FilterBar` (chips, `SortMenu` last, `NarrowFilters` below 40rem); paging through `Pager`.
+- [ ] Overlays through `FormDrawer`, `FormDialog`, `ConfirmDialog`, `PeekPanel`, `InfoDrawer`; no `hasDivider`; footer `Cancel` outlined.
+- [ ] Forms: 28 px between fields, mark only optional fields, `MultiSelector triggerDisplay="labels"`, short date and number fields.
+- [ ] States: `EmptyState` (one sentence, one secondary action), `Notice` / `PageFailure`, `RecordNotFound`, `NotSetUp`, companion skeletons; toasts through `useActionToast`.
+- [ ] Figures: every number answers a question the reader acts on; `StatTile` label + figure + unit; no `0 …` facts; `formatCount`.
+- [ ] Tokens only: no hex, radius, shadow, font size or weight in module CSS; no `weight="bold"`.
+- [ ] No verdict wording (audit-ready, compliant, compliance score, `N% compliant`).
+- [ ] Light and dark, 1440 and 360 px look right; keyboard focus visible; nothing truncates a status.
+
+## Run before you push
+
+```sh
+cd apps/web
+pnpm exec tsc --noEmit
+pnpm exec eslint src            # 0 errors; never add to eslint-suppressions.json or the allowlist
+node ../../scripts/verdict-wording-check.mjs
+```
+
+Lint (`apps/web/eslint.config.js`) already refuses: Astryx `Badge`/`StatusDot` outside `src/ui/status`, `Link hasUnderline`
+in `src/ui`, overlay `hasDivider`, and in screens destructive or ghost-with-`href` buttons, `Text as="h1"`–`"h3"`, styled
+`Heading`, Astryx `Table`, `Pagination`, `Skeleton`, `MetadataList`, resizers and `RingStatCard`. The full list is in the
+component map under "What lint enforces"; the rules lint cannot see yet are its "Follow-ups".
+
+## Pull request
+
+- Before and after screenshots at 1440 and 360 px, side by side, for every frontend PR (`before-after-screenshots`).
+- Name the DESIGN.md pattern or section you followed in the PR description.
+- When you change a rule, change DESIGN.md, `docs/design/component-map.md` and the matching skill in the same PR.
