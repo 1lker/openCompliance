@@ -1,4 +1,3 @@
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -13,7 +12,7 @@ import type { TestCatalogEntry } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ActionLink, ContentStack, Facts, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
@@ -190,12 +189,12 @@ export function ExampleConnectorSummary({ provider, access, inHeader = false }: 
       <Region
         title="Tests"
         meta={(
-          <HStack as="span" gap={2} vAlign="center" wrap="wrap">
-            <span>{entries.length === 1 ? "1 test" : `${entries.length} tests`}</span>
+          <InlineRow as="span">
+            {entries.length === 1 ? "1 test" : `${entries.length} tests`}
             {failing > 0 && (
               <StatusMark form="attention" label={`${failing} ${failing === 1 ? "needs" : "need"} attention`} size="supporting" />
             )}
-          </HStack>
+          </InlineRow>
         )}
         description={`The latest example result of each ${display.label} test. Open a test for its runs, settings and the controls it evidences.`}
         actions={entries.length > 0 ? <ActionLink href={testsHref} label="Open on Tests" /> : undefined}
