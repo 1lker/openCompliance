@@ -48,7 +48,7 @@ export function SettingRows({ "aria-label": ariaLabel, controls, highlighted, ch
   return (
     <ul
       className="oc-setting-rows"
-      style={highlighted ? { borderColor: "var(--color-accent)" } : undefined}
+      style={highlighted ? { borderColor: "color-mix(in srgb, var(--color-accent) 60%, var(--color-border))" } : undefined}
       data-controls={controls}
       aria-label={ariaLabel}
     >

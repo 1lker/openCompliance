@@ -174,7 +174,6 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useTrustCenter(access);
-
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
   const requestsVm = useAccessRequests(access, route.section === "access");
@@ -1018,6 +1017,13 @@ export default function TrustCenterView({
               disabled={vm.isUpdatingSettings}
               onChange={(next) => void changePublication("indexingEnabled", next)}
             />
+            <ToggleCard
+              title="Show frameworks"
+              description="List active frameworks and their status on the public page."
+              checked={overview.settings.frameworksEnabled}
+              disabled={vm.isUpdatingSettings}
+              onChange={(next) => void handleFrameworks(next)}
+            />
           </Region>
 
           <FrameworksSection
@@ -1025,8 +1031,6 @@ export default function TrustCenterView({
             frameworks={overview.frameworks ?? []}
             documents={overview.documents}
             busy={vm.isUpdatingSettings}
-            onTurnOn={() => void handleFrameworks(true)}
-            onTurnOff={() => void handleFrameworks(false)}
             onEdit={() => {
               toast.clearFailures();
               setFrameworksError("");
@@ -1274,7 +1278,7 @@ export default function TrustCenterView({
                   </Actions>
                 </Collapsible>
               </DividerRows>
-            ) : <Text color="secondary">No custom domain. Visitors use the public link above.</Text>}
+            ) : <Text color="secondary">No custom domain configured.</Text>}
           </Region>
 
           <Region
