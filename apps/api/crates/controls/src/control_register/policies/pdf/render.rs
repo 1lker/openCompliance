@@ -72,7 +72,55 @@ pub(in crate::control_register::policies) struct Document {
 
 /// The bundled faces could not be read or cut down; the file is not written.
 #[derive(Debug)]
-pub(crate) struct RenderError;
+pub struct RenderError;
+
+/// What a PDF needs to embed one bundled face as a subset (ISO 32000-1, 9.6.4 and 9.7): a Type 0
+/// font with Identity-H codes over a CIDFontType2 font of these widths and this descriptor, and a
+/// ToUnicode map so that its text can be searched and copied.
+pub struct EmbeddedFont {
+    /// The subset's name, its tag first: `ABCDEF+Roboto-Regular`.
+    pub base_font: String,
+    /// The width of each code from 0, in thousandths of the font size.
+    pub widths: Vec<f32>,
+    /// The descriptor's flags (ISO 32000-1, 9.8.2).
+    pub flags: u32,
+    /// The descriptor's box as left, bottom, right and top, in thousandths of the font size, as
+    /// are its ascent, descent and cap height.
+    pub bbox: [f32; 4],
+    pub italic_angle: f32,
+    pub ascent: f32,
+    pub descent: f32,
+    pub cap_height: f32,
+    pub stem_v: f32,
+    /// The subset face as a TrueType file, not compressed.
+    pub font_file: Vec<u8>,
+    /// The ToUnicode CMap.
+    pub to_unicode: Vec<u8>,
+}
+
+/// One line of text in the bundled regular face, for a PDF another writer adds it to.
+pub struct EmbeddedLine {
+    /// The text as the two-byte codes of `font`.
+    pub codes: Vec<u8>,
+    /// How wide the line is at a font size of 1.
+    pub width: f32,
+    pub font: EmbeddedFont,
+}
+
+/// `text` in the bundled regular face, embedded as a subset of only the glyphs it uses. Every
+/// character the face carries prints as itself, as in a policy PDF.
+pub fn embedded_line(text: &str) -> Result<EmbeddedLine, RenderError> {
+    let face = Style::Regular.index();
+    let font = Font::load(FONT_FILES[face])?;
+    let mut remapper = GlyphRemapper::new();
+    let mut to_unicode = BTreeMap::new();
+    let codes = encode(&font, &mut remapper, &mut to_unicode, text);
+    Ok(EmbeddedLine {
+        codes,
+        width: font.width(text, 1.0),
+        font: embed(&font, face, &remapper, &to_unicode)?,
+    })
+}
 
 /// The plain text that prints for a character the faces lack: the arrows and check marks a
 /// policy uses in its lists and tables.
@@ -736,6 +784,87 @@ fn column_widths(natural: &[f32], available: f32) -> Vec<f32> {
     widths
 }
 
+/// `text` as the codes `remapper` gives the glyphs that print it, noting in `to_unicode` the
+/// character each code prints.
+fn encode(
+    font: &Font<'_>,
+    remapper: &mut GlyphRemapper,
+    to_unicode: &mut BTreeMap<u16, char>,
+    text: &str,
+) -> Vec<u8> {
+    let mut codes = Vec::with_capacity(text.len() * 2);
+    let printable = font.printable(text);
+    for character in printable
+        .chars()
+        .filter(|character| !character.is_control())
+    {
+        let glyph = font.glyph(character);
+        let code = remapper.remap(glyph);
+        codes.extend_from_slice(&code.to_be_bytes());
+        let shown = if glyph == font.replacement && character != REPLACEMENT {
+            REPLACEMENT
+        } else {
+            character
+        };
+        to_unicode.entry(code).or_insert(shown);
+    }
+    codes
+}
+
+fn identity() -> SystemInfo<'static> {
+    SystemInfo {
+        registry: Str(b"Adobe"),
+        ordering: Str(b"Identity"),
+        supplement: 0,
+    }
+}
+
+/// The subset of face `face` that holds the glyphs `remapper` gave codes to.
+fn embed(
+    font: &Font<'_>,
+    face: usize,
+    remapper: &GlyphRemapper,
+    to_unicode: &BTreeMap<u16, char>,
+) -> Result<EmbeddedFont, RenderError> {
+    let font_file = subsetter::subset(FONT_FILES[face], 0, remapper).map_err(|_| RenderError)?;
+    let units = |value: i16| f32::from(value) * 1000.0 * font.scale;
+    let data = &font.face;
+    let bbox = data.global_bounding_box();
+    let mut flags = FontFlags::NON_SYMBOLIC;
+    if data.is_italic() {
+        flags |= FontFlags::ITALIC;
+    }
+    let mut cmap = UnicodeCmap::new(Name(b"Custom"), identity());
+    for (code, character) in to_unicode {
+        cmap.pair(*code, *character);
+    }
+    Ok(EmbeddedFont {
+        base_font: format!(
+            "{}+{}",
+            subset_tag(FONT_NAMES[face], remapper),
+            FONT_NAMES[face]
+        ),
+        widths: remapper
+            .remapped_gids()
+            .map(|glyph| font.advance(glyph) * 1000.0)
+            .collect(),
+        flags: flags.bits(),
+        bbox: [
+            units(bbox.x_min),
+            units(bbox.y_min),
+            units(bbox.x_max),
+            units(bbox.y_max),
+        ],
+        italic_angle: data.italic_angle(),
+        ascent: units(data.ascender()),
+        descent: units(data.descender()),
+        cap_height: units(data.capital_height().unwrap_or(data.ascender())),
+        stem_v: 10.0 + 0.244 * (f32::from(data.weight().to_number()) - 50.0),
+        font_file,
+        to_unicode: cmap.finish().into_vec(),
+    })
+}
+
 fn deflate(data: &[u8]) -> Result<Vec<u8>, RenderError> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(data).map_err(|_| RenderError)?;
@@ -835,23 +964,12 @@ pub(crate) fn write(
                 } => {
                     let face = style.index();
                     used[face] = true;
-                    let font = fonts.get(*style);
-                    let mut codes = Vec::with_capacity(text.len() * 2);
-                    let printable = font.printable(text);
-                    for character in printable
-                        .chars()
-                        .filter(|character| !character.is_control())
-                    {
-                        let glyph = font.glyph(character);
-                        let code = remappers[face].remap(glyph);
-                        codes.extend_from_slice(&code.to_be_bytes());
-                        let shown = if glyph == font.replacement && character != REPLACEMENT {
-                            REPLACEMENT
-                        } else {
-                            character
-                        };
-                        to_unicode[face].entry(code).or_insert(shown);
-                    }
+                    let codes = encode(
+                        fonts.get(*style),
+                        &mut remappers[face],
+                        &mut to_unicode[face],
+                        text,
+                    );
                     content.begin_text();
                     content.set_fill_gray(*gray);
                     content.set_font(Name(FONT_KEYS[face]), *size);
@@ -929,23 +1047,11 @@ pub(crate) fn write(
         let Some([type0, cid, descriptor, cmap_ref, file]) = *refs else {
             continue;
         };
-        let font = &fonts.0[face];
-        let remapper = &remappers[face];
-        let subset = subsetter::subset(FONT_FILES[face], 0, remapper).map_err(|_| RenderError)?;
-        let base = format!(
-            "{}+{}",
-            subset_tag(FONT_NAMES[face], remapper),
-            FONT_NAMES[face]
-        );
-        let units = |value: i16| f32::from(value) * 1000.0 * font.scale;
-        let system = || SystemInfo {
-            registry: Str(b"Adobe"),
-            ordering: Str(b"Identity"),
-            supplement: 0,
-        };
+        let embedded = embed(&fonts.0[face], face, &remappers[face], &to_unicode[face])?;
+        let base = Name(embedded.base_font.as_bytes());
 
         pdf.type0_font(type0)
-            .base_font(Name(base.as_bytes()))
+            .base_font(base)
             .encoding_predefined(Name(b"Identity-H"))
             .descendant_font(cid)
             .to_unicode(cmap_ref);
@@ -953,53 +1059,34 @@ pub(crate) fn write(
             let mut cid_font = pdf.cid_font(cid);
             cid_font
                 .subtype(CidFontType::Type2)
-                .base_font(Name(base.as_bytes()))
-                .system_info(system())
+                .base_font(base)
+                .system_info(identity())
                 .font_descriptor(descriptor)
                 .default_width(0.0)
                 .cid_to_gid_map_predefined(Name(b"Identity"));
-            let widths: Vec<f32> = remapper
-                .remapped_gids()
-                .map(|glyph| font.advance(glyph) * 1000.0)
-                .collect();
-            cid_font.widths().consecutive(0, widths);
+            cid_font
+                .widths()
+                .consecutive(0, embedded.widths.iter().copied());
         }
-        let face_data = &font.face;
-        let bbox = face_data.global_bounding_box();
-        let mut flags = FontFlags::NON_SYMBOLIC;
-        if face_data.is_italic() {
-            flags |= FontFlags::ITALIC;
-        }
+        let [left, bottom, right, top] = embedded.bbox;
         pdf.font_descriptor(descriptor)
-            .name(Name(base.as_bytes()))
-            .flags(flags)
-            .bbox(Rect::new(
-                units(bbox.x_min),
-                units(bbox.y_min),
-                units(bbox.x_max),
-                units(bbox.y_max),
-            ))
-            .italic_angle(face_data.italic_angle())
-            .ascent(units(face_data.ascender()))
-            .descent(units(face_data.descender()))
-            .cap_height(units(
-                face_data.capital_height().unwrap_or(face_data.ascender()),
-            ))
-            .stem_v(10.0 + 0.244 * (f32::from(face_data.weight().to_number()) - 50.0))
+            .name(base)
+            .flags(FontFlags::from_bits_truncate(embedded.flags))
+            .bbox(Rect::new(left, bottom, right, top))
+            .italic_angle(embedded.italic_angle)
+            .ascent(embedded.ascent)
+            .descent(embedded.descent)
+            .cap_height(embedded.cap_height)
+            .stem_v(embedded.stem_v)
             .font_file2(file);
+        pdf.cmap(cmap_ref, &embedded.to_unicode);
 
-        let mut cmap = UnicodeCmap::new(Name(b"Custom"), system());
-        for (code, character) in &to_unicode[face] {
-            cmap.pair(*code, *character);
-        }
-        pdf.cmap(cmap_ref, &cmap.finish());
-
-        let compressed = deflate(&subset)?;
+        let compressed = deflate(&embedded.font_file)?;
         pdf.stream(file, &compressed)
             .filter(Filter::FlateDecode)
             .pair(
                 Name(b"Length1"),
-                i32::try_from(subset.len()).unwrap_or(i32::MAX),
+                i32::try_from(embedded.font_file.len()).unwrap_or(i32::MAX),
             );
     }
     Ok(pdf.finish())

@@ -1,20 +1,42 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Pagination, type PaginationProps } from "@astryxdesign/core/Pagination";
-import { Text } from "@astryxdesign/core/Text";
 import { PageFailure } from "../states/PageFailure";
 import { Pager } from "../states/Pager";
 import { ContentStack } from "./TextHelpers";
 
+export type CursorPaginationProps = {
+  /** The pager's landmark name, for example `Activity pages`. */
+  label: string;
+  /** The page on screen, 1-based. */
+  page: number;
+  /** Another page follows this one. */
+  hasMore?: boolean;
+  /** The number of pages, when the list knows it. */
+  totalPages?: number;
+  /** Stops Previous and Next while a page loads; the pager stays where it is. */
+  isDisabled?: boolean;
+  /** Called with the page to show, for a list that keeps its own trail. Left out when `getPageHref` links each page. */
+  onChange?: (page: number) => void;
+  /** The address of a page: the steps are links, so a page opens in a new tab and Back returns to it. */
+  getPageHref?: (page: number) => string;
+};
+
 /**
- * Previous and Next for a cursor-paged list, with the page on screen named beside them ("Page 2"). A cursor list does
- * not know its page count, so Astryx's own page text has nothing to show; this keeps one look on every such list.
+ * Previous and Next for a cursor-paged list, with the page on screen named at the start ("Page 2"): the shared `Pager`
+ * (tables spec), so a cursor list pages with the same bordered steps as every other register. A list that links its
+ * pages (`getPageHref`) navigates by the link; `onChange` then only runs where no link is given.
  */
-export function CursorPagination(props: Omit<PaginationProps, "variant"> & { page: number }) {
+export function CursorPagination({ label, page, hasMore, totalPages, isDisabled, onChange, getPageHref }: CursorPaginationProps) {
   return (
-    <HStack gap={3} align="center">
-      <Text as="span" type="supporting" color="secondary" hasTabularNumbers>Page {props.page.toLocaleString("en-US")}</Text>
-      <Pagination {...props} variant="none" />
-    </HStack>
+    <Pager
+      label={label}
+      page={page}
+      hasMore={hasMore}
+      totalPages={totalPages}
+      isDisabled={isDisabled}
+      onChange={getPageHref ? undefined : onChange}
+      getPageHref={getPageHref}
+      pageSize={1}
+      itemCount={0}
+    />
   );
 }
 
@@ -28,7 +50,7 @@ export type RecordPagesProps = {
   /** Stops Previous and Next while a page loads or the list cannot move; the pager stays where it is. */
   isDisabled?: boolean;
   onChange: (page: number) => void;
-  /** Rows a full page holds; with `itemCount` the pager names the rows on screen, for example `26-50`. */
+  /** Rows a full page holds; with `itemCount` the pager names the rows on screen, for example `26–50`. */
   pageSize?: number;
   /** Rows on this page. Left out, the pager draws Previous and Next alone. */
   itemCount?: number;

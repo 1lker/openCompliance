@@ -14,6 +14,21 @@ const MS_PER_DAY = 86_400_000;
 const ZONELESS_DATE_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+const COUNT_FORMAT = new Intl.NumberFormat("en");
+
+/**
+ * A count as the product prints it: grouped in thousands ("1,329"), in one fixed locale so every browser prints the
+ * same text, as the dates above are.
+ */
+export function formatCount(value: number): string {
+  return COUNT_FORMAT.format(value);
+}
+
+/** A figure passed as a node: a number is printed as a count, anything else as it is. */
+export function formatFigure<T>(value: T): T | string {
+  return typeof value === "number" ? formatCount(value) : value;
+}
+
 /** Shown where a date cannot be read; never a guessed or raw value. */
 export const UNAVAILABLE_DATE_TEXT = "Not available";
 

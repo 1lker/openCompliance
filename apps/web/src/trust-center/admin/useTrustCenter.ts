@@ -56,8 +56,29 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
   return { ...current, documents, publishedCount, withdrawnCount };
 }
 
+/**
+ * Why a PDF cannot be shared on request: each download carries a line naming its requester, and
+ * the server refuses a PDF that line cannot be added to.
+ */
+function unstampableMessage(code: string | undefined): string | undefined {
+  switch (code) {
+    case "pdf_encrypted":
+      return "This PDF is encrypted, so it can't carry the line that names each requester. Upload a copy that isn't encrypted to share it on request.";
+    case "pdf_unreadable":
+      return "This PDF couldn't be read to add the line that names each requester. Save it again as a PDF, upload it as a new version, and try again.";
+    case "pdf_too_large":
+      return "This PDF is too large to add the line that names each requester. Upload a smaller copy to share it on request.";
+    default:
+      return undefined;
+  }
+}
+
 function publishFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError) {
+    const unstampable = unstampableMessage(error.code);
+    if (unstampable) {
+      return { message: unstampable };
+    }
     if (error.code === "disclosure_confirmation_required") {
       return { message: "Confirm public disclosure of this non-public evidence document before publishing." };
     }
@@ -86,6 +107,10 @@ function withdrawFailureMessage(error: unknown): TrustCenterFailure {
 
 function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError) {
+    const unstampable = unstampableMessage(error.code);
+    if (unstampable) {
+      return { message: unstampable };
+    }
     if (error.code === "disclosure_confirmation_required") {
       return { message: "Confirm public disclosure of this non-public evidence document before publishing the new version." };
     }
@@ -94,6 +119,9 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
     }
     if (error.code === "evidence_tombstoned") {
       return { message: "The chosen document version was removed under retention and cannot be published." };
+    }
+    if (error.code === "document_changed") {
+      return { message: "This publication changed while its PDF was checked. Showing the current list.", changed: true };
     }
     if (error.code === "conflict") {
       return { message: "This publication was withdrawn and can no longer be edited.", changed: true };

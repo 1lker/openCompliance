@@ -33,6 +33,7 @@ import {
 } from "./OverlayPresence";
 import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_DRAWER_WIDTH } from "./widths";
 
 export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
@@ -69,9 +70,10 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 
 /**
  * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
- * half the viewport, never narrower than `default` and never wider than the theme's wide-panel cap. The footer is the same everywhere: the reason the
- * primary is disabled on its own line, then one end-aligned row: a ghost Cancel, any secondary actions,
- * the one primary.
+ * half the viewport, never narrower than `default` and never wider than the theme's wide-panel cap. The footer is the same everywhere: one row
+ * with the reason the primary is disabled at its start (secondary ink, wrapping in its own column) and the end-aligned
+ * buttons: a ghost Cancel, any secondary actions, the one primary. Below 640 px the reason sits above the buttons.
+ * The header and footer draw no rules; the body shows a hairline only where it scrolls under them (`useScrollEdges`).
  */
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
@@ -162,6 +164,7 @@ export function FormDrawer({
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
+  const setScrollEdgesEl = useScrollEdges(effectiveOpen || isClosing);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
   useTrackUnsavedChanges(effectiveOpen && isDirty, title);
   const setFormNode = useCallback((node: HTMLElement | null) => {
@@ -558,9 +561,9 @@ export function FormDrawer({
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>
           <SizeProvider value={retained.controlSize ?? null}>
             <Layout
-              header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
+              header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting ? undefined : requestClose} />}
               content={(
-                <LayoutContent className="oc-form-drawer-content">
+                <LayoutContent ref={setScrollEdgesEl} className="oc-form-drawer-content oc-overlay-body">
                   <FormLayout defaultOptionality="required">
                     {effectiveOpen && summaryErrors.length > 0 && (
                       <FormErrorSummary items={summaryErrors} summaryRef={summaryRef} />
@@ -583,7 +586,7 @@ export function FormDrawer({
                 </LayoutContent>
               )}
               footer={(
-                <LayoutFooter hasDivider>
+                <LayoutFooter hasDivider={false}>
                   <VStack gap={2}>
                     <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
                     {backAction && refusalHeld && (
@@ -591,16 +594,20 @@ export function FormDrawer({
                         {`Back is unavailable while this save is refused. ${retained.submitLabel ?? "Saving"} tries again, and ${retained.cancelLabel} closes the drawer.`}
                       </Text>
                     )}
-                    {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
-                    <OverlayFooterActions
-                      cancelAction={
-                        <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
-                      }
-                      secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
-                      primaryAction={retained.hasSubmit && retained.submitLabel ? (
-                        <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
-                      ) : undefined}
-                    />
+                    <div className="oc-overlay-footer-row">
+                      {retained.disabledReason && (
+                        <Text type="supporting" color="secondary" role="status" className="oc-overlay-footer-reason">{retained.disabledReason}</Text>
+                      )}
+                      <OverlayFooterActions
+                        cancelAction={
+                          <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                        }
+                        secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
+                        primaryAction={retained.hasSubmit && retained.submitLabel ? (
+                          <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+                        ) : undefined}
+                      />
+                    </div>
                   </VStack>
                 </LayoutFooter>
               )}

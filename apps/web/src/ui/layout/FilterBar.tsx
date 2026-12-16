@@ -28,6 +28,7 @@ import {
 } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { DateField, type DateFieldProps } from "../DateField";
+import { formatFigure } from "../format";
 import "../ui.css";
 import "./page.css";
 
@@ -161,6 +162,26 @@ function countActiveValues(node: ReactNode): number {
   return total;
 }
 
+/**
+ * The chip a facet filter draws in the toolbar (tables spec, shadcn's faceted filter, Stripe's filter chip): a pill
+ * whose label is the facet ("Owner"). With nothing chosen it has a dashed edge and a leading plus; once it narrows the
+ * list its edge is solid, its fill tinted, and it names the facet before the value ("Owner  Priya Shah"). The facet is
+ * drawn by CSS from `data-oc-facet`, so the control's text (what a screen reader and a test read) stays the value.
+ */
+function chipClassName(existing: string | undefined, isActive: boolean, isClearable: boolean): string {
+  const names = ["oc-filter-ghost-control", "oc-filter-chip"];
+  // A clearable chip shows a plus (empty) or a clear button (set) in place of the chevron; a valued one keeps it.
+  names.push(isClearable ? "oc-filter-chip-clearable" : "oc-filter-chip-valued");
+  if (isActive) names.push("oc-filter-chip-active");
+  return appendClassName(existing, names.join(" "));
+}
+
+function facetValue(facet: string) {
+  return (option: { label?: string; value: string }) => (
+    <span className="oc-filter-chip-value" data-oc-facet={facet}>{option.label ?? option.value}</span>
+  );
+}
+
 function enhanceToolbarControl(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
   if (child.type === Fragment) {
@@ -174,7 +195,15 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (props.variant === undefined) {
       patch.variant = "ghost";
     }
-    if (isGhost) {
+    if (isGhost && isHiddenLabelGhostControl(child) && !isSortSelector(child)) {
+      // A facet filter: a clearable one reads as an empty chip until something is chosen; one with a resting value
+      // (`defaultValue`) or a scope picker always shows its value, as a chip that is tinted only off its rest.
+      const isActive = countActiveValues(child) > 0 && !props.isScope;
+      const isClearable = props.defaultValue === undefined && !props.isScope;
+      patch.controlClassName = chipClassName(props.controlClassName, isActive, isClearable);
+      if (isActive && isClearable && props.renderValue === undefined) patch.renderValue = facetValue(props.label);
+      if (isClearable && !isActive && props.startIcon === undefined) patch.startIcon = "oc:filterAdd";
+    } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
     if (Object.keys(patch).length > 0) {
@@ -188,10 +217,15 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (props.variant === undefined) {
       patch.variant = "ghost";
     }
-    if (isGhost) {
+    const usesCountDisplay = props.triggerDisplay === undefined || props.triggerDisplay === "count";
+    if (isGhost && isHiddenLabelGhostControl(child)) {
+      const isActive = countActiveValues(child) > 0;
+      patch.controlClassName = chipClassName(props.controlClassName, isActive, true);
+      if (!isActive && props.startIcon === undefined) patch.startIcon = "oc:filterAdd";
+    } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
-    if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
+    if (props.formatValue === undefined && usesCountDisplay) {
       patch.formatValue = formatMultiFilterValue;
     }
     if (Object.keys(patch).length > 0) {
@@ -311,7 +345,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
 
   const countNode = count !== undefined && count !== null && count !== false ? (
     typeof count === "string" || typeof count === "number"
-      ? <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{count}</Text>
+      ? <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{formatFigure(count)}</Text>
       : count
   ) : null;
 
@@ -560,7 +594,6 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               className="oc-filter-bar-item"
               data-oc-filter-slot="filter"
               data-oc-filter-index={index}
-              data-oc-leading-ghost={leadingItems.length === 0 && index === 0 && isHiddenLabelGhostControl(item) ? "true" : undefined}
             >
               {enhanceToolbarControl(item)}
             </div>
@@ -570,7 +603,6 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               ref={overflowBtnRef}
               className="oc-filter-bar-item"
               data-oc-filter-slot="overflow"
-              data-oc-leading-ghost={leadingItems.length === 0 && visibleFilters.length === 0 ? "true" : undefined}
             >
               <Popover
                 label="More filters"

@@ -43,6 +43,7 @@ tracing-subscriber = "0.3"
 quick-xml = { version = "0.42", default-features = false }
 yaml-rust2 = { version = "0.13", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+lopdf = { version = "0.48", default-features = false }
 pdf-writer = "0.16"
 subsetter = { version = "0.2.6", default-features = false }
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }

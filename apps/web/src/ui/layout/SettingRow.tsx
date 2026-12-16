@@ -16,14 +16,14 @@ export type SettingRowProps = {
  * One setting (layouts.md §3, the Astryx settings-dialog template's row): the label with an optional one-line
  * description at the start, and the value or its control at the end of the label's line. A row with no description
  * centres its value on the label, so a button beside the value does not sit lower than the label. Below 640 px the
- * value moves under the text.
+ * value moves under the text. Rows live in a `SettingRows`, which draws them as one bordered group.
  */
 export function SettingRow({ label, description, value }: SettingRowProps) {
   return (
     <li className="oc-setting-row" data-described={description ? "true" : undefined}>
       <VStack gap={0.5} className="oc-setting-row-text">
         <Text type="label">{label}</Text>
-        {description && <Text type="supporting" color="secondary">{description}</Text>}
+        {description && <Text type="supporting" color="secondary" className="oc-setting-row-description">{description}</Text>}
       </VStack>
       {value !== undefined && value !== null && value !== false && (
         <div className="oc-setting-row-value">{value}</div>

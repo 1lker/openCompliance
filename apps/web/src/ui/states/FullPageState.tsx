@@ -40,7 +40,14 @@ export type FullPageStateProps = {
   headingLevel?: 1 | 2;
   /** Announces the state to screen readers as it appears (`role="alert"`), for a state that replaces a page the reader asked for. */
   isAlert?: boolean;
+  /**
+   * A record that is not there (`RecordNotFound`): the page around it is real, so the mark is the quiet search tile and
+   * not the address's `404`.
+   */
+  isRecord?: boolean;
 };
+
+const RECORD_MARK = <span className="oc-full-page-state-glyph"><Icon icon="search" size="md" /></span>;
 
 const MARKS: Record<FullPageStateKind, ReactNode> = {
   "not-found": <span className="oc-full-page-state-code">404</span>,
@@ -89,6 +96,7 @@ export function FullPageState({
   onRecheck,
   headingLevel = 1,
   isAlert = false,
+  isRecord = false,
 }: FullPageStateProps) {
   const fallback = defaults(kind, grantedBy);
   const canGoBack = typeof window !== "undefined" && window.history.length > 1;
@@ -109,10 +117,10 @@ export function FullPageState({
   );
   return (
     <div className="oc-full-page-state" data-kind={kind} role={isAlert ? "alert" : undefined}>
-      <VStack gap={4} hAlign="center">
+      <VStack gap={3} hAlign="center">
         <EmptyState
           headingLevel={headingLevel}
-          icon={MARKS[kind]}
+          icon={isRecord && kind === "not-found" ? RECORD_MARK : MARKS[kind]}
           title={title ?? fallback.title}
           description={description ?? fallback.description}
           actions={actions}
@@ -147,6 +155,7 @@ export function RecordNotFound({ title, description, back }: {
   return (
     <FullPageState
       kind="not-found"
+      isRecord
       headingLevel={2}
       title={title}
       description={description ?? RECORD_NOT_FOUND_LINE}

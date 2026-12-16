@@ -1,7 +1,9 @@
 import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import "./icons";
 
 /*
  * How a page header sorts the actions a view passes (page-header.md), apart from `PageHeader` so a test can check
@@ -62,6 +64,26 @@ function toMenuItem(button: ActionButton, trigger: RefObject<HTMLButtonElement |
     isDisabled: Boolean(isDisabled || isLoading),
     variant: variant === "destructive" ? "destructive" : undefined,
   };
+}
+
+/** A label that creates a record: `New control`, `Add risk`, `Create token`. */
+const CREATE_LABEL = /^(New|Add|Create)\s/;
+/**
+ * Create buttons whose verb is the record's own (an incident is recorded, a rule defined): named one by one, so a
+ * step that starts with the same verb (`Record review`) never takes the plus by accident.
+ */
+const CREATE_LABELS: ReadonlySet<string> = new Set(["Record incident", "Record exercise", "Define custom rule"]);
+
+/**
+ * The header's primary, with the create icon before its label when it creates a record and names no icon of its own
+ * (actions spec, "Icon placement"): shadcn's, Vercel's and Linear's create buttons lead with a plus, which tells a
+ * create from a step (`Export statement`, `Run again`) at a glance. Other buttons carry no icon.
+ */
+function withCreateIcon(button: ActionButton): ActionButton {
+  const { label, children, icon, isIconOnly } = button.props;
+  const text = typeof children === "string" ? children : label;
+  if (icon !== undefined || isIconOnly || !(CREATE_LABEL.test(text) || CREATE_LABELS.has(text))) return button;
+  return cloneElement(button, { icon: <Icon icon="oc:add" /> });
 }
 
 function menuItemCount(items: DropdownMenuOption[]): number {
@@ -137,28 +159,31 @@ export function arrangeActions(
     if (typeof callerRef === "function") callerRef(node);
     else if (callerRef) callerRef.current = node;
   };
+  // The header's "..." is outlined like the secondary beside it (a plain `MoreMenu` a view passes takes it too), so the
+  // header's actions read as one group of controls; a row's or a region's "..." stays a quiet ghost button.
   const menu = merged.length === 0
     ? undefined
     : baseMenu
-      ? cloneElement(baseMenu, { items: merged, ref: triggerRef })
+      ? cloneElement(baseMenu, { items: merged, ref: triggerRef, variant: baseMenu.props.variant ?? "secondary" })
       : <PageHeaderMenu key="header-menu" ref={triggerRef} label={`More actions for ${title}`} items={merged} />;
 
   const filled = (button: ActionButton) => (narrow ? cloneElement(button, { width: "100%" }) : button);
+  const shownPrimary = primaryButton === undefined ? undefined : withCreateIcon(primaryButton);
   // Under 640 px a lone primary joins the title line; with anything else left for the line below, it stays there.
-  const besideTitle = narrow && primaryButton !== undefined && lead.length === 0 && visible.length === 0 && tail.length === 0;
+  const besideTitle = narrow && shownPrimary !== undefined && lead.length === 0 && visible.length === 0 && tail.length === 0;
   return {
     lead: lead.map((node) => (isButton(node) ? filled(node) : node)),
     secondaries: visible.map(filled),
     menu,
-    primary: [...tail, ...(primaryButton && !besideTitle ? [filled(primaryButton)] : [])],
-    titlePrimary: besideTitle ? primaryButton : undefined,
+    primary: [...tail, ...(shownPrimary && !besideTitle ? [filled(shownPrimary)] : [])],
+    titlePrimary: besideTitle ? shownPrimary : undefined,
   };
 }
 
 /**
  * A view's `MoreMenu` among its page header actions (LAYOUT-SPEC §3 and §5). The header gathers every
- * `PageHeaderMenu` a view passes into its one "...".
+ * `PageHeaderMenu` a view passes into its one "...", an outlined square as tall as the buttons beside it (actions spec).
  */
 export function PageHeaderMenu(props: MoreMenuProps) {
-  return <span className="oc-action-fixed"><MoreMenu alignment="end" {...props} /></span>;
+  return <span className="oc-action-fixed"><MoreMenu alignment="end" variant="secondary" {...props} /></span>;
 }

@@ -35,6 +35,7 @@ import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useDialogExitTransition } from "./useDialogExitTransition";
 import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { useScrollEdges } from "./useScrollEdges";
 
 /** Every dialog is as wide as claude.ai's: the theme's `--oc-dialog-width` (520 px). */
 const DIALOG_WIDTH = "var(--oc-dialog-width)";
@@ -187,6 +188,7 @@ export function FormDialog({
     returnFocusFallbackRef,
   );
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
+  const setScrollEdgesEl = useScrollEdges(renderedOpen);
 
   const { isDirty: effectiveDirty, checkDirtyNow } = useDialogDirtyDetection({
     isOpen: effectiveOpen,
@@ -252,9 +254,11 @@ export function FormDialog({
 
   const hasCustomFooter = retained.footer !== undefined;
   const footerSlot = hasCustomFooter && !retained.footer ? undefined : (
-    <LayoutFooter hasDivider>
-      <VStack gap={2}>
-        {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
+    <LayoutFooter hasDivider={false}>
+      <div className="oc-overlay-footer-row">
+        {retained.disabledReason && (
+          <Text type="supporting" color="secondary" role="status" className="oc-overlay-footer-reason">{retained.disabledReason}</Text>
+        )}
         {hasCustomFooter ? (
           <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
         ) : (
@@ -280,15 +284,15 @@ export function FormDialog({
             ) : undefined}
           />
         )}
-      </VStack>
+      </div>
     </LayoutFooter>
   );
 
   const layout = (
     <OverlayPresenceReset>
       <Layout
-        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting || isClosing ? undefined : close} />}
-        content={<LayoutContent>{body}</LayoutContent>}
+        header={<DialogHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting || isClosing ? undefined : close} />}
+        content={<LayoutContent ref={setScrollEdgesEl} className="oc-overlay-body">{body}</LayoutContent>}
         footer={footerSlot}
       />
     </OverlayPresenceReset>
@@ -594,6 +598,7 @@ export function InfoDialog({
     returnFocusFallbackRef,
   );
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
+  const setBodyScrollEl = useScrollEdges(renderedOpen, setScrollEl);
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
@@ -612,17 +617,17 @@ export function InfoDialog({
               <DialogHeader
                 title={retained.title}
                 subtitle={retained.subtitle}
-                hasDivider
+                hasDivider={false}
                 onOpenChange={retained.hasHeaderClose && !isClosing ? close : undefined}
               />
             )}
             content={(
-              <LayoutContent ref={setScrollEl} className="oc-scroll-region">
+              <LayoutContent ref={setBodyScrollEl} className="oc-scroll-region oc-overlay-body">
                 <VStack ref={setBodyEl} gap={4}>{retained.children}</VStack>
               </LayoutContent>
             )}
             footer={(
-              <LayoutFooter hasDivider>
+              <LayoutFooter hasDivider={false}>
                 <OverlayFooterActions>
                   {retained.footer ?? <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />}
                 </OverlayFooterActions>

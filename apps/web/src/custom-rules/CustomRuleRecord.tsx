@@ -201,7 +201,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       type="record"
       breadcrumbs={crumbs(rule.title)}
       title={rule.title}
-      description={rule.description}
+      summary={rule.description}
       headingRef={heading}
       primaryAction={actions.canManage
         ? <Button label="Edit rule" variant="primary" onClick={actions.openEdit} />

@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -523,7 +524,7 @@ export default function ProcessingActivitiesPage({
       label="Filter processing activities"
       count={narrow ? <VisuallyHidden role="status">{countStatus}</VisuallyHidden> : (countFacts ?? countStatus)}
       endContent={isFiltered && !showFilteredEmptyState ? (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       ) : undefined}
     >
       {searchInput}

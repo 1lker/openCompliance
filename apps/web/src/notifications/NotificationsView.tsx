@@ -40,7 +40,6 @@ import type { Loaded, NotificationsController } from "./useNotifications";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-export const NOTIFICATIONS_DESCRIPTION = "Which events reach you, and how: as they happen, in your digest, or not at all.";
 
 const eventLabels: Record<DeliveryEvent, string> = {
   work_digest: "Digest",

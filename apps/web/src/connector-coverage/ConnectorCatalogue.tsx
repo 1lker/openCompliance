@@ -122,7 +122,7 @@ export function ConnectorCatalogue(props: Props) {
         </TileGrid>
       ) : needle || category ? (
         <EmptyState variant="no-results" placement="region"
-          action={<Button label="Clear filters" variant="ghost" onClick={() => onFilter("")} />}>
+          action={<Button label="Clear filters" variant="secondary" onClick={() => onFilter("")} />}>
           No connectors match
         </EmptyState>
       ) : (
