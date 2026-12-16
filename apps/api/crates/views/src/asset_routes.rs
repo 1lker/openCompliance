@@ -168,6 +168,8 @@ pub struct Asset {
     description: Option<String>,
     /// When a member reviews a manual asset next.
     review_due_on: Option<NaiveDate>,
+    /// Whether the review day of an active asset has passed, by the server's clock.
+    review_overdue: bool,
     first_seen_at: DateTime<Utc>,
     last_seen_at: DateTime<Utc>,
     changed_at: DateTime<Utc>,
@@ -326,6 +328,7 @@ const ASSET_COLUMNS: &str = concat!(
     "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
     asset.name, asset.state, asset.classification, asset.details, asset.description,
     asset.review_due_on, asset.first_seen_at, asset.last_seen_at, asset.changed_at,
+    COALESCE(asset.state = 'active' AND asset.review_due_on < current_date, false) AS review_overdue,
     CASE WHEN asset.owner_member_id IS NULL THEN NULL ELSE jsonb_build_object(
         'id', asset.owner_member_id,
         'displayName', COALESCE((SELECT NULLIF(btrim(profile.display_name), '')

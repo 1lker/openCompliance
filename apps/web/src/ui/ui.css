@@ -1173,6 +1173,12 @@ time:not(:has(.oc-date-part)) {
   white-space: nowrap;
 }
 
+/* An identifier a written sentence names stays in the sentence's line. */
+.oc-written-text .oc-identifier {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
 /* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
 .oc-break-at-separators,
 .oc-identifier.oc-break-at-separators code,
@@ -1995,5 +2001,18 @@ a:has(.oc-break-at-separators) {
   align-items: baseline;
   column-gap: var(--spacing-3);
   row-gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
+.oc-segment-key {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A segmented bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
   min-inline-size: 0;
 }
