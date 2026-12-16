@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
@@ -60,6 +61,7 @@ export function useCheckRemediation({
   const [refreshingRuns, setRefreshingRuns] = useState(false);
   const [runsFetchError, setRunsFetchError] = useState<RunsFetchErrorKind>(null);
   const [runsRetryMode, setRunsRetryMode] = useState<"reload" | "older" | "fresh">("fresh");
+  const { t } = useTranslation("security-operations");
   const [feedback, setFeedback] = useState<ActionFeedback>();
 
   const scopeChanged = activeScope !== scopeToken;
@@ -96,7 +98,7 @@ export function useCheckRemediation({
     setFeedback({
       status: "warning",
       source: "permission",
-      title: "Operator access required.",
+      title: "remediation.accessRequired",
     });
   }, []);
 
@@ -120,9 +122,8 @@ export function useCheckRemediation({
     isGenCurrent,
     handleAuthError,
     setFeedback,
-    assignErrorTitle: "Could not save remediation ownership",
-    verifyErrorTitle: "Could not verify remediation",
-    verifyFallbackDescription: "Could not attach proof. Try again.",
+    assignErrorKey: "remediation.saveOwnershipError",
+    verifyFallbackKey: "remediation.attachError",
   });
 
   const cancelPrimaryLookup = useCallback(() => {
@@ -273,7 +274,7 @@ export function useCheckRemediation({
           setFeedback({
             status: "error",
             source: "remediations",
-            title: timedOut ? "Remediation lookup timed out." : "Could not refresh remediation.",
+            title: timedOut ? "remediation.lookupTimeout" : "remediation.refreshError",
             retryAction: "reload",
           });
           return;
@@ -420,7 +421,7 @@ export function useCheckRemediation({
         setFeedback({
           status: "error",
           source: "remediations",
-          title: timedOut ? "Remediation lookup timed out." : "Could not load older remediations.",
+          title: timedOut ? "remediation.lookupTimeout" : "remediation.loadOlderError",
           retryAction: "older_remediations",
         });
       }
@@ -494,7 +495,7 @@ export function useCheckRemediation({
         setFeedback({
           status: "error",
           source: "runs",
-          title: timedOut ? "Scheduled run lookup timed out." : "Could not load scheduled runs.",
+          title: timedOut ? "remediation.runsTimeout" : "remediation.runsLoadError",
           retryAction: mode === "older" ? "older_runs" : "fresh_runs",
         });
       }
@@ -562,7 +563,11 @@ export function useCheckRemediation({
     refreshingRuns,
     busyMutation,
     evidenceSubBusy,
-    feedback,
+    feedback: feedback && {
+      ...feedback,
+      title: t(feedback.title),
+      description: feedback.description ? t(feedback.description) : undefined,
+    },
     isRemediationIncomplete,
     isFailureRunLookupIncomplete,
     isUnconfirmedNonScheduled,

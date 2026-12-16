@@ -57,6 +57,8 @@ const directories = new Set([
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
+  "vulnerabilities", "prowler-scans", "change-records", "test-catalog", "remediation",
+  "scoped-control-evidence", "setup-check",
 ]);
 const shellHome = new Set([
   "App.tsx", "WorkspaceFeedback.tsx", "WorkspaceOverview.tsx", "WorkspaceShell.tsx", "WorkspaceNotFound.tsx",

@@ -1,4 +1,6 @@
-import { formatDate, parseInstant } from "../ui/format";
+import { dateLabel, translate } from "../i18n/securityOperations";
+import { formatNumber } from "../i18n";
+import { parseInstant } from "../ui/format";
 import type {
   FalsePositiveProposalState,
   ScopeEntryKind,
@@ -51,118 +53,123 @@ export const VULNERABILITY_TIMELINESS_FILTERS: readonly VulnerabilityTimeliness[
 ];
 
 export const sourceLabels: Record<VulnerabilitySource, string> = {
-  scanner_import: "Scanner import",
-  penetration_test: "Penetration test",
-  manual: "Manual entry",
+  get scanner_import() { return translate("vulnerabilities.scannerImport"); },
+  get penetration_test() { return translate("vulnerabilities.penTest"); },
+  get manual() { return translate("vulnerabilities.manual"); },
 };
 
 export const severityLabels: Record<VulnerabilitySeverity, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
+  get critical() { return translate("vulnerabilities.critical"); },
+  get high() { return translate("vulnerabilities.high"); },
+  get medium() { return translate("vulnerabilities.medium"); },
+  get low() { return translate("vulnerabilities.low"); },
 };
 
 export const severityScaleLabels: Record<VulnerabilitySeverityScale, string> = {
-  cvss_v3: "CVSS v3.1",
-  cvss_v4: "CVSS v4.0",
-  qualitative: "Qualitative",
+  get cvss_v3() { return translate("vulnerabilities.cvssV3"); },
+  get cvss_v4() { return translate("vulnerabilities.cvssV4"); },
+  get qualitative() { return translate("vulnerabilities.qualitative"); },
 };
 
 export const severityScaleDescriptions: Record<VulnerabilitySeverityScale, string> = {
-  cvss_v3: "Common Vulnerability Scoring System v3.1 (0.0–10.0)",
-  cvss_v4: "Common Vulnerability Scoring System v4.0 (0.0–10.0)",
-  qualitative: "Severity rating without a numeric score",
+  get cvss_v3() { return translate("vulnerabilities.cvssV3Description"); },
+  get cvss_v4() { return translate("vulnerabilities.cvssV4Description"); },
+  get qualitative() { return translate("vulnerabilities.qualitativeDescription"); },
 };
 
 export const statusLabels: Record<VulnerabilityStatus, string> = {
-  open: "Open",
-  in_progress: "In progress",
-  fixed: "Fixed",
-  accepted: "Accepted",
-  false_positive: "False positive",
+  get open() { return translate("vulnerabilities.open"); },
+  get in_progress() { return translate("vulnerabilities.inProgress"); },
+  get fixed() { return translate("vulnerabilities.fixed"); },
+  get accepted() { return translate("vulnerabilities.accepted"); },
+  get false_positive() { return translate("vulnerabilities.falsePositive"); },
 };
 
 export const timelinessLabels: Record<VulnerabilityTimeliness, string> = {
-  within_deadline: "Within deadline",
-  due_soon: "Due soon",
-  open_past_due: "Open past due",
-  on_time: "On time",
-  late: "Late",
-  accepted: "Accepted",
-  false_positive: "False positive",
+  get within_deadline() { return translate("vulnerabilities.withinDeadline"); },
+  get due_soon() { return translate("vulnerabilities.dueSoon"); },
+  get open_past_due() { return translate("vulnerabilities.openPastDue"); },
+  get on_time() { return translate("vulnerabilities.onTime"); },
+  get late() { return translate("vulnerabilities.late"); },
+  get accepted() { return translate("vulnerabilities.accepted"); },
+  get false_positive() { return translate("vulnerabilities.falsePositive"); },
 };
 
 export const closedTimelinessLabels: Record<VulnerabilityClosedTimeliness, string> = {
-  on_time: "Fixed on time",
-  late: "Fixed late",
+  get on_time() { return translate("vulnerabilities.fixedOnTime"); },
+  get late() { return translate("vulnerabilities.fixedLate"); },
 };
 
 export const acceptanceStateLabels: Record<VulnerabilityAcceptanceState, string> = {
-  pending: "Awaiting approval",
-  approved: "Accepted",
-  rejected: "Rejected",
-  expired: "Expired",
-  lapsed: "Not decided in time",
+  get pending() { return translate("vulnerabilities.pendingApproval"); },
+  get approved() { return translate("vulnerabilities.accepted"); },
+  get rejected() { return translate("vulnerabilities.rejected"); },
+  get expired() { return translate("vulnerabilities.expired"); },
+  get lapsed() { return translate("vulnerabilities.lapsed"); },
 };
 
 export const falsePositiveStateLabels: Record<FalsePositiveProposalState, string> = {
-  pending: "Awaiting second person",
-  confirmed: "Confirmed false positive",
-  rejected: "Rejected",
+  get pending() { return translate("vulnerabilities.awaitingConfirmation"); },
+  get confirmed() { return translate("vulnerabilities.confirmedFalsePositive"); },
+  get rejected() { return translate("vulnerabilities.rejected"); },
 };
 
 export const scopeKindLabels: Record<ScopeEntryKind, string> = {
-  system: "System",
-  entity: "Organizational entity",
-  environment: "Environment",
+  get system() { return translate("vulnerabilities.system"); },
+  get entity() { return translate("vulnerabilities.entity"); },
+  get environment() { return translate("vulnerabilities.environment"); },
 };
 
 export const importRowActionLabels: Record<VulnerabilityImportRowAction, string> = {
-  new: "New",
-  updated: "Updated",
-  unchanged: "Unchanged",
-  error: "Error",
+  get new() { return translate("vulnerabilities.new"); },
+  get updated() { return translate("vulnerabilities.updated"); },
+  get unchanged() { return translate("vulnerabilities.unchanged"); },
+  get error() { return translate("vulnerabilities.error"); },
 };
 
 export const historyKindLabels: Record<string, string> = {
-  created: "Vulnerability recorded",
-  updated: "Details updated",
-  fixed: "Marked fixed",
-  reopened: "Reopened",
-  acceptance_proposed: "Acceptance proposed",
-  acceptance_approved: "Acceptance approved",
-  acceptance_rejected: "Acceptance rejected",
-  acceptance_expired: "Acceptance expired",
-  false_positive_proposed: "False positive proposed",
-  false_positive_confirmed: "False positive confirmed",
-  false_positive_rejected: "False positive rejected",
-  imported_created: "Imported from scan",
-  imported_updated: "Updated by scan import",
-  imported_closed_fixed: "Closed as fixed by complete scan",
-  upstream_ignored: "Ignored in scanner",
-  upstream_unignored: "Un-ignored in scanner",
-  reviewer_selected: "Shared with audit engagement",
-  reviewer_unselected: "Removed from audit engagement",
+  get created() { return translate("vulnerabilities.recorded"); },
+  get updated() { return translate("vulnerabilities.detailsUpdated"); },
+  get fixed() { return translate("vulnerabilities.markedFixed"); },
+  get reopened() { return translate("vulnerabilities.reopened"); },
+  get acceptance_proposed() { return translate("vulnerabilities.acceptanceProposed"); },
+  get acceptance_approved() { return translate("vulnerabilities.acceptanceApproved"); },
+  get acceptance_rejected() { return translate("vulnerabilities.acceptanceRejected"); },
+  get acceptance_expired() { return translate("vulnerabilities.acceptanceExpired"); },
+  get false_positive_proposed() { return translate("vulnerabilities.falsePositiveProposed"); },
+  get false_positive_confirmed() { return translate("vulnerabilities.falsePositiveConfirmed"); },
+  get false_positive_rejected() { return translate("vulnerabilities.falsePositiveRejected"); },
+  get imported_created() { return translate("vulnerabilities.imported"); },
+  get imported_updated() { return translate("vulnerabilities.updatedByImport"); },
+  get imported_closed_fixed() { return translate("vulnerabilities.closedByScan"); },
+  get upstream_ignored() { return translate("vulnerabilities.ignored"); },
+  get upstream_unignored() { return translate("vulnerabilities.unignored"); },
+  get reviewer_selected() { return translate("vulnerabilities.shared"); },
+  get reviewer_unselected() { return translate("vulnerabilities.removed"); },
 };
 
 export function historyKindLabel(kind: string): string {
-  return Object.hasOwn(historyKindLabels, kind) ? historyKindLabels[kind]! : "Recorded change";
+  return Object.hasOwn(historyKindLabels, kind) ? historyKindLabels[kind]! : translate("vulnerabilities.recordedChange");
 }
+
+export function formatCvssScore(value: number): string {
+  return formatNumber(Number(value.toFixed(1)), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
 
 export function formatSeveritySummary(
   vulnerability: Pick<Vulnerability, "severity" | "severityScale" | "cvssScore">,
 ): string {
   const base = severityLabels[vulnerability.severity];
   if (vulnerability.cvssScore !== null) {
-    return `${base} (${vulnerability.cvssScore.toFixed(1)} ${severityScaleLabels[vulnerability.severityScale]})`;
+    return translate("vulnerabilities.scoredSeverity", { severity: base, score: formatCvssScore(vulnerability.cvssScore), scale: severityScaleLabels[vulnerability.severityScale] });
   }
-  return `${base} · ${severityScaleLabels[vulnerability.severityScale]}`;
+  return translate("vulnerabilities.scaledSeverity", { severity: base, scale: severityScaleLabels[vulnerability.severityScale] });
 }
 
 export function formatIsoDatesInText(text: string): string {
   return text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (match) =>
-    parseInstant(match) ? formatDate(match) : match,
+    parseInstant(match) ? dateLabel(match) : match,
   );
 }
 
@@ -176,41 +183,41 @@ export function isHttpReference(value: string): boolean {
 }
 
 export const vulnerabilityErrorMessages: Record<string, string> = {
-  closure_evidence_required: "Add a closure note, reference, or evidence document before marking this vulnerability fixed.",
-  reason_required: "Enter a reason to record this change.",
-  invalid_expiry_date: "Choose an expiry date after today (UTC).",
-  approver_is_proposer: "A different member with approval authority must decide this acceptance proposal.",
-  second_person_required: "A second person must confirm or reject a false positive.",
-  request_id_reused: "This request ID was already used with different details. Try again.",
-  role_not_allowed: "Your role does not allow this vulnerability action.",
-  session_binding_mismatch: "Your session changed. Reload and try again.",
-  not_found: "This vulnerability could not be found.",
-  invalid_severity: "Choose a valid severity level.",
-  invalid_source: "Choose a valid vulnerability source.",
-  invalid_cvss_score: "Enter a severity score (CVSS) between 0.0 and 10.0.",
-  invalid_found_date: "Enter a valid found date (YYYY-MM-DD).",
-  invalid_due_date: "The computed due date would fall after the year 9999. Shorten the workspace policy deadline or choose an earlier found date.",
-  invalid_deadline_days: "Enter a positive whole number of days for each severity.",
-  owner_not_found: "Choose an active member of this workspace as owner.",
-  scope_not_found: "Choose an existing Program scope entry from this workspace.",
-  scope_entry_not_in_scope: "Choose an active Program scope entry that is currently in scope.",
-  vulnerability_not_open: "Reopen this vulnerability before making that change.",
-  vulnerability_already_open: "Only a closed vulnerability can be reopened.",
-  acceptance_pending: "Resolve the pending acceptance proposal before submitting another.",
-  acceptance_already_decided: "This acceptance proposal has already been decided.",
-  acceptance_lapsed: "This acceptance proposal passed its requested expiry date without a decision.",
-  false_positive_pending: "Resolve the pending false positive proposal before submitting another.",
-  false_positive_already_decided: "This false positive proposal has already been decided.",
-  duplicate_external_key: "A vulnerability with that scanner name and external key already exists.",
-  scanner_name_required: "Enter the scanner or report name before importing.",
-  empty_csv: "The CSV file contains no data rows to import.",
-  duplicate_csv_header: "Remove duplicate column headers from the CSV file.",
-  missing_required_columns: "Include the required CSV columns: Title, Severity, and Found date.",
-  invalid_csv_rows: "Fix the row errors shown in the preview before applying the import.",
-  import_too_large: "The CSV import exceeds the server's configured size limit.",
-  unclosed_quote: "Check the CSV for an unclosed quotation mark.",
-  malformed_csv: "The CSV format could not be parsed. Check quoting and column delimiters.",
-  invalid_csv: "The CSV content could not be validated. Check the column format and try again.",
+  get closure_evidence_required() { return translate("vulnerabilities.closureEvidenceRequired"); },
+  get reason_required() { return translate("vulnerabilities.reasonRequired"); },
+  get invalid_expiry_date() { return translate("vulnerabilities.invalidExpiry"); },
+  get approver_is_proposer() { return translate("vulnerabilities.approverIsProposer"); },
+  get second_person_required() { return translate("vulnerabilities.secondPersonRequired"); },
+  get request_id_reused() { return translate("vulnerabilities.requestReused"); },
+  get role_not_allowed() { return translate("vulnerabilities.roleNotAllowed"); },
+  get session_binding_mismatch() { return translate("vulnerabilities.sessionChanged"); },
+  get not_found() { return translate("vulnerabilities.missing"); },
+  get invalid_severity() { return translate("vulnerabilities.invalidSeverity"); },
+  get invalid_source() { return translate("vulnerabilities.invalidSource"); },
+  get invalid_cvss_score() { return translate("vulnerabilities.invalidScore"); },
+  get invalid_found_date() { return translate("vulnerabilities.invalidDate"); },
+  get invalid_due_date() { return translate("vulnerabilities.invalidDueDate"); },
+  get invalid_deadline_days() { return translate("vulnerabilities.invalidDeadline"); },
+  get owner_not_found() { return translate("vulnerabilities.ownerMissing"); },
+  get scope_not_found() { return translate("vulnerabilities.scopeMissing"); },
+  get scope_entry_not_in_scope() { return translate("vulnerabilities.scopeExcluded"); },
+  get vulnerability_not_open() { return translate("vulnerabilities.closedReopen"); },
+  get vulnerability_already_open() { return translate("vulnerabilities.alreadyOpen"); },
+  get acceptance_pending() { return translate("vulnerabilities.acceptancePending"); },
+  get acceptance_already_decided() { return translate("vulnerabilities.acceptanceDecided"); },
+  get acceptance_lapsed() { return translate("vulnerabilities.acceptanceLapsed"); },
+  get false_positive_pending() { return translate("vulnerabilities.falsePositivePending"); },
+  get false_positive_already_decided() { return translate("vulnerabilities.falsePositiveDecided"); },
+  get duplicate_external_key() { return translate("vulnerabilities.duplicateExternalKey"); },
+  get scanner_name_required() { return translate("vulnerabilities.scannerRequired"); },
+  get empty_csv() { return translate("vulnerabilities.emptyCsv"); },
+  get duplicate_csv_header() { return translate("vulnerabilities.duplicateHeader"); },
+  get missing_required_columns() { return translate("vulnerabilities.missingColumns"); },
+  get invalid_csv_rows() { return translate("vulnerabilities.invalidRowsPreview"); },
+  get import_too_large() { return translate("vulnerabilities.tooLarge"); },
+  get unclosed_quote() { return translate("vulnerabilities.unclosedQuote"); },
+  get malformed_csv() { return translate("vulnerabilities.malformedCsv"); },
+  get invalid_csv() { return translate("vulnerabilities.invalidCsv"); },
 };
 
 export function vulnerabilityErrorMessage(code: string | undefined, fallback: string): string {
