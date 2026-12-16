@@ -1,3 +1,4 @@
+import { formatCount } from "../../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -12,7 +13,7 @@ import { useActionToast } from "../../ui/feedback";
 import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline, Identifier } from "../../ui/Identifier";
 import { DateText } from "../../ui/DateText";
-import { LifecycleText } from "../../ui/status/LifecycleText";
+import { TrustStatus } from "../TrustStatus";
 import { AccentSwatch, Actions, DividerRows, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
@@ -175,6 +176,7 @@ export default function TrustCenterView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tc } = useTranslation("trust-center");
   const vm = useTrustCenter(access);
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
@@ -247,7 +249,7 @@ export default function TrustCenterView({
     }
     setPublishing(false);
     markSaved(result.id);
-    toast.done("Document published");
+    toast.done(tc("feedback.published"));
     openPeek(result.id);
   }
 
@@ -266,7 +268,7 @@ export default function TrustCenterView({
     }
     setTask(undefined);
     if (route.status === "all") markSaved(result.id);
-    toast.done("Document withdrawn");
+    toast.done(tc("feedback.withdrawn"));
     setFocusTarget(nextFocus);
   }
 
@@ -299,7 +301,7 @@ export default function TrustCenterView({
     setEditDocError("");
     markSaved(result.id);
     toast.clearFailures();
-    toast.done("Published document updated");
+    toast.done(tc("feedback.updated"));
     setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
   }
 
@@ -331,7 +333,7 @@ export default function TrustCenterView({
     setEditDocError("");
     markSaved(result.id);
     toast.clearFailures();
-    toast.done("Document version updated");
+    toast.done(tc("feedback.version"));
     setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
   }
 
@@ -353,7 +355,7 @@ export default function TrustCenterView({
     setEditingSettings(false);
     setSettingsError("");
     toast.clearFailures();
-    toast.done("Public page saved");
+    toast.done(tc("feedback.page"));
     setFocusTarget({ kind: "edit-settings" });
   }
 
@@ -379,7 +381,7 @@ export default function TrustCenterView({
       setIssuedLink({ request: result.request, link: result.accessUrl });
       return;
     }
-    toast.done(action === "decline" ? "Request declined" : "Access revoked");
+    toast.done(action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
   }
 
   async function handleSaveAccessSettings(input: EditAccessSettingsInput) {
@@ -399,7 +401,7 @@ export default function TrustCenterView({
     }
     setEditingAccess(false);
     toast.clearFailures();
-    toast.done("Access settings saved");
+    toast.done(tc("feedback.access"));
   }
 
   async function handleSaveContact(input: EditContactInput) {
@@ -418,7 +420,7 @@ export default function TrustCenterView({
     }
     setEditingContact(false);
     toast.clearFailures();
-    toast.done("Contact and links saved");
+    toast.done(tc("feedback.contact"));
   }
 
   /** Saves the whole list; returns the failure to show, "" when the session changed, or null. */
@@ -441,7 +443,7 @@ export default function TrustCenterView({
     const next = editingFaq === "new"
       ? [...current, faq]
       : current.map((item, index) => (index === editingFaq ? faq : item));
-    const failure = await saveFaqs(next, editingFaq === "new" ? "Question added" : "Question saved");
+    const failure = await saveFaqs(next, editingFaq === "new" ? tc("feedback.added") : tc("feedback.saved"));
     if (failure) setFaqsError(failure);
     else setEditingFaq(undefined);
   }
@@ -452,14 +454,14 @@ export default function TrustCenterView({
     const [moved] = next.splice(index, 1);
     if (!moved) return;
     next.splice(index + by, 0, moved);
-    const failure = await saveFaqs(next, "Order saved");
+    const failure = await saveFaqs(next, tc("feedback.order"));
     if (failure) toast.failed(failure);
   }
 
   async function handleRemoveFaq() {
     if (!vm.overview || removingFaq === undefined) return;
     const next = vm.overview.settings.faqs.filter((_, index) => index !== removingFaq);
-    const failure = await saveFaqs(next, "Question removed");
+    const failure = await saveFaqs(next, tc("feedback.removed"));
     if (failure) setFaqsError(failure);
     else setRemovingFaq(undefined);
   }
@@ -478,7 +480,7 @@ export default function TrustCenterView({
     }
     setEditingDomain(false);
     toast.clearFailures();
-    toast.done(customDomain ? "Custom domain saved" : "Custom domain removed");
+    toast.done(customDomain ? tc("feedback.domain") : tc("feedback.domainRemoved"));
   }
 
   async function handleCheckCustomDomain() {
@@ -488,7 +490,7 @@ export default function TrustCenterView({
       return;
     }
     toast.clearFailures();
-    toast.done(result.customDomain?.verifiedAt ? "Domain verified" : "The verification record was not found yet");
+    toast.done(result.customDomain?.verifiedAt ? tc("feedback.verified") : tc("feedback.notFound"));
   }
 
   async function handleSaveFrameworks(frameworks: FrameworkSetting[]) {
@@ -505,7 +507,7 @@ export default function TrustCenterView({
     }
     setEditingFrameworks(false);
     toast.clearFailures();
-    toast.done("Framework status saved");
+    toast.done(tc("feedback.framework"));
   }
 
   function openReadyStep(step: ReadyStep) {
@@ -531,7 +533,7 @@ export default function TrustCenterView({
       return;
     }
     toast.clearFailures();
-    toast.done(enabled ? "Framework list turned on" : "Framework list turned off");
+    toast.done(enabled ? tc("feedback.frameworksOn") : tc("feedback.frameworksOff"));
   }
 
   async function handleTurnOnSubprocessors() {
@@ -543,7 +545,7 @@ export default function TrustCenterView({
       return;
     }
     toast.clearFailures();
-    toast.done("Subprocessor list turned on");
+    toast.done(tc("feedback.vendorsOn"));
   }
 
   async function handleTurnOffSubprocessors() {
@@ -553,7 +555,7 @@ export default function TrustCenterView({
       return;
     }
     setTask(undefined);
-    toast.done("Subprocessor list turned off");
+    toast.done(tc("feedback.vendorsOff"));
     setFocusTarget({ kind: "heading" });
   }
 
@@ -566,7 +568,7 @@ export default function TrustCenterView({
   }
 
   if (!vm.overview && vm.status === "loading") {
-    return <PageSkeleton kind="register" label="Loading Trust Center" />;
+    return <PageSkeleton kind="register" label={tc("loading")} />;
   }
 
   if (!vm.overview) {
@@ -575,8 +577,8 @@ export default function TrustCenterView({
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load Trust Center"
-          description="The Trust Center settings and published documents could not be retrieved. Try again."
+          title={tc("loadFailed")}
+          description={tc("loadHint")}
           onRetry={vm.retry}
         />
       </Page>
@@ -618,8 +620,8 @@ export default function TrustCenterView({
       return;
     }
     toast.done(key === "publicVisible"
-      ? enabled ? "Trust Center visible" : "Trust Center hidden"
-      : enabled ? "Indexing allowed" : "Indexing disabled");
+      ? enabled ? tc("feedback.visible") : tc("feedback.hidden")
+      : enabled ? tc("feedback.indexingOn") : tc("feedback.indexingOff"));
   }
 
   const accessRequests = (
@@ -641,8 +643,8 @@ export default function TrustCenterView({
       label={t("sections")}
       currentId={route.section}
       items={sections.map(({ id, label }) => ({
-        id, label: id === "updates" ? t("tab") : label, href: trustCenterHref({ section: id }),
-        endContent: id === "access" && overview.pendingRequestCount > 0 ? overview.pendingRequestCount : undefined,
+        id, label: tc(label), href: trustCenterHref({ section: id }),
+        endContent: id === "access" && overview.pendingRequestCount > 0 ? formatCount(overview.pendingRequestCount) : undefined,
       }))}
     />
   );
@@ -668,7 +670,7 @@ export default function TrustCenterView({
       primaryAction={route.section === "documents" && overview.documentStorageAvailable ? (
         <Button
           id={PUBLISH_DOCUMENT_BUTTON_ID}
-          label="Publish document"
+          label={tc("publish.action")}
           variant="primary"
           onClick={openPublish}
         />
@@ -676,12 +678,12 @@ export default function TrustCenterView({
       notice={notice}
       facts={route.section === "overview" && overview.settings.publicVisible && (
         <Facts placement="page">
-          <MetadataListItem label="Public page">
+          <MetadataListItem label={tc("page.title")}>
             <CopyInline
               value={fullPublicUrl}
               label="link"
-              announce="Copied public Trust Center link"
-              onCopyFailed={() => toast.failed("Could not copy the public link.")}
+              announce={tc("feedback.copied")}
+              onCopyFailed={() => toast.failed(tc("feedback.failed"))}
             >
               <Link href={fullPublicUrl} target="_blank" rel="noopener noreferrer">
                 <BreakAtSeparators value={fullPublicUrl} />
@@ -815,13 +817,13 @@ export default function TrustCenterView({
           <OverlayPresence value={accessTask?.kind === "decline" ? accessTask : null}>
             {(activeTask) => (
               <ReasonDialog
-                title={`Decline the request from ${activeTask.request.requesterName}?`}
-                consequence="No link is created. The request stays in the list as declined; the visitor is not told automatically."
-                reasonLabel="Note for your team"
+                title={tc("confirm.decline", { name: activeTask.request.requesterName })}
+                consequence={tc("confirm.declineHint")}
+                reasonLabel={tc("confirm.note")}
                 reasonValue={declineReason}
                 onReasonChange={setDeclineReason}
                 isReasonOptional
-                actionLabel={activeTask.error ? "Retry" : "Decline request"}
+                actionLabel={activeTask.error ? tc("retry") : tc("confirm.declineAction")}
                 isSubmitting={requestsVm.isDeciding}
                 error={activeTask.error}
                 onClose={() => {
@@ -840,10 +842,10 @@ export default function TrustCenterView({
               <ConfirmDialog
                 isOpen
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
-                title={`Revoke access for ${activeTask.request.requesterName}?`}
+                title={tc("confirm.revoke", { name: activeTask.request.requesterName })}
                 error={activeTask.error}
-                description="Their link stops working at once. The request, its accepted agreement and its downloads stay on record."
-                actionLabel={activeTask.error ? "Retry" : "Revoke access"}
+                description={tc("confirm.revokeHint")}
+                actionLabel={activeTask.error ? tc("retry") : tc("requests.revoke")}
                 isBusy={requestsVm.isDeciding}
                 onConfirm={() => void handleAccessDecision(activeTask.request, "revoke")}
               />
@@ -901,10 +903,10 @@ export default function TrustCenterView({
               <ConfirmDialog
                 isOpen
                 onClose={() => { if (!vm.isUpdatingSettings) { setRemovingFaq(undefined); setFaqsError(""); } }}
-                title="Remove this question?"
-                description={`"${faq.question}" leaves the public page.`}
+                title={tc("confirm.remove")}
+                description={tc("confirm.removeHint", { question: faq.question })}
                 error={faqsError || undefined}
-                actionLabel={faqsError ? "Retry" : "Remove question"}
+                actionLabel={faqsError ? tc("retry") : tc("confirm.removeAction")}
                 actionVariant="destructive"
                 isBusy={vm.isUpdatingSettings}
                 onConfirm={() => void handleRemoveFaq()}
@@ -978,10 +980,10 @@ export default function TrustCenterView({
                     );
                   }
                 }}
-                title={`Withdraw ${activeTask.document.publicTitle}?`}
+                title={tc("confirm.withdraw", { title: activeTask.document.publicTitle })}
                 error={activeTask.error}
-                description="Anonymous visitors lose access to this document immediately. The evidence document stays in Evidence."
-                actionLabel={activeTask.error ? "Retry" : "Withdraw document"}
+                description={tc("confirm.withdrawHint")}
+                actionLabel={activeTask.error ? tc("retry") : tc("document.withdraw")}
                 isBusy={vm.isWithdrawing}
                 onConfirm={() => void handleWithdraw(activeTask.document, activeTask.source)}
               />
@@ -995,12 +997,12 @@ export default function TrustCenterView({
                 onClose={() => {
                   if (!vm.isUpdatingSettings) setTask(undefined);
                 }}
-                title="Turn off public subprocessor list?"
+                title={tc("confirm.vendors")}
                 error={activeTask.error}
                 description={overview.subprocessors.length > 0
-                  ? "Anonymous visitors will no longer see the subprocessor list on the public Trust Center. Your vendor register is unchanged."
-                  : "No subprocessors are currently shown on the public Trust Center. Turning this off stops future in-use subprocessors from appearing until you turn it back on."}
-                actionLabel={activeTask.error ? "Retry" : "Turn off"}
+                  ? tc("confirm.vendorsHint")
+                  : tc("confirm.vendorsEmpty")}
+                actionLabel={activeTask.error ? tc("retry") : tc("confirm.disable")}
                 actionVariant={overview.subprocessors.length > 0 ? "destructive" : "primary"}
                 isBusy={vm.isUpdatingSettings}
                 onConfirm={() => void handleTurnOffSubprocessors()}
@@ -1018,24 +1020,24 @@ export default function TrustCenterView({
             onOpen={openReadyStep}
           />
 
-          <Region title="Visibility">
+          <Region title={tc("visibility.title")}>
             <ToggleCard
-              title="Public Trust Center"
-              description="When hidden, private links still work until expiry or revocation."
+              title={tc("visibility.public")}
+              description={tc("visibility.hidden")}
               checked={overview.settings.publicVisible}
               disabled={vm.isUpdatingSettings}
               onChange={(next) => void changePublication("publicVisible", next)}
             />
             <ToggleCard
-              title="Search engine indexing"
-              description="Allow search engines to list the visible page when it has public content."
+              title={tc("visibility.index")}
+              description={tc("visibility.indexHint")}
               checked={overview.settings.indexingEnabled}
               disabled={vm.isUpdatingSettings}
               onChange={(next) => void changePublication("indexingEnabled", next)}
             />
             <ToggleCard
-              title="Show frameworks"
-              description="List active frameworks and their status on the public page."
+              title={tc("visibility.frameworks")}
+              description={tc("visibility.frameworksHint")}
               checked={overview.settings.frameworksEnabled}
               disabled={vm.isUpdatingSettings}
               onChange={(next) => void handleFrameworks(next)}
@@ -1109,11 +1111,11 @@ export default function TrustCenterView({
           {accessRequests}
 
           <Region
-            title="Access to private documents"
+            title={tc("access.title")}
             actions={(
               <Button
                 id={EDIT_ACCESS_SETTINGS_BUTTON_ID}
-                label="Edit"
+                label={tc("edit")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings}
                 onClick={() => {
@@ -1125,35 +1127,35 @@ export default function TrustCenterView({
             )}
           >
             <Facts placement="page">
-              <MetadataListItem label="Confidentiality agreement">
+              <MetadataListItem label={tc("access.nda")}>
                 {overview.settings.ndaText ? (
-                  <Text>Version {overview.settings.ndaVersion}, accepted before each first download</Text>
+                  <Text>{tc("access.termsVersion", { version: overview.settings.ndaVersion === null ? "" : formatCount(overview.settings.ndaVersion) })}</Text>
                 ) : (
-                  <Text color="secondary">Not set</Text>
+                  <Text color="secondary">{tc("access.unset")}</Text>
                 )}
               </MetadataListItem>
-              <MetadataListItem label="Links stay open">
-                <Text>{overview.settings.accessDays ?? 30} days by default</Text>
+              <MetadataListItem label={tc("access.links")}>
+                <Text>{tc("access.defaultDays", { count: overview.settings.accessDays ?? 30, number: formatCount(overview.settings.accessDays ?? 30) })}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Approve on arrival">
+              <MetadataListItem label={tc("access.auto")}>
                 {overview.settings.autoApproveDomains.length > 0 ? (
                   <ItemLines
                     lead={<Text><bdi>{overview.settings.autoApproveDomains.join(", ")}</bdi></Text>}
-                    supporting={overview.emailAvailable ? undefined : "Waits for you until this server can send email"}
+                    supporting={overview.emailAvailable ? undefined : tc("access.wait")}
                   />
                 ) : (
-                  <Text color="secondary">Every request waits for you</Text>
+                  <Text color="secondary">{tc("access.all")}</Text>
                 )}
               </MetadataListItem>
-              {overview.settings.ndaText && <MetadataListItem label="Skip the agreement">
+              {overview.settings.ndaText && <MetadataListItem label={tc("access.skip")}>
                 {overview.settings.ndaExempt.length > 0 ? (
                   <Text>
                     {overview.settings.ndaExempt.length === 1
                       ? <bdi>{overview.settings.ndaExempt[0]}</bdi>
-                      : `${overview.settings.ndaExempt.length} addresses and domains`}
+                      : tc("access.exemptions", { count: overview.settings.ndaExempt.length, number: formatCount(overview.settings.ndaExempt.length) })}
                   </Text>
                 ) : (
-                  <Text color="secondary">Everyone accepts it</Text>
+                  <Text color="secondary">{tc("access.everyone")}</Text>
                 )}
               </MetadataListItem>}
             </Facts>
@@ -1164,11 +1166,11 @@ export default function TrustCenterView({
       {route.section === "branding" && (
         <>
           <Region
-            title="Public page"
+            title={tc("page.title")}
             actions={(
               <Button
                 id={EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID}
-                label="Edit"
+                label={tc("edit")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings}
                 onClick={openSettings}
@@ -1176,40 +1178,40 @@ export default function TrustCenterView({
             )}
           >
             <Facts placement="page">
-              <MetadataListItem label="Heading">
+              <MetadataListItem label={tc("page.titleLabel")}>
                 <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
               </MetadataListItem>
-              <MetadataListItem label="Summary">
+              <MetadataListItem label={tc("page.summary")}>
                 {publicSummary ? (
                   <ProseMeasure>
                     <WrittenText>{publicSummary}</WrittenText>
                   </ProseMeasure>
                 ) : (
-                  <Text color="secondary">No summary set</Text>
+                  <Text color="secondary">{tc("page.empty")}</Text>
                 )}
               </MetadataListItem>
-              <MetadataListItem label="Look">
+              <MetadataListItem label={tc("page.look")}>
                 <InlineRow>
                   {overview.settings.brandAccent ? (
                     <>
                       <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
-                      <Text>{brandAccentLabels[overview.settings.brandAccent]}</Text>
+                      <Text>{tc(brandAccentLabels[overview.settings.brandAccent])}</Text>
                     </>
-                  ) : <Text>Neutral</Text>}
+                  ) : <Text>{tc("accent.neutral")}</Text>}
                   {overview.settings.faviconUrl
-                    ? <FaviconPreview src={overview.settings.faviconUrl} alt="Favicon" />
-                    : <Text color="secondary">default favicon</Text>}
+                    ? <FaviconPreview src={overview.settings.faviconUrl} alt={tc("page.icon")} />
+                    : <Text color="secondary">{tc("page.default")}</Text>}
                 </InlineRow>
               </MetadataListItem>
             </Facts>
           </Region>
 
           <Region
-            title="Contact and links"
+            title={tc("contact.title")}
             actions={(
               <Button
                 id={EDIT_CONTACT_BUTTON_ID}
-                label="Edit"
+                label={tc("edit")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings}
                 onClick={() => {
@@ -1221,38 +1223,38 @@ export default function TrustCenterView({
             )}
           >
             <Facts placement="page">
-              <MetadataListItem label="Contact email">
+              <MetadataListItem label={tc("contact.email")}>
                 {overview.settings.contactEmail
                   ? <Text><bdi>{overview.settings.contactEmail}</bdi></Text>
-                  : <Text color="secondary">No contact email</Text>}
+                  : <Text color="secondary">{tc("contact.none")}</Text>}
               </MetadataListItem>
-              <MetadataListItem label="Privacy notice">
+              <MetadataListItem label={tc("contact.privacy")}>
                 {overview.settings.privacyUrl ? (
                   <Link href={overview.settings.privacyUrl} target="_blank" rel="noopener noreferrer">
                     <BreakAtSeparators value={overview.settings.privacyUrl} />
                   </Link>
-                ) : <Text color="secondary">No privacy notice</Text>}
+                ) : <Text color="secondary">{tc("contact.noPrivacy")}</Text>}
               </MetadataListItem>
-              <MetadataListItem label="Links">
+              <MetadataListItem label={tc("contact.links")}>
                 {overview.settings.links.length > 0 ? (
-                  <DividerRows as="ul" aria-label="Links on the public page">
+                  <DividerRows as="ul" aria-label={tc("contact.public")}>
                     {overview.settings.links.map((link, index) => (
                       <Link key={`${index}:${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer">
                         <bdi>{link.label}</bdi>
                       </Link>
                     ))}
                   </DividerRows>
-                ) : <Text color="secondary">No links</Text>}
+                ) : <Text color="secondary">{tc("contact.empty")}</Text>}
               </MetadataListItem>
             </Facts>
           </Region>
 
           <Region
-            title="Custom domain"
+            title={tc("domain.title")}
             actions={(
               <Button
                 id={EDIT_CUSTOM_DOMAIN_BUTTON_ID}
-                label={customDomain ? "Edit" : "Add domain"}
+                label={customDomain ? tc("edit") : tc("domain.create")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
                 onClick={() => {
@@ -1264,35 +1266,35 @@ export default function TrustCenterView({
             )}
           >
             {customDomain ? (
-              <DividerRows as="ul" aria-label="Custom domain">
+              <DividerRows as="ul" aria-label={tc("domain.title")}>
                 <InlineRow>
                   <Text weight="semibold"><BreakAtSeparators value={customDomain.domain} /></Text>
                   {customDomain.verifiedAt
-                    ? <LifecycleText kind="trust_center_domain" state="verified" detail={customDomain.serving ? "served here" : "point the site at it to serve"} />
-                    : <LifecycleText kind="trust_center_domain" state="unverified" detail={customDomain.checkedAt ? <>checked <DateText value={customDomain.checkedAt} withTime /></> : undefined} />}
+                    ? <TrustStatus kind="trust_center_domain" state="verified" detail={customDomain.serving ? tc("domain.served") : tc("domain.redirect")} />
+                    : <TrustStatus kind="trust_center_domain" state="unverified" detail={customDomain.checkedAt ? <>{tc("domain.checked")} <DateText value={customDomain.checkedAt} withTime /></> : undefined} />}
                 </InlineRow>
                 <Collapsible
                   key={customDomain.verifiedAt ? "verified" : "unverified"}
                   defaultIsOpen={!customDomain.verifiedAt}
-                  trigger={<Text>DNS records</Text>}
+                  trigger={<Text>{tc("domain.dns")}</Text>}
                 >
                   <Facts placement="page">
-                    <MetadataListItem label="TXT record">
+                    <MetadataListItem label={tc("domain.txt")}>
                       <ItemLines
-                        lead={<Identifier value={customDomain.verificationName} label="TXT record name" />}
-                        body={<Identifier value={customDomain.verificationValue} label="TXT record value" />}
+                        lead={<Identifier value={customDomain.verificationName} label={tc("domain.txtName")} />}
+                        body={<Identifier value={customDomain.verificationValue} label={tc("domain.txtValue")} />}
                       />
                     </MetadataListItem>
-                    <MetadataListItem label={`${aliasRecordKind(customDomain.aliasTarget)} record`}>
+                    <MetadataListItem label={tc("domain.record", { kind: aliasRecordKind(customDomain.aliasTarget) })}>
                       <ItemLines
-                        lead={<Identifier value={customDomain.domain} label={`${aliasRecordKind(customDomain.aliasTarget)} record name`} />}
-                        body={<Identifier value={customDomain.aliasTarget} label={`${aliasRecordKind(customDomain.aliasTarget)} record value`} isWhole />}
+                        lead={<Identifier value={customDomain.domain} label={tc("domain.recordName", { kind: aliasRecordKind(customDomain.aliasTarget) })} />}
+                        body={<Identifier value={customDomain.aliasTarget} label={tc("domain.recordValue", { kind: aliasRecordKind(customDomain.aliasTarget) })} isWhole />}
                       />
                     </MetadataListItem>
                   </Facts>
                   <Actions>
                     <Button
-                      label="Check DNS"
+                      label={tc("domain.check")}
                       variant="secondary"
                       isLoading={vm.isCheckingDomain}
                       isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
@@ -1301,15 +1303,15 @@ export default function TrustCenterView({
                   </Actions>
                 </Collapsible>
               </DividerRows>
-            ) : <Text color="secondary">No custom domain configured.</Text>}
+            ) : <Text color="secondary">{tc("domain.none")}</Text>}
           </Region>
 
           <Region
-            title="Questions and answers"
+            title={tc("faq.title")}
             actions={(
               <Button
                 id={EDIT_FAQS_BUTTON_ID}
-                label="Add question"
+                label={tc("faq.add")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings || overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX}
                 onClick={() => {
@@ -1321,30 +1323,30 @@ export default function TrustCenterView({
             )}
           >
             {overview.settings.faqs.length > 0 ? (
-              <Rows aria-label="Questions on the public page">
+              <Rows aria-label={tc("faq.public")}>
                 {overview.settings.faqs.map((faq, index, all) => (
                   <ListRow
                     key={`${index}:${faq.question}`}
                     title={<bdi>{faq.question}</bdi>}
                     body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
                     onActivate={() => { setFaqsError(""); setEditingFaq(index); }}
-                    activateLabel={`Edit ${faq.question}`}
+                    activateLabel={tc("faq.editQuestion", { question: faq.question })}
                     menu={(
                       <MoreMenu
                         alignment="end"
-                        label={`Actions for ${faq.question}`}
+                        label={tc("faq.actions", { question: faq.question })}
                         items={[
-                          { label: "Edit", onClick: () => { setFaqsError(""); setEditingFaq(index); } },
-                          ...(index > 0 ? [{ label: "Move up", onClick: () => void handleMoveFaq(index, -1) }] : []),
-                          ...(index < all.length - 1 ? [{ label: "Move down", onClick: () => void handleMoveFaq(index, 1) }] : []),
-                          { label: "Remove", variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
+                          { label: tc("edit"), onClick: () => { setFaqsError(""); setEditingFaq(index); } },
+                          ...(index > 0 ? [{ label: tc("faq.up"), onClick: () => void handleMoveFaq(index, -1) }] : []),
+                          ...(index < all.length - 1 ? [{ label: tc("faq.down"), onClick: () => void handleMoveFaq(index, 1) }] : []),
+                          { label: tc("remove"), variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
                         ]}
                       />
                     )}
                   />
                 ))}
               </Rows>
-            ) : <Text color="secondary">No questions yet. Answer the ones buyers ask most, so they find them before they write.</Text>}
+            ) : <Text color="secondary">{tc("faq.empty")}</Text>}
           </Region>
         </>
       )}

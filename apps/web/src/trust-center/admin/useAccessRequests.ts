@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../../api";
@@ -5,6 +6,8 @@ import { ApiError } from "../../shared/apiError";
 import { trustCenterKeys } from "../queries";
 import { decideAccessRequest, loadAccessRequests, type AccessRequestAction } from "../transport";
 import type { AccessRequestDecisionResult, TrustCenterAccessRequest } from "../types";
+
+const translate = i18n.getFixedT(null, "trust-center");
 
 export interface AccessDecisionFailure {
   message: string;
@@ -14,21 +17,21 @@ export interface AccessDecisionFailure {
 function failureMessage(action: AccessRequestAction, error: unknown): AccessDecisionFailure {
   if (error instanceof ApiError) {
     if (error.code === "access_request_decided") {
-      return { message: "Someone already decided this request. Showing the current list.", changed: true };
+      return { message: translate("failure.decided"), changed: true };
     }
     if (error.code === "trust_center_access_expired") {
-      return { message: "This access has ended. Approve a new request instead.", changed: true };
+      return { message: translate("failure.ended"), changed: true };
     }
     if (error.code === "invalid_state_transition") {
-      return { message: "This request changed. Showing the current list.", changed: true };
+      return { message: translate("failure.changed"), changed: true };
     }
     if (error.code === "conflict" && action === "approve") {
-      return { message: "None of the requested documents is still published.", changed: true };
+      return { message: translate("failure.none"), changed: true };
     }
-    if (error.status === 404) return { message: "This request no longer exists.", changed: true };
-    if (error.code === "invalid_request") return { message: "Check the number of days, then try again." };
+    if (error.status === 404) return { message: translate("failure.gone"), changed: true };
+    if (error.code === "invalid_request") return { message: translate("failure.days") };
   }
-  return { message: "Could not save the decision. Try again." };
+  return { message: translate("failure.decision") };
 }
 
 /** Loads the Trust Center's access requests and records approve, decline, revoke and new-link decisions. */

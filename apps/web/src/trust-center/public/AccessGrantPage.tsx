@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -35,6 +36,7 @@ export function AccessGrantPage({
   appearanceMenu: ReactNode;
   trustCenterHref: string;
 }) {
+  const { t } = useTranslation("trust-center");
   const [name, setName] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
@@ -42,7 +44,7 @@ export function AccessGrantPage({
   if (state.kind === "loading") {
     return (
       <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-        <PageSkeleton kind="record" label="Loading shared documents" />
+        <PageSkeleton kind="record" label={t("grant.loading")} />
       </PublicTrustCenterShell>
     );
   }
@@ -53,11 +55,11 @@ export function AccessGrantPage({
       <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
         <EmptyState
           headingLevel={1}
-          title={ended ? (state.reason === "revoked" ? "This link was turned off" : "This link has expired") : "Link not found"}
+          title={ended ? (state.reason === "revoked" ? t("grant.disabled") : t("grant.expired")) : t("grant.missing")}
           description={ended
-            ? "Ask the organization that shared it for a new link."
-            : "Check that you copied the whole link, or ask the organization that shared it for a new one."}
-          actions={<ActionLink href={trustCenterHref} label="Open the Trust Center" />}
+            ? t("grant.ask")
+            : t("grant.check")}
+          actions={<ActionLink href={trustCenterHref} label={t("grant.open")} />}
         />
       </PublicTrustCenterShell>
     );
@@ -67,13 +69,13 @@ export function AccessGrantPage({
     return (
       <PublicTrustCenterShell
         appearanceMenu={appearanceMenu}
-        pageHeader={<PageHeader title="Shared documents" />}
+        pageHeader={<PageHeader title={t("grant.title")} />}
         notice={(
           <PageFailure
             kind="load"
             headingLevel={2}
-            title="Could not load the shared documents"
-            description="Try again in a moment."
+            title={t("grant.failed")}
+            description={t("grant.retry")}
             isRetrying={state.isFetching}
             onRetry={state.retry}
           />
@@ -88,9 +90,9 @@ export function AccessGrantPage({
   function accept() {
     if (state.kind !== "ready" || state.isAccepting) return;
     const next: FieldProblem<Field> | null = !name.trim()
-      ? { field: "name", message: "Type your full name to sign." }
+      ? { field: "name", message: t("grant.sign") }
       : !accepted
-        ? { field: "accepted", message: "Confirm that you accept the agreement." }
+        ? { field: "accepted", message: t("grant.confirm") }
         : null;
     setProblem(next);
     if (next || grant.ndaVersion === null) return;
@@ -105,19 +107,19 @@ export function AccessGrantPage({
         <PageFailure kind="load" headingLevel={2} title={state.acceptError} />
       ) : undefined}
     >
-      <Text color="secondary">{`Documents shared with ${grant.requesterName}, ${grant.organisation}.`}</Text>
+      <Text color="secondary">{t("grant.shared", { name: grant.requesterName, organisation: grant.organisation })}</Text>
 
       <Facts placement="page">
-        <MetadataListItem label="Access ends">
+        <MetadataListItem label={t("grant.ends")}>
           <DateText value={grant.expiresAt} withTime />
         </MetadataListItem>
         {grant.ndaAcceptedAt && (
-          <MetadataListItem label="Agreement accepted">
+          <MetadataListItem label={t("requests.accepted")}>
             <InlineFacts>
               <InlineFact><DateText value={grant.ndaAcceptedAt} withTime /></InlineFact>
               {grant.ndaRecordPath && (
                 <InlineFact>
-                  <Link href={grant.ndaRecordPath} download>Download your signed copy</Link>
+                  <Link href={grant.ndaRecordPath} download>{t("grant.copy")}</Link>
                 </InlineFact>
               )}
             </InlineFacts>
@@ -127,14 +129,14 @@ export function AccessGrantPage({
 
       {termsPending && (
         <Region
-          title="Confidentiality agreement"
-          description="Accept it to download the documents. Your name and the time are recorded."
+          title={t("access.nda")}
+          description={t("grant.accept")}
         >
           <ProseMeasure>
             <WrittenText>{grant.ndaText}</WrittenText>
           </ProseMeasure>
           <TextInput
-            label="Full name"
+            label={t("fullName")}
             value={name}
             autoComplete="name"
             isDisabled={state.isAccepting}
@@ -145,7 +147,7 @@ export function AccessGrantPage({
             status={fieldStatus(problem, "name")}
           />
           <CheckboxInput
-            label="I have read and accept this agreement"
+            label={t("grant.agree")}
             value={accepted}
             isDisabled={state.isAccepting}
             onChange={(value) => {
@@ -156,7 +158,7 @@ export function AccessGrantPage({
           />
           <Actions>
             <Button
-              label="Accept and continue"
+              label={t("grant.continue")}
               variant="primary"
               isLoading={state.isAccepting}
               isDisabled={state.isAccepting}
@@ -166,16 +168,16 @@ export function AccessGrantPage({
         </Region>
       )}
 
-      <Region title="Documents" level={2}>
+      <Region title={t("tabs.documents")} level={2}>
         {grant.documents.length === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
-            title="No documents available"
-            description="The documents shared with you were withdrawn. Ask the organization for a new link."
+            title={t("grant.none")}
+            description={t("grant.withdrawn")}
           />
         ) : (
-          <DividerRows as="ul" aria-label="Shared documents">
+          <DividerRows as="ul" aria-label={t("grant.title")}>
             {grant.documents.map((doc) => (
               <RowWithAction
                 key={doc.id}
@@ -192,11 +194,11 @@ export function AccessGrantPage({
                   />
                 )}
                 action={doc.downloadPath ? (
-                  <Link href={doc.downloadPath} download={doc.fileName} aria-label={`Download ${doc.title}`}>
-                    Download
+                  <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
+                    {t("download")}
                   </Link>
                 ) : (
-                  <Text color="secondary">After you accept</Text>
+                  <Text color="secondary">{t("grant.after")}</Text>
                 )}
               />
             ))}

@@ -2,12 +2,12 @@ import { workspaceHref } from "../../routes/paths";
 import type { TrustCenterDocumentFilter } from "../types";
 
 export const sections = [
-  { id: "overview", label: "Overview" },
-  { id: "documents", label: "Documents" },
-  { id: "subprocessors", label: "Subprocessors" },
-  { id: "access", label: "Access requests" },
-  { id: "branding", label: "Branding and domain" },
-  { id: "updates", label: "Updates" },
+  { id: "overview", label: "tabs.overview" },
+  { id: "documents", label: "tabs.documents" },
+  { id: "subprocessors", label: "vendors.title" },
+  { id: "access", label: "requests.title" },
+  { id: "branding", label: "tabs.branding" },
+  { id: "updates", label: "tabs.updates" },
 ] as const;
 
 export interface TrustCenterRouteState {
