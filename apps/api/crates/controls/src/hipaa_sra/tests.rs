@@ -37,14 +37,7 @@ async fn operator(pool: &PgPool, member: &str) -> Member {
 }
 
 fn colleague(workspace: &str, member: &str) -> Member {
-    Member {
-        workspace_id: workspace.to_owned(),
-        member_id: member.to_owned(),
-        role: Role::Operator,
-        presets: Vec::new(),
-        display_name: None,
-        workspace_name: None,
-    }
+    Member::new(workspace, member, Role::Operator, &[])
 }
 
 /// Runs one call in its own transaction, committed when it succeeds.
