@@ -24,6 +24,8 @@ use std::{
 
 mod slack;
 mod tracker;
+#[cfg(test)]
+pub(crate) use tracker::tests;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 type Tx<'a> = Transaction<'a, Postgres>;
 

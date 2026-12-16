@@ -31,9 +31,7 @@ async fn fixture() -> (AppState, String, i64) {
     )
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn signed_slack_actions_are_scoped_and_replay_safe() {
+pub(crate) async fn signed_slack_actions_are_scoped_and_replay_safe() {
     let (state, w, id) = fixture().await;
     let s = Slack {
         team: "T1".into(),
@@ -103,9 +101,7 @@ async fn signed_slack_actions_are_scoped_and_replay_safe() {
     assert_eq!(counts, (2, 1, 1));
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn tracker_cannot_reassign_as_contributor_or_close_without_review() {
+pub(crate) async fn tracker_cannot_reassign_as_contributor_or_close_without_review() {
     let (state, w, task) = fixture().await;
     let mut tx = state.pool.begin().await.unwrap();
     let owner = member(&mut tx, &w, "owner").await.unwrap();
