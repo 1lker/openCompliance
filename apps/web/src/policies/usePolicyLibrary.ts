@@ -9,6 +9,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { invalidatePolicyData, policyKeys } from "./queries";
+import { hasRevisionInForce, useRemainingPolicyPages } from "./policySections";
 import {
   listPolicies,
   writePolicy,
@@ -85,6 +86,15 @@ export function usePolicyLibrary(
   const hasPolicies = every.page
     ? every.page.items.length > 0
     : (records.page?.items.length ?? 0) > 0 ? true : undefined;
+  // Whether a policy has a revision in force is a fact about the workspace too: the first page of the unsearched list
+  // says so, or the pages after it when the first holds none. It is unknown until they are read.
+  const firstPage = every.page;
+  const inForceOnFirstPage = firstPage?.items.some(hasRevisionInForce) ?? false;
+  const laterPages = useRemainingPolicyPages(access, {}, firstPage && !inForceOnFirstPage ? firstPage.nextBefore : null);
+  const hasInForce = !firstPage ? undefined
+    : inForceOnFirstPage ? true
+      : firstPage.nextBefore === null ? false
+        : laterPages.data && !laterPages.isPlaceholderData ? laterPages.data.some(hasRevisionInForce) : undefined;
   const owners = useMemo(() => {
     void records.loadedAt;
     void every.loadedAt;
@@ -149,6 +159,8 @@ export function usePolicyLibrary(
     owners,
     /** Whether the workspace has any policy, whatever the search; undefined until that read is back. */
     hasPolicies,
+    /** Whether any policy has a revision in force, whatever the search; undefined until that read is back. */
+    hasInForce,
     creating,
     writing,
     canChoose,
