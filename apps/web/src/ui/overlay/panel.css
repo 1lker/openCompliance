@@ -1,0 +1,368 @@
+/*
+ * The side panel ("structured sheet"): every `FormDrawer`, `PeekPanel` and `InfoDrawer` is one surface with three
+ * fixed zones, as Stripe's dashboard drawers, Vercel's Geist Sheet and Supabase's side panels are:
+ *
+ * - a header bar on the primary surface with a permanent hairline under it: the title at the heading-3 step, the
+ *   status and reference line under it, icon actions at the end;
+ * - a body on the page ground (`--color-background-body`, the tint the app already draws behind its page panel), on
+ *   which content sits in primary-surface cards with one hairline border and the container radius, 16 px apart, the
+ *   same card a record page uses for its Properties panel and its sections, so a peek reads as a small record page;
+ * - a footer bar on the primary surface with a permanent hairline above it and 16 px block padding.
+ *
+ * One border weight, no shadow on a card, no card inside a card. Every value is a theme token.
+ */
+
+.oc-panel {
+  --oc-panel-inset: var(--spacing-4);
+  --oc-panel-card-inset: var(--spacing-4);
+  --oc-panel-gap: var(--spacing-3);
+  border-inline-start: 1px solid var(--color-border);
+}
+
+@media (width >= 40rem) {
+  .oc-panel {
+    --oc-panel-inset: var(--spacing-6);
+    --oc-panel-card-inset: var(--spacing-5);
+    --oc-panel-gap: var(--spacing-4);
+  }
+}
+
+/* ── Header bar ── */
+
+.oc-panel .astryx-layout-header {
+  border-block-end: 1px solid var(--color-border);
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel .astryx-layout-header > div {
+  padding: var(--spacing-4) var(--oc-panel-inset);
+}
+
+.oc-panel .astryx-layout-header > div:has(> .oc-peek-header-stacked) {
+  padding: 0;
+}
+
+.oc-panel .oc-peek-header-stacked {
+  padding-inline: var(--oc-panel-inset);
+  padding-block: var(--spacing-2) var(--spacing-4);
+}
+
+.oc-panel :is(.astryx-drawer-header, .oc-peek-header-title) :is(h1, h2) {
+  font-size: var(--text-heading-3-size);
+  line-height: var(--text-heading-3-leading);
+  font-weight: var(--text-heading-3-weight);
+  overflow-wrap: anywhere;
+}
+
+.oc-panel :is(.astryx-drawer-header, .oc-peek-header-title) :is(h1, h2) :where(span, a) {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* The title's first line stays centred on the 32 px icon buttons beside it. */
+.oc-panel .astryx-drawer-header.astryx-drawer-header {
+  --_drawer-header-title-offset: calc((var(--spacing-8) - var(--text-heading-3-size) * var(--text-heading-3-leading)) / 2);
+  align-items: flex-start;
+  margin-block: 0;
+}
+
+.oc-panel .astryx-drawer-header > .astryx-drawer-header-title-block {
+  margin-block: var(--_drawer-header-title-offset) 0;
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-panel .astryx-drawer-header.astryx-drawer-header {
+    --_drawer-header-title-offset: calc((var(--spacing-11) - var(--text-heading-3-size) * var(--text-heading-3-leading)) / 2);
+  }
+}
+
+.oc-panel .astryx-drawer-header-title-block {
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+/* The status mark and the reference line share the header's second row. */
+.oc-panel-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1) var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-panel-meta-text {
+  min-inline-size: 0;
+}
+
+/* A stepped drawer's steps sit in the header bar, under the title. */
+.oc-drawer-header-slot:empty {
+  display: none;
+}
+
+.oc-panel .oc-drawer-header-slot {
+  min-inline-size: 0;
+  padding: 0 var(--oc-panel-inset) var(--spacing-3);
+  border-block-end: 1px solid var(--color-border);
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel .astryx-layout-header:has(+ .oc-drawer-header-slot:not(:empty)) {
+  border-block-end: 0;
+}
+
+.oc-panel .astryx-layout-header:has(+ .oc-drawer-header-slot:not(:empty)) > div {
+  padding-block-end: var(--spacing-3);
+}
+
+/* ── Body ── */
+
+.oc-panel .astryx-layout-content.oc-overlay-body {
+  padding: var(--oc-panel-gap) var(--oc-panel-inset) var(--spacing-6);
+  border: 0;
+  background-color: var(--color-background-body);
+}
+
+/* ── Cards ── */
+
+.oc-form-section,
+.oc-panel-card,
+.oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block),
+.oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: var(--oc-panel-card-inset);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+/* A card's heading is its header row, with the card's one hairline under it. */
+.oc-panel-card > h3:first-child,
+.oc-panel .oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block, .oc-panel-card .oc-peek-block) > :first-child:is(h3, :has(> h3)) {
+  margin: calc(var(--oc-panel-card-inset) * -1) calc(var(--oc-panel-card-inset) * -1) var(--spacing-1);
+  padding: var(--spacing-3) var(--oc-panel-card-inset);
+  border-block-end: 1px solid var(--color-border);
+}
+
+/* One distance between two cards, whatever stack holds them. */
+.oc-panel .oc-peek-blocks,
+.oc-panel .oc-peek-blocks .astryx-stack:has(> :is(.oc-peek-block, .oc-panel-card)):not(.oc-peek-block, .oc-peek-block *) {
+  gap: var(--oc-panel-gap);
+}
+
+.oc-panel .oc-peek-blocks > :not([hidden]) + :not([hidden]) {
+  padding-block-start: 0;
+}
+
+/* A block inside a card is a sub-heading with its content: no second frame. */
+.oc-panel .oc-peek-block .oc-peek-block,
+.oc-panel .oc-panel-card .oc-peek-block {
+  padding: 0;
+  border: 0;
+}
+
+/* Rows inside a card end on the card's own padding, not on a trailing gap. */
+.oc-panel .oc-peek-block > .oc-rows:last-child {
+  margin-block-end: calc(var(--spacing-2) * -1);
+}
+
+.oc-panel .oc-peek-block > .oc-rows {
+  margin-block-start: calc(var(--spacing-2) * -1);
+}
+
+/* ── Properties: label-over-value cells, two columns while the card has room ── */
+
+.oc-panel-properties {
+  container-type: inline-size;
+}
+
+.oc-panel-properties .oc-facts > dl,
+.oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row dense;
+  gap: 0 var(--spacing-6);
+  margin-block-end: calc(var(--spacing-4) * -1);
+}
+
+.oc-panel-properties .oc-facts > dl > dt {
+  display: block;
+  min-block-size: 0;
+  margin: 0 0 var(--spacing-1);
+  color: var(--color-text-secondary);
+}
+
+.oc-panel-properties .oc-facts > dl > dd,
+.oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+  min-inline-size: 0;
+  margin: 0 0 var(--spacing-4);
+}
+
+@container (inline-size >= 26rem) {
+  .oc-panel-properties .oc-facts > dl,
+  .oc-panel-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .oc-panel-properties .oc-facts > dl > :is(dt:nth-of-type(odd), dd:nth-of-type(odd)) {
+    grid-column: 1;
+  }
+
+  .oc-panel-properties .oc-facts > dl > :is(dt:nth-of-type(even), dd:nth-of-type(even)) {
+    grid-column: 2;
+  }
+}
+
+/* ── Forms ── */
+
+.oc-panel .oc-form-drawer-content {
+  --oc-field-max: none;
+}
+
+.oc-panel .oc-form-drawer-content.oc-overlay-body {
+  padding-block-start: var(--oc-panel-gap);
+}
+
+/* A form in sections: the layout is only the stack of cards (and any banner above them). */
+.oc-panel .oc-form-drawer-content > .astryx-form-layout:has(.oc-form-section),
+.oc-panel .oc-form-drawer-content > .astryx-form-layout:has(.oc-form-section) .astryx-stack:has(> .oc-form-section) {
+  gap: var(--oc-panel-gap);
+}
+
+.oc-form-section {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  container-type: inline-size;
+}
+
+/* The section's heading is the card's own header row, with the card's one hairline under it. */
+.oc-form-section-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  padding: var(--spacing-3) var(--oc-panel-card-inset);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-form-section-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  min-inline-size: 0;
+  padding: var(--oc-panel-card-inset);
+}
+
+/* A heading inside a section is a sub-heading: the label step, under the card's own heading. */
+.oc-form-section-fields :is(h2, h3, h4).astryx-heading {
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-leading);
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-form-section-fields > .astryx-form-layout[data-direction="vertical"],
+.oc-form-section-fields > .astryx-stack {
+  gap: var(--spacing-5);
+}
+
+/*
+ * A pair: two even columns while the card has room, one column in a narrow panel. Each field lends its three rows
+ * (label and help, box, message) to the pair's grid, so the labels share a line and the boxes share a line whatever
+ * help or message one of the two carries.
+ */
+.oc-field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--spacing-4);
+  min-inline-size: 0;
+}
+
+.oc-field-pair > * {
+  grid-row: span 3;
+  align-self: end;
+  min-inline-size: 0;
+}
+
+.oc-field-pair > .astryx-stack:has(> .astryx-field:only-child) {
+  display: contents;
+}
+
+.oc-field-pair > .astryx-field,
+.oc-field-pair > .astryx-stack > .astryx-field:only-child {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 0;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+.oc-field-pair > .astryx-field > :first-child,
+.oc-field-pair > .astryx-stack > .astryx-field:only-child > :first-child {
+  align-self: start;
+  margin-block-end: var(--oc-field-label-gap);
+}
+
+.oc-field-pair > :nth-child(n + 2),
+.oc-field-pair > .astryx-stack:nth-child(n + 2) > .astryx-field:only-child {
+  margin-block-start: var(--spacing-5);
+}
+
+@container (inline-size >= 26rem) {
+  .oc-field-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .oc-field-pair > :nth-child(2),
+  .oc-field-pair > .astryx-stack:nth-child(2) > .astryx-field:only-child {
+    margin-block-start: 0;
+  }
+
+  .oc-field-pair > :only-child,
+  .oc-field-pair > .astryx-stack:only-child > .astryx-field:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* In a pair each field fills its column: the column, not the field, says the value is short. */
+.oc-panel .oc-field-pair :is(.astryx-date-input, .astryx-date-time-input, .astryx-number-input) {
+  max-inline-size: none;
+}
+
+/* ── Footer bar ── */
+
+.oc-panel .astryx-layout-footer {
+  border-block-start: 1px solid var(--color-border);
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel .astryx-layout-footer > div {
+  padding: var(--spacing-4) var(--oc-panel-inset);
+}
+
+/*
+ * Floating shell (direction D = A's shell + B's cards): from 640 px the panel is a card 8 px clear of the top, end and
+ * bottom edges with the dialog radius; its bars and tinted body are clipped to that radius. Below 640 px it fills the
+ * screen as before. A form's scrim is soft so the page stays readable behind the card.
+ */
+@media (width >= 40rem) {
+  .astryx-drawer.astryx-drawer.oc-panel:not(.oc-peek-in-pane) {
+    inset-block: var(--spacing-2);
+    inset-inline-end: var(--spacing-2);
+    block-size: calc(100dvh - 2 * var(--spacing-2));
+    max-inline-size: calc(100dvw - 2 * var(--spacing-2));
+    border: 1px solid var(--color-border);
+    border-radius: var(--oc-radius-dialog);
+    overflow: hidden;
+  }
+}
+
+.astryx-drawer.astryx-drawer.oc-panel:modal::backdrop {
+  background-color: color-mix(in srgb, var(--color-overlay) 60%, transparent);
+}

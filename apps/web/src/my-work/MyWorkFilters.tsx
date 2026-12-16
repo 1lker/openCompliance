@@ -18,6 +18,7 @@ import {
   type WorkKind,
   type WorkScope,
 } from "./transport";
+import { workKindFilterLabel } from "./workLabels";
 
 /** Kinds with an owner/assignee slot that can appear in the "no owner" scope. */
 const NO_OWNER_KINDS: readonly WorkKind[] = [
@@ -31,6 +32,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "risk_acceptance_review",
   "vendor_review",
   "vendor_certificate",
+  "vendor_agreement_renewal",
   "setup_evidence",
   "setup_policy",
   "processing_activity",
@@ -74,7 +76,7 @@ export function availableKindOptions(
   }
   for (const kind of presentKinds) add(kind);
   for (const kind of selectedKinds) add(kind);
-  return ordered.map((kind) => ({ value: kind, label: translate(`myWork.kind.${kind}`) }));
+  return ordered.map((kind) => ({ value: kind, label: workKindFilterLabel(kind) }));
 }
 
 /** The queue's views for a member who manages the team's work, in tab order. */

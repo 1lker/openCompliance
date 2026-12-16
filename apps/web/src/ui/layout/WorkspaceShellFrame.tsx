@@ -20,6 +20,7 @@ import {
 } from "../CommandMenu";
 import type { NavIcon } from "../../workspace-nav";
 import "../shell.css";
+import { RecordPanelContext } from "./RecordNavigation";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
 export type ShellNavItem = {
@@ -239,8 +240,10 @@ export function WorkspaceShellFrame({
       ? t("nav.overview")
       : selectedGroup?.title;
 
+  const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
   const sideNav = (
     <AppSidebar
+      recordTarget={isCompact ? undefined : setRecordPanel}
       navGroups={navGroups}
       publicLinks={publicLinks}
       inbox={inbox}
@@ -312,7 +315,9 @@ export function WorkspaceShellFrame({
             )}
           </nav>
         </header>
-        <div className="oc-inset-body">{children}</div>
+        <div className="oc-inset-body">
+          <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+        </div>
         {overlays}
         {hasCommandMenu && (
           <CommandMenu

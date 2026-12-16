@@ -29,14 +29,14 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { FailedChecksPeek } from "./FailedChecksPeek";
-import { generatedDetail, setupTitle } from "./workLabels";
+import { generatedDetail, setupTitle, workKindFilterLabel } from "./workLabels";
 import { useCheckAccounts, workTitleId } from "./useMyWork";
 
 /** The row uses a single label for checks. The filter distinguishes their results. */
 export function workKindLabel(kind: WorkKind): string {
   return kind === "failed_check" || kind === "insufficient_evidence"
     ? translate("myWork.check")
-    : translate(`myWork.kind.${kind}`);
+    : workKindFilterLabel(kind);
 }
 
 const participantSteps = new Set<WorkAction>([

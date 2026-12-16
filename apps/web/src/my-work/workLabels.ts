@@ -1,5 +1,12 @@
+import { i18n } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
-import type { WorkItem } from "./transport";
+import type { WorkItem, WorkKind } from "./transport";
+
+export function workKindFilterLabel(kind: WorkKind): string {
+  return kind === "vendor_agreement_renewal"
+    ? i18n.t("myWork.vendorAgreementRenewal")
+    : translate(`myWork.kind.${kind}`);
+}
 
 // The setup queue uses stable step IDs, with parent IDs selecting an alternate action.
 function setupKey({ id, parentId }: WorkItem) {
