@@ -1214,6 +1214,7 @@ mod tests {
 
     fn sample_event(kind: &str) -> ActivityEvent {
         ActivityEvent {
+            sync_record: None,
             id: "1".to_owned(),
             recorded_at: Utc.with_ymd_and_hms(2026, 3, 15, 10, 0, 0).unwrap(),
             kind: kind.to_owned(),
