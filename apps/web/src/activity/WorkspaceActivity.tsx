@@ -156,12 +156,14 @@ function ActivityActionLink({
 function ActivityWhoAndWhen({
   event,
   renderPerson,
+  atRowEnd = false,
 }: {
   event: ActivityEvent;
   renderPerson: InlinePersonRenderer;
+  atRowEnd?: boolean;
 }) {
   return (
-    <InlineRow>
+    <InlineRow justify={atRowEnd ? "end" : "start"}>
       {renderActivityActor(event, renderPerson)}
       <Tooltip content={event.recordedAt}>
         <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -653,7 +655,7 @@ export default function WorkspaceActivity({
       header: "By and time",
       width: proportional(2, { minWidth: 0 }),
       align: "end",
-      renderCell: (event) => <ActivityWhoAndWhen event={event} renderPerson={renderPerson} />,
+      renderCell: (event) => <ActivityWhoAndWhen event={event} renderPerson={renderPerson} atRowEnd />,
     },
   ];
 

@@ -397,9 +397,7 @@ test(
     await expect(namedPerson.locator(".oc-fact")).toHaveCount(2);
 
     const unnamedRow = rows.filter({ hasText: "Unknown member" });
-    const unnamedTarget = page.viewportSize()!.width >= 640
-      ? unnamedRow.getByRole("cell").last()
-      : unnamedRow.locator(".oc-person-text").filter({ hasText: "Unknown member" });
+    const unnamedTarget = unnamedRow.locator(".oc-person-text").filter({ hasText: "Unknown member" });
     await expect(unnamedTarget).toBeVisible();
     await expectOneLineWithoutLiteralSeparator(unnamedTarget, ["Unknown member", "Member", "You"]);
     await expect(unnamedTarget.locator(".oc-fact")).toHaveCount(2);
