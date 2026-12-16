@@ -1,3 +1,5 @@
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import type { Check, WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
@@ -139,14 +141,14 @@ export function decodeProwlerReportBytes(bytes: Uint8Array): DecodedProwlerRepor
     return {
       ok: false,
       reason: "empty",
-      message: "Selected file is empty. Choose an original UTF-8 Prowler JSON-OCSF report up to 256 KiB.",
+      message: translate("selectedFileIsEmptyChooseAnOriginalUTF"),
     };
   }
   if (bytes.byteLength > PROWLER_MAX_REPORT_BYTES) {
     return {
       ok: false,
       reason: "too_large",
-      message: `Selected file is ${bytes.byteLength.toLocaleString("en-US")} bytes, which exceeds the 256 KiB (262,144-byte) limit.`,
+      message: translate("selectedFileIs1BytesWhichExceedsThe", { value: formatCount(bytes.byteLength) }),
     };
   }
   try {
@@ -156,7 +158,7 @@ export function decodeProwlerReportBytes(bytes: Uint8Array): DecodedProwlerRepor
     return {
       ok: false,
       reason: "invalid_utf8",
-      message: "Selected file is not valid UTF-8. Export the original UTF-8 JSON-OCSF report from Prowler.",
+      message: translate("selectedFileIsNotValidUTF8Export"),
     };
   }
 }
@@ -166,14 +168,14 @@ export async function readProwlerReportFile(file: File): Promise<PreparedProwler
     return {
       ok: false,
       reason: "empty",
-      message: "Selected file is empty. Choose an original UTF-8 Prowler JSON-OCSF report up to 256 KiB.",
+      message: translate("selectedFileIsEmptyChooseAnOriginalUTF"),
     };
   }
   if (file.size > PROWLER_MAX_REPORT_BYTES) {
     return {
       ok: false,
       reason: "too_large",
-      message: `Selected file is ${file.size.toLocaleString("en-US")} bytes, which exceeds the 256 KiB (262,144-byte) limit.`,
+      message: translate("selectedFileIs1BytesWhichExceedsThe", { value: formatCount(file.size) }),
     };
   }
   let buffer: ArrayBuffer;
@@ -183,7 +185,7 @@ export async function readProwlerReportFile(file: File): Promise<PreparedProwler
     return {
       ok: false,
       reason: "read_failed",
-      message: "Could not read the selected file. Choose the file again.",
+      message: translate("couldNotReadTheSelectedFileChooseThe"),
     };
   }
   const decoded = decodeProwlerReportBytes(new Uint8Array(buffer));
@@ -957,13 +959,13 @@ export function mapProwlerAttachError(
       if (failure.code === "request_id_reused") {
         return {
           kind: "request_id_reused",
-          message: "This request ID conflicts with an earlier scanner attachment. Retry now to submit with a new request ID, or select a different file.",
+          message: translate("thisRequestIDConflictsWithAnEarlierScanner"),
         };
       }
       if (failure.code === "prowler_report_already_attached") {
         return {
           kind: "already_attached",
-          message: `This exact Prowler report file is already attached to control revision ${expectedRevision}.`,
+          message: translate("thisExactProwlerReportFileIsAlreadyAttached", { value: expectedRevision }),
         };
       }
     }
@@ -977,7 +979,7 @@ export function mapProwlerAttachError(
         kind: "rejected",
         code: failure.code ?? "payload_too_large",
         message:
-          "The JSON-encoded report request exceeds the server payload size limit. Export a smaller unmodified Prowler JSON-OCSF report.",
+          translate("theJSONEncodedReportRequestExceedsTheServer"),
       };
     }
 
@@ -987,51 +989,51 @@ export function mapProwlerAttachError(
           return {
             kind: "rejected",
             code: failure.code,
-            message: "The file could not be parsed as a valid Prowler JSON-OCSF report within the 256 KiB limit.",
+            message: translate("theFileCouldNotBeParsedAsA"),
           };
         case "unsupported_prowler_report":
           return {
             kind: "rejected",
             code: failure.code,
-            message: `Only Prowler ${PROWLER_SCANNER_VERSION_RANGE} AWS ${PROWLER_CHECK_ID} OCSF findings (class 2004, status New, PASS or FAIL) are supported.`,
+            message: translate("onlyProwler1AWS2OCSFFindingsClass", { value: PROWLER_SCANNER_VERSION_RANGE, second: PROWLER_CHECK_ID }),
           };
         case "prowler_finding_missing":
           return {
             kind: "rejected",
             code: failure.code,
-            message: "The report does not contain a finding and resource entry for this check.",
+            message: translate("theReportDoesNotContainAFindingAnd"),
           };
         case "prowler_report_ambiguous":
           return {
             kind: "rejected",
             code: failure.code,
-            message: "The report contains multiple findings or resources. Export a report with exactly one finding for this check.",
+            message: translate("theReportContainsMultipleFindingsOrResourcesExport"),
           };
         case "prowler_scope_mismatch":
           return {
             kind: "rejected",
             code: failure.code,
             message: configuredAccountId
-              ? `The report AWS account or resource ARN does not match configured account ${configuredAccountId}.`
-              : "The report AWS account or resource ARN does not match the configured import scope.",
+              ? translate("theReportAWSAccountOrResourceARNDoes", { value: configuredAccountId })
+              : translate("theReportAWSAccountOrResourceARNDoesText"),
           };
         case "prowler_finding_suppressed":
           return {
             kind: "rejected",
             code: failure.code,
-            message: "Suppressed Prowler findings cannot be attached as control evidence.",
+            message: translate("suppressedProwlerFindingsCannotBeAttachedAsControl"),
           };
         case "prowler_observation_in_future":
           return {
             kind: "rejected",
             code: failure.code,
-            message: "The report observation time is in the future and was rejected.",
+            message: translate("theReportObservationTimeIsInTheFuture"),
           };
         default:
           return {
             kind: "rejected",
             code: failure.code,
-            message: "The Prowler report was rejected. Verify that it is an unmodified JSON-OCSF export for the configured AWS account.",
+            message: translate("theProwlerReportWasRejectedVerifyThatIt"),
           };
       }
     }
@@ -1039,6 +1041,6 @@ export function mapProwlerAttachError(
 
   return {
     kind: "transient",
-    message: "Could not attach the Prowler report right now. Retry with the same file to keep this request idempotent.",
+    message: translate("couldNotAttachTheProwlerReportRightNow"),
   };
 }

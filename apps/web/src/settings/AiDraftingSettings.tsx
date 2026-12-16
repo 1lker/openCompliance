@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { ToggleCard } from "../ui/layout/SettingRow";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -121,8 +121,8 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
     <FormDrawer title="AI drafting" size="wide" isDirty={dirty} isSubmitting={busy} onClose={close}
       onSubmit={() => save.mutate()} submitLabel="Save changes" error={save.isError ? error : undefined}
       isSubmitDisabled={!dirty || !baseUrl.trim() || !model.trim()}>
-      <CheckboxInput label="Enable AI drafting" value={enabled} onChange={setEnabled} isDisabled={busy} />
-      <Text color="secondary">The model receives workspace details, templates, questions and matching records.</Text>
+      <ToggleCard title="Enable AI drafting" checked={enabled} onChange={setEnabled} disabled={busy}
+        description="The model receives workspace details, templates, questions and matching records." />
       <TextInput label="OpenAI-compatible base URL" value={baseUrl} onChange={setBaseUrl}
         placeholder="https://model.example/v1" isRequired isDisabled={busy} />
       <TextInput label="Model name" value={model} onChange={setModel} isRequired isDisabled={busy} />

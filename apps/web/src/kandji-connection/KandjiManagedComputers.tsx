@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -15,12 +17,12 @@ import {
 import { ActionLink } from "../ui/layout/ActionLink";
 
 function daysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function blueprintIdsText(blueprintIds: readonly string[]): string {
-  return blueprintIds.length === 0 ? "None" : blueprintIds.join(", ");
+  return blueprintIds.length === 0 ? connectorText("providers.common.none") : blueprintIds.join(", ");
 }
 
 function computerTitle(computer: KandjiFileVaultComputer): string {
@@ -43,12 +45,13 @@ function userEmailText(email: string | null): string | null {
 }
 
 function keyEscrowText(computer: KandjiFileVaultComputer): string {
-  if (computer.keyEscrowed === true) return computer.keyType ? `Escrowed (${computer.keyType})` : "Escrowed";
-  if (computer.keyEscrowed === false) return "Not escrowed";
-  return "Not reported";
+  if (computer.keyEscrowed === true) return computer.keyType ? connectorText("providers.kandji.escrowed2", { v0: computer.keyType }) : connectorText("providers.common.escrowed");
+  if (computer.keyEscrowed === false) return connectorText("providers.common.notEscrowed");
+  return connectorText("providers.common.notReported");
 }
 
 function ComputerCell({ computer }: { computer: KandjiFileVaultComputer }) {
+  const { t } = useTranslation("evidence-connectors");
   const subtitle = computerSubtitle(computer);
   return (
     <TightStack>
@@ -57,34 +60,38 @@ function ComputerCell({ computer }: { computer: KandjiFileVaultComputer }) {
         <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
       )}
       {subtitle?.kind === "missing_serial" && (
-        <Text type="supporting" color="secondary">Missing serial</Text>
+        <Text type="supporting" color="secondary">{t("providers.common.missingSerial")}</Text>
       )}
     </TightStack>
   );
 }
 
 function UserCell({ email }: { email: string | null }) {
+  const { t } = useTranslation("evidence-connectors");
   const value = userEmailText(email);
-  return value ? <BreakAtSeparators value={value} /> : <Text color="secondary">Not assigned</Text>;
+  return value ? <BreakAtSeparators value={value} /> : <Text color="secondary">{t("providers.common.notAssigned")}</Text>;
 }
 
 function OsCell({ computer }: { computer: KandjiFileVaultComputer }) {
+  const { t } = useTranslation("evidence-connectors");
   const version = computer.osVersion?.trim() || null;
-  if (!version) return <Text color="secondary">Not reported</Text>;
+  if (!version) return <Text color="secondary">{t("providers.common.notReported")}</Text>;
   return <Text>{version}</Text>;
 }
 
 function EscrowCell({ computer }: { computer: KandjiFileVaultComputer }) {
-  if (computer.keyEscrowed === null) return <Text color="secondary">Not reported</Text>;
+  const { t } = useTranslation("evidence-connectors");
+  if (computer.keyEscrowed === null) return <Text color="secondary">{t("providers.common.notReported")}</Text>;
   return <Text>{keyEscrowText(computer)}</Text>;
 }
 
 function FileVaultComputersTable({ computers }: { computers: readonly KandjiFileVaultComputer[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const userCell = (item: KandjiFileVaultComputer) => <UserCell email={item.userEmail} />;
   const osCell = (item: KandjiFileVaultComputer) => <OsCell computer={item} />;
   const escrowCell = (item: KandjiFileVaultComputer) => <EscrowCell computer={item} />;
   const checkinCell = (item: KandjiFileVaultComputer) => (
-    item.lastCheckin ? <DateText value={item.lastCheckin} withTime /> : <Text color="secondary">Never</Text>
+    item.lastCheckin ? <DateText value={item.lastCheckin} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>
   );
   const standingCell = (item: KandjiFileVaultComputer) => (
     <LifecycleText kind="kandji_filevault" state={item.standing} />
@@ -92,7 +99,7 @@ function FileVaultComputersTable({ computers }: { computers: readonly KandjiFile
 
   const narrowColumns: TableColumn<KandjiFileVaultComputer>[] = [{
     key: "deviceId",
-    header: "Computer",
+    header: t("providers.common.computer"),
     width: proportional(1),
     renderCell: (item) => {
       const subtitle = computerSubtitle(item);
@@ -106,12 +113,12 @@ function FileVaultComputersTable({ computers }: { computers: readonly KandjiFile
               subtitle?.kind === "machine"
                 ? <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
                 : subtitle?.kind === "missing_serial"
-                  ? "Missing serial"
+                  ? t("providers.common.missingSerial")
                   : null,
-              email ? <BreakAtSeparators value={email} /> : "Not assigned",
+              email ? <BreakAtSeparators value={email} /> : t("providers.common.notAssigned"),
               os,
               item.keyEscrowed !== null ? keyEscrowText(item) : null,
-              item.lastCheckin ? <>Checked in <DateText value={item.lastCheckin} withTime /></> : "Never checked in",
+              item.lastCheckin ? <>{t("providers.kandji.checkedIn")} <DateText value={item.lastCheckin} withTime /></> : t("providers.kandji.neverCheckedIn"),
             ]}
           />
           {standingCell(item)}
@@ -121,18 +128,18 @@ function FileVaultComputersTable({ computers }: { computers: readonly KandjiFile
   }];
 
   const columns: TableColumn<KandjiFileVaultComputer>[] = [
-    { key: "deviceId", header: "Computer", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
-    { key: "userEmail", header: "User", width: proportional(1.3, { minWidth: 0 }), renderCell: userCell },
-    { key: "osVersion", header: "OS", width: proportional(0.8, { minWidth: 0 }), renderCell: osCell },
-    { key: "keyEscrowed", header: "Recovery key", width: proportional(0.9, { minWidth: 0 }), renderCell: escrowCell },
-    { key: "lastCheckin", header: "Last check-in", width: proportional(1.1, { minWidth: 0 }), renderCell: checkinCell },
-    { key: "standing", header: "FileVault", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
+    { key: "deviceId", header: t("providers.common.computer"), width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
+    { key: "userEmail", header: t("providers.common.user"), width: proportional(1.3, { minWidth: 0 }), renderCell: userCell },
+    { key: "osVersion", header: t("providers.kandji.os"), width: proportional(0.8, { minWidth: 0 }), renderCell: osCell },
+    { key: "keyEscrowed", header: t("providers.common.recoveryKey"), width: proportional(0.9, { minWidth: 0 }), renderCell: escrowCell },
+    { key: "lastCheckin", header: t("providers.kandji.lastCheckIn"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkinCell },
+    { key: "standing", header: t("providers.common.filevault"), width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Kandji (Iru) FileVault computers"
+      aria-label={t("providers.kandji.kandjiIruFileVaultComputers")}
       data={computers}
       idKey="deviceId"
       columns={columns}
@@ -168,34 +175,35 @@ export default function KandjiManagedComputers({
   hasRun: boolean;
   disconnected: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const inScope = filevault?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
   const unreadable = filevault !== null
     && (filevault.coverage === "unknown" || (!hasCompleteCollection(filevault) && filevault.inScope === 0));
 
   return (
     <Region
-      title="Managed Macs"
-      description="Managed Macs outside excluded blueprints evaluated for FileVault disk encryption and recovery-key escrow. Check-in window and excluded blueprints come from FileVault Settings."
-      actions={<ActionLink href={testRecordHref(FILEVAULT_RULE_ID, "settings")} label="FileVault Settings" />}
+      title={t("providers.common.managedMacs")}
+      description={t("providers.kandji.managedMacsOutsideExcludedBlueprintsEvaluatedForFileVault")}
+      actions={<ActionLink href={testRecordHref(FILEVAULT_RULE_ID, "settings")} label={t("providers.common.filevaultSettings")} />}
     >
       {!hasRun && (
         <Text as="p" color="secondary">
           {disconnected
-            ? "No run yet. Reconnect Kandji (Iru) to read managed Macs."
-            : "No run yet. Choose Run now to read managed Macs from Kandji (Iru)."}
+            ? t("providers.kandji.noRunYetReconnectKandjiIruToRead")
+            : t("providers.kandji.noRunYetChooseRunNowToRead2")}
         </Text>
       )}
 
-      <Facts placement="page" aria-label="FileVault parameters">
-        <MetadataListItem label="Check-in age window">
+      <Facts placement="page" aria-label={t("providers.common.filevaultParameters")}>
+        <MetadataListItem label={t("providers.common.checkInAgeWindow")}>
           {daysText(parameters.maxDaysSinceLastCheckin)}
         </MetadataListItem>
-        <MetadataListItem label="Excluded blueprints">
+        <MetadataListItem label={t("providers.kandji.excludedBlueprints")}>
           {blueprintIdsText(parameters.excludedBlueprintIds)}
         </MetadataListItem>
         {filevault && !unreadable && (
-          <MetadataListItem label="Encrypted">
-            {`${filevault.encrypted} of ${filevault.inScope}`}
+          <MetadataListItem label={t("providers.common.encrypted")}>
+            {t("providers.common.of2", { v0: connectorCount(filevault.encrypted), v1: connectorCount(filevault.inScope) })}
           </MetadataListItem>
         )}
       </Facts>
@@ -203,12 +211,12 @@ export default function KandjiManagedComputers({
       {filevault && (
         unreadable ? (
           <Text as="p" color="secondary">
-            {filevault.reason.trim() || "Managed Macs could not be read in the latest run."}
+            {filevault.reason.trim() || t("providers.kandji.managedMacsCouldNotBeReadInThe")}
           </Text>
         ) : inScope.length > 0 ? (
           <FileVaultComputersTable computers={inScope} />
         ) : (
-          <Text as="p" color="secondary">No managed Macs in scope in the latest run.</Text>
+          <Text as="p" color="secondary">{t("providers.common.noManagedMacsInScopeInTheLatest")}</Text>
         )
       )}
     </Region>

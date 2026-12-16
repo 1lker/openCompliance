@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../../i18n/controlsFrameworks";
 import { COVERAGE_FORMS } from "./CoverageText";
 import { formOf, StatusMark } from "./StatusMark";
 
@@ -7,15 +9,16 @@ import { formOf, StatusMark } from "./StatusMark";
  * a Failed badge, and its coverage and freshness take the coverage and time forms.
  */
 export function ScannerVerdictText({ verdict }: { verdict: "pass" | "fail" }) {
+  const { t } = useTranslation("controls-frameworks");
   return verdict === "fail"
-    ? <StatusMark form="failure" label="Scanner reported: Fail" />
-    : <StatusMark form="done" label="Scanner reported: Pass" />;
+    ? <StatusMark form="failure" label={t("scannerReportedFail")} />
+    : <StatusMark form="done" label={t("scannerReportedPass")} />;
 }
 
 const SCANNER_COVERAGE = {
-  complete: { label: "Coverage: Complete", form: COVERAGE_FORMS.covered.form },
-  partial: { label: "Coverage: Partial", form: COVERAGE_FORMS.partial.form },
-  unknown: { label: "Coverage: Unknown", form: COVERAGE_FORMS.not_assessed.form },
+  complete: { get label() { return translate("coverageComplete"); }, form: COVERAGE_FORMS.covered.form },
+  partial: { get label() { return translate("coveragePartial"); }, form: COVERAGE_FORMS.partial.form },
+  unknown: { get label() { return translate("coverageUnknown"); }, form: COVERAGE_FORMS.not_assessed.form },
 } as const;
 
 export function ScannerCoverageText({ coverage }: { coverage: keyof typeof SCANNER_COVERAGE }) {
@@ -24,7 +27,8 @@ export function ScannerCoverageText({ coverage }: { coverage: keyof typeof SCANN
 }
 
 export function ImportFreshnessText({ freshness }: { freshness: "recent" | "stale" }) {
+  const { t } = useTranslation("controls-frameworks");
   return freshness === "stale"
-    ? <StatusMark form="attention" label="Freshness at import: Stale" />
-    : <StatusMark form="plain" icon="clock" label="Freshness at import: Recent" />;
+    ? <StatusMark form="attention" label={t("freshnessAtImportStale")} />
+    : <StatusMark form="plain" icon="clock" label={t("freshnessAtImportRecent")} />;
 }

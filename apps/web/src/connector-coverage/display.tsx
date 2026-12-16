@@ -1,3 +1,4 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -36,16 +37,16 @@ type ConnectorState = {
 };
 
 export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = {
-  not_set_up: { health: "not_configured", notCounted: "Not connected, so none of its tests has run yet." },
+  not_set_up: { health: "not_configured", get notCounted() { return connectorText("connectors.notConnectedYet"); } },
   never_run: {
-    health: "configured", detail: "No complete run yet",
-    notRun: "Connected, and none of its tests has completed a run yet.",
+    health: "configured", get detail() { return connectorText("connectors.noCompleteRunYet"); },
+    get notRun() { return connectorText("connectors.connectedNoRuns"); },
   },
   healthy: { health: "verified" },
-  degraded: { health: "degraded", detail: "Rate limited or partly read" },
+  degraded: { health: "degraded", get detail() { return connectorText("connectors.rateLimitedOrPartlyRead"); } },
   failing: {
-    health: "failing", detail: "Access refused or unreachable",
-    notCounted: "Needs attention, so its earlier runs are not counted.",
+    health: "failing", get detail() { return connectorText("connectors.accessRefusedOrUnreachable"); },
+    get notCounted() { return connectorText("connectors.needsAttentionSoItsEarlierRunsAre"); },
   },
 };
 
@@ -94,7 +95,7 @@ export function openedConnectorFromSearch(search: string): string | undefined {
 
 /** `3 of 94`: a count with the total it is part of. */
 export function countOf(count: number, total: number) {
-  return `${count} of ${total}`;
+  return connectorText("connectors.of", { countText: connectorCount(count), total: connectorCount(total) });
 }
 
 /**
@@ -105,23 +106,23 @@ export function countOf(count: number, total: number) {
 export function notCountedReason(connector: CoverageConnector, test: CoverageTest) {
   if (test.covers) return undefined;
   if (connector.provider === "people_joins" && connector.state === "not_set_up") {
-    return "No HR roster or import records recorded yet, so none of its tests has run.";
+    return connectorText("connectors.noImports");
   }
   const state = CONNECTOR_STATES[connector.state];
   if (state.notCounted) return state.notCounted;
   if (test.unreadScopes.length > 0) {
-    return "Its latest run did not read its whole scope.";
+    return connectorText("connectors.itsLatestRunDidNotReadIts");
   }
   const reason = partialReadReason(test.partialRunReason, test.partialReasons);
   if (reason) {
-    return `Its latest run did not read its whole scope: ${reason}`;
+    return connectorText("connectors.itsLatestRunDidNotReadItsDetail", { reason: reason });
   }
   if (test.lastCompleteRunAt) {
     const offReason = featureOffReason(test.ruleId);
     if (offReason) return `${offReason}.`;
-    return "Its latest run did not read its whole scope.";
+    return connectorText("connectors.itsLatestRunDidNotReadIts");
   }
-  return state.notRun ?? "This test has not completed a run yet.";
+  return state.notRun ?? connectorText("connectors.thisTestHasNotCompletedARun");
 }
 
 function isMachineScopeName(kind: CoverageScopeKind) {
@@ -130,9 +131,9 @@ function isMachineScopeName(kind: CoverageScopeKind) {
 
 /** Why one configured scope did not read whole, in the product's words. */
 export function unreadScopeReason(scope: CoverageUnreadScope): string {
-  if (!scope.hasRun) return "Not run yet";
+  if (!scope.hasRun) return connectorText("connectors.notRunYet");
   const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings, scope.overlappingSettings);
-  return reason ?? "Coverage incomplete";
+  return reason ?? connectorText("connectors.coverageIncomplete");
 }
 
 /** Configured scopes a test did not read whole, each named beside its reason. */

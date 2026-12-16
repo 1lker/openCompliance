@@ -1,3 +1,4 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import type { HerokuParameters, HerokuPlan, HerokuRunFailure } from "./transport";
 
@@ -8,53 +9,49 @@ export type HerokuTestSpec = {
 
 /** All 28 shipped read-only Heroku compliance tests, in catalog order. */
 export const HEROKU_TESTS: readonly HerokuTestSpec[] = [
-  { ruleId: "heroku-admins-mfa-or-sso", title: "Every Heroku Team admin and Enterprise Account manager uses MFA or SSO" },
-  { ruleId: "heroku-all-members-mfa-or-sso", title: "Every Heroku Team and Enterprise Account member uses MFA or SSO" },
-  { ruleId: "heroku-leavers-removed", title: "People who left are removed from Heroku teams, enterprise accounts, apps, and invitations" },
-  { ruleId: "heroku-admin-count-bounded", title: "Heroku Team admins and Enterprise Account managers stay within operator bounds" },
-  { ruleId: "heroku-team-default-role-least-privilege", title: "Heroku Teams do not assign the admin role by default" },
-  { ruleId: "heroku-app-collaborators-authorized", title: "External app collaborators on Heroku apps are explicitly approved" },
-  { ruleId: "heroku-sso-configured", title: "SAML 2.0 Single Sign-On is configured for Heroku Teams or the Enterprise Account" },
-  { ruleId: "heroku-members-sso-federated", title: "Non-exempt members of SSO-enabled Heroku Teams and Enterprise Accounts use SSO" },
-  { ruleId: "heroku-enterprise-audit-trail-active", title: "Heroku Enterprise Audit Trail is active and recording events and monthly archives" },
-  { ruleId: "heroku-enterprise-audit-archives-retained", title: "Heroku Enterprise Audit Trail monthly archives exist across the required retention period" },
-  { ruleId: "heroku-enterprise-email-domains-restricted", title: "Heroku Enterprise Account restricts member email domains to organisation-owned domains" },
-  { ruleId: "heroku-team-apps-locked", title: "Production Heroku Team apps are locked to require explicit per-app permissions" },
-  { ruleId: "heroku-stale-team-invitations", title: "No pending Heroku Team invitation remains open past the allowed age" },
-  { ruleId: "heroku-connector-account-oauth-tokens-scoped-and-rotated", title: "Heroku connector account's own OAuth authorizations are least-privilege and rotated" },
-  { ruleId: "heroku-connector-account-no-stale-ssh-keys", title: "Heroku connector account holds no unapproved or stale SSH keys" },
-  { ruleId: "heroku-private-space-inbound-ruleset-restricted", title: "Private Spaces do not allow unrestricted inbound traffic from the entire internet" },
-  { ruleId: "heroku-production-apps-in-private-space", title: "Production apps run in isolated Private Spaces rather than the Common Runtime" },
-  { ruleId: "heroku-internal-apps-use-internal-routing", title: "Designated internal apps in Cedar Private Spaces use Internal Routing" },
-  { ruleId: "heroku-private-space-data-addons-isolated", title: "Data add-ons on Private Space apps use Private-tier or Shield-tier isolated plans" },
-  { ruleId: "heroku-custom-domains-tls-active", title: "Every custom domain on in-scope Heroku apps has active TLS coverage" },
-  { ruleId: "heroku-sni-certificates-valid-and-not-expiring", title: "All SNI TLS certificates are CA-signed, not self-signed, and not expiring soon" },
-  { ruleId: "heroku-private-space-tls-cipher-suite-modern", title: "Cedar Private Space apps enable the modern TLS cipher suite feature (spaces-tls-modern)" },
-  { ruleId: "heroku-postgres-production-tier-rollback-capable", title: "Production Heroku Postgres databases run on Standard tier or higher for Rollback" },
-  { ruleId: "heroku-postgres-high-availability-tier", title: "Production Heroku Postgres databases run on an HA-eligible Classic plan tier" },
-  { ruleId: "heroku-kvs-persistence-and-ha-tier", title: "Production Heroku Key-Value Store instances use persistent, High Availability plans" },
-  { ruleId: "heroku-apps-supported-stack", title: "Active Heroku apps run on a supported, non-deprecated operating system stack" },
-  { ruleId: "heroku-apps-log-drains-configured-and-encrypted", title: "Production Heroku apps forward logs over encrypted, certificate-verified drains" },
-  { ruleId: "heroku-team-addon-controls-enforced", title: "Heroku Team Add-on Controls allowlisting is enabled and active add-ons match" },
+  { ruleId: "heroku-admins-mfa-or-sso", get title() { return connectorText("providers.heroku.everyHerokuTeamAdminAndEnterpriseAccountManager"); } },
+  { ruleId: "heroku-all-members-mfa-or-sso", get title() { return connectorText("providers.heroku.everyHerokuTeamAndEnterpriseAccountMemberUses"); } },
+  { ruleId: "heroku-leavers-removed", get title() { return connectorText("providers.heroku.peopleWhoLeftAreRemovedFromHerokuTeams"); } },
+  { ruleId: "heroku-admin-count-bounded", get title() { return connectorText("providers.heroku.herokuTeamAdminsAndEnterpriseAccountManagersStay"); } },
+  { ruleId: "heroku-team-default-role-least-privilege", get title() { return connectorText("providers.heroku.herokuTeamsDoNotAssignTheAdminRole"); } },
+  { ruleId: "heroku-app-collaborators-authorized", get title() { return connectorText("providers.heroku.externalAppCollaboratorsOnHerokuAppsAreExplicitly"); } },
+  { ruleId: "heroku-sso-configured", get title() { return connectorText("providers.heroku.saml20SingleSignOnIsConfigured"); } },
+  { ruleId: "heroku-members-sso-federated", get title() { return connectorText("providers.heroku.nonExemptMembersOfSSOEnabledHerokuTeams"); } },
+  { ruleId: "heroku-enterprise-audit-trail-active", get title() { return connectorText("providers.heroku.herokuEnterpriseAuditTrailIsActiveAndRecording"); } },
+  { ruleId: "heroku-enterprise-audit-archives-retained", get title() { return connectorText("providers.heroku.herokuEnterpriseAuditTrailMonthlyArchivesExistAcross"); } },
+  { ruleId: "heroku-enterprise-email-domains-restricted", get title() { return connectorText("providers.heroku.herokuEnterpriseAccountRestrictsMemberEmailDomainsTo"); } },
+  { ruleId: "heroku-team-apps-locked", get title() { return connectorText("providers.heroku.productionHerokuTeamAppsAreLockedToRequire"); } },
+  { ruleId: "heroku-stale-team-invitations", get title() { return connectorText("providers.heroku.noPendingHerokuTeamInvitationRemainsOpenPast"); } },
+  { ruleId: "heroku-connector-account-oauth-tokens-scoped-and-rotated", get title() { return connectorText("providers.heroku.herokuConnectorAccountSOwnOAuthAuthorizationsAre"); } },
+  { ruleId: "heroku-connector-account-no-stale-ssh-keys", get title() { return connectorText("providers.heroku.herokuConnectorAccountHoldsNoUnapprovedOrStale"); } },
+  { ruleId: "heroku-private-space-inbound-ruleset-restricted", get title() { return connectorText("providers.heroku.privateSpacesDoNotAllowUnrestrictedInboundTraffic"); } },
+  { ruleId: "heroku-production-apps-in-private-space", get title() { return connectorText("providers.heroku.productionAppsRunInIsolatedPrivateSpacesRather"); } },
+  { ruleId: "heroku-internal-apps-use-internal-routing", get title() { return connectorText("providers.heroku.designatedInternalAppsInCedarPrivateSpacesUse"); } },
+  { ruleId: "heroku-private-space-data-addons-isolated", get title() { return connectorText("providers.heroku.dataAddOnsOnPrivateSpaceAppsUse"); } },
+  { ruleId: "heroku-custom-domains-tls-active", get title() { return connectorText("providers.heroku.everyCustomDomainOnInScopeHerokuApps"); } },
+  { ruleId: "heroku-sni-certificates-valid-and-not-expiring", get title() { return connectorText("providers.heroku.allSNITLSCertificatesAreCASignedNot"); } },
+  { ruleId: "heroku-private-space-tls-cipher-suite-modern", get title() { return connectorText("providers.heroku.cedarPrivateSpaceAppsEnableTheModernTLS"); } },
+  { ruleId: "heroku-postgres-production-tier-rollback-capable", get title() { return connectorText("providers.heroku.productionHerokuPostgresDatabasesRunOnStandardTier"); } },
+  { ruleId: "heroku-postgres-high-availability-tier", get title() { return connectorText("providers.heroku.productionHerokuPostgresDatabasesRunOnAnHA"); } },
+  { ruleId: "heroku-kvs-persistence-and-ha-tier", get title() { return connectorText("providers.heroku.productionHerokuKeyValueStoreInstancesUsePersistent"); } },
+  { ruleId: "heroku-apps-supported-stack", get title() { return connectorText("providers.heroku.activeHerokuAppsRunOnASupportedNon"); } },
+  { ruleId: "heroku-apps-log-drains-configured-and-encrypted", get title() { return connectorText("providers.heroku.productionHerokuAppsForwardLogsOverEncryptedCertificate"); } },
+  { ruleId: "heroku-team-addon-controls-enforced", get title() { return connectorText("providers.heroku.herokuTeamAddOnControlsAllowlistingIsEnabled"); } },
 ];
 
-export const HEROKU_TEST_TITLES: ReadonlyMap<string, string> = new Map(
-  HEROKU_TESTS.map((spec) => [spec.ruleId, spec.title]),
-);
-
 export const PLAN_LABELS: Record<HerokuPlan, string> = {
-  personal: "Personal",
-  teams: "Teams",
-  enterprise: "Enterprise",
-  unknown: "Not detected",
+  get personal() { return connectorText("providers.common.personal"); },
+  get teams() { return connectorText("providers.common.teams"); },
+  get enterprise() { return connectorText("providers.common.enterprise"); },
+  get unknown() { return connectorText("providers.heroku.notDetected"); },
 };
 
 export type SelectableHerokuPlan = Exclude<HerokuPlan, "unknown">;
 
 export const SELECTABLE_PLAN_OPTIONS: { value: SelectableHerokuPlan; label: string }[] = [
-  { value: "personal", label: "Personal" },
-  { value: "teams", label: "Teams" },
-  { value: "enterprise", label: "Enterprise" },
+  { value: "personal", get label() { return connectorText("providers.common.personal"); } },
+  { value: "teams", get label() { return connectorText("providers.common.teams"); } },
+  { value: "enterprise", get label() { return connectorText("providers.common.enterprise"); } },
 ];
 
 export function isSelectablePlan(value: string | null): value is SelectableHerokuPlan {
@@ -66,20 +63,20 @@ export type NoticeMessage = { title: string; description: string };
 /** Why a collection run stopped before reading Heroku, without exposing raw API error codes. */
 export const RUN_FAILURE_MESSAGES: Record<HerokuRunFailure, NoticeMessage> = {
   token_unreadable: {
-    title: "The Heroku OAuth token could not be read",
-    description: "Nothing was read. Check the server token file and encryption key, reconnect Heroku, then run again.",
+    get title() { return connectorText("providers.heroku.theHerokuOAuthTokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.heroku.nothingWasReadCheckTheServerTokenFile"); },
   },
   token_refused: {
-    title: "Heroku refused the OAuth token",
-    description: "Nothing was read. The token may have been revoked or expired: update the server token file and reconnect Heroku.",
+    get title() { return connectorText("providers.heroku.herokuRefusedTheOAuthToken"); },
+    get description() { return connectorText("providers.heroku.nothingWasReadTheTokenMayHaveBeen"); },
   },
   no_scope: {
-    title: "The Heroku token lacks required read-only scopes",
-    description: "Nothing was read. Mint a Heroku OAuth token with the identity and read scopes, update the server token file, and reconnect.",
+    get title() { return connectorText("providers.heroku.theHerokuTokenLacksRequiredReadOnlyScopes"); },
+    get description() { return connectorText("providers.heroku.nothingWasReadMintAHerokuOAuthToken"); },
   },
   unavailable: {
-    title: "Heroku could not be reached",
-    description: "Nothing was read. Check outbound HTTPS access to Heroku, then run again.",
+    get title() { return connectorText("providers.heroku.herokuCouldNotBeReached"); },
+    get description() { return connectorText("providers.heroku.nothingWasReadCheckOutboundHTTPSAccessTo"); },
   },
 };
 
@@ -98,25 +95,25 @@ function statusOf(error: unknown): number | undefined {
 export function parameterValidationMessage(code: string | undefined): string | null {
   switch (code) {
     case "invalid_schedule_interval":
-      return "Enter a whole number of hours from 1 to 168.";
+      return connectorText("providers.common.enterAWholeNumberOfHoursFrom1");
     case "invalid_min_ipv4_prefix_length":
-      return "Minimum IPv4 prefix length must be between 0 and 32.";
+      return connectorText("providers.heroku.minimumIPv4PrefixLengthMustBeBetween0");
     case "invalid_min_archive_months":
-      return "Minimum archive retention months is out of range.";
+      return connectorText("providers.heroku.minimumArchiveRetentionMonthsIsOutOfRange");
     case "invalid_leaver_grace_days":
-      return "Leaver grace days is out of range.";
+      return connectorText("providers.heroku.leaverGraceDaysIsOutOfRange");
     case "invalid_max_pending_invitation_days":
-      return "Maximum pending invitation days is out of range.";
+      return connectorText("providers.heroku.maximumPendingInvitationDaysIsOutOfRange");
     case "invalid_max_token_age_days":
-      return "Maximum token age days is out of range.";
+      return connectorText("providers.heroku.maximumTokenAgeDaysIsOutOfRange");
     case "invalid_max_ssh_key_age_days":
-      return "Maximum SSH key age days is out of range.";
+      return connectorText("providers.heroku.maximumSSHKeyAgeDaysIsOutOf");
     case "invalid_min_cert_days_remaining":
-      return "Minimum certificate days remaining is out of range.";
+      return connectorText("providers.heroku.minimumCertificateDaysRemainingIsOutOfRange");
     case "invalid_team_admin_bounds":
-      return "Minimum team admins cannot exceed maximum team admins.";
+      return connectorText("providers.heroku.minimumTeamAdminsCannotExceedMaximumTeamAdmins");
     case "invalid_enterprise_manager_bounds":
-      return "Minimum enterprise managers cannot exceed maximum enterprise managers.";
+      return connectorText("providers.heroku.minimumEnterpriseManagersCannotExceedMaximumEnterpriseManagers");
     default:
       return null;
   }
@@ -128,22 +125,22 @@ export function connectErrorMessage(error: unknown): string {
   if (paramError) return paramError;
   switch (code) {
     case "heroku_token_unreadable":
-      return "The server's Heroku OAuth token file could not be read or held no usable token. Check Workspace settings and try again.";
+      return connectorText("providers.heroku.theServerSHerokuOAuthTokenFileCould");
     case "heroku_token_refused":
-      return "Heroku refused the OAuth token from the server token file. Confirm the token is active and try again.";
+      return connectorText("providers.heroku.herokuRefusedTheOAuthTokenFromTheServer");
     case "heroku_scope_missing":
-      return "The Heroku OAuth token is missing the required identity or read scope. Mint a read-only token and try again.";
+      return connectorText("providers.heroku.theHerokuOAuthTokenIsMissingTheRequired");
     case "heroku_unavailable":
-      return "Heroku could not be reached. Check outbound HTTPS access to Heroku and try again.";
+      return connectorText("providers.heroku.herokuCouldNotBeReachedCheckOutboundHTTPS");
     case "heroku_seal_unavailable":
-      return "The Heroku token could not be sealed on the server. Check the server encryption key and try again.";
+      return connectorText("providers.heroku.theHerokuTokenCouldNotBeSealedOn");
     case "collection_paused":
-      return "Collection is paused until an administrator confirms this restored installation.";
+      return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis");
     default:
       if (statusOf(error) === 404) {
-        return "Heroku is not configured for this workspace on the server. Open Workspace settings to review settings.";
+        return connectorText("providers.heroku.herokuIsNotConfiguredForThisWorkspaceOn");
       }
-      return "Heroku could not be connected. Try again.";
+      return connectorText("providers.heroku.herokuCouldNotBeConnectedTryAgain");
   }
 }
 
@@ -152,44 +149,44 @@ export function verifyFailureNotice(error: unknown): NoticeMessage {
   switch (code) {
     case "connector_disconnected":
       return {
-        title: "Heroku is disconnected",
-        description: "Connect Heroku to seal a fresh token before verifying the connection.",
+        title: connectorText("providers.heroku.herokuIsDisconnected"),
+        description: connectorText("providers.heroku.connectHerokuToSealAFreshTokenBefore"),
       };
     case "collection_paused":
       return {
-        title: "Collection is paused",
-        description: "An administrator must confirm this restored installation before verifying connections.",
+        title: connectorText("providers.common.collectionIsPaused"),
+        description: connectorText("providers.common.anAdministratorMustConfirmThisRestoredInstallationBefore"),
       };
     case "heroku_token_unreadable":
       return {
-        title: "The sealed Heroku token could not be opened",
-        description: "Reconnect Heroku so the server seals the current token file again.",
+        title: connectorText("providers.heroku.theSealedHerokuTokenCouldNotBeOpened"),
+        description: connectorText("providers.heroku.reconnectHerokuSoTheServerSealsTheCurrent"),
       };
     case "heroku_token_refused":
       return {
-        title: "Heroku refused the stored OAuth token",
-        description: "The token may have been revoked or expired. Update the server token file and reconnect Heroku.",
+        title: connectorText("providers.heroku.herokuRefusedTheStoredOAuthToken"),
+        description: connectorText("providers.heroku.theTokenMayHaveBeenRevokedOrExpired"),
       };
     case "heroku_scope_missing":
       return {
-        title: "The Heroku token is missing a required read-only scope",
-        description: "Mint a token with identity and read scopes, update the server token file, and reconnect Heroku.",
+        title: connectorText("providers.heroku.theHerokuTokenIsMissingARequiredRead"),
+        description: connectorText("providers.heroku.mintATokenWithIdentityAndReadScopes"),
       };
     case "heroku_unavailable":
       return {
-        title: "Heroku could not be reached",
-        description: "Check outbound HTTPS access to Heroku, then verify again.",
+        title: connectorText("providers.heroku.herokuCouldNotBeReached"),
+        description: connectorText("providers.heroku.checkOutboundHTTPSAccessToHerokuThenVerify"),
       };
     default:
       if (statusOf(error) === 404) {
         return {
-          title: "No Heroku connection is saved",
-          description: "Connect Heroku first, then verify the connection.",
+          title: connectorText("providers.heroku.noHerokuConnectionIsSaved"),
+          description: connectorText("providers.heroku.connectHerokuFirstThenVerifyTheConnection"),
         };
       }
       return {
-        title: "The Heroku connection could not be verified",
-        description: "Try again. Open Workspace settings to inspect server settings.",
+        title: connectorText("providers.heroku.theHerokuConnectionCouldNotBeVerified"),
+        description: connectorText("providers.heroku.tryAgainOpenWorkspaceSettingsToInspectServer"),
       };
   }
 }
@@ -198,24 +195,24 @@ export function runErrorMessage(error: unknown): { message: string; retryable: b
   const code = errorCodeOf(error);
   switch (code) {
     case "heroku_run_in_progress":
-      return { message: "A Heroku run is already in progress.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.heroku.aHerokuRunIsAlreadyInProgress"), retryable: false, shouldRefresh: true };
     case "connector_disconnected":
-      return { message: "Heroku is disconnected.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.heroku.herokuIsDisconnected2"), retryable: false, shouldRefresh: true };
     case "collection_paused":
       return {
-        message: "Collection is paused until an administrator confirms this restored installation.",
+        message: connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"),
         retryable: false,
         shouldRefresh: true,
       };
     case "heroku_connection_changed":
-      return { message: "The Heroku connection changed during the run. Try running again.", retryable: true, shouldRefresh: true };
+      return { message: connectorText("providers.heroku.theHerokuConnectionChangedDuringTheRunTry"), retryable: true, shouldRefresh: true };
     case "heroku_run_superseded":
-      return { message: "Another Heroku run finished first.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.heroku.anotherHerokuRunFinishedFirst"), retryable: false, shouldRefresh: true };
     default:
       if (statusOf(error) === 404) {
-        return { message: "No Heroku connection is saved.", retryable: false, shouldRefresh: true };
+        return { message: connectorText("providers.heroku.noHerokuConnectionIsSaved2"), retryable: false, shouldRefresh: true };
       }
-      return { message: "The Heroku tests could not run.", retryable: true, shouldRefresh: false };
+      return { message: connectorText("providers.heroku.theHerokuTestsCouldNotRun"), retryable: true, shouldRefresh: false };
   }
 }
 
@@ -224,12 +221,12 @@ export function scheduleErrorMessage(error: unknown): { message: string; shouldR
   const paramError = parameterValidationMessage(code);
   if (paramError) return { message: paramError, shouldRefresh: false };
   if (code === "connector_disconnected") {
-    return { message: "Heroku is disconnected. Connect Heroku before enabling scheduled runs.", shouldRefresh: true };
+    return { message: connectorText("providers.heroku.herokuIsDisconnectedConnectHerokuBeforeEnablingScheduled"), shouldRefresh: true };
   }
   if (statusOf(error) === 404) {
-    return { message: "No Heroku connection is saved.", shouldRefresh: true };
+    return { message: connectorText("providers.heroku.noHerokuConnectionIsSaved2"), shouldRefresh: true };
   }
-  return { message: "The Heroku schedule could not be saved. Try again.", shouldRefresh: false };
+  return { message: connectorText("providers.heroku.theHerokuScheduleCouldNotBeSavedTry"), shouldRefresh: false };
 }
 
 export function parametersErrorMessage(error: unknown): { message: string; shouldRefresh: boolean } {
@@ -237,19 +234,19 @@ export function parametersErrorMessage(error: unknown): { message: string; shoul
   const paramError = parameterValidationMessage(code);
   if (paramError) return { message: paramError, shouldRefresh: false };
   if (code === "connector_disconnected") {
-    return { message: "Heroku is disconnected. Connect Heroku before updating rule parameters.", shouldRefresh: true };
+    return { message: connectorText("providers.heroku.herokuIsDisconnectedConnectHerokuBeforeUpdatingRule"), shouldRefresh: true };
   }
   if (statusOf(error) === 404) {
-    return { message: "No Heroku connection is saved.", shouldRefresh: true };
+    return { message: connectorText("providers.heroku.noHerokuConnectionIsSaved2"), shouldRefresh: true };
   }
-  return { message: "The Heroku rule parameters could not be saved. Try again.", shouldRefresh: false };
+  return { message: connectorText("providers.heroku.theHerokuRuleParametersCouldNotBeSaved"), shouldRefresh: false };
 }
 
 export function disconnectErrorMessage(error: unknown): { message: string; shouldRefresh: boolean } {
   if (statusOf(error) === 404) {
-    return { message: "Heroku is already disconnected.", shouldRefresh: true };
+    return { message: connectorText("providers.heroku.herokuIsAlreadyDisconnected"), shouldRefresh: true };
   }
-  return { message: "Heroku could not be disconnected. Try again.", shouldRefresh: false };
+  return { message: connectorText("providers.heroku.herokuCouldNotBeDisconnectedTryAgain"), shouldRefresh: false };
 }
 
 export type ParameterSummaryRow = {
@@ -259,11 +256,11 @@ export type ParameterSummaryRow = {
 };
 
 function formatDays(value: number): string {
-  return value === 1 ? "1 day" : `${value} days`;
+  return connectorText("providers.common.days2", { count: value, amount: connectorCount(value) });
 }
 
 function formatMonths(value: number): string {
-  return value === 1 ? "1 month" : `${value} months`;
+  return connectorText("providers.heroku.months", { count: value, amount: connectorCount(value) });
 }
 
 function formatList(values: readonly string[] | null | undefined): string | null {
@@ -282,41 +279,41 @@ export function configuredParameterRows(params: HerokuParameters): ParameterSumm
     if (value !== null && value !== undefined) rows.push({ key, label, value: format(value) });
   };
   const addBool = (key: string, label: string, value: boolean | null | undefined) => {
-    if (value !== null && value !== undefined) rows.push({ key, label, value: value ? "Required" : "Not required" });
+    if (value !== null && value !== undefined) rows.push({ key, label, value: value ? connectorText("providers.heroku.required") : connectorText("providers.common.notRequired") });
   };
 
-  addList("productionApps", "Production apps", params.productionApps);
-  addList("internalApps", "Internal apps", params.internalApps);
-  addList("allowedEmailDomains", "Allowed email domains", params.allowedEmailDomains);
-  addList("approvedCollaboratorEmails", "Approved collaborator emails", params.approvedCollaboratorEmails);
-  addList("allowedCollaboratorDomains", "Allowed collaborator domains", params.allowedCollaboratorDomains);
-  addList("approvedNonFederatedAccounts", "Approved non-federated accounts", params.approvedNonFederatedAccounts);
-  addList("approvedExternalMembers", "Approved external members", params.approvedExternalMembers);
-  addList("allowedDefaultRoles", "Allowed default team roles", params.allowedDefaultRoles);
-  addList("approvedKeyFingerprints", "Approved SSH key fingerprints", params.approvedKeyFingerprints);
-  addList("publicFacingSpaces", "Public-facing Private Spaces", params.publicFacingSpaces);
-  addList("exemptAddons", "Exempt data add-ons", params.exemptAddons);
-  addList("ephemeralCacheAddons", "Ephemeral cache add-ons", params.ephemeralCacheAddons);
-  addList("externalTlsDomains", "External TLS domains", params.externalTlsDomains);
+  addList("productionApps", connectorText("providers.heroku.productionApps"), params.productionApps);
+  addList("internalApps", connectorText("providers.heroku.internalApps"), params.internalApps);
+  addList("allowedEmailDomains", connectorText("providers.heroku.allowedEmailDomains"), params.allowedEmailDomains);
+  addList("approvedCollaboratorEmails", connectorText("providers.heroku.approvedCollaboratorEmails"), params.approvedCollaboratorEmails);
+  addList("allowedCollaboratorDomains", connectorText("providers.heroku.allowedCollaboratorDomains"), params.allowedCollaboratorDomains);
+  addList("approvedNonFederatedAccounts", connectorText("providers.heroku.approvedNonFederatedAccounts"), params.approvedNonFederatedAccounts);
+  addList("approvedExternalMembers", connectorText("providers.heroku.approvedExternalMembers"), params.approvedExternalMembers);
+  addList("allowedDefaultRoles", connectorText("providers.heroku.allowedDefaultTeamRoles"), params.allowedDefaultRoles);
+  addList("approvedKeyFingerprints", connectorText("providers.heroku.approvedSSHKeyFingerprints"), params.approvedKeyFingerprints);
+  addList("publicFacingSpaces", connectorText("providers.heroku.publicFacingPrivateSpaces"), params.publicFacingSpaces);
+  addList("exemptAddons", connectorText("providers.heroku.exemptDataAddOns"), params.exemptAddons);
+  addList("ephemeralCacheAddons", connectorText("providers.heroku.ephemeralCacheAddOns"), params.ephemeralCacheAddons);
+  addList("externalTlsDomains", connectorText("providers.heroku.externalTLSDomains"), params.externalTlsDomains);
 
-  addNumber("leaverGraceDays", "Leaver grace window", params.leaverGraceDays, formatDays);
-  addNumber("minTeamAdmins", "Minimum team admins", params.minTeamAdmins);
-  addNumber("maxTeamAdmins", "Maximum team admins", params.maxTeamAdmins);
-  addNumber("minEnterpriseManagers", "Minimum enterprise managers", params.minEnterpriseManagers);
-  addNumber("maxEnterpriseManagers", "Maximum enterprise managers", params.maxEnterpriseManagers);
-  addNumber("maxPendingInvitationDays", "Maximum pending invitation age", params.maxPendingInvitationDays, formatDays);
-  addNumber("maxTokenAgeDays", "Maximum OAuth token age", params.maxTokenAgeDays, formatDays);
-  addNumber("maxSshKeyAgeDays", "Maximum SSH key age", params.maxSshKeyAgeDays, formatDays);
-  addNumber("minArchiveMonths", "Minimum Audit Trail archive retention", params.minArchiveMonths, formatMonths);
-  addNumber("minCertDaysRemaining", "Minimum SNI certificate days remaining", params.minCertDaysRemaining, formatDays);
-  addNumber("minIpv4PrefixLength", "Minimum IPv4 CIDR prefix length", params.minIpv4PrefixLength, (n) => `/${n}`);
+  addNumber("leaverGraceDays", connectorText("providers.heroku.leaverGraceWindow"), params.leaverGraceDays, formatDays);
+  addNumber("minTeamAdmins", connectorText("providers.heroku.minimumTeamAdmins"), params.minTeamAdmins);
+  addNumber("maxTeamAdmins", connectorText("providers.heroku.maximumTeamAdmins"), params.maxTeamAdmins);
+  addNumber("minEnterpriseManagers", connectorText("providers.heroku.minimumEnterpriseManagers"), params.minEnterpriseManagers);
+  addNumber("maxEnterpriseManagers", connectorText("providers.heroku.maximumEnterpriseManagers"), params.maxEnterpriseManagers);
+  addNumber("maxPendingInvitationDays", connectorText("providers.heroku.maximumPendingInvitationAge"), params.maxPendingInvitationDays, formatDays);
+  addNumber("maxTokenAgeDays", connectorText("providers.heroku.maximumOAuthTokenAge"), params.maxTokenAgeDays, formatDays);
+  addNumber("maxSshKeyAgeDays", connectorText("providers.heroku.maximumSSHKeyAge"), params.maxSshKeyAgeDays, formatDays);
+  addNumber("minArchiveMonths", connectorText("providers.heroku.minimumAuditTrailArchiveRetention"), params.minArchiveMonths, formatMonths);
+  addNumber("minCertDaysRemaining", connectorText("providers.heroku.minimumSNICertificateDaysRemaining"), params.minCertDaysRemaining, formatDays);
+  addNumber("minIpv4PrefixLength", connectorText("providers.heroku.minimumIPv4CIDRPrefixLength"), params.minIpv4PrefixLength, (n) => `/${n}`);
 
-  addBool("requireTokenExpiry", "Require OAuth token expiry", params.requireTokenExpiry);
-  addBool("requireShieldSpace", "Require Shield Private Space", params.requireShieldSpace);
-  addBool("requireShieldDataPlans", "Require Shield data plans", params.requireShieldDataPlans);
-  addBool("requireProductionHa", "Require production Postgres HA", params.requireProductionHa);
-  addBool("failOnDeprecatedStack", "Fail on deprecated stacks", params.failOnDeprecatedStack);
-  addBool("failOnAllowlistExceptions", "Fail on add-on allowlist exceptions", params.failOnAllowlistExceptions);
+  addBool("requireTokenExpiry", connectorText("providers.heroku.requireOAuthTokenExpiry"), params.requireTokenExpiry);
+  addBool("requireShieldSpace", connectorText("providers.heroku.requireShieldPrivateSpace"), params.requireShieldSpace);
+  addBool("requireShieldDataPlans", connectorText("providers.heroku.requireShieldDataPlans"), params.requireShieldDataPlans);
+  addBool("requireProductionHa", connectorText("providers.heroku.requireProductionPostgresHA"), params.requireProductionHa);
+  addBool("failOnDeprecatedStack", connectorText("providers.heroku.failOnDeprecatedStacks"), params.failOnDeprecatedStack);
+  addBool("failOnAllowlistExceptions", connectorText("providers.heroku.failOnAddOnAllowlistExceptions"), params.failOnAllowlistExceptions);
 
   return rows;
 }
@@ -393,38 +390,38 @@ export type ParameterValidationError = { field: ParameterField; message: string 
 
 export function validateParameterDraft(draft: ParameterDraft): ParameterValidationError | null {
   const intFields: readonly [ParameterField, string][] = [
-    ["leaverGraceDays", "Leaver grace days"],
-    ["minTeamAdmins", "Minimum team admins"],
-    ["maxTeamAdmins", "Maximum team admins"],
-    ["minEnterpriseManagers", "Minimum enterprise managers"],
-    ["maxEnterpriseManagers", "Maximum enterprise managers"],
-    ["maxPendingInvitationDays", "Maximum pending invitation days"],
-    ["maxTokenAgeDays", "Maximum token age days"],
-    ["minArchiveMonths", "Minimum archive retention months"],
-    ["minCertDaysRemaining", "Minimum certificate days remaining"],
-    ["minIpv4PrefixLength", "Minimum IPv4 prefix length"],
+    ["leaverGraceDays", connectorText("providers.heroku.leaverGraceDays")],
+    ["minTeamAdmins", connectorText("providers.heroku.minimumTeamAdmins")],
+    ["maxTeamAdmins", connectorText("providers.heroku.maximumTeamAdmins")],
+    ["minEnterpriseManagers", connectorText("providers.heroku.minimumEnterpriseManagers")],
+    ["maxEnterpriseManagers", connectorText("providers.heroku.maximumEnterpriseManagers")],
+    ["maxPendingInvitationDays", connectorText("providers.heroku.maximumPendingInvitationDays")],
+    ["maxTokenAgeDays", connectorText("providers.heroku.maximumTokenAgeDays")],
+    ["minArchiveMonths", connectorText("providers.heroku.minimumArchiveRetentionMonths")],
+    ["minCertDaysRemaining", connectorText("providers.heroku.minimumCertificateDaysRemaining")],
+    ["minIpv4PrefixLength", connectorText("providers.heroku.minimumIPv4PrefixLength")],
   ];
   const parsed: Partial<Record<ParameterField, number | null>> = {};
   for (const [field, label] of intFields) {
     const result = parseOptionalInt(draft[field] as string);
     if (!result.ok) {
-      return { field, message: `${label} must be a whole number of 0 or more.` };
+      return { field, message: connectorText("providers.heroku.mustBeAWholeNumberOf0Or", { v0: label }) };
     }
     parsed[field] = result.value;
   }
   const prefix = parsed.minIpv4PrefixLength;
   if (prefix !== null && prefix !== undefined && prefix > 32) {
-    return { field: "minIpv4PrefixLength", message: "Minimum IPv4 prefix length must be between 0 and 32." };
+    return { field: "minIpv4PrefixLength", message: connectorText("providers.heroku.minimumIPv4PrefixLengthMustBeBetween0") };
   }
   const minTeam = parsed.minTeamAdmins;
   const maxTeam = parsed.maxTeamAdmins;
   if (minTeam !== null && minTeam !== undefined && maxTeam !== null && maxTeam !== undefined && minTeam > maxTeam) {
-    return { field: "maxTeamAdmins", message: "Maximum team admins must be at least the minimum." };
+    return { field: "maxTeamAdmins", message: connectorText("providers.heroku.maximumTeamAdminsMustBeAtLeastThe") };
   }
   const minEnt = parsed.minEnterpriseManagers;
   const maxEnt = parsed.maxEnterpriseManagers;
   if (minEnt !== null && minEnt !== undefined && maxEnt !== null && maxEnt !== undefined && minEnt > maxEnt) {
-    return { field: "maxEnterpriseManagers", message: "Maximum enterprise managers must be at least the minimum." };
+    return { field: "maxEnterpriseManagers", message: connectorText("providers.heroku.maximumEnterpriseManagersMustBeAtLeastThe") };
   }
   return null;
 }

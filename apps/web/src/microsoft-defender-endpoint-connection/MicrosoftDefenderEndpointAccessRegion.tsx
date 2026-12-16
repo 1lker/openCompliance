@@ -1,3 +1,5 @@
+import { connectorCount } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -30,36 +32,37 @@ export default function MicrosoftDefenderEndpointAccessRegion({
   clientId?: string | null;
   credentialSource?: MicrosoftDefenderEndpointCredentialSource | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
 
   return (
     <Region
-      title="Access"
-      meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={description}
     >
       {hasAppFacts && (
         <Facts placement="page">
           {clientId && (
-            <MetadataListItem label="Application">
-              <Identifier value={clientId} label="application client ID" />
+            <MetadataListItem label={t("providers.common.application")}>
+              <Identifier value={clientId} label={t("providers.common.applicationClientID")} />
             </MetadataListItem>
           )}
           {credentialSource && (
-            <MetadataListItem label="Signs in with">{CREDENTIAL_LABELS[credentialSource]}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.signsInWith")}>{CREDENTIAL_LABELS[credentialSource]}</MetadataListItem>
           )}
         </Facts>
       )}
       {permissions.length > 0 && (
-        <Rows aria-label="Microsoft Defender for Endpoint permissions">
+        <Rows aria-label={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointPermissions")}>
           {permissions.map((item) => {
             const status = item.optional
               ? item.granted === null
-                ? <LifecycleText kind="connector_scope" state="unchecked" detail="Optional" />
+                ? <LifecycleText kind="connector_scope" state="unchecked" detail={t("providers.microsoftDefenderEndpoint.optional")} />
                 : item.granted
-                  ? <LifecycleText kind="connector_scope" state="granted" detail="Optional" />
-                  : <Text color="secondary">Optional · Not granted</Text>
+                  ? <LifecycleText kind="connector_scope" state="granted" detail={t("providers.microsoftDefenderEndpoint.optional")} />
+                  : <Text color="secondary">{t("providers.microsoftDefenderEndpoint.optionalNotGranted")}</Text>
               : (
                 <LifecycleText
                   kind="connector_scope"

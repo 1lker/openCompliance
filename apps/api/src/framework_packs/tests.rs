@@ -183,7 +183,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 28);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 33);
     assert!(
         list["packs"]
             .as_array()
@@ -1312,6 +1312,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
     assert_eq!(
         frameworks,
         [
+            "21-cfr-part-11",
             "aicpa-soc2-availability",
             "aicpa-soc2-confidentiality",
             "aicpa-soc2-privacy",
@@ -1327,9 +1328,13 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "eu-gdpr",
             "eu-nis2",
             "fedramp",
+            "ferpa",
+            "fr-hds",
             "ftc-safeguards",
             "hipaa-security-rule",
             "iso-iec-27001",
+            "iso-iec-27701",
+            "iso-iec-42001",
             "nist-ai-rmf",
             "nist-csf",
             "nist-sp-800-171",
