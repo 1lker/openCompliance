@@ -25,6 +25,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Facts } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -89,10 +90,7 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
   const applies = likelihood !== null && impact !== null;
   return (
     <InfoDrawer title={threat.title} subtitle={sourceLabels[threat.source]} size="default" isOpen onClose={onClose}>
-      <PeekBlock>
-        <Text color="secondary">{threat.description}</Text>
-      </PeekBlock>
-      <PeekBlock>
+      <PeekBlock title="Rating">
         <Facts
           placement="stack"
           items={[
@@ -111,6 +109,9 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
             { label: "Rated", value: rating ? <LastRating rating={rating} /> : null },
           ]}
         />
+      </PeekBlock>
+      <PeekBlock title="Description">
+        <Text color="secondary">{threat.description}</Text>
       </PeekBlock>
     </InfoDrawer>
   );
@@ -226,61 +227,64 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
         />
       ) : undefined}
     >
-      <Text color="secondary">{threat.description}</Text>
-      <CheckboxInput
-        label="Does not apply"
-        value={!applies}
-        onChange={(checked) => { clear(); setApplies(!checked); }}
-        isDisabled={write.busy}
-      />
-      {applies && (
-        <>
-          <Selector
-            label="Likelihood"
-            description={`Suggested: ${likelihoodScores[threat.suggestedLikelihood]}`}
-            placeholder="Not set"
-            options={likelihoodOptions}
-            value={likelihood ?? undefined}
-            onChange={(value) => { clear(); setLikelihood(value); }}
-            isDisabled={write.busy}
-          />
-          <Selector
-            label="Impact"
-            description={`Suggested: ${impactScores[threat.suggestedImpact]}`}
-            placeholder="Not set"
-            options={impactOptions}
-            value={impact ?? undefined}
-            onChange={(value) => { clear(); setImpact(value); }}
-            isDisabled={write.busy}
-          />
-          {likelihoodScore !== null && impactScore !== null && (
-            <Facts
-              placement="stack"
-              items={[{ label: "Risk", value: <RiskBandText band={ratingBand(likelihoodScore, impactScore)} /> }]}
-            />
-          )}
-        </>
-      )}
-      <TextArea
-        label="Note"
-        isOptional
-        rows={3}
-        value={note}
-        onChange={(value) => { clear(); setNote(value); }}
-        isDisabled={write.busy}
-      />
-      {rating && (
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Risk register",
-              value: rating.riskId ? <LinkedRisk access={access} riskId={rating.riskId} onAccessChange={onAccessChange} /> : null,
-            },
-            { label: "Last rated", value: <LastRating rating={rating} /> },
-          ]}
+      <FormSection title="Rating" description={threat.description}>
+        <CheckboxInput
+          label="Does not apply"
+          value={!applies}
+          onChange={(checked) => { clear(); setApplies(!checked); }}
+          isDisabled={write.busy}
         />
-      )}
+        {applies && (
+          <>
+            <FieldPair>
+              <Selector
+                label="Likelihood"
+                description={`Suggested: ${likelihoodScores[threat.suggestedLikelihood]}`}
+                placeholder="Not set"
+                options={likelihoodOptions}
+                value={likelihood ?? undefined}
+                onChange={(value) => { clear(); setLikelihood(value); }}
+                isDisabled={write.busy}
+              />
+              <Selector
+                label="Impact"
+                description={`Suggested: ${impactScores[threat.suggestedImpact]}`}
+                placeholder="Not set"
+                options={impactOptions}
+                value={impact ?? undefined}
+                onChange={(value) => { clear(); setImpact(value); }}
+                isDisabled={write.busy}
+              />
+            </FieldPair>
+            {likelihoodScore !== null && impactScore !== null && (
+              <Facts
+                placement="stack"
+                items={[{ label: "Risk", value: <RiskBandText band={ratingBand(likelihoodScore, impactScore)} /> }]}
+              />
+            )}
+          </>
+        )}
+        <TextArea
+          label="Note"
+          isOptional
+          rows={3}
+          value={note}
+          onChange={(value) => { clear(); setNote(value); }}
+          isDisabled={write.busy}
+        />
+        {rating && (
+          <Facts
+            placement="stack"
+            items={[
+              {
+                label: "Risk register",
+                value: rating.riskId ? <LinkedRisk access={access} riskId={rating.riskId} onAccessChange={onAccessChange} /> : null,
+              },
+              { label: "Last rated", value: <LastRating rating={rating} /> },
+            ]}
+          />
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

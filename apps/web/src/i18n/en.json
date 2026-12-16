@@ -345,7 +345,9 @@
     "emptyList": "Add a risk in Risks first.",
     "noMatch": "No matching risks.",
     "moreMatch": "Type more of the risk title to narrow the list.",
-    "loadFailed": "Could not load risks."
+    "loadFailed": "Could not load risks.",
+    "basics": "Basics",
+    "ownershipAndLinks": "Ownership and links"
   },
   "cookies": {
     "publicationEvent": "Cookie banner published",

@@ -16,6 +16,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Facts } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -306,11 +307,7 @@ export function NonconformityFormDrawer({
   return (
     <FormDrawer
       title={existing ? "Edit corrective action" : "New corrective action"}
-      subtitle={existing && nc
-        ? `Saves revision ${nc.revision + 1} of NC-${nc.id}`
-        : seed?.sourceLabel
-          ? `Linked to ${seed.sourceLabel}`
-          : "Record the issue, containment, root cause, and corrective action."}
+      subtitle={existing && nc ? `Saves revision ${nc.revision + 1} of NC-${nc.id}` : seed?.sourceLabel ? `Linked to ${seed.sourceLabel}` : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -321,160 +318,166 @@ export function NonconformityFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      {!existing && (
-        <Selector
-          label="Source"
-          options={SOURCE_OPTIONS}
-          value={sourceKind}
-          onChange={(value) => {
-            if (
-              value === "internal_audit"
-              || value === "external_audit"
-              || value === "incident"
-              || value === "failed_check"
-              || value === "review"
-            ) {
-              setSourceKind(value);
-            }
-          }}
-          isDisabled={busy || Boolean(seed?.internalAuditId)}
-        />
-      )}
-      <TextInput
-        label="Title"
-        value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Description"
-        value={description}
-        onChange={setDescription}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isDisabled={busy}
-      />
-      {existing ? (
-        <Selector
-          label="Status"
-          options={EDIT_STATUS_OPTIONS}
-          value={status}
-          onChange={(value) => {
-            if (value === "open" || value === "action_completed") setStatus(value);
-          }}
-          isDisabled={busy}
-        />
-      ) : (
-        <>
+      <FormSection title="Basics" description={existing || seed?.sourceLabel ? undefined : "Record the issue, containment, root cause, and corrective action."}>
+        {!existing && (
           <Selector
-            label="Severity"
-            options={SEVERITY_OPTIONS}
-            value={severity}
+            label="Source"
+            options={SOURCE_OPTIONS}
+            value={sourceKind}
             onChange={(value) => {
-              if (value === "critical" || value === "high" || value === "medium" || value === "low") {
-                handleSeverityChange(value);
+              if (
+                value === "internal_audit"
+                || value === "external_audit"
+                || value === "incident"
+                || value === "failed_check"
+                || value === "review"
+              ) {
+                setSourceKind(value);
               }
             }}
-            isDisabled={busy}
+            isDisabled={busy || Boolean(seed?.internalAuditId)}
           />
-          <DateField
-            label="Discovered on (UTC)"
-            value={toDateValue(discoveredOn)}
-            onChange={(value) => handleDiscoveredChange(value ?? "")}
-            isDisabled={busy}
-          />
-        </>
-      )}
-      {canManageProgram ? (
-        <>
-          <PersonPicker
-            access={access}
-            role="operator"
-            label="Owner"
-            description="Carries out the corrective action. Another member must review effectiveness."
-            value={ownerMemberId}
-            onChange={setOwnerMemberId}
-            knownPeople={knownPeople}
-            onAuthFailure={onAccessChange}
-            isRequired
-            isDisabled={busy}
-          />
-          <DateField
-            label="Due date (UTC)"
-            description={`Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity: ${formatDate(computedDefaultDue)} (${REMEDIATION_DEFAULT_DAYS[severity]} days).`}
-            value={toDateValue(dueOn)}
+        )}
+        <TextInput
+          label="Title"
+          value={title}
+          onChange={setTitle}
+          status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+          isDisabled={busy}
+        />
+        <TextArea
+          label="Description"
+          value={description}
+          onChange={setDescription}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+        {existing ? (
+          <Selector
+            label="Status"
+            options={EDIT_STATUS_OPTIONS}
+            value={status}
             onChange={(value) => {
-              setDueCustomized(true);
-              setDueOn(value ?? "");
+              if (value === "open" || value === "action_completed") setStatus(value);
             }}
             isDisabled={busy}
           />
-          {(needsDueReason || dueReason.trim() !== "") && (
-            <TextArea
-              label="Reason for due date override"
-              value={dueReason}
-              onChange={setDueReason}
-              rows={2}
-              maxLength={GOVERNANCE_TEXT_MAX}
-              isOptional={!needsDueReason}
+        ) : (
+          <FieldPair>
+            <Selector
+              label="Severity"
+              options={SEVERITY_OPTIONS}
+              value={severity}
+              onChange={(value) => {
+                if (value === "critical" || value === "high" || value === "medium" || value === "low") {
+                  handleSeverityChange(value);
+                }
+              }}
               isDisabled={busy}
             />
-          )}
-          <Selector
-            label="Related control"
-            options={controlOptions}
-            value={controlId}
-            onChange={(value) => setControlId(value ?? "")}
-            isOptional
-            isDisabled={busy}
-          />
-        </>
-      ) : nc ? (
-        <Facts placement="stack">
-          <MetadataListItem label="Owner">
-            <Person person={nc.owner} inline />
-          </MetadataListItem>
-          <MetadataListItem label="Due date">
-            <DateText value={nc.dueOn} />
-          </MetadataListItem>
-          {nc.controlId && (
-            <MetadataListItem label="Related control">
-              <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
+            <DateField
+              label="Discovered on (UTC)"
+              value={toDateValue(discoveredOn)}
+              onChange={(value) => handleDiscoveredChange(value ?? "")}
+              isDisabled={busy}
+            />
+          </FieldPair>
+        )}
+      </FormSection>
+      <FormSection title="Ownership and schedule">
+        {canManageProgram ? (
+          <>
+            <PersonPicker
+              access={access}
+              role="operator"
+              label="Owner"
+              description="Carries out the corrective action. Another member must review effectiveness."
+              value={ownerMemberId}
+              onChange={setOwnerMemberId}
+              knownPeople={knownPeople}
+              onAuthFailure={onAccessChange}
+              isRequired
+              isDisabled={busy}
+            />
+            <DateField
+              label="Due date (UTC)"
+              description={`Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity: ${formatDate(computedDefaultDue)} (${REMEDIATION_DEFAULT_DAYS[severity]} days).`}
+              value={toDateValue(dueOn)}
+              onChange={(value) => {
+                setDueCustomized(true);
+                setDueOn(value ?? "");
+              }}
+              isDisabled={busy}
+            />
+            {(needsDueReason || dueReason.trim() !== "") && (
+              <TextArea
+                label="Reason for due date override"
+                value={dueReason}
+                onChange={setDueReason}
+                rows={2}
+                maxLength={GOVERNANCE_TEXT_MAX}
+                isOptional={!needsDueReason}
+                isDisabled={busy}
+              />
+            )}
+            <Selector
+              label="Related control"
+              options={controlOptions}
+              value={controlId}
+              onChange={(value) => setControlId(value ?? "")}
+              isOptional
+              isDisabled={busy}
+            />
+          </>
+        ) : nc ? (
+          <Facts placement="stack">
+            <MetadataListItem label="Owner">
+              <Person person={nc.owner} inline />
             </MetadataListItem>
-          )}
-        </Facts>
-      ) : null}
-      <TextArea
-        label="Immediate correction (containment)"
-        description="Action taken to contain or fix the immediate symptom."
-        value={correction}
-        onChange={setCorrection}
-        rows={2}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Root cause analysis"
-        description="Why the issue happened, not just the symptom."
-        value={rootCause}
-        onChange={setRootCause}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Corrective action plan"
-        description="Permanent action to prevent recurrence. Required before closing as effective."
-        value={correctiveAction}
-        onChange={setCorrectiveAction}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
+            <MetadataListItem label="Due date">
+              <DateText value={nc.dueOn} />
+            </MetadataListItem>
+            {nc.controlId && (
+              <MetadataListItem label="Related control">
+                <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
+              </MetadataListItem>
+            )}
+          </Facts>
+        ) : null}
+      </FormSection>
+      <FormSection title="Corrective action">
+        <TextArea
+          label="Immediate correction (containment)"
+          description="Action taken to contain or fix the immediate symptom."
+          value={correction}
+          onChange={setCorrection}
+          rows={2}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label="Root cause analysis"
+          description="Why the issue happened, not just the symptom."
+          value={rootCause}
+          onChange={setRootCause}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label="Corrective action plan"
+          description="Permanent action to prevent recurrence. Required before closing as effective."
+          value={correctiveAction}
+          onChange={setCorrectiveAction}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

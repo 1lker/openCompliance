@@ -19,6 +19,7 @@ import {
   ItemLines,
   RequirementCode,
 } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -356,18 +357,20 @@ function DraftEntryFormDrawer({
         />
       )}
 
-      <Facts placement="stack">
-        <MetadataListItem label="Annex A code">
-          <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
-        </MetadataListItem>
-        <MetadataListItem label="Domain">{domainLabel(openedEntry.domain)}</MetadataListItem>
-        <MetadataListItem label="Current linked controls">
-          <Text hasTabularNumbers>{openedEntry.linkedControls.length}</Text>
-        </MetadataListItem>
-      </Facts>
+      <FormSection title="Control">
+        <Facts placement="stack">
+          <MetadataListItem label="Annex A code">
+            <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
+          </MetadataListItem>
+          <MetadataListItem label="Domain">{domainLabel(openedEntry.domain)}</MetadataListItem>
+          <MetadataListItem label="Current linked controls">
+            <Text hasTabularNumbers>{openedEntry.linkedControls.length}</Text>
+          </MetadataListItem>
+        </Facts>
+      </FormSection>
 
       {suggestion && (
-        <PeekBlock title="Suggested exclusion for review">
+        <FormSection title="Suggested exclusion for review">
           <Banner
             status="warning"
             title="Currently applicable — nothing is excluded until you confirm"
@@ -387,78 +390,80 @@ function DraftEntryFormDrawer({
               onClick={handleDismissSuggestion}
             />
           </Actions>
-        </PeekBlock>
+        </FormSection>
       )}
 
-      <Selector
-        label="Applicability"
-        description="Excluded controls require a written justification before this Statement of Applicability can be approved."
-        options={APPLICABILITY_OPTIONS}
-        value={applicable ? "applicable" : "excluded"}
-        onChange={(value) => {
-          if (value === "applicable") setApplicable(true);
-          else if (value === "excluded") setApplicable(false);
-          setError("");
-        }}
-        isDisabled={busy}
-      />
+      <FormSection title="Applicability and controls">
+        <Selector
+          label="Applicability"
+          description="Excluded controls require a written justification before this Statement of Applicability can be approved."
+          options={APPLICABILITY_OPTIONS}
+          value={applicable ? "applicable" : "excluded"}
+          onChange={(value) => {
+            if (value === "applicable") setApplicable(true);
+            else if (value === "excluded") setApplicable(false);
+            setError("");
+          }}
+          isDisabled={busy}
+        />
 
-      <TextArea
-        label="Justification"
-        description={applicable
-          ? "Optional rationale for why this Annex A control is included."
-          : `Required explanation for excluding this Annex A control (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
-        value={justification}
-        onChange={(value) => {
-          setJustification(value);
-          setError("");
-        }}
-        rows={4}
-        maxLength={SHORT_REASON_MAX}
-        isOptional={applicable}
-        isDisabled={busy}
-        status={
-          (submitted && justificationMissing)
-            ? { type: "error", message: "Provide a justification when excluding an Annex A control." }
-            : justificationTooLong
-              ? { type: "error", message: `Keep the justification within ${SHORT_REASON_MAX} characters.` }
-              : undefined
-        }
-      />
-
-      <Selector
-        label="Implementation status"
-        options={IMPLEMENTATION_OPTIONS}
-        value={implementationStatus}
-        onChange={(value) => {
-          if (value === "" || value === "not_implemented" || value === "in_progress" || value === "implemented") {
-            setImplementationStatus(value);
+        <TextArea
+          label="Justification"
+          description={applicable
+            ? "Optional rationale for why this Annex A control is included."
+            : `Required explanation for excluding this Annex A control (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
+          value={justification}
+          onChange={(value) => {
+            setJustification(value);
+            setError("");
+          }}
+          rows={4}
+          maxLength={SHORT_REASON_MAX}
+          isOptional={applicable}
+          isDisabled={busy}
+          status={
+            (submitted && justificationMissing)
+              ? { type: "error", message: "Provide a justification when excluding an Annex A control." }
+              : justificationTooLong
+                ? { type: "error", message: `Keep the justification within ${SHORT_REASON_MAX} characters.` }
+                : undefined
           }
-          setError("");
-        }}
-        isOptional
-        isDisabled={busy}
-      />
+        />
 
-      <MultiSelector
-        triggerDisplay="labels"
-        label="Linked workspace controls"
-        description="Workspace controls implementing this Annex A control."
-        placeholder={controlsQuery.isLoading ? "Loading controls" : "Choose controls"}
-        options={controlOptions}
-        value={linkedControlIds}
-        onChange={(next) => {
-          setLinkedControlIds(next);
-          setError("");
-        }}
-        isOptional
-        isLoading={controlsQuery.isLoading}
-        isDisabled={busy}
-        status={tooManyControls ? { type: "error", message: `Select at most ${LINKED_ITEMS_MAX} controls.` } : undefined}
-      />
+        <Selector
+          label="Implementation status"
+          options={IMPLEMENTATION_OPTIONS}
+          value={implementationStatus}
+          onChange={(value) => {
+            if (value === "" || value === "not_implemented" || value === "in_progress" || value === "implemented") {
+              setImplementationStatus(value);
+            }
+            setError("");
+          }}
+          isOptional
+          isDisabled={busy}
+        />
+
+        <MultiSelector
+          triggerDisplay="labels"
+          label="Linked workspace controls"
+          description="Workspace controls implementing this Annex A control."
+          placeholder={controlsQuery.isLoading ? "Loading controls" : "Choose controls"}
+          options={controlOptions}
+          value={linkedControlIds}
+          onChange={(next) => {
+            setLinkedControlIds(next);
+            setError("");
+          }}
+          isOptional
+          isLoading={controlsQuery.isLoading}
+          isDisabled={busy}
+          status={tooManyControls ? { type: "error", message: `Select at most ${LINKED_ITEMS_MAX} controls.` } : undefined}
+        />
+      </FormSection>
 
       {openedEntry.linkedControls.length > 0 && (
-        <PeekBlock title="Open linked controls">
+        <FormSection title="Open linked controls">
           <DividerRows aria-label="Open linked controls">
             {openedEntry.linkedControls.map((ctrl) => (
               <ItemLines
@@ -476,7 +481,7 @@ function DraftEntryFormDrawer({
               />
             ))}
           </DividerRows>
-        </PeekBlock>
+        </FormSection>
       )}
     </FormDrawer>
   );

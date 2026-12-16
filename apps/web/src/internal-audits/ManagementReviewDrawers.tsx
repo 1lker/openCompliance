@@ -15,8 +15,8 @@ import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   DECISION_CATEGORY_LABELS,
@@ -345,9 +345,7 @@ export function ManagementReviewFormDrawer({
   return (
     <FormDrawer
       title={existing ? "Edit management review" : "New management review"}
-      subtitle={existing
-        ? `Saves draft revision ${existing.review.revision + 1} of ${existing.review.title}`
-        : "Record meeting details and attendees. Add topics and decisions on the review page."}
+      subtitle={existing ? `Saves draft revision ${existing.review.revision + 1} of ${existing.review.title}` : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -358,41 +356,31 @@ export function ManagementReviewFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput
-        label="Review title"
-        value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
-        isDisabled={busy}
-      />
-      <DateField
-        label="Meeting date (UTC)"
-        value={toDateValue(reviewDate)}
-        onChange={(value) => setReviewDate(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Meeting summary"
-        value={summary}
-        onChange={setSummary}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-
-      <Divider />
-      <PeekBlock
-        title="Attendees"
-        actions={(
-          <Button
-            label="Add attendee"
-            variant="secondary"
-            isDisabled={busy}
-            onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
-          />
-        )}
-      >
+      <FormSection title="Basics" description={existing ? undefined : "Record meeting details and attendees. Add topics and decisions on the review page."}>
+        <TextInput
+          label="Review title"
+          value={title}
+          onChange={setTitle}
+          status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+          isDisabled={busy}
+        />
+        <DateField
+          label="Meeting date (UTC)"
+          value={toDateValue(reviewDate)}
+          onChange={(value) => setReviewDate(value ?? "")}
+          isDisabled={busy}
+        />
+        <TextArea
+          label="Meeting summary"
+          value={summary}
+          onChange={setSummary}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+      </FormSection>
+      <FormSection title="Attendees">
         <ContentStack>
           {attendeesTooMany && (
             <Notice
@@ -441,13 +429,20 @@ export function ManagementReviewFormDrawer({
               </TightStack>
             );
           })}
+          <Actions>
+            <Button
+              label="Add attendee"
+              variant="secondary"
+              isDisabled={busy}
+              onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
+            />
+          </Actions>
         </ContentStack>
-      </PeekBlock>
+      </FormSection>
 
       {existing !== null && (
         <>
-          <Divider />
-          <PeekBlock title="Required review topics">
+          <FormSection title="Required review topics">
             <ContentStack>
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const current = inputs.find((item) => item.key === canonical.key) ?? {
@@ -497,9 +492,9 @@ export function ManagementReviewFormDrawer({
                 );
               })}
             </ContentStack>
-          </PeekBlock>
+          </FormSection>
 
-          <PeekBlock title="Linked audits and corrective actions">
+          <FormSection title="Linked audits and corrective actions">
             <ContentStack>
               <MultiSelector
                 triggerDisplay="labels"
@@ -528,20 +523,9 @@ export function ManagementReviewFormDrawer({
                 isDisabled={busy}
               />
             </ContentStack>
-          </PeekBlock>
+          </FormSection>
 
-          <Divider />
-          <PeekBlock
-            title="Decisions"
-            actions={(
-              <Button
-                label="Add decision"
-                variant="secondary"
-                isDisabled={busy}
-                onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
-              />
-            )}
-          >
+          <FormSection title="Decisions">
             <ContentStack>
               {decisionsTooMany && (
                 <Notice
@@ -585,8 +569,16 @@ export function ManagementReviewFormDrawer({
                   </Actions>
                 </TightStack>
               ))}
+              <Actions>
+                <Button
+                  label="Add decision"
+                  variant="secondary"
+                  isDisabled={busy}
+                  onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
+                />
+              </Actions>
             </ContentStack>
-          </PeekBlock>
+          </FormSection>
         </>
       )}
     </FormDrawer>

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -7,7 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   upsertRiskAssessmentMethod,
@@ -168,9 +167,7 @@ export default function RiskMethodDrawer({
   return (
     <FormDrawer
       title={existing ? "Edit risk assessment method" : "Document risk assessment method"}
-      subtitle={existing
-        ? `Saves revision ${existing.revision + 1}`
-        : "Records your organisation's ISO 27001 Clause 6.1.2 criteria and scales."}
+      subtitle={existing ? `Saves revision ${existing.revision + 1}` : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -199,16 +196,20 @@ export default function RiskMethodDrawer({
         />
       )}
 
-      <TextInput
-        label="Method title"
-        value={title}
-        onChange={(value) => { setTitle(value); setError(""); }}
-        isDisabled={busy}
-        status={fieldError(title, "Method title", TITLE_MAX)}
-      />
+      <FormSection
+        title="Basics"
+        description={existing ? undefined : "Records your organisation's ISO 27001 Clause 6.1.2 criteria and scales."}
+      >
+        <TextInput
+          label="Method title"
+          value={title}
+          onChange={(value) => { setTitle(value); setError(""); }}
+          isDisabled={busy}
+          status={fieldError(title, "Method title", TITLE_MAX)}
+        />
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title="Likelihood scale">
+      <FormSection title="Likelihood scale">
         <TextArea
           label="Low likelihood"
           value={likelihoodLow}
@@ -236,10 +237,9 @@ export default function RiskMethodDrawer({
           isDisabled={busy}
           status={fieldError(likelihoodHigh, "High likelihood")}
         />
-      </PeekBlock>
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title="Impact scale">
+      <FormSection title="Impact scale">
         <TextArea
           label="Low impact"
           value={impactLow}
@@ -267,10 +267,9 @@ export default function RiskMethodDrawer({
           isDisabled={busy}
           status={fieldError(impactHigh, "High impact")}
         />
-      </PeekBlock>
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title="Evaluation, acceptance, and cadence">
+      <FormSection title="Evaluation, acceptance, and cadence">
         <TextArea
           label="Rating matrix and evaluation criteria"
           description="How inherent and residual likelihood and impact combine to prioritise risks."
@@ -301,7 +300,7 @@ export default function RiskMethodDrawer({
           isDisabled={busy}
           status={fieldError(reviewCadenceNote, "Review cadence")}
         />
-      </PeekBlock>
+      </FormSection>
     </FormDrawer>
   );
 }

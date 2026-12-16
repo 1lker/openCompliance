@@ -8,6 +8,7 @@ import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-doc
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
@@ -85,104 +86,108 @@ export function RecordReportDrawer({
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
     >
-      {isRetest && (
+      <FormSection title="Assessment">
+        {isRetest && (
+          <RadioList
+            label="Retest outcome"
+            value={retestOutcome ?? ""}
+            onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
+            isDisabled={busy}
+          >
+            {RETEST_OUTCOMES.map((option) => (
+              <RadioListItem
+                key={option.value}
+                value={option.value}
+                label={option.label}
+                description={option.description}
+              />
+            ))}
+          </RadioList>
+        )}
+
+        <DateField
+          label="Assessed on (UTC)"
+          presentation="native"
+          value={(assessedOn || undefined) as ISODateString | undefined}
+          onChange={(value) => onAssessedOnChange(value ?? "")}
+          isDisabled={busy}
+          description={isRetest && latestReport ? `On or after ${formatDate(latestReport.assessedOn)}.` : undefined}
+          status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
+        />
+
+        <TextArea
+          label="Report summary"
+          value={summary}
+          onChange={onSummaryChange}
+          isDisabled={busy}
+          rows={4}
+          maxLength={TEXT_MAX}
+          description={isRetest ? "What the retest showed." : "What the test found."}
+          status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
+        />
+      </FormSection>
+
+      <FormSection title="Report document">
         <RadioList
-          label="Retest outcome"
-          value={retestOutcome ?? ""}
-          onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
+          label="Report document"
+          description={fileLimits === null
+            ? "File storage is not set up here, so reference the document. An operator can set it up."
+            : undefined}
+          value={documentMode}
+          onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
           isDisabled={busy}
         >
-          {RETEST_OUTCOMES.map((option) => (
-            <RadioListItem
-              key={option.value}
-              value={option.value}
-              label={option.label}
-              description={option.description}
-            />
-          ))}
+          <RadioListItem
+            value="file"
+            label="Attach the file"
+            isDisabled={fileLimits === null}
+            description={fileLimits === null ? undefined : "Stored privately."}
+          />
+          <RadioListItem
+            value="custodian"
+            label="Reference a document kept elsewhere"
+            description="Give its reference and fingerprint."
+          />
         </RadioList>
-      )}
 
-      <DateField
-        label="Assessed on (UTC)"
-        presentation="native"
-        value={(assessedOn || undefined) as ISODateString | undefined}
-        onChange={(value) => onAssessedOnChange(value ?? "")}
-        isDisabled={busy}
-        description={isRetest && latestReport ? `On or after ${formatDate(latestReport.assessedOn)}.` : undefined}
-        status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
-      />
-
-      <RadioList
-        label="Report document"
-        description={fileLimits === null
-          ? "File storage is not set up here, so reference the document. An operator can set it up."
-          : undefined}
-        value={documentMode}
-        onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
-        isDisabled={busy}
-      >
-        <RadioListItem
-          value="file"
-          label="Attach the file"
-          isDisabled={fileLimits === null}
-          description={fileLimits === null ? undefined : "Stored privately."}
-        />
-        <RadioListItem
-          value="custodian"
-          label="Reference a document kept elsewhere"
-          description="Give its reference and fingerprint."
-        />
-      </RadioList>
-
-      {documentMode === "file" ? (
-        <FileInput
-          label="Report file"
-          value={file}
-          onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
-          accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-          description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
-          status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
-          isDisabled={busy}
-        />
-      ) : (
-        <>
-          <TextInput
-            label="Document reference"
-            value={documentReference}
-            onChange={onDocumentReferenceChange}
+        {documentMode === "file" ? (
+          <FileInput
+            label="Report file"
+            value={file}
+            onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
+            accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
+            description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
+            status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
             isDisabled={busy}
-            autoCapitalize="none"
-            hasAutoCorrect={false}
-            hasSpellCheck={false}
-            description="Up to 160 letters, digits, dots, dashes or underscores."
-            status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
           />
-          <TextInput
-            label="Revision fingerprint"
-            value={documentDigest}
-            onChange={onDocumentDigestChange}
-            isDisabled={busy}
-            autoCapitalize="none"
-            hasAutoCorrect={false}
-            hasSpellCheck={false}
-            placeholder="sha256:..."
-            description="The document's full SHA-256 fingerprint, starting with sha256: and all in lowercase."
-            status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
-          />
-        </>
-      )}
-
-      <TextArea
-        label="Report summary"
-        value={summary}
-        onChange={onSummaryChange}
-        isDisabled={busy}
-        rows={4}
-        maxLength={TEXT_MAX}
-        description={isRetest ? "What the retest showed." : "What the test found."}
-        status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
-      />
+        ) : (
+          <>
+            <TextInput
+              label="Document reference"
+              value={documentReference}
+              onChange={onDocumentReferenceChange}
+              isDisabled={busy}
+              autoCapitalize="none"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              description="Up to 160 letters, digits, dots, dashes or underscores."
+              status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
+            />
+            <TextInput
+              label="Revision fingerprint"
+              value={documentDigest}
+              onChange={onDocumentDigestChange}
+              isDisabled={busy}
+              autoCapitalize="none"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              placeholder="sha256:..."
+              description="The document's full SHA-256 fingerprint, starting with sha256: and all in lowercase."
+              status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
+            />
+          </>
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -49,7 +49,7 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
       isOpen
       onClose={onClose}
     >
-      <PeekBlock>
+      <PeekBlock title="Answer">
         <Facts
           placement="stack"
           items={[
@@ -60,7 +60,7 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
           ]}
         />
       </PeekBlock>
-      <PeekBlock>
+      <PeekBlock title="Safeguard">
         <Text color="secondary">{safeguard.summary}</Text>
       </PeekBlock>
     </InfoDrawer>

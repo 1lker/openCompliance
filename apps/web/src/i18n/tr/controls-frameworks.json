@@ -1877,5 +1877,8 @@
   "skippedEnded_other": "Seçilen {{value}} {{second}} kaydının tümü sona ermiş",
   "basics": "Temel bilgiler",
   "ownership": "Sahiplik",
-  "reviewSchedule": "Gözden geçirme takvimi"
+  "reviewSchedule": "Gözden geçirme takvimi",
+  "sourceAndLicence": "Kaynak ve lisans",
+  "outline": "Yapı",
+  "packFile": "Paket dosyası"
 }

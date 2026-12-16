@@ -14,6 +14,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { questionnaireKeys } from "./queries";
 import {
@@ -146,60 +147,64 @@ export default function AnswerQuestionDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
-      <Text><bdi>{question.question}</bdi></Text>
-      <TextInput
-        label="Find in the answer library"
-        type="search"
-        enterKeyHint="search"
-        placeholder="Words from the question or the answer"
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-        isDisabled={busy}
-      />
-      {searchText !== "" && (results.length > 0 ? (
-        <RadioList
-          label="Library answers"
-          isLabelHidden
-          value={picked?.id ?? ""}
-          isDisabled={busy}
-          onChange={(id) => {
-            const chosen = results.find((entry) => entry.id === id) ?? null;
-            setPicked(chosen);
-            if (chosen) setAnswer(chosen.answer);
-          }}
-        >
-          {results.map((entry) => (
-            <RadioListItem key={entry.id} value={entry.id} label={entry.question} description={entry.answer} />
-          ))}
-        </RadioList>
-      ) : library.isFetched && (
-        <Text type="supporting" color="secondary">No library answer has these words.</Text>
-      ))}
-      <TextArea
-        label="Answer"
-        description={source}
-        value={answer}
-        onChange={setAnswer}
-        status={problem ? { type: "error", message: problem } : undefined}
-        isDisabled={busy}
-      />
-      <CheckboxInput
-        label="Approved"
-        description="Reviewed and ready to send. Only approved answers are exported."
-        value={approved}
-        onChange={setApproved}
-        isDisabled={busy}
-      />
-      {approved && !fromLibrary && question.source !== "library" && (
-        <CheckboxInput
-          label="Add to the answer library"
-          description="Later questionnaires that ask the same get this answer suggested."
-          value={toLibrary}
-          onChange={setToLibrary}
+      <FormSection title="Question">
+        <Text><bdi>{question.question}</bdi></Text>
+        <TextInput
+          label="Find in the answer library"
+          type="search"
+          enterKeyHint="search"
+          placeholder="Words from the question or the answer"
+          value={searchBox.draft}
+          onChange={searchBox.onChange}
+          onKeyDown={searchBox.onKeyDown}
           isDisabled={busy}
         />
-      )}
+        {searchText !== "" && (results.length > 0 ? (
+          <RadioList
+            label="Library answers"
+            isLabelHidden
+            value={picked?.id ?? ""}
+            isDisabled={busy}
+            onChange={(id) => {
+              const chosen = results.find((entry) => entry.id === id) ?? null;
+              setPicked(chosen);
+              if (chosen) setAnswer(chosen.answer);
+            }}
+          >
+            {results.map((entry) => (
+              <RadioListItem key={entry.id} value={entry.id} label={entry.question} description={entry.answer} />
+            ))}
+          </RadioList>
+        ) : library.isFetched && (
+          <Text type="supporting" color="secondary">No library answer has these words.</Text>
+        ))}
+      </FormSection>
+      <FormSection title="Answer">
+        <TextArea
+          label="Answer"
+          description={source}
+          value={answer}
+          onChange={setAnswer}
+          status={problem ? { type: "error", message: problem } : undefined}
+          isDisabled={busy}
+        />
+        <CheckboxInput
+          label="Approved"
+          description="Reviewed and ready to send. Only approved answers are exported."
+          value={approved}
+          onChange={setApproved}
+          isDisabled={busy}
+        />
+        {approved && !fromLibrary && question.source !== "library" && (
+          <CheckboxInput
+            label="Add to the answer library"
+            description="Later questionnaires that ask the same get this answer suggested."
+            value={toLibrary}
+            onChange={setToLibrary}
+            isDisabled={busy}
+          />
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

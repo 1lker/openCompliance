@@ -177,7 +177,6 @@ export function HandoffExportPanel({
   return (
     <InfoDrawer
       title={TITLE}
-      subtitle="Signed archive for offline verification."
       isOpen={isOpen}
       onClose={onClose}
       isBusy={busy}

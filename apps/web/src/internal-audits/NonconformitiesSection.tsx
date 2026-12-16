@@ -121,6 +121,7 @@ function NonconformityPeek({
     <PeekPanel
       title={nc?.title ?? "Corrective action"}
       subtitle={nc ? `NC-${nc.id} · Revision ${nc.revision}` : undefined}
+      status={detail && nc ? <NonconformityStatusText status={nc.status} /> : undefined}
       isOpen
       focusKey={nonconformityId}
       hasNavigation={hasNavigation}
@@ -167,7 +168,6 @@ function NonconformityPeek({
       ) : detail && nc ? (
         <>
           <ContentStack>
-            <NonconformityStatusText status={nc.status} />
             <Facts placement="peek">
               <MetadataListItem label="Source">
                 <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>

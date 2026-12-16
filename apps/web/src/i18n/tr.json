@@ -345,7 +345,9 @@
     "emptyList": "Önce Riskler bölümüne bir risk ekleyin.",
     "noMatch": "Eşleşen risk yok.",
     "moreMatch": "Listeyi daraltmak için risk başlığından daha fazla karakter girin.",
-    "loadFailed": "Riskler yüklenemedi."
+    "loadFailed": "Riskler yüklenemedi.",
+    "basics": "Temel bilgiler",
+    "ownershipAndLinks": "Sahiplik ve bağlantılar"
   },
   "cookies": {
     "publicationEvent": "Çerez bildirimi yayımlandı",

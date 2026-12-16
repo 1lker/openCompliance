@@ -1,4 +1,3 @@
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,6 +6,7 @@ import { isValidText, trimProgramText } from "../shared/decoders";
 import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
 import StatementControlCatalog, {
@@ -241,40 +241,41 @@ export default function StatementForm({
     >
       {step === "details" ? (
         <ContentStack containerRef={stepContainer} tabIndex={-1}>
-          <Text color="secondary">
-            Workspace-wide applicability statement shared across your active frameworks.
-          </Text>
-          <TextInput
-            label="Title"
-            value={title}
-            onChange={handleTitleChange}
-            onBlur={handleTitleBlur}
-            isRequired
-            hasAutoFocus={!visitedControls}
-            isDisabled={busy}
-            status={titleError}
-          />
+          <FormSection title="Details" description="Workspace-wide applicability statement shared across your active frameworks.">
+            <TextInput
+              label="Title"
+              value={title}
+              onChange={handleTitleChange}
+              onBlur={handleTitleBlur}
+              isRequired
+              hasAutoFocus={!visitedControls}
+              isDisabled={busy}
+              status={titleError}
+            />
+          </FormSection>
         </ContentStack>
       ) : (
         <ContentStack containerRef={stepContainer} tabIndex={-1}>
-          <StatementControlCatalog
-            access={access}
-            catalog={catalog}
-            selected={selected}
-            editingId={editingId}
-            activeTab={controlsTab}
-            onTabChange={setControlsTab}
-            disabled={busy}
-            problem={problem}
-            onAccessError={onAccessError}
-            onPin={pin}
-            onBulkPin={bulkPin}
-            onRemove={remove}
-            onBulkRemove={bulkRemove}
-            onEditEntry={editEntry}
-            onBlurRationale={blurRationale}
-            onSelectEditing={setEditingId}
-          />
+          <FormSection title="Controls">
+            <StatementControlCatalog
+              access={access}
+              catalog={catalog}
+              selected={selected}
+              editingId={editingId}
+              activeTab={controlsTab}
+              onTabChange={setControlsTab}
+              disabled={busy}
+              problem={problem}
+              onAccessError={onAccessError}
+              onPin={pin}
+              onBulkPin={bulkPin}
+              onRemove={remove}
+              onBulkRemove={bulkRemove}
+              onEditEntry={editEntry}
+              onBlurRationale={blurRationale}
+              onSelectEditing={setEditingId}
+            />
+          </FormSection>
         </ContentStack>
       )}
     </FormDrawer>
