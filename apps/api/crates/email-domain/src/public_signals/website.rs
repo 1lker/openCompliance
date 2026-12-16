@@ -252,46 +252,41 @@ pub(super) async fn read(domain: &str, lookup: &Lookup) -> Option<Vec<WebsiteFin
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn website_findings_keep_provenance_and_exclude_untrusted_targets() {
-        let source = Url::parse("https://vendor.example/legal/").unwrap();
-        let mut pages = Pages::default();
-        pages.extract(
-            "vendor.example",
-            &source,
-            r#"
-            <script>ISO 27701 <a href="/dpa">DPA</a></script>
-            <a href="https://fakevendor.example/security">Security</a>
-            <a href="https://vendor.example:8443/dpa">DPA</a>
-            <a href="https://user:pw@vendor.example/dpa">DPA</a>
-            <a href="/dpa?token=secret">DPA</a>
-            <a href="http://vendor.example/dpa">DPA</a>
-            <a href="https://127.0.0.1/dpa">DPA</a>
-            <a href="terms"><span>Data processing agreement</span></a>
-            <a href="https://trust.vendor.example/security">Security</a>
-            <a href="/sub-processors">List</a> SOC 2 Type II, ISO/IEC 27001
-        "#,
-        );
-        assert_eq!(pages.findings.len(), 5);
-        assert!(
-            pages
-                .findings
-                .iter()
-                .all(|item| item.source_url == source.as_str())
-        );
-        assert_eq!(pages.findings[0].url, "https://vendor.example/legal/terms");
-        assert_eq!(
-            pages.findings[1].url,
-            "https://trust.vendor.example/security"
-        );
-        assert_eq!(
-            pages.findings[2].url,
-            "https://vendor.example/sub-processors"
-        );
-        assert_eq!(pages.findings[3].kind, WebsiteKind::Iso27001);
-        assert_eq!(pages.findings[4].kind, WebsiteKind::Soc2Type2);
-    }
+pub(super) fn website_findings_keep_provenance_and_exclude_untrusted_targets() {
+    let source = Url::parse("https://vendor.example/legal/").unwrap();
+    let mut pages = Pages::default();
+    pages.extract(
+        "vendor.example",
+        &source,
+        r#"
+        <script>ISO 27701 <a href="/dpa">DPA</a></script>
+        <a href="https://fakevendor.example/security">Security</a>
+        <a href="https://vendor.example:8443/dpa">DPA</a>
+        <a href="https://user:pw@vendor.example/dpa">DPA</a>
+        <a href="/dpa?token=secret">DPA</a>
+        <a href="http://vendor.example/dpa">DPA</a>
+        <a href="https://127.0.0.1/dpa">DPA</a>
+        <a href="terms"><span>Data processing agreement</span></a>
+        <a href="https://trust.vendor.example/security">Security</a>
+        <a href="/sub-processors">List</a> SOC 2 Type II, ISO/IEC 27001
+    "#,
+    );
+    assert_eq!(pages.findings.len(), 5);
+    assert!(
+        pages
+            .findings
+            .iter()
+            .all(|item| item.source_url == source.as_str())
+    );
+    assert_eq!(pages.findings[0].url, "https://vendor.example/legal/terms");
+    assert_eq!(
+        pages.findings[1].url,
+        "https://trust.vendor.example/security"
+    );
+    assert_eq!(
+        pages.findings[2].url,
+        "https://vendor.example/sub-processors"
+    );
+    assert_eq!(pages.findings[3].kind, WebsiteKind::Iso27001);
+    assert_eq!(pages.findings[4].kind, WebsiteKind::Soc2Type2);
 }

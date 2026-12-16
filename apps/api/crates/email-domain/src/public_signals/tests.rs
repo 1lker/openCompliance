@@ -103,4 +103,5 @@ fn reads_a_signed_security_txt_and_ignores_its_armour_and_comments() {
             expires: Some(Utc.with_ymd_and_hms(2027, 6, 30, 23, 0, 0).unwrap()),
         }
     );
+    super::website::website_findings_keep_provenance_and_exclude_untrusted_targets();
 }
