@@ -410,6 +410,10 @@ async function expectActionsResponsive(
 ) {
   const containerBox = await container.boundingBox();
   expect(containerBox, `${label} actions container box`).not.toBeNull();
+  const containerInlineEnd = await container.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return node.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+  });
   const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
   for (const [index, box] of boxes.entries()) {
     expect(box, `${label} button[${index}] box`).not.toBeNull();
@@ -448,7 +452,7 @@ async function expectActionsResponsive(
     expect(
       last.x + last.width,
       `${label} last button aligns to end edge at ${viewportWidth} px`,
-    ).toBeGreaterThanOrEqual(containerBox!.x + containerBox!.width - 2);
+    ).toBeGreaterThanOrEqual(containerInlineEnd - 2);
   }
 }
 
@@ -513,7 +517,9 @@ async function expectRegionActions(
   if (viewportWidth < 640) {
     await expectRegionActionsFitOrWrap(region, buttons, label);
   } else {
-    await expectActionsResponsive(region, buttons, viewportWidth, label, "row");
+    const heading = region.getByRole("heading").first();
+    const titleRow = region.locator("*").filter({ has: heading }).filter({ has: buttons.at(-1)! }).last();
+    await expectActionsResponsive(titleRow, buttons, viewportWidth, label, "row");
   }
 }
 
