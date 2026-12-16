@@ -178,6 +178,10 @@ export const sectionRequirements = {
   verifyRemediation: { route: "POST /api/remediations/{id}/verify", requires: "program_management:workspace" },
   evidenceDocuments: { route: "GET /api/documents", requires: "contribution:own_controls" },
   exportCheck: { route: "POST /api/checks/{id}/export", requires: "contribution:own_controls | reviewer | tester" },
+  connectorRecord: { route: "POST /api/checks/{id}/connector-record", requires: "contribution:own_controls | reviewer | tester" },
+  receiptControlLinks: {
+    route: "GET /api/checks/{id}/review/revisions/{digest}/control-links", requires: "contribution:own_controls",
+  },
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
   decideException: { route: "POST /api/checks/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
