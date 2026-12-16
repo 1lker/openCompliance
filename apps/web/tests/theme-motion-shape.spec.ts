@@ -424,7 +424,8 @@ test("does not replay a saved-row highlight when a filtered-out save mounts afte
   await expect(peek).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 
-  const savedRow = table.getByRole("row").filter({ hasText: "Verify backup restores" });
+  // With the filter cleared the register is grouped by health, and the new control is in its Current group.
+  const savedRow = page.getByRole("main").getByRole("row").filter({ hasText: "Verify backup restores" });
   await expect(savedRow).toBeVisible();
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),

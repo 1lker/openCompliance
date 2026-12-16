@@ -172,11 +172,11 @@ export function RowSections({ children }: { children?: ReactNode }) {
 /**
  * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
  * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
- * nothing start folded, so the first screen shows what to do (Linear's grouped lists). A group whose exact count is
- * not known leaves `count` out and shows its label alone, never a count that may be wrong.
+ * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
  */
 export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
+  /** The group's exact count; left out for a group whose count is not known, so its label stands alone. */
   count?: number;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
@@ -194,7 +194,7 @@ export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenC
         // One row, so a label drawn as a status badge keeps its count beside it.
         <HStack as="span" gap={1.5} vAlign="center">
           <Text weight="medium">{label}</Text>
-          {count !== undefined && <>{" "}<Text color="secondary" hasTabularNumbers>{count}</Text></>}
+          {count !== undefined && <>{" "}<Text color="secondary">{count}</Text></>}
         </HStack>
       )}
     >
