@@ -495,7 +495,7 @@ export function actionLabel(event: ActivityEvent): string {
     return "Signed in";
   }
   if (syncKinds.has(event.kind)) {
-    const [type, id] = (event.syncRecord ?? "").split(" ");
+    const [type = "", id] = (event.syncRecord ?? "").split(" ");
     const label = eventKindLabel(event.kind);
     if (!["task", "action", "policy", "identity"].includes(type)) return label;
     return [label, [i18n.t(`taskSync.${type}`), id].filter(Boolean).join(" ")].join(" · ");
