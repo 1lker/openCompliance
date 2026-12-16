@@ -16,7 +16,7 @@ use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_session, invalid,
     not_found, pdf, positive_id, require_current, require_policy, revision, revision_number,
 };
-use crate::{ApiError, AppError, AppState, ErrorCode, access::{self, Member}, errors, people::{PersonRef, person_sql}};
+use crate::{ApiError, AppError, AppState, ErrorCode, access::{self, Member}, errors, people::PersonRef};
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -29,28 +29,6 @@ pub(super) struct Participant {
     single_operator: Option<bool>,
     request_id: Option<String>,
     pub(super) signed_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Serialize, ToSchema, FromRow)]
-#[serde(rename_all = "camelCase")]
-pub struct PolicyCandidate {
-    #[sqlx(json)]
-    person: PersonRef,
-    can_approve: bool,
-}
-
-#[utoipa::path(get, path="/api/program/policies/{id}/candidates",
-    params(("id"=String,Path)), responses((status=200,body=Vec<PolicyCandidate>),(status=404,body=ApiError)))]
-pub async fn candidates(State(state): State<AppState>, Path(id): Path<String>, headers: HeaderMap)
-    -> Result<Json<Vec<PolicyCandidate>>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    require_policy(&mut tx,&member,positive_id(&id)?,false).await?;
-    let sql = format!(concat!("SELECT ",person_sql!("m.workspace_id","m.member_id")," AS person,
-        {} AS can_approve FROM workspace_members m WHERE workspace_id=$1 ORDER BY member_id"),
-        APPROVE.member_sql("m"));
-    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(&member.workspace_id)
-        .fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
-    Ok(Json(rows))
 }
 
 #[derive(Deserialize, ToSchema)]

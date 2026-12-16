@@ -22,7 +22,6 @@ define_openapi! {
         evidence_upload::upload_to_control,
         evidence_upload::upload_to_evidence_request,
         control_register::list,
-        control_register::policies::signatures::candidates,
         control_register::policies::signatures::change,
         control_register::policies::signatures::pending,
         control_register::policies::signatures::act,

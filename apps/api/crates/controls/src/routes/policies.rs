@@ -12,11 +12,6 @@ use crate::{ai_drafting, control_register};
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
-            "/program/policies/{id}/candidates",
-            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::signatures::candidates)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
-        )
-        .route(
             "/program/policies/{id}/revisions/{revision}/participants",
             route_guard::post(Members(MANAGE_PROGRAM), control_register::policies::signatures::change)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
