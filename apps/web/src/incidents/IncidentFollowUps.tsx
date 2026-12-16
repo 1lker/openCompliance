@@ -344,10 +344,11 @@ export default function IncidentFollowUps({
                 hasMore={hasMore}
                 isDisabled={list.isFetching}
                 onChange={goToPage}
-                getPageHref={(targetPage) => incidentsRegisterHref({
-                  ...route,
-                  before: cursorFor(targetPage)?.before ?? route.before,
-                })}
+                getPageHref={(targetPage) => {
+                  // Page 1 has no cursor (before is null), so it must not fall back to the current page's.
+                  const target = cursorFor(targetPage);
+                  return incidentsRegisterHref({ ...route, before: target ? target.before : route.before });
+                }}
               />
             ) : undefined}
           />
