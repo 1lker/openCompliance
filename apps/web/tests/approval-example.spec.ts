@@ -40,7 +40,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));
   await code.press("Enter");
   const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
+  await expect(identityNav.getByRole("button", { name: /Administrator, Compliance manager/ })).toBeVisible();
 
   const table = page.getByRole("list", { name: "Checks", exact: true });
   // Three real pull requests of the Open Compliance repository, bundled as snapshots.
