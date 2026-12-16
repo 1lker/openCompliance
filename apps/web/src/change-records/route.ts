@@ -80,8 +80,9 @@ function parsePageNumber(value: string | null, hasAfter: boolean): number {
 
 export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
   const params = new URLSearchParams(search);
-  const sort = parseSort(params.get("sort"));
-  const afterRaw = sort === "newest" ? params.get("after") : null;
+  const cursor = params.get("after");
+  const sort = params.get("sort") === null && cursor && isValidChangeId(cursor) ? "newest" : parseSort(params.get("sort"));
+  const afterRaw = sort === "newest" ? cursor : null;
   const after = afterRaw && isValidChangeId(afterRaw) ? afterRaw : null;
   return {
     q: params.get("q") ?? "",
