@@ -53,3 +53,12 @@
 .oc-row-hover-actions [aria-haspopup="menu"]:not(:hover):not(:focus-visible):not([aria-expanded="true"]) {
   color: var(--color-icon-secondary);
 }
+
+/*
+ * Toggles that are a cell's own surface (SeverityGrid's risk matrix) keep the cell's severity fill: the outlined
+ * unpressed toggle from the theme is for toggles that stand on the page, not for a toggle that is the cell.
+ */
+.oc-severity-cell > button[aria-pressed="false"] {
+  background-color: transparent;
+  box-shadow: none;
+}
