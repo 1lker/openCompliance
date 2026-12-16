@@ -204,6 +204,7 @@ function Section({
 /** `TeamSwitcher`: the brand mark, the workspace's name over one short line, and the chevrons that say it opens. */
 function TeamSwitcher({
   workspaceName,
+  workspaceMark,
   workspaceNote,
   settings,
   collapsed,
@@ -212,6 +213,7 @@ function TeamSwitcher({
   onNavigate,
 }: {
   workspaceName: ReactNode;
+  workspaceMark: ReactNode;
   workspaceNote?: ReactNode;
   settings?: ShellNavItem;
   collapsed: boolean;
@@ -232,7 +234,7 @@ function TeamSwitcher({
       className="oc-sb-team-menu"
       renderTrigger={(triggerProps) => (
         <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label="Workspace" {...triggerProps}>
-          <WorkspaceBrandMark />
+          {workspaceMark}
           <span className="oc-sb-body">
             <span className="oc-sb-lg-text">
               <span className="oc-sb-lg-name">{workspaceName}</span>
@@ -246,7 +248,7 @@ function TeamSwitcher({
       <DropdownMenuGroup title="Workspace">
         <DropdownMenuItem
           label={workspaceName}
-          icon={<span className="oc-sb-team-mark"><WorkspaceBrandMark /></span>}
+          icon={<span className="oc-sb-team-mark">{workspaceMark}</span>}
           endContent={<Check size={16} strokeWidth={1.75} aria-hidden="true" />}
           aria-current="true"
           onClick={() => setOpen(false)}
@@ -289,6 +291,7 @@ export function AppSidebar({
   settings,
   dock,
   workspaceName,
+  workspaceMark,
   workspaceNote,
   isCollapsed,
   onCollapsedChange,
@@ -302,6 +305,8 @@ export function AppSidebar({
   settings?: ShellNavItem;
   dock: ReactNode;
   workspaceName: ReactNode;
+  /** The mark before the name: the workspace's logo. Without it, the product mark. */
+  workspaceMark?: ReactNode;
   workspaceNote?: ReactNode;
   isCollapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
@@ -350,6 +355,7 @@ export function AppSidebar({
         <div className="oc-sb-header-row">
           <TeamSwitcher
             workspaceName={workspaceName}
+            workspaceMark={workspaceMark ?? <WorkspaceBrandMark />}
             workspaceNote={workspaceNote}
             settings={settings}
             collapsed={collapsed}
