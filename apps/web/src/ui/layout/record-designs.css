@@ -1,0 +1,387 @@
+/*
+ * Record page design exploration (16 Dec 2026, not for merge).
+ * `localStorage["oc-record-design"]` = a | b | c, read by `Page` for `type="record"`.
+ *   A  Hero card:      header, facts and tabs in one card; facts as stat tiles; segmented tabs; bordered section cards.
+ *   B  Properties:     slim back + path line; pill tabs; body cards on the left, a sticky Properties card on the right.
+ *   C  Section nav:    tinted canvas; summary card with dividers; vertical section nav on the left; white cards.
+ */
+
+/* ───────────── shared: quiet links, chevron path ───────────── */
+[data-oc-record-design] .oc-page-header .astryx-link,
+[data-oc-record-design] .oc-page-header .astryx-breadcrumbs a {
+  text-decoration: none !important;
+}
+[data-oc-record-design] .astryx-breadcrumb-item > span[aria-hidden="true"] {
+  font-size: 0;
+  display: inline-flex;
+  align-items: center;
+}
+[data-oc-record-design] .astryx-breadcrumb-item > span[aria-hidden="true"]::after {
+  content: "›";
+  font-size: 15px;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  padding-inline: 2px;
+}
+[data-oc-record-design] .astryx-breadcrumbs a {
+  color: var(--color-text-secondary) !important;
+}
+[data-oc-record-design] .astryx-breadcrumbs a:hover {
+  color: var(--color-text-primary) !important;
+}
+[data-oc-record-design] .oc-page-header:has(> .oc-arrival-back) {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+[data-oc-record-design] .oc-page-header > :not(.oc-arrival-back):not(.astryx-breadcrumbs) {
+  flex-basis: 100%;
+}
+[data-oc-record-design] .oc-page-header > .astryx-breadcrumbs {
+  font-size: 13px;
+}
+
+/* Region heading slightly stronger inside cards. */
+[data-oc-record-design] .oc-page-regions .oc-region .oc-region-title h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ════════════════════════ A · Hero card ════════════════════════ */
+[data-oc-record-design="a"] .oc-layout-header > div > .astryx-stack {
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 18px 22px 14px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 4px 16px rgb(0 0 0 / 4%);
+  gap: 18px !important;
+}
+/* Back as a pill chip, path beside it. */
+[data-oc-record-design="a"] .oc-arrival-back a {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px 3px 6px;
+  border-radius: 999px;
+  background: var(--color-background-muted);
+  color: var(--color-text-primary) !important;
+  font-size: 13px;
+}
+[data-oc-record-design="a"] .oc-arrival-back a:hover {
+  background: var(--color-overlay-hover);
+}
+[data-oc-record-design="a"] .oc-arrival-back + .astryx-breadcrumbs::before {
+  content: "";
+  display: inline-block;
+}
+[data-oc-record-design="a"] .oc-header-heading {
+  font-size: 26px !important;
+  line-height: 32px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+}
+/* Facts become stat tiles. */
+[data-oc-record-design="a"] .oc-layout-header .oc-facts > dl {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+  gap: 10px !important;
+}
+[data-oc-record-design="a"] .oc-layout-header .oc-facts .astryx-metadata-list-item {
+  background: var(--color-background-muted);
+  border-radius: 12px;
+  padding: 10px 14px 12px;
+  min-width: 0;
+}
+[data-oc-record-design="a"] .oc-layout-header .oc-facts dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  margin-block-end: 4px;
+}
+/* Segmented tabs inside the card. */
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab-strip {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--color-background-muted);
+  width: max-content;
+  max-width: 100%;
+}
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab {
+  border-radius: 8px !important;
+  padding-inline: 14px !important;
+  height: 30px !important;
+  color: var(--color-text-secondary);
+}
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab[data-selected="selected"] {
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 0 0 1px rgb(0 0 0 / 4%);
+  font-weight: 500;
+}
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab-indicator { display: none !important; }
+[data-oc-record-design="a"] .oc-page-tabs,
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab-list { border: 0 !important; box-shadow: none !important; }
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab-list::after,
+[data-oc-record-design="a"] .oc-page-tabs::after { display: none !important; }
+/* Body: bordered section cards. */
+[data-oc-record-design="a"] .oc-page-regions .oc-region:not([data-title-hidden="true"]) {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 18px 20px 20px;
+  background: var(--color-background-surface);
+}
+[data-oc-record-design="a"] .oc-page-regions .oc-region:not([data-title-hidden="true"]) > .oc-region-header {
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--color-border);
+}
+[data-oc-record-design="a"] .oc-header-description {
+  font-size: 15px;
+}
+
+/* ════════════════════════ B · Properties panel ════════════════════════ */
+[data-oc-record-design="b"] .oc-arrival-back a {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--color-text-secondary) !important;
+}
+[data-oc-record-design="b"] .oc-arrival-back a:hover { color: var(--color-text-primary) !important; }
+[data-oc-record-design="b"] .oc-arrival-back {
+  padding-inline-end: 10px;
+  border-inline-end: 1px solid var(--color-border);
+}
+[data-oc-record-design="b"] .oc-header-heading {
+  font-size: 28px !important;
+  line-height: 34px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em;
+}
+[data-oc-record-design="b"] .oc-layout-header > div > .astryx-stack { gap: 14px !important; }
+/* Pill tabs on a hairline. */
+[data-oc-record-design="b"] .oc-page-tabs {
+  border-block-end: 1px solid var(--color-border);
+  padding-block-end: 10px;
+}
+[data-oc-record-design="b"] .oc-page-tabs .astryx-tab-strip { gap: 4px; }
+[data-oc-record-design="b"] .oc-page-tabs .astryx-tab {
+  border-radius: 999px !important;
+  padding-inline: 14px !important;
+  height: 32px !important;
+  color: var(--color-text-secondary);
+}
+[data-oc-record-design="b"] .oc-page-tabs .astryx-tab:hover { background: var(--color-overlay-hover); }
+[data-oc-record-design="b"] .oc-page-tabs .astryx-tab[data-selected="selected"] {
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-weight: 500;
+}
+[data-oc-record-design="b"] .oc-page-tabs .astryx-tab-indicator { display: none !important; }
+[data-oc-record-design="b"] .oc-page-tabs .astryx-tab-list::after { display: none !important; }
+/* Two columns. */
+[data-oc-record-design] .oc-rv-columns {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+[data-oc-record-design="b"] .oc-rv-columns { grid-template-columns: minmax(0, 1fr) 300px; }
+[data-oc-record-design] .oc-rv-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+[data-oc-record-design] .oc-rv-main > .oc-page-regions { gap: 16px !important; }
+[data-oc-record-design="b"] .oc-rv-aside {
+  position: sticky;
+  top: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--color-background-surface);
+}
+[data-oc-record-design="b"] .oc-rv-aside .oc-facts > dl {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+[data-oc-record-design="b"] .oc-rv-aside .oc-facts .astryx-metadata-list-item {
+  display: grid !important;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--color-border);
+  align-items: start;
+}
+[data-oc-record-design="b"] .oc-rv-aside .oc-facts .astryx-metadata-list-item:first-child { border-block-start: 0; padding-block-start: 0; }
+[data-oc-record-design="b"] .oc-rv-aside .oc-facts dt {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  padding-block-start: 2px;
+}
+[data-oc-record-design="b"] .oc-rv-aside .oc-facts dd { margin: 0; min-width: 0; }
+/* Body cards with a tinted title bar. */
+[data-oc-record-design="b"] .oc-page-regions .oc-region:not([data-title-hidden="true"]) {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  overflow: hidden;
+  gap: 0 !important;
+  background: var(--color-background-surface);
+}
+[data-oc-record-design="b"] .oc-page-regions .oc-region:not([data-title-hidden="true"]) > .oc-region-header {
+  background: var(--color-background-muted);
+  padding: 10px 18px;
+  border-block-end: 1px solid var(--color-border);
+}
+[data-oc-record-design="b"] .oc-page-regions .oc-region:not([data-title-hidden="true"]) > .astryx-stack {
+  padding: 16px 18px 18px;
+}
+@media (width < 64rem) {
+  [data-oc-record-design="b"] .oc-rv-columns { grid-template-columns: minmax(0, 1fr); }
+  [data-oc-record-design="b"] .oc-rv-aside { position: static; order: -1; }
+}
+
+/* ════════════════════════ C · Section nav ════════════════════════ */
+.oc-page-region[data-oc-record-design="c"],
+[data-oc-record-design="c"] .astryx-layout-header,
+[data-oc-record-design="c"] .astryx-layout-content {
+  background: var(--color-background-muted) !important;
+}
+/* Back as a round icon button; the label stays for screen readers. */
+[data-oc-record-design="c"] .oc-arrival-back a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 999px;
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary) !important;
+}
+[data-oc-record-design="c"] .oc-arrival-back a span:not(.astryx-icon):not(.astryx-stack):not(.astryx-text) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-oc-record-design="c"] .oc-header-heading {
+  font-size: 24px !important;
+  line-height: 30px !important;
+  font-weight: 600 !important;
+}
+[data-oc-record-design="c"] .oc-layout-header > div > .astryx-stack { gap: 16px !important; }
+/* One summary card, facts split by hairlines. */
+[data-oc-record-design="c"] .oc-layout-header .oc-facts {
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  overflow: hidden;
+}
+[data-oc-record-design="c"] .oc-layout-header .oc-facts > dl {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
+  gap: 0 !important;
+}
+[data-oc-record-design="c"] .oc-layout-header .oc-facts .astryx-metadata-list-item {
+  padding: 14px 18px;
+  border-inline-start: 1px solid var(--color-border);
+  margin-inline-start: -1px;
+  min-width: 0;
+}
+[data-oc-record-design="c"] .oc-layout-header .oc-facts dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  margin-block-end: 6px;
+}
+/* Vertical section nav. */
+[data-oc-record-design="c"] .oc-rv-columns { grid-template-columns: 196px minmax(0, 1fr); }
+[data-oc-record-design="c"] .oc-rv-nav { position: sticky; top: 0; }
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab-list { border: 0 !important; box-shadow: none !important; }
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab-list::after { display: none !important; }
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab-strip {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 2px;
+  overflow: visible !important;
+}
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab {
+  justify-content: flex-start !important;
+  text-align: start;
+  border-radius: 8px !important;
+  height: 34px !important;
+  padding-inline: 12px !important;
+  color: var(--color-text-secondary);
+  width: 100%;
+}
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab:hover { background: var(--color-overlay-hover); }
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab[data-selected="selected"] {
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 0 0 1px var(--color-border);
+}
+[data-oc-record-design="c"] .oc-rv-nav .astryx-tab-indicator { display: none !important; }
+/* White cards on the tinted canvas. */
+[data-oc-record-design="c"] .oc-page-regions .oc-region:not([data-title-hidden="true"]) {
+  background: var(--color-background-surface);
+  border-radius: 14px;
+  padding: 18px 20px 20px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 0 0 1px var(--color-border);
+}
+@media (width < 40rem) {
+  [data-oc-record-design="c"] .oc-rv-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  [data-oc-record-design="c"] .oc-rv-nav { position: static; }
+  [data-oc-record-design="c"] .oc-rv-nav .astryx-tab-strip {
+    flex-direction: row !important;
+    overflow-x: auto !important;
+  }
+  [data-oc-record-design="c"] .oc-rv-nav .astryx-tab { width: auto; flex: none; }
+  [data-oc-record-design="c"] .oc-layout-header .oc-facts > dl { grid-template-columns: 1fr 1fr !important; }
+  [data-oc-record-design="c"] .oc-layout-header .oc-facts .astryx-metadata-list-item { border-block-start: 1px solid var(--color-border); margin-block-start: -1px; }
+  [data-oc-record-design="a"] .oc-layout-header .oc-facts > dl { grid-template-columns: 1fr 1fr !important; }
+  [data-oc-record-design="a"] .oc-layout-header > div > .astryx-stack { padding: 14px 14px 12px; border-radius: 14px; }
+  [data-oc-record-design="a"] .oc-page-tabs .astryx-tab-strip { width: 100%; overflow-x: auto; }
+}
+
+[data-oc-record-design] .astryx-breadcrumb-item:first-child > span[aria-hidden="true"] { display: none; }
+
+/* Facts tiles/segments: ignore the strip's own row/pairs measuring modes. */
+:is([data-oc-record-design="a"], [data-oc-record-design="c"]) .oc-layout-header .oc-facts .astryx-metadata-list-item {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-column: auto !important;
+  gap: 2px;
+}
+:is([data-oc-record-design="a"], [data-oc-record-design="c"]) .oc-layout-header .oc-facts dd { margin: 0; }
+[data-oc-record-design] .oc-page-header > .astryx-breadcrumbs ol { align-items: center; }
+[data-oc-record-design] .oc-page-header > .oc-arrival-back,
+[data-oc-record-design] .oc-page-header > .astryx-breadcrumbs { display: flex; align-items: center; min-height: 28px; }
+[data-oc-record-design="a"] .oc-page-tabs .astryx-tab-list { width: max-content; max-width: 100%; }
+
+/* Lists that sit straight in a tab (reviews, history) read as cards too. */
+[data-oc-record-design] [role="tabpanel"] > ul.oc-rows { display: flex; flex-direction: column; gap: 12px; }
+[data-oc-record-design="a"] [role="tabpanel"] > ul.oc-rows > li {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 18px 20px !important;
+}
+[data-oc-record-design="b"] [role="tabpanel"] > ul.oc-rows > li {
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 16px 18px !important;
+}
+[data-oc-record-design="c"] [role="tabpanel"] > ul.oc-rows > li {
+  background: var(--color-background-surface);
+  border-radius: 14px;
+  padding: 18px 20px !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 0 0 1px var(--color-border);
+}
+[data-oc-record-design] [role="tabpanel"] > ul.oc-rows > li::before,
+[data-oc-record-design] [role="tabpanel"] > ul.oc-rows > li::after { display: none !important; }
