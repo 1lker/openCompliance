@@ -208,6 +208,13 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
         call(&app, &assigned_pdf, Some(&operator), None).await,
         missing
     );
+    let foreign_missing = download(&app, &format!("{MINE}/{}/pdf", i64::MAX), &foreign).await;
+    assert_eq!(foreign_missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        download(&app, &assigned_pdf, &foreign).await,
+        foreign_missing,
+        "another workspace's assignment reads byte for byte like a missing one"
+    );
 }
 
 #[tokio::test]
