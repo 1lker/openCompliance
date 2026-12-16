@@ -2324,7 +2324,10 @@ a:has(.oc-break-at-separators) {
   font-variant-numeric: tabular-nums;
 }
 
-/* Solid: the part's full ink. Neutral is a mid gray, never the near-black of the monochrome accent beside it. */
+/*
+ * Solid: the part's full ink, except neutral, the part nobody acts on here (manual evidence only), which is the quiet
+ * gray of an emphasis chart, never the near-black of the monochrome accent beside it.
+ */
 .oc-segment[data-variant="rest"] {
   background-color: var(--color-background-muted);
 }
@@ -2351,7 +2354,7 @@ a:has(.oc-break-at-separators) {
 
 [data-tone="solid"] .oc-segment[data-variant="neutral"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="neutral"] {
-  background-color: var(--color-text-disabled);
+  background-color: color-mix(in srgb, var(--color-text-disabled) 60%, transparent);
 }
 
 /* Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. */
