@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import type { CoverageReason } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -8,103 +9,103 @@ import type { MongodbAtlasRuleAssessment, MongodbAtlasRun, MongodbAtlasRunFailur
 export const MONGODB_ATLAS_RULES: readonly { ruleId: string; title: string }[] = [
   {
     ruleId: "mongodb-atlas-org-mfa-required",
-    title: "MongoDB Atlas organization requires multi-factor authentication (MFA) for Atlas-managed users",
+    get title() { return connectorText("providers.mongodbAtlas.mongodbAtlasOrganizationRequiresMultiFactorAuthenticationMFA"); },
   },
   {
     ruleId: "mongodb-atlas-org-owners-bounded",
-    title: "Organization Owner privileges are limited to approved principals within bounds",
+    get title() { return connectorText("providers.mongodbAtlas.organizationOwnerPrivilegesAreLimitedToApprovedPrincipals"); },
   },
   {
     ruleId: "mongodb-atlas-leavers-removed",
-    title: "Every person recorded as having left has been removed from MongoDB Atlas",
+    get title() { return connectorText("providers.mongodbAtlas.everyPersonRecordedAsHavingLeftHasBeen"); },
   },
   {
     ruleId: "mongodb-atlas-org-api-access-list-required",
-    title: "Organization requires IP access lists for the Atlas Administration API and no credential allows unrestricted CIDRs",
+    get title() { return connectorText("providers.mongodbAtlas.organizationRequiresIPAccessListsForTheAtlas"); },
   },
   {
     ruleId: "mongodb-atlas-database-users-least-privilege",
-    title: "Database users follow least privilege with bounded atlasAdmin/anyDatabase roles and cluster-scoped access",
+    get title() { return connectorText("providers.mongodbAtlas.databaseUsersFollowLeastPrivilegeWithBoundedAtlasAdmin"); },
   },
   {
     ruleId: "mongodb-atlas-org-users-allowed-domains",
-    title: "All MongoDB Atlas organization users belong to approved corporate email domains",
+    get title() { return connectorText("providers.mongodbAtlas.allMongoDBAtlasOrganizationUsersBelongToApproved"); },
   },
   {
     ruleId: "mongodb-atlas-inactive-users-and-stale-invites",
-    title: "No active Atlas user is dormant past the inactivity limit and no pending organization invitation is stale",
+    get title() { return connectorText("providers.mongodbAtlas.noActiveAtlasUserIsDormantPastThe"); },
   },
   {
     ruleId: "mongodb-atlas-service-account-secret-hygiene",
-    title: "OAuth2 Service Account secrets have bounded validity and rotation, and legacy HTTP Digest API keys are controlled",
+    get title() { return connectorText("providers.mongodbAtlas.oauth2ServiceAccountSecretsHaveBoundedValidityAnd"); },
   },
   {
     ruleId: "mongodb-atlas-database-users-auth-method",
-    title: "Database users avoid unapproved static SCRAM passwords and Atlas-managed X.509 certificates are not near expiry",
+    get title() { return connectorText("providers.mongodbAtlas.databaseUsersAvoidUnapprovedStaticSCRAMPasswordsAnd"); },
   },
   {
     ruleId: "mongodb-atlas-org-session-timeouts-and-support-access",
-    title: "Organization enforces Atlas UI session timeouts (Public Preview), restricts unsolicited MongoDB Support access, and configures a security contact",
+    get title() { return connectorText("providers.mongodbAtlas.organizationEnforcesAtlasUISessionTimeoutsPublicPreview"); },
   },
   {
     ruleId: "mongodb-atlas-control-plane-events-no-unremediated-weakening",
-    title: "No recent control-plane security downgrades remain unremediated in Organization Activity Feed events",
+    get title() { return connectorText("providers.mongodbAtlas.noRecentControlPlaneSecurityDowngradesRemainUnremediated"); },
   },
   {
     ruleId: "mongodb-atlas-ip-access-list-no-wildcard",
-    title: "No MongoDB Atlas project IP access list allows unrestricted internet access",
+    get title() { return connectorText("providers.mongodbAtlas.noMongoDBAtlasProjectIPAccessListAllows"); },
   },
   {
     ruleId: "mongodb-atlas-tls-min-version-and-ciphers",
-    title: "Dedicated MongoDB Atlas clusters enforce minimum TLS 1.2 (or 1.3) and approved cipher suites",
+    get title() { return connectorText("providers.mongodbAtlas.dedicatedMongoDBAtlasClustersEnforceMinimumTLS1"); },
   },
   {
     ruleId: "mongodb-atlas-cloud-backups-enabled",
-    title: "Dedicated and Flex MongoDB Atlas clusters have Cloud Backups enabled with recent completed snapshots",
+    get title() { return connectorText("providers.mongodbAtlas.dedicatedAndFlexMongoDBAtlasClustersHaveCloud"); },
   },
   {
     ruleId: "mongodb-atlas-supported-mongodb-version",
-    title: "Every MongoDB Atlas cluster runs a supported (non-EOL) MongoDB version",
+    get title() { return connectorText("providers.mongodbAtlas.everyMongoDBAtlasClusterRunsASupportedNon"); },
   },
   {
     ruleId: "mongodb-atlas-private-connectivity",
-    title: "Projects with dedicated MongoDB Atlas clusters use Private Endpoints or VPC Peering",
+    get title() { return connectorText("providers.mongodbAtlas.projectsWithDedicatedMongoDBAtlasClustersUsePrivate"); },
   },
   {
     ruleId: "mongodb-atlas-cmk-encryption-at-rest",
-    title: "Dedicated MongoDB Atlas clusters enable Encryption at Rest using Customer Key Management (CMK)",
+    get title() { return connectorText("providers.mongodbAtlas.dedicatedMongoDBAtlasClustersEnableEncryptionAtRest"); },
   },
   {
     ruleId: "mongodb-atlas-backup-pitr-and-retention",
-    title: "Dedicated MongoDB Atlas clusters enable Continuous Cloud Backups (PITR) and meet retention targets",
+    get title() { return connectorText("providers.mongodbAtlas.dedicatedMongoDBAtlasClustersEnableContinuousCloudBackups"); },
   },
   {
     ruleId: "mongodb-atlas-resource-policy-compliance",
-    title: "Organization Atlas Resource Policies are active and report zero non-compliant resources",
+    get title() { return connectorText("providers.mongodbAtlas.organizationAtlasResourcePoliciesAreActiveAndReport"); },
   },
   {
     ruleId: "mongodb-atlas-security-alerts-configured-and-addressed",
-    title: "Security-relevant MongoDB Atlas alerts are enabled and open critical alerts are addressed",
+    get title() { return connectorText("providers.mongodbAtlas.securityRelevantMongoDBAtlasAlertsAreEnabledAnd"); },
   },
   {
     ruleId: "mongodb-atlas-cluster-termination-protection",
-    title: "Production MongoDB Atlas clusters enable Termination Protection",
+    get title() { return connectorText("providers.mongodbAtlas.productionMongoDBAtlasClustersEnableTerminationProtection"); },
   },
   {
     ruleId: "mongodb-atlas-backup-restore-tested",
-    title: "Backup restore jobs show a completed restore test within the review period",
+    get title() { return connectorText("providers.mongodbAtlas.backupRestoreJobsShowACompletedRestoreTest"); },
   },
   {
     ruleId: "mongodb-atlas-cluster-hardening-process-args",
-    title: "Dedicated MongoDB Atlas clusters disable server-side JavaScript, redact client log data, and restrict MongoDB employee access",
+    get title() { return connectorText("providers.mongodbAtlas.dedicatedMongoDBAtlasClustersDisableServerSideJavaScript"); },
   },
   {
     ruleId: "mongodb-atlas-cmk-private-networking",
-    title: "AWS KMS and Azure Key Vault customer-key connections enforce private networking",
+    get title() { return connectorText("providers.mongodbAtlas.awsKMSAndAzureKeyVaultCustomerKey"); },
   },
   {
     ruleId: "mongodb-atlas-project-ai-and-data-explorer-settings",
-    title: "Project settings block sending sample database documents to third-party generative AI services",
+    get title() { return connectorText("providers.mongodbAtlas.projectSettingsBlockSendingSampleDatabaseDocumentsTo"); },
   },
 ];
 
@@ -170,20 +171,20 @@ export function isValidClientId(value: string): boolean {
 /** Why a run read nothing, in plain words without exposing raw API codes. */
 export const RUN_FAILURES: Record<MongodbAtlasRunFailure, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The Service Account secret could not be opened",
-    description: "Nothing was read. Check the encryption key and reconnect MongoDB Atlas so the secret is sealed again.",
+    get title() { return connectorText("providers.mongodbAtlas.theServiceAccountSecretCouldNotBeOpened"); },
+    get description() { return connectorText("providers.mongodbAtlas.nothingWasReadCheckTheEncryptionKeyAnd"); },
   },
   token_refused: {
-    title: "MongoDB Atlas refused the Service Account credentials",
-    description: "Nothing was read. The client secret may have expired or been revoked: update the secret file and reconnect, then run again.",
+    get title() { return connectorText("providers.mongodbAtlas.mongodbAtlasRefusedTheServiceAccountCredentials"); },
+    get description() { return connectorText("providers.mongodbAtlas.nothingWasReadTheClientSecretMayHave"); },
   },
   no_scope: {
-    title: "MongoDB Atlas refused the Service Account permissions",
-    description: "Nothing was read. Confirm the Service Account holds Organization Read Only and that the server IP is on its API IP access list.",
+    get title() { return connectorText("providers.mongodbAtlas.mongodbAtlasRefusedTheServiceAccountPermissions"); },
+    get description() { return connectorText("providers.mongodbAtlas.nothingWasReadConfirmTheServiceAccountHolds"); },
   },
   unavailable: {
-    title: "MongoDB Atlas could not be reached",
-    description: "Nothing was read. Run again; connection health updates when MongoDB Atlas answers.",
+    get title() { return connectorText("providers.mongodbAtlas.mongodbAtlasCouldNotBeReached"); },
+    get description() { return connectorText("providers.mongodbAtlas.nothingWasReadRunAgainConnectionHealthUpdates"); },
   },
 };
 
@@ -196,50 +197,50 @@ export function verifyErrorDetails(error: unknown): { title: string; description
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
     return {
-      title: "MongoDB Atlas is not connected",
-      description: "No stored MongoDB Atlas connection was found for this workspace. Connect MongoDB Atlas first.",
+      title: connectorText("providers.mongodbAtlas.mongodbAtlasIsNotConnected"),
+      description: connectorText("providers.mongodbAtlas.noStoredMongoDBAtlasConnectionWasFoundFor"),
     };
   }
   switch (code) {
     case "connector_disconnected":
       return {
-        title: "MongoDB Atlas is disconnected",
-        description: "Reconnect MongoDB Atlas before verifying credentials.",
+        title: connectorText("providers.mongodbAtlas.mongodbAtlasIsDisconnected"),
+        description: connectorText("providers.mongodbAtlas.reconnectMongoDBAtlasBeforeVerifyingCredentials"),
       };
     case "collection_paused":
       return {
-        title: "Collection is paused",
-        description: "An administrator must confirm this restored installation before verifying connections.",
+        title: connectorText("providers.common.collectionIsPaused"),
+        description: connectorText("providers.common.anAdministratorMustConfirmThisRestoredInstallationBefore"),
       };
     case "mongodb_atlas_credentials_refused":
       return {
-        title: "MongoDB Atlas refused the Service Account credentials",
-        description: "Check the Client ID and server secret file, reconnect MongoDB Atlas, and verify again.",
+        title: connectorText("providers.mongodbAtlas.mongodbAtlasRefusedTheServiceAccountCredentials"),
+        description: connectorText("providers.mongodbAtlas.checkTheClientIDAndServerSecretFile"),
       };
     case "mongodb_atlas_permission_denied":
       return {
-        title: "MongoDB Atlas denied organization access",
-        description: "Assign the Organization Read Only role to the Service Account and allowlist the server egress IP on its API IP access list.",
+        title: connectorText("providers.mongodbAtlas.mongodbAtlasDeniedOrganizationAccess"),
+        description: connectorText("providers.mongodbAtlas.assignTheOrganizationReadOnlyRoleToThe"),
       };
     case "mongodb_atlas_plan_not_included":
       return {
-        title: "This Atlas tier did not allow verification",
-        description: "Check the target organization ID and verify again.",
+        title: connectorText("providers.mongodbAtlas.thisAtlasTierDidNotAllowVerification"),
+        description: connectorText("providers.mongodbAtlas.checkTheTargetOrganizationIDAndVerifyAgain"),
       };
     case "mongodb_atlas_rate_limited":
       return {
-        title: "MongoDB Atlas rate-limited the verification",
-        description: "Wait a moment and verify again.",
+        title: connectorText("providers.mongodbAtlas.mongodbAtlasRateLimitedTheVerification"),
+        description: connectorText("providers.mongodbAtlas.waitAMomentAndVerifyAgain"),
       };
     case "mongodb_atlas_unavailable":
       return {
-        title: "MongoDB Atlas could not be reached",
-        description: "Try verifying again once MongoDB Atlas responds.",
+        title: connectorText("providers.mongodbAtlas.mongodbAtlasCouldNotBeReached"),
+        description: connectorText("providers.mongodbAtlas.tryVerifyingAgainOnceMongoDBAtlasResponds"),
       };
     default:
       return {
-        title: "The MongoDB Atlas connection could not be verified",
-        description: "Try again. Workspace settings lists server setup issues.",
+        title: connectorText("providers.mongodbAtlas.theMongoDBAtlasConnectionCouldNotBeVerified"),
+        description: connectorText("providers.mongodbAtlas.tryAgainWorkspaceSettingsListsServerSetupIssues"),
       };
   }
 }
@@ -248,25 +249,25 @@ export function connectErrorMessage(error: unknown): string {
   const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
-    return "MongoDB Atlas is not configured on this server for this workspace.";
+    return connectorText("providers.mongodbAtlas.mongodbAtlasIsNotConfiguredOnThisServer");
   }
   switch (code) {
     case "invalid_mongodb_atlas_request":
-      return "Check the Organization ID, Client ID, and that the server secret file is readable.";
+      return connectorText("providers.mongodbAtlas.checkTheOrganizationIDClientIDAndThat");
     case "mongodb_atlas_credentials_refused":
-      return "MongoDB Atlas refused the Service Account credentials. Check the Client ID and secret file.";
+      return connectorText("providers.mongodbAtlas.mongodbAtlasRefusedTheServiceAccountCredentialsCheck");
     case "mongodb_atlas_permission_denied":
-      return "MongoDB Atlas denied access to that organization. Check the Organization Read Only role and API IP access list.";
+      return connectorText("providers.mongodbAtlas.mongodbAtlasDeniedAccessToThatOrganizationCheck");
     case "mongodb_atlas_plan_not_included":
-      return "MongoDB Atlas reported that the target organization plan does not allow this request.";
+      return connectorText("providers.mongodbAtlas.mongodbAtlasReportedThatTheTargetOrganizationPlan");
     case "mongodb_atlas_rate_limited":
-      return "MongoDB Atlas rate-limited the request. Wait a moment and try again.";
+      return connectorText("providers.mongodbAtlas.mongodbAtlasRateLimitedTheRequestWaitA");
     case "mongodb_atlas_unavailable":
-      return "MongoDB Atlas could not be reached. Try again.";
+      return connectorText("providers.mongodbAtlas.mongodbAtlasCouldNotBeReachedTryAgain");
     case "collection_paused":
-      return "Collection is paused until an administrator confirms this restored installation.";
+      return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis");
     default:
-      return "MongoDB Atlas could not be connected. Try again.";
+      return connectorText("providers.mongodbAtlas.mongodbAtlasCouldNotBeConnectedTryAgain");
   }
 }
 
@@ -274,25 +275,25 @@ export function runErrorFeedback(error: unknown): { message: string; retryable: 
   const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
-    return { message: "MongoDB Atlas is not connected.", retryable: false, shouldRefresh: true };
+    return { message: connectorText("providers.mongodbAtlas.mongodbAtlasIsNotConnected2"), retryable: false, shouldRefresh: true };
   }
   switch (code) {
     case "mongodb_atlas_run_in_progress":
-      return { message: "A run is already in progress.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.common.aRunIsAlreadyInProgress"), retryable: false, shouldRefresh: true };
     case "connector_disconnected":
-      return { message: "MongoDB Atlas is disconnected.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.mongodbAtlas.mongodbAtlasIsDisconnected2"), retryable: false, shouldRefresh: true };
     case "collection_paused":
       return {
-        message: "Collection is paused until an administrator confirms this restored installation.",
+        message: connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"),
         retryable: false,
         shouldRefresh: true,
       };
     case "mongodb_atlas_not_connected":
-      return { message: "The connection changed during the run. Try running again.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.mongodbAtlas.theConnectionChangedDuringTheRunTryRunning"), retryable: false, shouldRefresh: true };
     case "mongodb_atlas_run_superseded":
-      return { message: "Another run superseded this one.", retryable: false, shouldRefresh: true };
+      return { message: connectorText("providers.mongodbAtlas.anotherRunSupersededThisOne"), retryable: false, shouldRefresh: true };
     default:
-      return { message: "The MongoDB Atlas tests could not run.", retryable: true, shouldRefresh: false };
+      return { message: connectorText("providers.mongodbAtlas.theMongoDBAtlasTestsCouldNotRun"), retryable: true, shouldRefresh: false };
   }
 }
 
@@ -300,21 +301,21 @@ export function scheduleErrorFeedback(error: unknown): { message: string; should
   const code = apiErrorCode(error);
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
-    return { message: "MongoDB Atlas is not connected.", shouldRefresh: true };
+    return { message: connectorText("providers.mongodbAtlas.mongodbAtlasIsNotConnected2"), shouldRefresh: true };
   }
   if (code === "connector_disconnected") {
-    return { message: "MongoDB Atlas is disconnected.", shouldRefresh: true };
+    return { message: connectorText("providers.mongodbAtlas.mongodbAtlasIsDisconnected2"), shouldRefresh: true };
   }
   if (code === "invalid_schedule_interval") {
-    return { message: "Enter a whole number of hours from 1 to 168.", shouldRefresh: false };
+    return { message: connectorText("providers.common.enterAWholeNumberOfHoursFrom1"), shouldRefresh: false };
   }
-  return { message: "The schedule could not be saved. Try again.", shouldRefresh: true };
+  return { message: connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain"), shouldRefresh: true };
 }
 
 export function disconnectErrorFeedback(error: unknown): { message: string; shouldRefresh: boolean } {
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) {
-    return { message: "MongoDB Atlas is already disconnected.", shouldRefresh: true };
+    return { message: connectorText("providers.mongodbAtlas.mongodbAtlasIsAlreadyDisconnected"), shouldRefresh: true };
   }
-  return { message: "MongoDB Atlas could not be disconnected. Try again.", shouldRefresh: false };
+  return { message: connectorText("providers.mongodbAtlas.mongodbAtlasCouldNotBeDisconnectedTryAgain"), shouldRefresh: false };
 }

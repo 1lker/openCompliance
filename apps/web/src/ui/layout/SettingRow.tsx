@@ -1,3 +1,4 @@
+import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, type ReactNode } from "react";
@@ -36,15 +37,21 @@ export function SettingRow({ label, description, value }: SettingRowProps) {
  * A list of `SettingRow`s, one hairline between each, with the list's own accessible name. `controls="paired"` is
  * for rows whose value is a `SettingControlPair`: every row's two controls then sit in the same two fixed columns.
  */
-export function SettingRows({ "aria-label": ariaLabel, controls, children }: {
+export function SettingRows({ "aria-label": ariaLabel, controls, highlighted, children }: {
   "aria-label": string;
   controls?: "paired";
+  highlighted?: boolean;
   children?: ReactNode;
 }) {
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
-    <ul className="oc-setting-rows" data-controls={controls} aria-label={ariaLabel}>
+    <ul
+      className="oc-setting-rows"
+      style={highlighted ? { borderColor: "color-mix(in srgb, var(--color-accent) 60%, var(--color-border))" } : undefined}
+      data-controls={controls}
+      aria-label={ariaLabel}
+    >
       {rows}
     </ul>
   );
@@ -61,5 +68,31 @@ export function SettingControlPair({ first, second }: { first: ReactNode; second
       <div className="oc-setting-control-pair-first">{first}</div>
       <div className="oc-setting-control-pair-second">{second}</div>
     </div>
+  );
+}
+
+/** A single switch uses the same frame and text as the rest of workspace settings. */
+export function ToggleCard({ title, description, checked, disabled, onChange }: {
+  title: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <SettingRows aria-label={title} highlighted={checked}>
+      <li className="oc-setting-row">
+        <Switch
+          label={title}
+          description={description}
+          labelPosition="start"
+          labelSpacing="spread"
+          width="100%"
+          value={checked}
+          isDisabled={disabled}
+          onChange={onChange}
+        />
+      </li>
+    </SettingRows>
   );
 }

@@ -109,6 +109,8 @@ pub(crate) struct TrustCenterSettings {
     title: String,
     #[schema(required = true)]
     summary: Option<String>,
+    public_visible: bool,
+    indexing_enabled: bool,
     subprocessors_enabled: bool,
     /// Whether the public page lists the workspace's active frameworks.
     frameworks_enabled: bool,
@@ -230,6 +232,8 @@ where
 pub struct UpdateTrustCenterSettings {
     workspace_id: String,
     member_id: String,
+    public_visible: Option<bool>,
+    indexing_enabled: Option<bool>,
     subprocessors_enabled: bool,
     /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
     #[serde(default)]
@@ -429,6 +433,8 @@ pub struct PublicTrustCenter {
 struct StoredSettings {
     title: String,
     summary: Option<String>,
+    public_visible: bool,
+    indexing_enabled: bool,
     subprocessors_enabled: bool,
     frameworks_enabled: bool,
     nda_text: Option<String>,
@@ -580,7 +586,7 @@ async fn load_settings(
 ) -> Result<TrustCenterSettings, AppError> {
     let public_url = public_url(access, workspace_id);
     let statement = format!(
-        "SELECT s.title, s.summary, s.subprocessors_enabled, s.frameworks_enabled,
+        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
                 s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
@@ -605,6 +611,8 @@ async fn load_settings(
             public_url,
             title: row.title,
             summary: row.summary,
+            public_visible: row.public_visible,
+            indexing_enabled: row.indexing_enabled,
             subprocessors_enabled: row.subprocessors_enabled,
             frameworks_enabled: row.frameworks_enabled,
             nda_text: row.nda_text,
@@ -644,6 +652,8 @@ async fn load_settings(
             public_url,
             title: DEFAULT_TITLE.to_owned(),
             summary: None,
+            public_visible: true,
+            indexing_enabled: true,
             subprocessors_enabled: false,
             frameworks_enabled: false,
             nda_text: None,
@@ -958,12 +968,15 @@ pub async fn update_settings(
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
-              updated_at)
+              public_visible, indexing_enabled, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                 COALESCE($16, true), COALESCE($17, true),
                  statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
+                 public_visible = COALESCE($16, trust_center_settings.public_visible),
+                 indexing_enabled = COALESCE($17, trust_center_settings.indexing_enabled),
                  subprocessors_enabled = EXCLUDED.subprocessors_enabled,
                  frameworks_enabled = EXCLUDED.frameworks_enabled,
                  nda_version = EXCLUDED.nda_version,
@@ -993,6 +1006,8 @@ pub async fn update_settings(
     .bind(brand_accent)
     .bind(&favicon)
     .bind(&favicon_content_type)
+    .bind(input.public_visible)
+    .bind(input.indexing_enabled)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1846,16 +1861,15 @@ pub async fn public_view(
 /// A workspace's public Trust Center as anonymous visitors see it.
 pub(crate) struct PublicPage {
     payload: PublicTrustCenter,
-    /// Whether anything is public ([`has_public_content`]). A Trust Center with nothing public
-    /// still answers, with its title and nothing published, but is not offered to crawlers.
-    has_content: bool,
+    /// The workspace permits indexing and has content to show.
+    indexable: bool,
 }
 
 /// Whether a Trust Center has public content: a document that is published now (not withdrawn)
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
-/// sitemaps list it, exactly when this holds.
+/// sitemaps list it, when this holds and indexing is enabled.
 pub(crate) fn has_public_content(
     has_published_document: bool,
     has_listed_subprocessor: bool,
@@ -1891,6 +1905,8 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         summary: Option<String>,
         subprocessors_enabled: bool,
         frameworks_enabled: bool,
+        public_visible: bool,
+        indexing_enabled: bool,
         nda_required: bool,
         contact_email: Option<String>,
         privacy_url: Option<String>,
@@ -1899,7 +1915,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
-        "SELECT title, summary, subprocessors_enabled, frameworks_enabled,
+        "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
                 nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
                 brand_accent, favicon, updated_at
          FROM trust_center_settings
@@ -1910,6 +1926,10 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .await
     .map_err(errors::database_unavailable)?;
 
+    if settings_row.as_ref().is_some_and(|row| !row.public_visible) {
+        return Ok(None);
+    }
+    let indexing_enabled = settings_row.as_ref().is_none_or(|row| row.indexing_enabled);
     let (
         title,
         summary,
@@ -2022,7 +2042,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
             favicon_url,
             faqs,
         },
-        has_content,
+        indexable: indexing_enabled && has_content,
     }))
 }
 
@@ -2058,7 +2078,9 @@ pub async fn public_download(
            AND t.workspace_id <> $2
            AND t.id = $3
            AND t.withdrawn_at IS NULL
-           AND t.access = 'public'",
+           AND t.access = 'public'
+           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
+                           WHERE s.workspace_id = t.workspace_id AND NOT s.public_visible)",
     )
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
@@ -2133,7 +2155,7 @@ pub async fn public_favicon(
     }
     let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
         "SELECT favicon, favicon_content_type FROM trust_center_settings
-         WHERE workspace_id = $1 AND favicon IS NOT NULL",
+         WHERE workspace_id = $1 AND public_visible AND favicon IS NOT NULL",
     )
     .bind(&slug)
     .fetch_optional(&state.pool)

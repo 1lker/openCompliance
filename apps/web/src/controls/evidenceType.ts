@@ -1,3 +1,5 @@
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import type { paths } from "../generated/schema";
 import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
 
@@ -14,28 +16,28 @@ type EvidenceFields = {
 };
 
 export const NOT_SET = "not_set";
-export const NOT_SET_LABEL = "Not set";
+
 
 /** Every evidence type with its label and one line of help, in the order they are offered. */
 export const EVIDENCE_TYPES: { value: EvidenceType; label: string; description: string }[] = [
-  { value: "continuous_automated", label: "Automated test", description: "A connected source checks this control. Its results are the evidence." },
-  { value: "periodic_manual", label: "Recurring evidence", description: "Someone provides evidence every period." },
-  { value: "event_driven", label: "Event record", description: "Evidence is recorded each time the activity happens." },
-  { value: "policy", label: "Policy", description: "An approved policy is the evidence." },
-  { value: "one_time_design", label: "Design evidence", description: "Recorded once. Stays current until the control changes." },
+  { value: "continuous_automated", get label() { return translate("automatedTest"); }, get description() { return translate("aConnectedSourceChecksThisControlItsResults"); } },
+  { value: "periodic_manual", get label() { return translate("recurringEvidence"); }, get description() { return translate("someoneProvidesEvidenceEveryPeriod"); } },
+  { value: "event_driven", get label() { return translate("eventRecord"); }, get description() { return translate("evidenceIsRecordedEachTimeTheActivityHappens"); } },
+  { value: "policy", get label() { return translate("policy"); }, get description() { return translate("anApprovedPolicyIsTheEvidence"); } },
+  { value: "one_time_design", get label() { return translate("designEvidence"); }, get description() { return translate("recordedOnceStaysCurrentUntilTheControlChanges"); } },
 ];
 
-export const NOT_SET_OPTION = { value: NOT_SET, label: NOT_SET_LABEL, description: "Any evidence on the current revision counts." };
+export const NOT_SET_OPTION = { value: NOT_SET, get label() { return translate("notSet"); }, get description() { return translate("anyEvidenceOnTheCurrentRevisionCounts"); } };
 
 export const INTERVAL_LABELS: Record<EvidenceInterval, string> = {
-  monthly: "Every month",
-  quarterly: "Every quarter",
-  half_yearly: "Every half year",
-  yearly: "Every year",
+  get monthly() { return translate("everyMonth"); },
+  get quarterly() { return translate("everyQuarter"); },
+  get half_yearly() { return translate("everyHalfYear"); },
+  get yearly() { return translate("everyYear"); },
 };
 
 /** The register filter choices: every type, then the controls without one. */
-export const evidenceTypeFilterOptions = [...EVIDENCE_TYPES, NOT_SET_OPTION].map(({ value, label }) => ({ value, label }));
+export const evidenceTypeFilterOptions = [...EVIDENCE_TYPES, NOT_SET_OPTION];
 
 export const EVIDENCE_PARAM = "evidence";
 
@@ -48,7 +50,7 @@ function isEvidenceTypeFilter(value: unknown): value is EvidenceTypeFilter {
 }
 
 export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
-  return EVIDENCE_TYPES.find((option) => option.value === type)?.label ?? NOT_SET_LABEL;
+  return EVIDENCE_TYPES.find((option) => option.value === type)?.label ?? NOT_SET_OPTION.label;
 }
 
 /**
@@ -69,7 +71,7 @@ export function evidenceLabelParts(evidence: EvidenceFields): string[] {
   const parts = [evidenceTypeLabel(evidence.evidenceCadence)];
   if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
   if (evidence.evidenceGraceDays) {
-    parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
+    parts.push(translate("grace", { count: evidence.evidenceGraceDays, value: formatCount(evidence.evidenceGraceDays) }));
   }
   return parts;
 }

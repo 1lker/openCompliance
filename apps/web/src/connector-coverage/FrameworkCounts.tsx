@@ -1,3 +1,5 @@
+import { connectorCount } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +11,7 @@ import { EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../u
 import { Mark } from "../ui/marks/Mark";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import {
-  COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE, INCOMPLETE_RUN_COUNT_LABEL, MANUAL_ONLY_COUNT_LABEL, NO_AUTOMATED_TEST,
+  completeRunCountLabel, countingRule, incompleteRunCountLabel, manualOnlyCountLabel, noAutomatedTest,
 } from "./counting";
 import { countOf } from "./display";
 import type { CoverageFramework } from "./transport";
@@ -55,10 +57,11 @@ function combineFamilies(frameworks: readonly CoverageFramework[]): CoverageFram
  */
 export default function FrameworkCounts({ frameworks: packs }: { frameworks: CoverageFramework[] }) {
   const frameworks = combineFamilies(packs);
+  const { t } = useTranslation("evidence-connectors");
   const rows = frameworks.map((framework) => ({ ...framework, key: packKey(framework) }));
   const columns: TableColumn<CoverageFramework & { key: string }>[] = [{
     key: "framework",
-    header: "Framework",
+    header: t("connectors.framework"),
     renderCell: (framework) => (
       <TightStack>
         <Mark kind="framework" id={framework.framework}>
@@ -66,47 +69,47 @@ export default function FrameworkCounts({ frameworks: packs }: { frameworks: Cov
         </Mark>
         <InlineFacts
           items={[
-            `${framework.edition} edition`,
+            t("connectors.edition", { edition: framework.edition }),
             framework.withTest === 0
-              ? NO_AUTOMATED_TEST
-              : <Text as="span" type="supporting" color="secondary" hasTabularNumbers>{countOf(framework.withTest, framework.requirementCount)} with an automated test</Text>,
+              ? noAutomatedTest()
+              : <Text as="span" type="supporting" color="secondary" hasTabularNumbers>{t("connectors.automatedCount", { fraction: countOf(framework.withTest, framework.requirementCount) })}</Text>,
           ]}
         />
         <SegmentedBar
           total={framework.requirementCount}
           tone="solid"
           segments={[
-            { label: COMPLETE_RUN_COUNT_LABEL, count: framework.covered, variant: "accent" },
-            { label: INCOMPLETE_RUN_COUNT_LABEL, count: Math.max(framework.withTest - framework.covered, 0), variant: "warning" },
-            { label: MANUAL_ONLY_COUNT_LABEL, count: framework.manualOnly, variant: "neutral" },
+            { label: completeRunCountLabel(), count: framework.covered, variant: "accent" },
+            { label: incompleteRunCountLabel(), count: Math.max(framework.withTest - framework.covered, 0), variant: "warning" },
+            { label: manualOnlyCountLabel(), count: framework.manualOnly, variant: "neutral" },
           ]}
         />
       </TightStack>
     ),
   }];
   return (
-    <Region title="Frameworks" headingId={FRAMEWORKS_HEADING_ID}
-      meta={frameworks.length > 0 ? `${frameworks.length} active` : undefined}
+    <Region title={t("connectors.frameworks")} headingId={FRAMEWORKS_HEADING_ID}
+      meta={frameworks.length > 0 ? t("connectors.active", { number: connectorCount(frameworks.length) }) : undefined}
       description={frameworks.length > 0 ? (
         <>
-          {COUNTING_RULE} Check{" "}
-          <TextLink href={workspaceHref("frameworks")} type="inherit">Frameworks</TextLink>{" "}
-          to see which requirements also have a control.
+          {countingRule()}{" "}
+          <Trans ns="evidence-connectors" i18nKey="connectors.seeFrameworks"
+            components={{ frameworks: <TextLink href={workspaceHref("frameworks")} type="inherit">{t("connectors.frameworks")}</TextLink> }} />
         </>
       ) : undefined}>
       {frameworks.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="Activate a framework to see which of its requirements the connectors can test."
-          action={<ActionLink href={workspaceHref("frameworks")} label="Open Frameworks" />}
+          hint={t("connectors.activateAFrameworkToSeeWhichOf")}
+          action={<ActionLink href={workspaceHref("frameworks")} label={t("connectors.openFrameworks")} />}
         >
-          No framework is active
+          {t("connectors.noFrameworkIsActiveDetail")}
         </EmptyState>
       ) : (
         <RegisterTable
           kind="records"
-          aria-label="Requirements by framework"
+          aria-label={t("connectors.requirementsByFramework")}
           data={rows}
           idKey="key"
           columns={columns}

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -102,6 +103,7 @@ export function useControlProwlerEvidence({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const { workspaceId, memberId, role, presets, capabilities } = access;
   const stableAccess = useMemo<WorkspaceAccess>(
     () => ({
@@ -257,20 +259,20 @@ export function useControlProwlerEvidence({
           setFindingsState((prev) =>
             prev.kind === "ready"
               ? { ...prev, pagingStatus: "error" }
-              : { kind: "error", message: "Could not load Prowler scan findings." },
+              : { kind: "error", message: t("couldNotLoadProwlerScanFindings") },
           );
           return;
         }
         if (failure instanceof ApiError && failure.status === 409) {
           setFindingsState({
             kind: "error",
-            message: "Prowler findings changed while loading. Retry to refresh.",
+            message: t("prowlerFindingsChangedWhileLoadingRetryToRefresh"),
           });
           return;
         }
         setFindingsState({
           kind: "error",
-          message: "Could not load Prowler scan findings.",
+          message: t("couldNotLoadProwlerScanFindings"),
         });
       }
     },
@@ -339,7 +341,7 @@ export function useControlProwlerEvidence({
         setVerificationState({
           kind: "error",
           finding,
-          message: "Verification receipts are unavailable in this workspace scope.",
+          message: t("verificationReceiptsAreUnavailableInThisWorkspaceScope"),
           retryable: false,
         });
         return;
@@ -370,7 +372,7 @@ export function useControlProwlerEvidence({
           setVerificationState({
             kind: "error",
             finding,
-            message: "You do not have permission to view this offline verification receipt.",
+            message: t("youDoNotHavePermissionToViewThis"),
             retryable: false,
           });
           return;
@@ -379,7 +381,7 @@ export function useControlProwlerEvidence({
           setVerificationState({
             kind: "error",
             finding,
-            message: "This scan finding is no longer available in this workspace.",
+            message: t("thisScanFindingIsNoLongerAvailableIn"),
             retryable: false,
           });
           return;
@@ -388,7 +390,7 @@ export function useControlProwlerEvidence({
           setVerificationState({
             kind: "error",
             finding,
-            message: "The finding verification receipt could not be read due to a conflict. Retry to reload.",
+            message: t("theFindingVerificationReceiptCouldNotBeRead"),
             retryable: true,
           });
           return;
@@ -396,7 +398,7 @@ export function useControlProwlerEvidence({
         setVerificationState({
           kind: "error",
           finding,
-          message: "Could not load the offline verification receipt.",
+          message: t("couldNotLoadTheOfflineVerificationReceipt"),
           retryable: true,
         });
       }
@@ -477,7 +479,7 @@ export function useControlProwlerEvidence({
         } else {
           setListState({
             kind: "error",
-            message: "Could not load single-check Prowler attachments.",
+            message: t("couldNotLoadSingleCheckProwlerAttachments"),
           });
         }
       } finally {
@@ -705,7 +707,7 @@ export function useControlProwlerEvidence({
         prev.kind === "open" && !prev.fileError
           ? {
               ...prev,
-              fileError: "Select an original UTF-8 Prowler JSON-OCSF report file before submitting.",
+              fileError: t("selectAnOriginalUTF8ProwlerJSONOCSF"),
             }
           : prev,
       );
@@ -755,8 +757,8 @@ export function useControlProwlerEvidence({
       setUploadState({ kind: "closed" });
       toast.done(
         result.status === 201
-          ? `Prowler scanner result attached to control revision ${revision}.`
-          : "Prowler scanner result already recorded for this request.",
+          ? t("prowlerScannerResultAttachedToControlRevision1", { value: revision })
+          : t("prowlerScannerResultAlreadyRecordedForThisRequest"),
       );
     } catch (failure) {
       if (signal.aborted) return;
@@ -813,7 +815,7 @@ export function useControlProwlerEvidence({
                   ...prev,
                   submitting: false,
                   submitError:
-                    "Prowler import scope changed. Verify the configured AWS account and try again.",
+                    t("prowlerImportScopeChangedVerifyTheConfiguredAWS"),
                 }
               : prev,
           );
@@ -846,7 +848,7 @@ export function useControlProwlerEvidence({
                   ...prev,
                   submitting: false,
                   submitError:
-                    "Could not verify Prowler import availability. Retry with the same file to keep this request idempotent.",
+                    t("couldNotVerifyProwlerImportAvailabilityRetryWith"),
                 }
               : prev,
           );
@@ -883,7 +885,7 @@ export function useControlProwlerEvidence({
       await onReloadControlRef.current(signal);
     } catch (failure) {
       if (!signal.aborted && !handleAccessError(failure)) {
-        setReloadError("Could not load the current control revision.");
+        setReloadError(t("couldNotLoadTheCurrentControlRevision"));
       }
     } finally {
       if (!signal.aborted) {

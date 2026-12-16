@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import type { ElementSize } from "@astryxdesign/core/SizeContext";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +46,7 @@ type DocumentPinDrawerProps = {
  * caller does with the version never uploads the file again.
  */
 export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
+  const { t } = useTranslation("controls-frameworks");
   const {
     isOpen,
     access,
@@ -52,10 +54,10 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     busy,
     error,
     onClose,
-    label = "Pin document",
-    subtitle = "The control keeps this exact version, even after newer ones are uploaded.",
-    submitLabel = "Pin document",
-    uploadSubmitLabel = submitLabel === "Link document" ? "Upload and link" : "Upload and pin",
+    label = t("pinDocument"),
+    subtitle = t("theControlKeepsThisExactVersionEvenAfter"),
+    submitLabel = t("pinDocument"),
+    uploadSubmitLabel = submitLabel === t("linkDocument") ? t("uploadAndLink") : t("uploadAndPin"),
     initialMode = "existing",
     periodRange,
     size,
@@ -79,9 +81,9 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
   const dateProblem = !withDate
     ? null
     : !evidenceOn || !isControlDate(evidenceOn)
-      ? "Enter the evidence date."
+      ? t("enterTheEvidenceDate")
       : periodRange && (evidenceOn < periodRange.start || evidenceOn > periodRange.end)
-        ? "Enter a date within this period."
+        ? t("enterADateWithinThisPeriod")
         : null;
   // The picker says what is missing in the document and version fields, in the words every drawer that picks a version uses.
   const existingProblem = picker.waitingForVersions ? null : picker.disabledReason ?? dateProblem;
@@ -127,8 +129,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
         documentProblem={submitted && !picker.documentId ? picker.disabledReason : null}>
         {showDateField && (
           <DateField
-            label="Evidence date" utcSuffix={false}
-            description={periodRange ? undefined : "The date or period end this evidence covers."}
+            label={t("evidenceDate")} utcSuffix={false}
+            description={periodRange ? undefined : t("theDateOrPeriodEndThisEvidenceCovers")}
             value={evidenceOn}
             onChange={setEvidenceOn}
             status={submitted && dateProblem ? { type: "error", message: dateProblem } : undefined}

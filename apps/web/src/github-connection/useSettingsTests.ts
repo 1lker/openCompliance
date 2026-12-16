@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -19,9 +21,9 @@ export interface SettingsTests {
   run: () => Promise<void>;
 }
 
-const runRefusals = new Map<string, string>([
-  ["connector_disconnected", "GitHub is disconnected. Reconnect it on Connectors to run the tests."],
-  ["connector_repository_not_selected", "Select a repository to run the tests."],
+const runRefusals = () => new Map<string, string>([
+  ["connector_disconnected", connectorText("providers.github.githubIsDisconnectedReconnectItOnConnectorsTo2")],
+  ["connector_repository_not_selected", connectorText("providers.github.selectARepositoryToRunTheTests")],
 ]);
 
 /**
@@ -34,6 +36,7 @@ export function useSettingsTests(
   onAccessFailure: (failure: unknown) => boolean,
   onHealthChanged?: () => void,
 ): SettingsTests {
+  const { t } = useTranslation("evidence-connectors");
   const { workspaceId, memberId } = scope;
   const access: WorkspaceAccess = { workspaceId, memberId, role: "operator" };
   const queryClient = useQueryClient();
@@ -76,12 +79,12 @@ export function useSettingsTests(
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done("Tests ran.");
+      toast.done(t("providers.github.testsRan"));
       healthChanged.current?.();
     } catch (failure) {
       if (signal.aborted || accessFailure.current(failure)) return;
       const code = apiErrorCode(failure);
-      toast.failed((code && runRefusals.get(code)) || "Could not run the tests. Try again.");
+      toast.failed((code && runRefusals().get(code)) || t("providers.github.couldNotRunTheTestsTryAgain"));
       healthChanged.current?.();
     } finally {
       pending.current = false;

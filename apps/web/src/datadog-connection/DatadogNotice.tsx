@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { testHref } from "../test-catalog/display";
@@ -21,52 +24,48 @@ export type DataFailure = {
 
 const API_KEY_FILE_SETTING = "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE";
 const APP_KEY_FILE_SETTING = "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE";
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
-const REQUIRED_RETENTION_LABEL = "Required log retention period";
+const requiredRetentionLabelText = () => connectorText("providers.datadog.requiredLogRetentionPeriod");
 
 export const PARAMETER_LABELS: Record<string, string> = {
-  minLogRetentionDays: REQUIRED_RETENTION_LABEL,
-  min_log_retention_days: REQUIRED_RETENTION_LABEL,
+  get minLogRetentionDays() { return requiredRetentionLabelText(); },
+  get min_log_retention_days() { return requiredRetentionLabelText(); },
 };
 
 const FAILURES: Record<DatadogRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   secret_unreadable: {
     status: "error",
-    title: "A Datadog key file could not be read",
+    get title() { return connectorText("providers.datadog.aDatadogKeyFileCouldNotBeRead"); },
     description: (
       <>
-        Nothing was read from Datadog. Check that <SettingCode value={API_KEY_FILE_SETTING} /> and{" "}
-        <SettingCode value={APP_KEY_FILE_SETTING} /> name readable files on the server holding your API and application
-        keys, then run again.
+        <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogUnreadable" components={{ part0: <SettingCode value={API_KEY_FILE_SETTING} />, part1: <SettingCode value={APP_KEY_FILE_SETTING} /> }} />
       </>
     ),
   },
   credentials_refused: {
     status: "error",
-    title: "Datadog refused the API or application key",
+    get title() { return connectorText("providers.datadog.datadogRefusedTheAPIOrApplicationKey"); },
     description: (
       <>
-        Nothing was read from Datadog. One or both keys may have been rotated or revoked: replace the server key files
-        at <SettingCode value={API_KEY_FILE_SETTING} /> and <SettingCode value={APP_KEY_FILE_SETTING} />, then run
-        again.
+        <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogRefused" components={{ part0: <SettingCode value={API_KEY_FILE_SETTING} />, part1: <SettingCode value={APP_KEY_FILE_SETTING} /> }} />
       </>
     ),
   },
   rate_limited: {
     status: "warning",
-    title: "Datadog rate-limited API requests",
-    description: "Nothing was read because Datadog throttled requests beyond the retry budget. Run again later.",
+    get title() { return connectorText("providers.datadog.datadogRateLimitedAPIRequests"); },
+    get description() { return connectorText("providers.datadog.nothingWasReadBecauseDatadogThrottledRequestsBeyond"); },
   },
   source_unavailable: {
     status: "warning",
-    title: "Datadog could not be reached",
-    description: "Nothing was read from the Datadog API. Check network reachability to your Datadog site and run again.",
+    get title() { return connectorText("providers.datadog.datadogCouldNotBeReached"); },
+    get description() { return connectorText("providers.datadog.nothingWasReadFromTheDatadogAPICheck"); },
   },
 };
 
 function missingParameterNames(names: readonly string[]): string {
-  return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
+  return listFormat().format(names.map((name) => PARAMETER_LABELS[name] ?? name));
 }
 
 /**
@@ -79,15 +78,16 @@ export default function DatadogNotice({ connection, dataFailure }: {
   connection: DatadogConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="Datadog data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.datadog.datadogDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -97,9 +97,9 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Datadog data and the tests catalog could not be refreshed"
+          title={t("providers.datadog.datadogDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -108,9 +108,9 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Datadog data could not be refreshed"
+          title={t("providers.datadog.datadogDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -119,9 +119,9 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -130,8 +130,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Datadog connection details are shown below, but test catalog links could not be read. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.datadog.datadogConnectionDetailsAreShownBelowButTest")}
           onRetry={dataFailure.retry}
         />
       );
@@ -142,8 +142,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title="Datadog is disconnected"
-        description="Scheduled and manual runs are stopped. Every earlier run, check and receipt stays readable and exportable. Reconnect from this page's action menu or Connectors when ready."
+        title={t("providers.datadog.datadogIsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
       />
     );
   }
@@ -174,8 +174,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="Datadog refused a required read permission"
-        description={`Grant ${listFormat.format(missingPermissions)} to the Datadog service account role and application key (no write or raw log-data permission is needed), then run again.`}
+        title={t("providers.datadog.datadogRefusedARequiredReadPermission")}
+        description={t("providers.datadog.grantToTheDatadogServiceAccountRoleAnd", { v0: listFormat().format(missingPermissions) })}
       />
     );
   }
@@ -184,11 +184,10 @@ export default function DatadogNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title="Datadog credentials were refused"
+      title={t("providers.datadog.datadogCredentialsWereRefused")}
       description={(
         <>
-          Replace the API or application key in <SettingCode value={API_KEY_FILE_SETTING} /> and{" "}
-          <SettingCode value={APP_KEY_FILE_SETTING} /> on the server, then run again.
+          <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogReplace" components={{ part0: <SettingCode value={API_KEY_FILE_SETTING} />, part1: <SettingCode value={APP_KEY_FILE_SETTING} /> }} />
         </>
       )}
     />
@@ -204,8 +203,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="A Datadog product is not enabled on this organization"
-          description="Datadog reported that Log Management indexes or archives are not enabled on this organization, so the check recorded insufficient evidence."
+          title={t("providers.datadog.aDatadogProductIsNotEnabledOnThis")}
+          description={t("providers.datadog.datadogReportedThatLogManagementIndexesOrArchives")}
         />
       );
     }
@@ -214,8 +213,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Datadog rate-limited the latest run"
-          description="The run stopped before every log configuration, security rule, or monitor could be read and recorded insufficient evidence. Run again later."
+          title={t("providers.datadog.datadogRateLimitedTheLatestRun")}
+          description={t("providers.datadog.theRunStoppedBeforeEveryLogConfigurationSecurity")}
         />
       );
     }
@@ -224,8 +223,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="A Datadog listing ended early"
-          description="A pagination error prevented reading the full list of security detection rules or monitors, so the check recorded insufficient evidence. Run again."
+          title={t("providers.datadog.aDatadogListingEndedEarly")}
+          description={t("providers.datadog.aPaginationErrorPreventedReadingTheFullList")}
         />
       );
     }
@@ -234,8 +233,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Datadog data could not be read completely"
-          description="One or more Datadog endpoints were unavailable or an archive reported an unknown delivery state, so the check recorded insufficient evidence. Run again."
+          title={t("providers.datadog.datadogDataCouldNotBeReadCompletely")}
+          description={t("providers.datadog.oneOrMoreDatadogEndpointsWereUnavailableOr")}
         />
       );
     }
@@ -244,16 +243,15 @@ export default function DatadogNotice({ connection, dataFailure }: {
   if (assessment && (assessment.missingParameters.length > 0 || assessment.coverageReasons.includes("setting_not_set"))) {
     const names = assessment.missingParameters.length > 0
       ? missingParameterNames(assessment.missingParameters)
-      : REQUIRED_RETENTION_LABEL;
+      : requiredRetentionLabelText();
     return (
       <Banner
         status="warning"
         role="status"
-        title={`Set ${names} to evaluate log retention`}
+        title={t("providers.datadog.setToEvaluateLogRetention", { v0: names })}
         description={(
           <>
-            Open Compliance sets no default log retention period. Configure this setting on{" "}
-            <TextLink href={testHref(DATADOG_RULE_ID)}>the test&apos;s Settings page</TextLink>, then run again.
+            <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogThresholds" components={{ part0: <TextLink href={testHref(DATADOG_RULE_ID)}>{t("providers.common.theTestSSettingsPage")}</TextLink> }} />
           </>
         )}
       />
@@ -265,8 +263,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Datadog needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
+        title={t("providers.datadog.datadogNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

@@ -248,6 +248,30 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         (StatusCode::CONFLICT, Some("access_request_decided"))
     );
 
+    let (status, body) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+            "publicVisible": false
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["settings"]["publicVisible"], false);
+    for uri in [
+        format!("/api/public/trust-center/{slug}"),
+        format!("/api/public/trust-center/{slug}/documents/{public_id}/download"),
+    ] {
+        let (status, _) = call_json(&fx.app, Method::GET, &uri, None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    let (status, _) = ask(&fx, &slug, "other@buyer.example", &[&private_id]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Hiding the public page must leave the issued grant and its original agreement intact.
     let grant_uri = format!("/api/public/trust-center/{slug}/access/{token}");
     let (status, grant) = call_json(&fx.app, Method::GET, &grant_uri, None, None).await;
     assert_eq!(status, StatusCode::OK, "{grant}");
@@ -282,6 +306,19 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         download_uri.as_str()
     );
 
+    let (status, body) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+            "publicVisible": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["settings"]["publicVisible"], true);
     // A newer version published in place does not change what the grant opens.
     upload_pdf_version(&actor, &report_doc, "up-report-v2", "soc2.pdf", &report_v2).await;
     let (status, body) = call_json(&fx.app, Method::PUT, &format!("/api/trust-center/documents/{private_id}"), Some(&fx.operator),

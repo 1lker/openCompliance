@@ -1,3 +1,5 @@
+import { connectorCount } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -211,12 +213,13 @@ export function GitlabTestsRegion({
   connected: boolean;
   scheduleEnabled: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const rows = buildGitlabTestRows(latestRun, catalogEntries, catalogState);
 
   const resultCell = (row: GitlabTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">Not available</Text>;
+      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return (
       <TightStack>
@@ -243,24 +246,24 @@ export function GitlabTestsRegion({
 
   const checkedCell = (row: GitlabTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
   const projectMeta = (row: GitlabTestRow) => (
     row.projectCount > 0
-      ? `${row.projectCount} ${row.projectCount === 1 ? "project" : "projects"} checked`
+      ? t("providers.gitlab.projectsChecked", { count: row.projectCount, amount: connectorCount(row.projectCount) })
       : null
   );
 
   const narrowColumns: TableColumn<GitlabTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -275,7 +278,7 @@ export function GitlabTestsRegion({
           )}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -285,7 +288,7 @@ export function GitlabTestsRegion({
   const columns: TableColumn<GitlabTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => {
         const projects = projectMeta(row);
@@ -297,29 +300,29 @@ export function GitlabTestsRegion({
         );
       },
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   const description = latestRun === null
     ? running
-      ? "Collection is running now. Results appear here when it finishes."
+      ? t("providers.gitlab.collectionIsRunningNowResultsAppearHereWhen")
       : !connected
-        ? "No result yet. Reconnect GitLab and select projects to run these tests."
+        ? t("providers.gitlab.noResultYetReconnectGitLabAndSelectProjects")
         : scheduleEnabled
-          ? "No result yet. Select projects below; the next scheduled run or Run now records results."
-          : "No result yet. Select projects below and choose Run now, or enable the schedule."
-    : "Latest results across selected GitLab projects. Open a test to inspect its history, rule versions, and settings.";
+          ? t("providers.gitlab.noResultYetSelectProjectsBelowTheNext")
+          : t("providers.gitlab.noResultYetSelectProjectsBelowAndChoose")
+    : t("providers.gitlab.latestResultsAcrossSelectedGitLabProjectsOpenA");
 
   return (
     <Region
-      title="Tests"
+      title={t("providers.common.tests")}
       meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       description={description}
     >
       <RegisterTable
         kind="log"
-        aria-label="GitLab tests"
+        aria-label={t("providers.gitlab.gitlabTests")}
         data={rows}
         idKey="ruleId"
         columns={columns}
