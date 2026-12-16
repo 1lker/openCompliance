@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -94,7 +95,7 @@ function freshestVulnerability(
 }
 
 function statusToastMessage(status: VulnerabilityEditableStatus): string {
-  return status === "in_progress" ? "Vulnerability marked in progress." : "Vulnerability returned to open.";
+  return status === "in_progress" ? translate("vulnerabilities.toastInProgress") : translate("vulnerabilities.toastOpen");
 }
 
 /**
@@ -144,7 +145,7 @@ export function useVulnerabilityStatusToggle(
     if (latest.status !== "open" && latest.status !== "in_progress") {
       reload(latest.id);
       toast.failed(
-        vulnerabilityErrorMessage("vulnerability_not_open", "Reopen this vulnerability before changing its status."),
+        vulnerabilityErrorMessage("vulnerability_not_open", translate("vulnerabilities.reopenForStatus")),
         { reload: () => reload(latest.id) },
       );
       return;
@@ -184,7 +185,7 @@ export function useVulnerabilityStatusToggle(
       if (isAuthError(failure)) return;
       if (failure instanceof ControlScopeError) {
         toast.failed(
-          vulnerabilityErrorMessage("session_binding_mismatch", "Your session changed. Reload and try again."),
+          vulnerabilityErrorMessage("session_binding_mismatch", translate("vulnerabilities.sessionChanged")),
         );
         onAccessChangeRef.current();
         return;
@@ -193,14 +194,14 @@ export function useVulnerabilityStatusToggle(
       if (code === "vulnerability_not_open" || code === "not_found" || isNotFoundError(failure)) {
         reload(latest.id);
         toast.failed(
-          vulnerabilityErrorMessage(code, "Could not update the work status."),
+          vulnerabilityErrorMessage(code, translate("vulnerabilities.statusFailed")),
           { reload: () => reload(latest.id) },
         );
         return;
       }
       const nextRetryId = code === "request_id_reused" ? createRequestId() : requestId;
       toast.failed(
-        vulnerabilityErrorMessage(code, "Could not update the work status. Try again."),
+        vulnerabilityErrorMessage(code, translate("vulnerabilities.retryStatus")),
         {
           retry: () => {
             void runToggle(latest, nextStatus, options, nextRetryId);

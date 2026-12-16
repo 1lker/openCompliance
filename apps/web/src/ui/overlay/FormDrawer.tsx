@@ -14,6 +14,7 @@ import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsav
 import { clearToasts } from "../feedback";
 import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
 import "../ui.css";
+import "./panel.css";
 import { DiscardChangesDialog } from "./Dialogs";
 import {
   registerFormAuthGuard,
@@ -46,6 +47,9 @@ const BACK_HELD_NOTE_ID = "form-drawer-back-held";
 /** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
 const FooterSlot = createContext<HTMLElement | null>(null);
 
+/** The header bar's slot under the title, which a screen inside the drawer fills with `FormDrawerHeaderContent`. */
+const HeaderSlot = createContext<HTMLElement | null>(null);
+
 /** True while a refused save (a 401 or 403) holds the drawer open. */
 const RefusalHeld = createContext(false);
 
@@ -69,6 +73,15 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 }
 
 /**
+ * Puts content in the drawer's header bar, under the title: a stepped drawer's `Stepper`, so the steps stay in view
+ * while the step's content scrolls. It renders where the screen places it, so the screen keeps its state.
+ */
+export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
+  const slot = useContext(HeaderSlot);
+  return slot ? createPortal(<div className="oc-panel-stepper">{children}</div>, slot) : null;
+}
+
+/**
  * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
  * half the viewport, never narrower than `default` and never wider than the theme's wide-panel cap. The footer is the same everywhere: one row
  * with the reason the primary is disabled at its start (secondary ink, wrapping in its own column) and the end-aligned
@@ -78,7 +91,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
-  returnFocusFallbackRef, stepKey, onBack, isBackDisabled = false, children,
+  returnFocusFallbackRef, stepKey, onBack, backLabel = "Back", isBackDisabled = false, children,
 }: {
   title: string;
   /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
@@ -122,6 +135,7 @@ export function FormDrawer({
    * entered, and a note says why.
    */
   onBack?: () => void;
+  backLabel?: string;
   isBackDisabled?: boolean;
   children: ReactNode;
 }) {
@@ -162,6 +176,7 @@ export function FormDrawer({
   /** The same member's new session, applied when the drawer closes. */
   const heldSessionChangeRef = useRef<(() => void) | null>(null);
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const setScrollEdgesEl = useScrollEdges(effectiveOpen || isClosing);
@@ -478,7 +493,7 @@ export function FormDrawer({
   const backAction = onBack ? (
     <Button
       type="button"
-      label="Back"
+      label={backLabel}
       variant="ghost"
       isDisabled={isSubmitting || isSecondarySubmitting || isBackDisabled || refusalHeld}
       aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
@@ -555,13 +570,18 @@ export function FormDrawer({
   }
 
   const drawerNode = (
-    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" className="oc-panel oc-panel-form" width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>
           <SizeProvider value={retained.controlSize ?? null}>
             <Layout
-              header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting ? undefined : requestClose} />}
+              header={(
+                <>
+                  <DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting ? undefined : requestClose} />
+                  <div ref={setHeaderSlot} className="oc-drawer-header-slot" />
+                </>
+              )}
               content={(
                 <LayoutContent ref={setScrollEdgesEl} className="oc-form-drawer-content oc-overlay-body">
                   <FormLayout defaultOptionality="required">
@@ -581,7 +601,9 @@ export function FormDrawer({
                     ) : retained.error ? (
                       <Banner status="error" role="alert" title={retained.error} />
                     ) : null}
-                    <FooterSlot.Provider value={footerSlot}>{retained.children}</FooterSlot.Provider>
+                    <HeaderSlot.Provider value={headerSlot}>
+                      <FooterSlot.Provider value={footerSlot}>{retained.children}</FooterSlot.Provider>
+                    </HeaderSlot.Provider>
                   </FormLayout>
                 </LayoutContent>
               )}

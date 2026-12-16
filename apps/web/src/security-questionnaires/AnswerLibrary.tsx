@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -5,16 +6,17 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, FilterBar, InlineFacts, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
+import { ContentStack, FilterBar, InlineFacts, PageFailure, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -40,6 +42,7 @@ export default function AnswerLibrary({
   onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [editing, setEditing] = useState<QuestionnaireAnswer | null>(null);
@@ -69,7 +72,7 @@ export default function AnswerLibrary({
       () => {
         refreshAnswers(queryClient, access);
         setArchiving(null);
-        toast.done("Answer archived. Questionnaires that used it keep their answers.");
+        toast.done(t("questionnaires.archiveDone"));
       },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
@@ -77,15 +80,15 @@ export default function AnswerLibrary({
         else if (apiErrorCode(failure) === "stale_revision" || (failure instanceof ApiError && failure.status === 404)) {
           refreshAnswers(queryClient, access);
           setArchiving(null);
-          toast.failed("This answer changed. The library now shows its latest state.");
-        } else setArchiveError("Could not archive the answer. Try again.");
+          toast.failed(t("questionnaires.archiveStale"));
+        } else setArchiveError("questionnaires.archiveFailed");
       },
     ).finally(() => setArchiveBusy(false));
   }
 
   const columns: TableColumn<QuestionnaireAnswer>[] = [{
     key: "answer",
-    header: "Answer",
+    header: t("questionnaires.answer"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (entry) => (
       <RowSummary
@@ -103,14 +106,14 @@ export default function AnswerLibrary({
         )}
         meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>]} />}
         metaTitle={entry.answer}
-        date={<>Updated <DateText value={entry.updatedAt} /></>}
+        date={<Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} />}
         menu={(
           <MoreMenu
             alignment="end"
-            label="Answer actions"
+            label={t("questionnaires.actions")}
             items={[
-              { label: "Edit", onClick: () => setEditing(entry) },
-              { label: "Archive", variant: "destructive", onClick: () => { setArchiveError(""); setArchiving(entry); } },
+              { label: t("questionnaires.edit"), onClick: () => setEditing(entry) },
+              { label: t("questionnaires.archive"), variant: "destructive", onClick: () => { setArchiveError(""); setArchiving(entry); } },
             ]}
           />
         )}
@@ -120,11 +123,11 @@ export default function AnswerLibrary({
 
   return (
     <ContentStack>
-      <FilterBar label="Search the answer library">
+      <FilterBar label={t("questionnaires.searchLibrary")}>
         <TextInput
-          label="Search answers"
+          label={t("questionnaires.searchAnswers")}
           isLabelHidden
-          placeholder="Search questions and answers"
+          placeholder={t("questionnaires.searchPlaceholder")}
           type="search"
           enterKeyHint="search"
           value={searchBox.draft}
@@ -135,29 +138,36 @@ export default function AnswerLibrary({
       {records.page && answers.length === 0 ? (
         <EmptyState
           headingLevel={2}
-          title={q ? "No answers match" : "No answers in the library yet"}
+          title={q ? t("questionnaires.noMatches") : t("questionnaires.emptyLibrary")}
           description={q
-            ? "Try other words from the question or the answer."
-            : "Add the answers you give often, or save an approved answer to the library from a questionnaire. Later questionnaires are filled from it."}
+            ? t("questionnaires.tryOtherWords")
+            : t("questionnaires.emptyLibraryHint")}
         />
       ) : answers.length > 0 ? (
         <RegisterTable
           kind="records"
-          aria-label="Answer library"
+          aria-label={t("questionnaires.library")}
           data={answers}
           idKey="id"
           columns={columns}
           isOneColumnList
           pagination={(
-            <RecordPages label="Answer library pages" page={records.pageNumber} hasMore={records.hasNext}
+            <RecordPages label={t("questionnaires.libraryPages")} page={records.pageNumber} hasMore={records.hasNext}
               isDisabled={records.busy} onChange={records.goTo}
               failure={records.pageFailed
-                ? { title: "Could not load this page of answers.", onRetry: records.retryPage, isRetrying: records.busy }
+                ? { title: t("questionnaires.libraryPageFailed"), onRetry: records.retryPage, isRetrying: records.busy }
                 : undefined} />
           )}
         />
       ) : null}
-      <ScopePageActions label="answers" status={records.status} hasOlder={false} load={() => records.load()} />
+      {records.status === "loading" && <RegionSkeleton label={t("questionnaires.libraryLoading")} rows={2} />}
+      {records.status === "error" && (
+        <PageFailure
+          kind="load"
+          title={t("questionnaires.libraryFailed")}
+          action={<Button type="button" label={t("actions.retry")} variant="secondary" onClick={() => records.load()} />}
+        />
+      )}
       <OverlayPresence value={editing}>
         {(entry) => (
           <LibraryAnswerDrawer
@@ -174,12 +184,13 @@ export default function AnswerLibrary({
       </OverlayPresence>
       <ConfirmDialog
         isOpen={archiving !== null}
-        title="Archive this answer?"
-        description="It is no longer suggested for new questions. Questionnaires that already used it keep their answers."
-        actionLabel="Archive"
+        title={t("questionnaires.archiveConfirm")}
+        description={t("questionnaires.archiveHint")}
+        cancelLabel={t("actions.cancel")}
+        actionLabel={t("questionnaires.archive")}
         actionVariant="destructive"
         isBusy={archiveBusy}
-        error={archiveError}
+        error={archiveError && t(archiveError)}
         onClose={() => { if (!archiveBusy) setArchiving(null); }}
         onConfirm={archive}
       />

@@ -1,3 +1,7 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { checklistItems } from "./constants";
+import { Trans, useTranslation } from "react-i18next";
 import { reopenStateOptions, stateOptions } from "./forms/SingleFactDialogs";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { TabCount } from "../ui/layout/TabCount";
@@ -47,7 +51,7 @@ import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -131,6 +135,7 @@ function CompleteFollowUpDialog({
   onCompleted: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"note"> | null>(null);
   const [focusCount, setFocusCount] = useState(0);
@@ -144,7 +149,7 @@ function CompleteFollowUpDialog({
   function validateNote(): FieldProblem<"note"> | null {
     return isValidOptionalText(note, MAX_TEXT_CHARS)
       ? null
-      : { field: "note", message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field: "note", message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function submit() {
@@ -165,24 +170,25 @@ function CompleteFollowUpDialog({
         signal,
       ),
       () => onCompleted(),
-      "The follow-up item could not be updated. Try again.",
+      t("theFollowUpItemCouldNotBe"),
     );
   }
 
-  return (
+  return withRegisterLocale(
     <FormDialog
-      title="Complete follow-up item"
+      cancelLabel={t("cancel")}
+      title={t("completeFollowUpItem")}
       subtitle={followUp.title}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Mark completed"
+      submitLabel={t("markCompleted")}
       isSubmitting={write.busy}
       error={write.error || undefined}
       formRef={formRef}
     >
       <TextArea
-        label="Completion note"
-        description="Summarize what was done to close this action."
+        label={t("completionNote")}
+        description={t("summarizeWhatWasDoneToCloseThis")}
         value={note}
         onChange={(value) => { setNote(value); setProblem(null); write.clearError(); }}
         onBlur={() => { if (note.trim()) setProblem(validateNote()); }}
@@ -197,6 +203,7 @@ function CompleteFollowUpDialog({
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
+  const { t } = useTranslation("incidents-actions-registers");
   return (
     <ListItem
       label={<Text weight="semibold">{entry.summary}</Text>}
@@ -207,11 +214,11 @@ function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
               <Person key="author" person={entry.author} inline />,
               <DateText key="at" value={entry.occurredAt} withTime />,
               TIMELINE_KIND_LABELS[entry.entryKind],
-              entry.csfFunction ? `${CSF_FUNCTION_LABELS[entry.csfFunction]} phase` : false,
+              entry.csfFunction ? t("phase", { value: CSF_FUNCTION_LABELS[entry.csfFunction] }) : false,
             ]}
           />
           {entry.redacted ? (
-            <Text color="secondary">Redacted for audit review.</Text>
+            <Text color="secondary">{t("redactedForAuditReview")}</Text>
           ) : entry.body ? (
             <WrittenText as="p">{entry.body}</WrittenText>
           ) : null}
@@ -234,6 +241,7 @@ function TimelineTab({
   onAddEntry: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [cursors, setCursors] = useState<string[]>([]);
   const activeCursor = cursors.at(-1) ?? null;
   const pagedQuery = useIncidentTimelinePage(
@@ -261,30 +269,30 @@ function TimelineTab({
       {cursors.length > 0 && pagedQuery.isError && (
         <PageFailure
           kind="load"
-          title="Could not load older timeline entries."
+          title={t("couldNotLoadOlderTimelineEntries")}
           onRetry={pagedQuery.retry}
         />
       )}
       {cursors.length > 0 && pagedQuery.isLoading ? (
-        <RegionSkeleton label="Loading timeline entries" rows={2} />
+        <RegionSkeleton label={t("loadingTimelineEntries")} rows={2} />
       ) : entries.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No timeline entries yet"
-          description="Record detection, containment, assessment, and recovery milestones as they occur."
+          title={t("noTimelineEntriesYet")}
+          description={t("recordDetectionContainmentAssessmentAndRecoveryMilestones")}
           actions={canManage && incident.state !== "closed"
-            ? <Button label="Add timeline entry" variant="secondary" onClick={onAddEntry} />
+            ? <Button label={t("addTimelineEntry")} variant="secondary" onClick={onAddEntry} />
             : undefined}
         />
       ) : (
-        <Rows aria-label="Incident timeline">
+        <Rows aria-label={t("incidentTimeline")}>
           {entries.map((entry) => <TimelineEntryRow key={entry.id} entry={entry} />)}
         </Rows>
       )}
       {(pageNumber > 1 || nextBefore !== null) && (
         <Pager
-          label="Timeline pages"
+          label={t("timelinePages")}
           page={pageNumber}
           pageSize={REGISTER_PAGE_SIZE}
           itemCount={entries.length}
@@ -308,18 +316,19 @@ function BreachAssessmentTab({
   canManage: boolean;
   onUpdate: () => void;
 }) {
-  const art33Items = settings?.art33Checklist.length ? settings.art33Checklist : DEFAULT_ART33_CHECKLIST;
-  const art34Items = settings?.art34Checklist.length ? settings.art34Checklist : DEFAULT_ART34_CHECKLIST;
+  const { t } = useTranslation("incidents-actions-registers");
+  const art33Items = checklistItems(settings?.art33Checklist, DEFAULT_ART33_CHECKLIST);
+  const art34Items = checklistItems(settings?.art34Checklist, DEFAULT_ART34_CHECKLIST);
 
   if (!assessment) {
     return (
-      <Region title="Breach assessment">
+      <Region title={t("breachAssessment")}>
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No breach assessment recorded yet"
-          description="Record awareness time, affected data, and notification decisions (GDPR Art. 33–34)."
-          actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
+          title={t("noBreachAssessmentRecordedYet")}
+          description={t("recordAwarenessTimeAffectedDataAndNotification")}
+          actions={canManage ? <Button label={t("updateAssessment")} variant="secondary" onClick={onUpdate} /> : undefined}
         />
       </Region>
     );
@@ -331,55 +340,55 @@ function BreachAssessmentTab({
   const showProcessorField = assessment.processingRole === "processor" || assessment.processingRole === "both";
 
   const subjectsSummary = redacted
-    ? "Redacted for audit review."
+    ? t("redactedForAuditReview")
     : [
       assessment.dataSubjectCategories.join(", "),
-      assessment.approximateDataSubjects !== null ? `approx. ${assessment.approximateDataSubjects.toLocaleString("en-US")}` : null,
+      assessment.approximateDataSubjects !== null ? t("approx", { approximateDataSubjects: formatCount(assessment.approximateDataSubjects) }) : null,
     ].filter(Boolean).join(" · ") || null;
 
   const recordsSummary = redacted
-    ? "Redacted for audit review."
+    ? t("redactedForAuditReview")
     : [
       assessment.personalDataCategories.join(", "),
-      assessment.approximateRecords !== null ? `approx. ${assessment.approximateRecords.toLocaleString("en-US")}` : null,
+      assessment.approximateRecords !== null ? t("approxRecords", { approximateRecords: formatCount(assessment.approximateRecords) }) : null,
     ].filter(Boolean).join(" · ") || null;
 
   const scopeFactItems: FactItem[] = [
     {
-      label: "Awareness time",
+      label: t("awarenessTime"),
       value: assessment.awareAt
         ? <DateText value={assessment.awareAt} withTime />
-        : <Text color="secondary">Not set</Text>,
+        : <Text color="secondary">{t("notSet")}</Text>,
     },
     {
-      label: "Processing role",
+      label: t("processingRole"),
       value: <Text>{PROCESSING_ROLE_LABELS[assessment.processingRole]}</Text>,
     },
     ...(assessment.breachTypes.length > 0 ? [{
-      label: "Affected security area",
+      label: t("affectedSecurityArea"),
       value: <Text>{assessment.breachTypes.map((item) => BREACH_CIA_LABELS[item]).join(", ")}</Text>,
     }] : []),
     ...(assessment.riskToIndividuals ? [{
-      label: "Risk to people",
+      label: t("riskToPeople"),
       value: <Text>{BREACH_RISK_LABELS[assessment.riskToIndividuals]}</Text>,
     }] : []),
     ...(showProcessorField ? [{
-      label: "Controller informed",
+      label: t("controllerInformed"),
       value: assessment.processorControllerInformedAt
         ? <DateText value={assessment.processorControllerInformedAt} withTime />
-        : <Text color="secondary">Not notified yet</Text>,
+        : <Text color="secondary">{t("notNotifiedYet")}</Text>,
     }] : []),
   ];
 
   const authoritySummaryItems: FactItem[] = [
     {
-      label: "Decision",
+      label: t("decision"),
       value: (
         <ItemLines>
           <NotificationDecisionText decision={assessment.authorityNotificationDecision} />
           {(assessment.authorityDecidedBy || assessment.authorityDecidedAt) && (
             <InlineRow>
-              {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary="Decider" inline />}
+              {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary={t("decider")} inline />}
               {assessment.authorityDecidedAt && (
                 <Text type="supporting" color="secondary">
                   {assessment.authorityDecidedBy ? "· " : ""}
@@ -392,45 +401,45 @@ function BreachAssessmentTab({
       ),
     },
     ...(assessment.authorityNotifiedAt || assessment.authorityNotificationDecision === "notify" ? [{
-      label: "Notified at",
+      label: t("notifiedAt"),
       value: assessment.authorityNotifiedAt
         ? <DateText value={assessment.authorityNotifiedAt} withTime />
-        : <Text color="secondary">Not notified yet</Text>,
+        : <Text color="secondary">{t("notNotifiedYet")}</Text>,
     }] : []),
     ...(!redacted && assessment.authorityNotificationRef ? [{
-      label: "Notification reference",
+      label: t("notificationReference"),
       value: <MachineText>{assessment.authorityNotificationRef}</MachineText>,
     }] : []),
     ...(!redacted && assessment.phasedUpdateRefs.length > 0 ? [{
-      label: "Phased update references",
+      label: t("phasedUpdateReferences"),
       value: <MachineText>{assessment.phasedUpdateRefs.join(", ")}</MachineText>,
     }] : []),
   ];
 
   const authorityProseItems: FactItem[] = [
     ...(!redacted && assessment.authorityDecisionReasoning ? [{
-      label: "Reasoning",
+      label: t("reasoning"),
       value: <WrittenText>{assessment.authorityDecisionReasoning}</WrittenText>,
     }] : []),
     ...((assessment.clockState === "notified_late" || (!redacted && assessment.delayReason)) ? [{
-      label: "Reason for delay",
+      label: t("reasonForDelay"),
       value: redacted
-        ? <Text color="secondary">Redacted for audit review.</Text>
+        ? <Text color="secondary">{t("redactedForAuditReview")}</Text>
         : assessment.delayReason
           ? <WrittenText>{assessment.delayReason}</WrittenText>
-          : <StatusMark form="attention" label="Required" detail="when notified past 72 hours" />,
+          : <StatusMark form="attention" label={t("required")} detail={t("whenNotifiedPast72Hours")} />,
     }] : []),
   ];
 
   const dataSubjectSummaryItems: FactItem[] = [
     {
-      label: "Decision",
+      label: t("decision"),
       value: (
         <ItemLines>
           <NotificationDecisionText decision={assessment.dataSubjectsNotificationDecision} />
           {(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt) && (
             <InlineRow>
-              {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary="Decider" inline />}
+              {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary={t("decider")} inline />}
               {assessment.dataSubjectsDecidedAt && (
                 <Text type="supporting" color="secondary">
                   {assessment.dataSubjectsDecidedBy ? "· " : ""}
@@ -443,19 +452,19 @@ function BreachAssessmentTab({
       ),
     },
     ...(assessment.dataSubjectsNotifiedAt || assessment.dataSubjectsNotificationDecision === "notify" ? [{
-      label: "Notified at",
+      label: t("notifiedAt"),
       value: assessment.dataSubjectsNotifiedAt
         ? <DateText value={assessment.dataSubjectsNotifiedAt} withTime />
-        : <Text color="secondary">Not notified yet</Text>,
+        : <Text color="secondary">{t("notNotifiedYet")}</Text>,
     }] : []),
     ...(assessment.dataSubjectsExemptionBasis ? [{
-      label: "Notification exemption",
+      label: t("notificationExemption"),
       value: <Text>{ART34_EXEMPTION_LABELS[assessment.dataSubjectsExemptionBasis]}</Text>,
     }] : []),
   ];
 
   const dataSubjectProseItems: FactItem[] = !redacted && assessment.dataSubjectsDecisionReasoning
-    ? [{ label: "Reasoning", value: <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText> }]
+    ? [{ label: t("reasoning"), value: <WrittenText>{assessment.dataSubjectsDecisionReasoning}</WrittenText> }]
     : [];
 
   const hasImpactDetails = !redacted && Boolean(
@@ -469,73 +478,73 @@ function BreachAssessmentTab({
   const impactShortItems: FactItem[] = hasImpactDetails
     ? [
       {
-        label: "Data subjects",
+        label: t("dataSubjects"),
         value: subjectsSummary
           ? <Text>{subjectsSummary}</Text>
-          : <Text color="secondary">Not set</Text>,
+          : <Text color="secondary">{t("notSet")}</Text>,
       },
       {
-        label: "Personal data records",
+        label: t("personalDataRecords"),
         value: recordsSummary
           ? <Text>{recordsSummary}</Text>
-          : <Text color="secondary">Not set</Text>,
+          : <Text color="secondary">{t("notSet")}</Text>,
       },
-      ...(assessment.dpoContact ? [{ label: "DPO or contact point", value: <Text>{assessment.dpoContact}</Text> }] : []),
+      ...(assessment.dpoContact ? [{ label: t("dpoOrContactPoint"), value: <Text>{assessment.dpoContact}</Text> }] : []),
     ]
     : [];
 
   return (
     <>
       <Region
-        title="Notification clock and scope"
-        actions={canManage ? <Button label="Update assessment" variant="secondary" onClick={onUpdate} /> : undefined}
+        title={t("notificationClockAndScope")}
+        actions={canManage ? <Button label={t("updateAssessment")} variant="secondary" onClick={onUpdate} /> : undefined}
       >
         <Facts placement="page" items={scopeFactItems} />
       </Region>
 
-      <Region title="Supervisory authority notification" meta="GDPR Art. 33(1) and 33(5)">
+      <Region title={t("supervisoryAuthorityNotification")} meta={t("gdprArt331And335")}>
         <ContentStack>
           <Facts placement="page" items={authoritySummaryItems} />
           {authorityProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={authorityProseItems} /></ProseMeasure>}
-          {redacted && <Text color="secondary">Restricted reasoning and notification references are redacted for audit review.</Text>}
+          {redacted && <Text color="secondary">{t("restrictedReasoningAndNotificationReferencesAreRedacted")}</Text>}
         </ContentStack>
       </Region>
 
-      <Region title="Data subject notification" meta="GDPR Art. 34">
+      <Region title={t("dataSubjectNotification")} meta={t("gdprArt34")}>
         <ContentStack>
           <Facts placement="page" items={dataSubjectSummaryItems} />
           {dataSubjectProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={dataSubjectProseItems} /></ProseMeasure>}
-          {redacted && <Text color="secondary">Restricted decision reasoning is redacted for audit review.</Text>}
+          {redacted && <Text color="secondary">{t("restrictedDecisionReasoningIsRedactedForAudit")}</Text>}
         </ContentStack>
       </Region>
 
-      <Region title="Affected people and data">
+      <Region title={t("affectedPeopleAndData")}>
         {redacted ? (
-          <Text color="secondary">Redacted for audit review.</Text>
+          <Text color="secondary">{t("redactedForAuditReview")}</Text>
         ) : !hasImpactDetails ? (
-          <Text color="secondary">No affected people, data categories, consequences, or measures recorded.</Text>
+          <Text color="secondary">{t("noAffectedPeopleDataCategoriesConsequencesOr")}</Text>
         ) : (
           <Facts placement="page" items={impactShortItems} />
         )}
       </Region>
 
       {!redacted && assessment.likelyConsequences && (
-        <DetailRegion title="Likely consequences">
+        <DetailRegion title={t("likelyConsequences")}>
           <WrittenText>{assessment.likelyConsequences}</WrittenText>
         </DetailRegion>
       )}
 
       {!redacted && assessment.measuresTaken && (
-        <DetailRegion title="Measures taken">
+        <DetailRegion title={t("measuresTaken")}>
           <WrittenText>{assessment.measuresTaken}</WrittenText>
         </DetailRegion>
       )}
 
       <Region
-        title="Authority notification checklist"
-        meta={`GDPR Art. 33 · ${art33Checked.size} of ${art33Items.length} complete`}
+        title={t("authorityNotificationChecklist")}
+        meta={t("gdprArt33OfComplete", { size: formatCount(art33Checked.size), length: formatCount(art33Items.length) })}
       >
-        <Rows aria-label="GDPR Article 33 checklist">
+        <Rows aria-label={t("gdprArticle33Checklist")}>
           {art33Items.map((item) => {
             const label = cleanChecklistLabel(item.label);
             const citation = item.citation || undefined;
@@ -552,8 +561,8 @@ function BreachAssessmentTab({
         </Rows>
       </Region>
 
-      <Region title="Data subject notice checklist" meta={`GDPR Art. 34 · ${art34Checked.size} of ${art34Items.length} complete`}>
-        <Rows aria-label="GDPR Article 34 checklist">
+      <Region title={t("dataSubjectNoticeChecklist")} meta={t("gdprArt34OfComplete", { size: formatCount(art34Checked.size), length: formatCount(art34Items.length) })}>
+        <Rows aria-label={t("gdprArticle34Checklist")}>
           {art34Items.map((item) => {
             const label = cleanChecklistLabel(item.label);
             const citation = item.citation || undefined;
@@ -592,6 +601,7 @@ function DetailsTab({
   onUnpinEngagement: (engagementId: string) => void;
   onCompleteFollowUp: (followUp: IncidentFollowUp) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   function linkClickHandler(target: LinkedRecordTarget) {
     return (event: MouseEvent) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -602,7 +612,7 @@ function DetailsTab({
 
   const recordLinkItems: FactItem[] = [
     ...(incident.affectedSystems.length > 0 ? [{
-      label: "Affected systems",
+      label: t("affectedSystems"),
       value: (
         <ItemLines>
           {incident.affectedSystems.map((system) => (
@@ -625,7 +635,7 @@ function DetailsTab({
       ),
     }] : []),
     ...(incident.linkedControls.length > 0 ? [{
-      label: "Linked controls",
+      label: t("linkedControls"),
       value: (
         <ItemLines>
           {incident.linkedControls.map((control) => (
@@ -646,7 +656,7 @@ function DetailsTab({
       ),
     }] : []),
     ...(incident.linkedRisks.length > 0 ? [{
-      label: "Linked risks",
+      label: t("linkedRisks"),
       value: (
         <ItemLines>
           {incident.linkedRisks.map((risk) => (
@@ -667,7 +677,7 @@ function DetailsTab({
       ),
     }] : []),
     ...(incident.linkedDocuments.length > 0 ? [{
-      label: "Linked evidence",
+      label: t("linkedEvidence"),
       value: (
         <ItemLines>
           {incident.linkedDocuments.map((doc) => (
@@ -693,37 +703,37 @@ function DetailsTab({
   const canEditLinks = canManage && incident.state !== "closed";
 
   const closingMetadataItems: FactItem[] = [
-    { label: "Reporter", value: <Person person={incident.reporter} emptyLabel="Not set" /> },
-    { label: "Reported", value: <DateText value={incident.reportedAt} withTime /> },
-    ...(incident.containedAt ? [{ label: "Contained", value: <DateText value={incident.containedAt} withTime /> }] : []),
-    ...(incident.resolvedAt ? [{ label: "Resolved", value: <DateText value={incident.resolvedAt} withTime /> }] : []),
-    ...(incident.closedAt ? [{ label: "Closed", value: <DateText value={incident.closedAt} withTime /> }] : []),
+    { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
+    { label: t("reported"), value: <DateText value={incident.reportedAt} withTime /> },
+    ...(incident.containedAt ? [{ label: t("contained"), value: <DateText value={incident.containedAt} withTime /> }] : []),
+    ...(incident.resolvedAt ? [{ label: t("resolved"), value: <DateText value={incident.resolvedAt} withTime /> }] : []),
+    ...(incident.closedAt ? [{ label: t("closed"), value: <DateText value={incident.closedAt} withTime /> }] : []),
   ];
 
   // The closing review reads as headed regions in the order it was written: why it happened, what was done, what was
   // learned. A reviewer of a redacted closed incident still sees that the root cause and lessons exist.
   const hasClosingReview = incident.state === "closed" || Boolean(incident.correctiveActions);
-  const redactedText = <Text color="secondary">Redacted for audit review.</Text>;
+  const redactedText = <Text color="secondary">{t("redactedForAuditReview")}</Text>;
   const closingProse: { title: string; text: ReactNode }[] = [
     ...(redacted && hasClosingReview
-      ? [{ title: "Root cause", text: redactedText }]
+      ? [{ title: t("rootCause"), text: redactedText }]
       : incident.rootCause
-        ? [{ title: "Root cause", text: <WrittenText>{incident.rootCause}</WrittenText> }]
+        ? [{ title: t("rootCause"), text: <WrittenText>{incident.rootCause}</WrittenText> }]
         : []),
     ...(incident.correctiveActions
-      ? [{ title: "Corrective actions", text: <WrittenText>{incident.correctiveActions}</WrittenText> }]
+      ? [{ title: t("correctiveActions"), text: <WrittenText>{incident.correctiveActions}</WrittenText> }]
       : []),
     ...(redacted && hasClosingReview
-      ? [{ title: "Lessons learned", text: redactedText }]
+      ? [{ title: t("lessonsLearned"), text: redactedText }]
       : incident.lessonsLearned
-        ? [{ title: "Lessons learned", text: <WrittenText>{incident.lessonsLearned}</WrittenText> }]
+        ? [{ title: t("lessonsLearned"), text: <WrittenText>{incident.lessonsLearned}</WrittenText> }]
         : []),
   ];
 
   return (
     <>
       {incident.description.trim() && (
-        <DetailRegion title="Description">
+        <DetailRegion title={t("description")}>
           <WrittenText>{incident.description}</WrittenText>
         </DetailRegion>
       )}
@@ -735,10 +745,10 @@ function DetailsTab({
       {/* DESIGN-GATE check 6: each nested follow-up item is a NestedWorkItemRow. */}
       {incident.followUpItems.length > 0 && (
         <Region
-          title="Follow-up items"
-          meta={`${incident.followUpItems.length} ${incident.followUpItems.length === 1 ? "item" : "items"}`}
+          title={t("followUpItems")}
+          meta={t("item", { count: incident.followUpItems.length, length: formatCount(incident.followUpItems.length) })}
         >
-          <Rows aria-label="Follow-up items">
+          <Rows aria-label={t("followUpItems")}>
             {incident.followUpItems.map((item) => (
               <ListItem
                 key={item.id}
@@ -746,7 +756,7 @@ function DetailsTab({
                 description={(
                   <NestedWorkItemRow
                     state={(
-                      <LifecycleText
+                      <RegisterLifecycle
                         kind="remediation"
                         state={item.status === "completed" ? "closed" : "open"}
                       />
@@ -754,7 +764,7 @@ function DetailsTab({
                     person={(
                       <Person
                         person={item.owner}
-                        secondary="Owner"
+                        secondary={t("owner")}
                         operator={item.ownerActive ? undefined : false}
                         inline
                       />
@@ -763,21 +773,19 @@ function DetailsTab({
                       <DueText
                         date={item.dueOn}
                         state={item.overdue ? "overdue" : "none"}
-                        prefix="Due"
+                        prefix={t("due")}
                       />
                     ) : item.completedAt ? (
-                      <Text type="supporting" color="secondary">
-                        Completed <DateText value={item.completedAt} />
-                      </Text>
+                      <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="completed" components={{ date: <DateText value={item.completedAt} /> }} /></Text>
                     ) : undefined}
                     menu={canManage && item.status === "open" ? (
                       <MoreMenu
-                        label={`More actions for ${item.title}`}
+                        label={t("moreActionsForRecord", { title: item.title })}
                         alignment="end"
                         items={[
                           {
                             id: "complete",
-                            label: "Mark completed",
+                            label: t("markCompleted"),
                             onClick: () => onCompleteFollowUp(item),
                           },
                         ]}
@@ -797,9 +805,9 @@ function DetailsTab({
 
       {hasAnyLinks && (
         <Region
-          title="Affected systems and links"
+          title={t("affectedSystemsAndLinks")}
           actions={canEditLinks
-            ? <Button label="Edit links" variant="secondary" onClick={onEditLinks} />
+            ? <Button label={t("editLinks")} variant="secondary" onClick={onEditLinks} />
             : undefined}
         >
           <ContentStack>
@@ -809,7 +817,7 @@ function DetailsTab({
                 placement="stack"
                 items={[
                   {
-                    label: "Audit engagements",
+                    label: t("auditEngagements"),
                     value: (
                       <TightStack>
                         {incident.engagements.map((pin) => (
@@ -819,18 +827,20 @@ function DetailsTab({
                                 {pin.title}
                               </Link>
                               <Text type="supporting" color="secondary">
-                                {pin.redactRestrictedFields ? "Restricted fields redacted" : "Full record shared"} · Pinned <DateText value={pin.pinnedAt} withTime />
+                                <Trans ns="incidents-actions-registers" i18nKey="pinDetails"
+                                  values={{ visibility: pin.redactRestrictedFields ? t("restrictedFieldsRedacted") : t("fullRecordShared") }}
+                                  components={{ date: <DateText value={pin.pinnedAt} withTime /> }} />
                               </Text>
                             </ItemLines>
                             {canManage && (
                               <MoreMenu
-                                label={`More actions for ${pin.title}`}
+                                label={t("moreActionsForRecord", { title: pin.title })}
                                 alignment="end"
                                 isDisabled={unpinningId === pin.engagementId}
                                 items={[
                                   {
                                     id: "unpin",
-                                    label: "Remove from engagement",
+                                    label: t("removeFromEngagement"),
                                     variant: "destructive",
                                     onClick: () => onUnpinEngagement(pin.engagementId),
                                   },
@@ -849,7 +859,7 @@ function DetailsTab({
         </Region>
       )}
 
-      <Region title="Reporter and dates">
+      <Region title={t("reporterAndDates")}>
         <Facts placement="page" items={closingMetadataItems} />
       </Region>
     </>
@@ -865,6 +875,7 @@ function ActivityTab({
   incidentId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [cursors, setCursors] = useState<string[]>([]);
   const activeCursor = cursors.at(-1) ?? null;
   const query = useIncidentActivityPage(access, incidentId, activeCursor, true, onAccessChange);
@@ -874,7 +885,7 @@ function ActivityTab({
 
   const narrowColumns: TableColumn<IncidentActivityEvent>[] = [{
     key: "event",
-    header: "Event",
+    header: t("event"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (event) => (
       <ItemLines>
@@ -884,7 +895,7 @@ function ActivityTab({
         </Text>
         <InlineRow>
           <Person person={event.member} inline />
-          <Text type="supporting" color="secondary">· <DateText value={event.recordedAt} withTime /></Text>
+          <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="activityDate" components={{ date: <DateText value={event.recordedAt} withTime /> }} /></Text>
         </InlineRow>
       </ItemLines>
     ),
@@ -893,19 +904,19 @@ function ActivityTab({
   const desktopColumns: TableColumn<IncidentActivityEvent>[] = [
     {
       key: "time",
-      header: "Time",
+      header: t("time"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (event) => <DateText value={event.recordedAt} withTime />,
     },
     {
       key: "actor",
-      header: "Actor",
+      header: t("actor"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (event) => <Person person={event.member} />,
     },
     {
       key: "action",
-      header: "Action",
+      header: t("action"),
       width: proportional(3, { minWidth: 0 }),
       renderCell: (event) => (
         <Text>
@@ -923,32 +934,32 @@ function ActivityTab({
           <PageFailure
             kind="refresh"
             announcement="alert"
-            title="Activity could not be refreshed."
-            description={query.loadedAt ? undefined : "Showing the last loaded events."}
+            title={t("activityCouldNotBeRefreshed")}
+            description={query.loadedAt ? undefined : t("showingTheLastLoadedEvents")}
             loadedAt={query.loadedAt || undefined}
             onRetry={query.retry}
           />
         ) : (
           <PageFailure
             kind="load"
-            title="Activity could not be loaded."
+            title={t("activityCouldNotBeLoaded")}
             onRetry={query.retry}
           />
         )
       )}
       {!page && query.isLoading ? (
-        <RegionSkeleton label="Loading activity" rows={2} />
+        <RegionSkeleton label={t("loadingActivity")} rows={2} />
       ) : events.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No activity recorded yet"
-          description="Changes and audit reads for this incident appear here."
+          title={t("noActivityRecordedYet")}
+          description={t("changesAndAuditReadsForThisIncident")}
         />
       ) : (
         <RegisterTable
           kind="log"
-          aria-label="Incident activity"
+          aria-label={t("incidentActivity")}
           aria-busy={query.isFetching}
           data={events}
           idKey="id"
@@ -957,7 +968,7 @@ function ActivityTab({
           verticalAlign="middle"
           pagination={(pageNumber > 1 || page?.nextBefore !== null) ? (
             <Pager
-              label="Activity pages"
+              label={t("activityPages")}
               page={pageNumber}
               pageSize={REGISTER_PAGE_SIZE}
               itemCount={events.length}
@@ -988,6 +999,7 @@ export default function IncidentDetailPage({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const route = useMemo(() => parseIncidentDetailRoute(search), [search]);
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
@@ -1035,53 +1047,53 @@ export default function IncidentDetailPage({
     onSuccess: (response) => {
       setUnpinningId(null);
       syncSavedIncident(response.incident);
-      toast.done("Removed from engagement.");
+      toast.done(t("removedFromEngagement"));
     },
     onError: (failure) => {
       setUnpinningId(null);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
-      toast.failed("Could not remove incident from engagement.");
+      toast.failed(t("couldNotRemoveIncidentFromEngagement"));
     },
   });
 
   const backHref = incidentsBreadcrumbHref(route.from);
   const crumbs = (current: string) => (
-    <Breadcrumbs label="Incident navigation">
-      <BreadcrumbItem href={backHref}>Incidents</BreadcrumbItem>
+    <Breadcrumbs label={t("incidentNavigation")}>
+      <BreadcrumbItem href={backHref}>{t("incidents")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (detail.unavailable) {
-    return (
-      <Page type="record" title="Incident" breadcrumbs={crumbs("Unavailable")}>
-        <PageUnavailable back={{ href: backHref, label: "Back to incidents" }} />
+    return withRegisterLocale(
+      <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("unavailable"))}>
+        <PageUnavailable back={{ href: backHref, label: t("backToIncidents") }} />
       </Page>
     );
   }
 
   if (detail.notFound) {
-    return (
-      <Page type="record" title="Incident" breadcrumbs={crumbs("Not found")}>
-        <RecordNotFound title="Incident not found" back={{ href: backHref, label: "Back to incidents" }} />
+    return withRegisterLocale(
+      <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("notFound"))}>
+        <RecordNotFound title={t("incidentNotFound")} back={{ href: backHref, label: t("backToIncidents") }} />
       </Page>
     );
   }
 
   if (!incident) {
     if (detail.isError) {
-      return (
-        <Page type="record" title="Incident" breadcrumbs={crumbs("Load error")}>
+      return withRegisterLocale(
+        <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("loadError"))}>
           <PageFailure
             kind="load"
-            title="Could not load incident."
+            title={t("couldNotLoadIncident")}
             onRetry={detail.retry}
           />
         </Page>
       );
     }
-    return (
-      <PageSkeleton kind="record" label="Loading incident" hasSummary breadcrumbs={crumbs("Loading")} />
+    return withRegisterLocale(
+      <PageSkeleton kind="record" label={t("loadingIncident")} hasSummary breadcrumbs={crumbs(t("loading"))} />
     );
   }
 
@@ -1101,8 +1113,8 @@ export default function IncidentDetailPage({
 
   const primaryAction = canManage && incident.state !== "closed"
     ? incident.state === "resolved"
-      ? <Button label="Close incident" variant="primary" onClick={() => openDrawer("close")} />
-      : <Button label="Add timeline entry" variant="primary" onClick={() => openDrawer("timeline")} />
+      ? <Button label={t("closeIncident")} variant="primary" onClick={() => openDrawer("close")} />
+      : <Button label={t("addTimelineEntry")} variant="primary" onClick={() => openDrawer("timeline")} />
     : undefined;
 
   const hasAnyLinks = incident.affectedSystems.length > 0
@@ -1114,32 +1126,32 @@ export default function IncidentDetailPage({
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
       ...(incident.state === "resolved"
-        ? [{ id: "timeline", label: "Add timeline entry", onClick: () => openDrawer("timeline") }]
+        ? [{ id: "timeline", label: t("addTimelineEntry"), onClick: () => openDrawer("timeline") }]
         : []),
       ...(incident.state !== "closed"
         ? [
-          { id: "edit", label: incident.isExercise ? "Edit exercise" : "Edit incident", onClick: () => openDrawer("edit") },
-          { id: "owner", label: "Change owner", onClick: () => openSingleFact("owner") },
-          { id: "severity", label: "Change severity", onClick: () => openSingleFact("severity") },
+          { id: "edit", label: incident.isExercise ? t("editExercise") : t("editIncident"), onClick: () => openDrawer("edit") },
+          { id: "owner", label: t("changeOwner"), onClick: () => openSingleFact("owner") },
+          { id: "severity", label: t("changeSeverity"), onClick: () => openSingleFact("severity") },
           {
             id: "breach",
-            label: hasBreach ? "Update breach assessment" : "Flag as personal data breach",
+            label: hasBreach ? t("updateBreachAssessment") : t("flagAsPersonalDataBreach"),
             onClick: () => openDrawer("breach"),
           },
           ...(!hasAnyLinks
-            ? [{ id: "links", label: "Link records", onClick: () => openDrawer("links") }]
+            ? [{ id: "links", label: t("linkRecords"), onClick: () => openDrawer("links") }]
             : []),
         ]
         : []),
-      { id: "engagement", label: "Pin to engagement", onClick: () => openSingleFact("engagement") },
+      { id: "engagement", label: t("pinToEngagement"), onClick: () => openSingleFact("engagement") },
     ]
     : [];
 
   const secondaryActions = menuItems.length > 0 ? (
-    <PageHeaderMenu label={`More actions for ${incident.title}`} items={menuItems} />
+    <PageHeaderMenu label={t("moreActionsForRecord", { title: incident.title })} items={menuItems} />
   ) : undefined;
 
-  const summaryLine = [incident.reference, INCIDENT_KIND_LABELS[incident.kind], incident.isExercise ? "Exercise" : null]
+  const summaryLine = [incident.reference, INCIDENT_KIND_LABELS[incident.kind], incident.isExercise ? t("exercise") : null]
     .filter(Boolean)
     .join(" · ");
 
@@ -1151,8 +1163,8 @@ export default function IncidentDetailPage({
     <PageFailure
       kind="refresh"
       announcement="alert"
-      title="Incident could not be refreshed."
-      description={detail.loadedAt ? undefined : "Showing the last loaded record."}
+      title={t("incidentCouldNotBeRefreshed")}
+      description={detail.loadedAt ? undefined : t("showingTheLastLoadedRecord")}
       loadedAt={detail.loadedAt || undefined}
       onRetry={detail.retry}
     />
@@ -1160,11 +1172,10 @@ export default function IncidentDetailPage({
     <ItemLines>
       <InlineRow>
         <Icon icon="info" size="sm" color="secondary" />
-        <Text weight="semibold">Restricted fields redacted for audit review</Text>
+        <Text weight="semibold">{t("restrictedFieldsRedactedForAuditReview")}</Text>
       </InlineRow>
       <Text color="secondary">
-        Sensitive personal data breach details and internal root-cause notes are hidden by the engagement's redaction setting.
-      </Text>
+        {t("sensitivePersonalDataBreachDetailsAndInternal")}</Text>
     </ItemLines>
   ) : undefined;
 
@@ -1173,19 +1184,19 @@ export default function IncidentDetailPage({
       role="tablist"
       value={activeTab}
       onChange={(value) => selectTab(value as IncidentTab)}
-      aria-label="Incident sections"
+      aria-label={t("incidentSections")}
     >
       <Tab
         value="timeline"
-        label="Timeline"
+        label={t("timeline")}
         panelId="incident-panel-timeline"
         endContent={<TabCount value={incident.timelineCount} />}
       />
-      {hasBreach && <Tab value="breach" label="Breach assessment" panelId="incident-panel-breach" />}
-      <Tab value="details" label="Details" panelId="incident-panel-details" />
+      {hasBreach && <Tab value="breach" label={t("breachAssessment")} panelId="incident-panel-breach" />}
+      <Tab value="details" label={t("details")} panelId="incident-panel-details" />
       <Tab
         value="activity"
-        label="Activity"
+        label={t("activity")}
         panelId="incident-panel-activity"
         endContent={<TabCount value={activity?.events.length} hasMore={Boolean(activity?.nextBefore)} />}
       />
@@ -1197,20 +1208,20 @@ export default function IncidentDetailPage({
       placement="page"
       items={[
         {
-          label: "Owner",
+          label: t("owner"),
           value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
         },
-        { label: "Severity", value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
-        { label: "Detected", value: <DateText value={incident.detectedAt} withTime /> },
+        { label: t("severity"), value: <IncidentSeverityText severity={incident.severity} settings={settings} /> },
+        { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
         ...(hasBreach
           ? [{
-            label: "72-hour deadline",
+            label: t("label72HourDeadline"),
             value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} />,
           }]
           : incident.affectedSystems.length > 0
             ? [{
-              label: "Affected systems",
-              value: <Text>{incident.affectedSystems.length === 1 ? "1 system" : `${incident.affectedSystems.length} systems`}</Text>,
+              label: t("affectedSystems"),
+              value: <Text>{t("systemCount", { count: incident.affectedSystems.length, length: formatCount(incident.affectedSystems.length) })}</Text>,
             }]
             : []),
       ]}
@@ -1314,7 +1325,7 @@ export default function IncidentDetailPage({
             onCompleted={() => {
               setCompletingFollowUp(null);
               syncAfterFollowUpChange(incident.id);
-              toast.done("Follow-up item completed.");
+              toast.done(t("followUpItemCompleted"));
             }}
             onAccessChange={onAccessChange}
           />
@@ -1323,7 +1334,7 @@ export default function IncidentDetailPage({
     </>
   );
 
-  return (
+  return withRegisterLocale(
     <Page
       type="record"
       breadcrumbs={crumbs(incident.reference)}
@@ -1335,13 +1346,13 @@ export default function IncidentDetailPage({
         <>
           {canManage && (
             <RecordStatusSelect
-              label="Incident status"
+              label={t("incidentStatus")}
               value={INCIDENT_STATE_LABELS[incident.state]}
               transitions={[
                 ...(incident.state === "closed" ? reopenStateOptions : stateOptions)
                   .filter(({ value }) => value !== incident.state)
                   .map(({ label, value }) => ({ label, onClick: () => openSingleFact("state", value) })),
-                ...(incident.state === "closed" ? [] : [{ label: "Close incident", onClick: () => openDrawer("close") }]),
+                ...(incident.state === "closed" ? [] : [{ label: t("closeIncident"), onClick: () => openDrawer("close") }]),
               ]}
             />
           )}
@@ -1355,7 +1366,7 @@ export default function IncidentDetailPage({
       overlays={overlays}
     >
       {activeTab === "timeline" && (
-        <TabPanel id="incident-panel-timeline" aria-label="Timeline">
+        <TabPanel id="incident-panel-timeline" aria-label={t("timeline")}>
           <TimelineTab
             access={access}
             incident={incident}
@@ -1367,7 +1378,7 @@ export default function IncidentDetailPage({
       )}
 
       {activeTab === "breach" && hasBreach && (
-        <TabPanel id="incident-panel-breach" aria-label="Breach assessment">
+        <TabPanel id="incident-panel-breach" aria-label={t("breachAssessment")}>
           <BreachAssessmentTab
             assessment={incident.breachAssessment}
             settings={settings}
@@ -1378,7 +1389,7 @@ export default function IncidentDetailPage({
       )}
 
       {activeTab === "details" && (
-        <TabPanel id="incident-panel-details" aria-label="Details">
+        <TabPanel id="incident-panel-details" aria-label={t("details")}>
           <DetailsTab
             incident={incident}
             canManage={canManage}
@@ -1393,7 +1404,7 @@ export default function IncidentDetailPage({
       )}
 
       {activeTab === "activity" && (
-        <TabPanel id="incident-panel-activity" aria-label="Activity">
+        <TabPanel id="incident-panel-activity" aria-label={t("activity")}>
           <ActivityTab
             access={access}
             incidentId={incident.id}

@@ -6398,11 +6398,11 @@
         {
           "type": "other",
           "scope": "Global PRP (Global Privacy Recognition for Processors) for DigitalOcean, LLC: Cloud Infrastructure Platform Services; Accountability Agent: Schellman Compliance, LLC (Global PRP only; Global CBPR not listed; FTC enforcement authority)",
-          "periodOrExpiry": "Dec 2022 to Dec 2026",
+          "periodOrExpiry": "Dec 2022 to Dec 2026 (renewal unconfirmed as of 2026-12-16)",
           "access": "public",
           "basis": "stated_by_vendor",
           "sourceUrl": "https://www.globalcbpr.org/privacy-certifications/directory/",
-          "dateRead": "2026-12-07"
+          "dateRead": "2026-12-16"
         },
         {
           "type": "other",
@@ -6423,7 +6423,7 @@
           "dateRead": "2026-12-06"
         }
       ],
-      "lastChecked": "2026-12-07"
+      "lastChecked": "2026-12-16"
     },
     {
       "id": "docker-hub",

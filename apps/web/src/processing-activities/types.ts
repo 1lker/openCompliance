@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
+import { LONG_CONTENT_MAX, SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { components } from "../generated/schema";
 import { ApiError } from "../shared/apiError";
 
@@ -6,7 +9,7 @@ export {
   SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS,
   TEXT_MAX,
   TITLE_MAX,
-} from "../shared/limits";
+};
 export { MAX_WHOLE_NUMBER } from "../test-catalog/settings";
 export { CATALOG_PAGE_SIZE } from "../test-catalog/route";
 
@@ -220,120 +223,138 @@ export class DpiaApproverRefusal extends Error {
   }
 }
 
-export const processingRoleLabels: Record<ProcessingRole, string> = {
-  controller: "Controller",
-  processor: "Processor",
+export const processingRoleKeys: Record<ProcessingRole, string> = {
+  controller: "processing.roles.controller",
+  processor: "processing.roles.processor",
 };
 
-export const processingActivityStatusLabels: Record<ProcessingActivityStatus, string> = {
-  active: "Active",
-  retired: "Retired",
+export const processingActivityStatusKeys: Record<ProcessingActivityStatus, string> = {
+  active: "processing.status.active",
+  retired: "processing.status.retired",
 };
 
-export const legalBasisLabels: Record<LegalBasis, string> = {
-  consent: "Consent",
-  contract: "Contract",
-  legal_obligation: "Legal obligation",
-  vital_interests: "Vital interests",
-  public_task: "Public task",
-  legitimate_interests: "Legitimate interests",
+export const legalBasisKeys: Record<LegalBasis, string> = {
+  consent: "processing.basis.consent",
+  contract: "processing.basis.contract",
+  legal_obligation: "processing.basis.legal_obligation",
+  vital_interests: "processing.basis.vital_interests",
+  public_task: "processing.basis.public_task",
+  legitimate_interests: "processing.basis.legitimate_interests",
 };
 
-export const legalBasisArticles: Record<LegalBasis, string> = {
-  consent: "GDPR Art. 6(1)(a)",
-  contract: "GDPR Art. 6(1)(b)",
-  legal_obligation: "GDPR Art. 6(1)(c)",
-  vital_interests: "GDPR Art. 6(1)(d)",
-  public_task: "GDPR Art. 6(1)(e)",
-  legitimate_interests: "GDPR Art. 6(1)(f)",
+export const legalBasisArticleKeys: Record<LegalBasis, string> = {
+  consent: "processing.basisArticle.consent",
+  contract: "processing.basisArticle.contract",
+  legal_obligation: "processing.basisArticle.legal_obligation",
+  vital_interests: "processing.basisArticle.vital_interests",
+  public_task: "processing.basisArticle.public_task",
+  legitimate_interests: "processing.basisArticle.legitimate_interests",
 };
 
-export const reviewStateLabels: Record<ReviewState, string> = {
-  overdue: "Overdue",
-  due_soon: "Due soon",
-  upcoming: "Upcoming",
-  not_scheduled: "Not scheduled",
+export const reviewStateKeys: Record<ReviewState, string> = {
+  overdue: "processing.review.overdue",
+  due_soon: "processing.review.due_soon",
+  upcoming: "processing.review.upcoming",
+  not_scheduled: "processing.review.not_scheduled",
 };
 
-export const dpiaStatusLabels: Record<DpiaStatus, string> = {
-  unscreened: "Not screened",
-  not_required: "No DPIA needed",
-  required: "DPIA required",
-  completed: "DPIA completed",
+export const dpiaStatusKeys: Record<DpiaStatus, string> = {
+  unscreened: "processing.assessmentStatus.unscreened",
+  not_required: "processing.assessmentStatus.not_required",
+  required: "processing.assessmentStatus.required",
+  completed: "processing.assessmentStatus.completed",
 };
 
-export const dpiaScreeningOutcomeLabels: Record<DpiaScreeningOutcome, string> = {
-  not_required: "No DPIA needed",
-  required: "DPIA required",
+export const dpiaScreeningOutcomeKeys: Record<DpiaScreeningOutcome, string> = {
+  not_required: "processing.assessmentStatus.not_required",
+  required: "processing.assessmentStatus.required",
 };
 
-export const dpiaDecisionLabels: Record<DpiaDecision, string> = {
-  approved: "Approved",
-  approved_with_measures: "Approved with measures",
-  consult_authority: "Consult supervisory authority",
-  rejected: "Rejected",
+export const dpiaDecisionKeys: Record<DpiaDecision, string> = {
+  approved: "processing.decisions.approved",
+  approved_with_measures: "processing.decisions.approved_with_measures",
+  consult_authority: "processing.decisions.consult_authority",
+  rejected: "processing.decisions.rejected",
 };
 
-export const exportFormatLabels: Record<ExportFormat, string> = {
-  csv: "CSV",
-  json: "JSON",
+export const exportFormatKeys: Record<ExportFormat, string> = {
+  csv: "processing.exportFormat.csv",
+  json: "processing.exportFormat.json",
 };
 
-export const dpiaScreeningQuestionLabels: Record<keyof DpiaScreeningAnswers, string> = {
-  systematicEvaluationOrProfiling: "Evaluation, scoring or profiling",
-  automatedDecisionMaking: "Automated decision-making with legal or similar effect",
-  systematicMonitoring: "Systematic monitoring of a publicly accessible area or individuals",
-  sensitiveOrSpecialCategoryData: "Sensitive or highly personal data",
-  largeScaleProcessing: "Data processed on a large scale",
-  matchingOrCombiningDatasets: "Matching or combining datasets",
-  vulnerableDataSubjects: "Data about vulnerable people",
-  innovativeTechnology: "Innovative use or new technological or organizational solutions",
-  preventsExercisingRightOrService: "Prevents people from exercising a right or using a service",
+export const dpiaScreeningQuestionKeys: Record<keyof DpiaScreeningAnswers, string> = {
+  systematicEvaluationOrProfiling: "processing.criteriaLabels.systematicEvaluationOrProfiling",
+  automatedDecisionMaking: "processing.criteriaLabels.automatedDecisionMaking",
+  systematicMonitoring: "processing.criteriaLabels.systematicMonitoring",
+  sensitiveOrSpecialCategoryData: "processing.criteriaLabels.sensitiveOrSpecialCategoryData",
+  largeScaleProcessing: "processing.criteriaLabels.largeScaleProcessing",
+  matchingOrCombiningDatasets: "processing.criteriaLabels.matchingOrCombiningDatasets",
+  vulnerableDataSubjects: "processing.criteriaLabels.vulnerableDataSubjects",
+  innovativeTechnology: "processing.criteriaLabels.innovativeTechnology",
+  preventsExercisingRightOrService: "processing.criteriaLabels.preventsExercisingRightOrService",
 };
 
-const changeLabelsMap: Record<ProcessingActivityChange, string> = {
-  created: "Created",
-  edited: "Details updated",
-  reviewed: "Marked reviewed",
-  owner_changed: "Owner changed",
-  review_interval_changed: "Review interval changed",
-  retired: "Retired",
-  reactivated: "Reactivated",
+const changeKeys: Record<ProcessingActivityChange, string> = {
+  created: "processing.change.created",
+  edited: "processing.change.edited",
+  reviewed: "processing.change.reviewed",
+  owner_changed: "processing.change.owner_changed",
+  review_interval_changed: "processing.change.review_interval_changed",
+  retired: "processing.status.retired",
+  reactivated: "processing.change.reactivated",
 };
 
 export function processingActivityChangeLabel(change: ProcessingActivityChange | string): string {
-  return Object.hasOwn(changeLabelsMap, change)
-    ? changeLabelsMap[change as ProcessingActivityChange]
-    : "Updated";
+  return Object.hasOwn(changeKeys, change)
+    ? translate(changeKeys[change as ProcessingActivityChange])
+    : translate("processing.updated");
 }
 
-export const processingActivityErrorMessages: Record<string, string> = {
-  invalid_request: "Check the entered values and try again.",
-  transfer_safeguard_requires_transfers: "Record transfers outside the EU/EEA before adding a transfer safeguard.",
-  reviewed_on_in_future: "The review date cannot be after today (UTC).",
-  revision_changed: "The record changed since you opened it. Reload it and try again.",
-  request_id_reused: "This request was already submitted with different values. Try again.",
-  dpia_not_required: "Complete DPIA screening with an outcome of DPIA required before recording a DPIA.",
+export const processingActivityErrorKeys: Record<string, string> = {
+  invalid_request: "processing.errors.invalid_request",
+  transfer_safeguard_requires_transfers: "processing.errors.transfer_safeguard_requires_transfers",
+  reviewed_on_in_future: "processing.errors.reviewed_on_in_future",
+  revision_changed: "processing.errors.revision_changed",
+  request_id_reused: "processing.errors.request_id_reused",
+  dpia_not_required: "processing.errors.dpia_not_required",
   dpia_override_requires_reason_and_approver:
-    "Activities flagged as sensitive and large-scale require both a recorded reason and an approver to mark no DPIA needed.",
-  independent_approver_required: "Choose another active operator; you cannot approve your own submission.",
-  engagement_closed: "This audit engagement is closed and can no longer be changed.",
-  role_not_allowed: "Your role does not permit this action.",
-  not_found: "The record or linked item could not be found in this workspace.",
+    "processing.errors.dpia_override_requires_reason_and_approver",
+  independent_approver_required: "processing.errors.independent_approver_required",
+  engagement_closed: "processing.errors.engagement_closed",
+  role_not_allowed: "processing.errors.role_not_allowed",
+  not_found: "processing.errors.not_found",
 };
 
-export function processingActivityErrorMessage(failure: unknown, fallback: string): string {
+export function processingActivityErrorKey(failure: unknown, fallback: string): string {
   if (failure instanceof DpiaApproverRefusal) {
-    return processingActivityErrorMessages.independent_approver_required!;
+    return processingActivityErrorKeys.independent_approver_required!;
   }
-  if (failure instanceof ApiError && failure.code && Object.hasOwn(processingActivityErrorMessages, failure.code)) {
-    return processingActivityErrorMessages[failure.code]!;
+  if (failure instanceof ApiError && failure.code && Object.hasOwn(processingActivityErrorKeys, failure.code)) {
+    return processingActivityErrorKeys[failure.code]!;
   }
   return fallback;
 }
 
+/** The engagement view supplies its own fallback text. */
+export function processingActivityErrorMessage(failure: unknown, fallback: string): string {
+  const key = processingActivityErrorKey(failure, "");
+  return key ? translate(key) : fallback;
+}
+
+/** Form errors stay as keys so switching language also updates an open form. */
+export function errorStatus(key: string | undefined) {
+  if (!key) return undefined;
+  const message = translate(key, {
+    textMax: formatNumber(TEXT_MAX),
+    titleMax: formatInlineCount(TITLE_MAX),
+    selectionMax: formatInlineCount(SELECTION_LIST_MAX),
+    contentMax: formatNumber(LONG_CONTENT_MAX),
+  });
+  return { type: "error" as const, message };
+}
+
 export function formatReviewInterval(days: number): string {
-  return days === 1 ? "Every day" : `Every ${days.toLocaleString("en")} days`;
+  return translate("processing.reviewEvery", { count: days, number: formatNumber(days) });
 }
 
 export function isApprovedDpiaDecision(decision: DpiaDecision | null | undefined): boolean {

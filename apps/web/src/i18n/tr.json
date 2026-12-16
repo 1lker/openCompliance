@@ -12,6 +12,9 @@
     "policy": "Politika ataması",
     "identity": "Hesap eşlemesi"
   },
+  "myWork": {
+    "vendorAgreementRenewal": "Tedarikçi sözleşmesi yenileme"
+  },
   "impact": {
     "title": "Aktarım etki değerlendirmeleri",
     "new": "Yeni TIA",

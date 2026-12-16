@@ -1,9 +1,9 @@
+import { dateLabel, formatInlineCount, translate } from "../i18n/securityOperations";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isRecord, isStringArray } from "../shared/decoders";
-import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 import { MAX_COUNT } from "./CountSettingField";
 
@@ -212,10 +212,10 @@ export function decodeSettings(value: unknown): TestSetting[] {
 /** A value as the page and a record show it. */
 export function valueText(value: ParameterValue): string {
   switch (value.kind) {
-    case "days": return value.days === 1 ? "1 day" : `${value.days} days`;
-    case "count": return String(value.count);
-    case "names": return value.names.length === 0 ? "None" : value.names.join(", ");
-    case "range": return `${value.min} to ${value.max}`;
+    case "days": return translate("tests.dayCount", { count: value.days, number: formatInlineCount(value.days) });
+    case "count": return formatInlineCount(value.count);
+    case "names": return value.names.length === 0 ? translate("tests.none") : value.names.join(", ");
+    case "range": return translate("tests.range", { min: formatInlineCount(value.min), max: formatInlineCount(value.max) });
     case "label": return value.label;
   }
 }
@@ -229,14 +229,18 @@ function formatSettingValue(
     case "hours":
       if (value.kind === "label") {
         const label = value.label.trim();
-        return label === "1" ? "1 hour" : `${label} hours`;
+        const hours = Number(label);
+        return translate("tests.hourCount", {
+          count: hours,
+          number: String(hours) === label && Number.isSafeInteger(hours) ? formatInlineCount(hours) : label,
+        });
       }
       return valueText(value);
     case "boolean":
       if (value.kind === "label") {
         const lower = value.label.trim().toLowerCase();
-        if (lower === "true") return "True";
-        if (lower === "false") return "False";
+        if (lower === "true") return translate("tests.trueValue");
+        if (lower === "false") return translate("tests.falseValue");
         return value.label;
       }
       return valueText(value);
@@ -248,16 +252,16 @@ function formatSettingValue(
     case "multi_choice":
       if (value.kind === "names") {
         return value.names.length === 0
-          ? "None"
+          ? translate("tests.none")
           : value.names.map((name) => canonicalOption(name.trim(), setting.options)).join(", ");
       }
       return valueText(value);
     case "support_date_overrides":
       if (value.kind === "names") {
-        if (value.names.length === 0) return "None";
+        if (value.names.length === 0) return translate("tests.none");
         return value.names.map((entry) => {
           const parsed = parseSupportDateOverride(entry);
-          return parsed ? `${parsed.identifier}: ${formatDate(parsed.date)}` : entry;
+          return parsed ? translate("tests.overrideDate", { identifier: parsed.identifier, date: dateLabel(parsed.date) }) : entry;
         }).join(", ");
       }
       return valueText(value);
@@ -276,8 +280,8 @@ export function stateValueText(
   setting?: Pick<TestSetting, "control" | "options">,
 ): string {
   switch (state.state) {
-    case "unset": return "Not set yet";
-    case "none": return "None";
+    case "unset": return translate("tests.unset");
+    case "none": return translate("tests.none");
     case "operator":
     case "default": return formatSettingValue(state.value, setting);
   }
@@ -286,10 +290,10 @@ export function stateValueText(
 /** Where the value comes from, as the page shows it beside the value. */
 export function originText(state: SettingState): string {
   switch (state.state) {
-    case "unset": return "No default: a published source states no value for this setting";
-    case "none": return "Set by operator";
-    case "operator": return "Set by operator";
-    case "default": return `Default (${state.source}, ${state.version})`;
+    case "unset": return translate("tests.noDefault");
+    case "none": return translate("tests.byOperatorOrigin");
+    case "operator": return translate("tests.byOperatorOrigin");
+    case "default": return translate("tests.defaultValue", { source: state.source, version: state.version });
   }
 }
 
@@ -310,6 +314,19 @@ export function invalidSettingError(error: unknown): InvalidTestSettingError | n
     return null;
   }
   return { parameter, detail };
+}
+
+/** Translate the validation envelope without discarding an unfamiliar server detail or a parameter-specific hint. */
+export function settingErrorText(detail: string): string {
+  const match = /^Invalid value for (.+) \(([^)]+)\): expected (.+)\.$/.exec(detail);
+  if (!match) return detail;
+  const [, label, parameter, expected] = match;
+  const key = ["days", "count", "names", "range", "label"].find(
+    (kind) => translate(`tests.expected.${kind}`, { lng: "en" }) === expected,
+  );
+  return translate("tests.invalidSetting", {
+    label, parameter, expected: key ? translate(`tests.expected.${key}`) : expected,
+  });
 }
 
 /** Changes one setting of a test and returns the test's settings after it. */

@@ -1,5 +1,6 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
@@ -27,12 +28,13 @@ export default function LibraryAnswerDrawer({
   onSaved: (answer: QuestionnaireAnswer) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [question, setQuestion] = useState(entry?.question ?? "");
   const [answer, setAnswer] = useState(entry?.answer ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
-  const serverError = useServerError(error, problems);
+  const serverError = useServerError(error && t(error), problems);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -43,8 +45,8 @@ export default function LibraryAnswerDrawer({
     if (mutation.current) return;
     const input = { question: trimProgramText(question), answer: answer.trim() };
     const next: Partial<Record<Field, string>> = {};
-    if (!isValidText(input.question, TEXT_MAX)) next.question = "Write the question.";
-    if (!isValidText(input.answer, LONG_CONTENT_MAX)) next.answer = "Write the answer.";
+    if (!isValidText(input.question, TEXT_MAX)) next.question = "questionnaires.writeQuestion";
+    if (!isValidText(input.answer, LONG_CONTENT_MAX)) next.answer = "questionnaires.writeAnswer";
     setProblems(next);
     if (Object.keys(next).length) return;
 
@@ -62,7 +64,7 @@ export default function LibraryAnswerDrawer({
     void saving.then(
       (saved) => {
         if (controller.signal.aborted) return;
-        toast.done(entry ? "Answer saved." : "Answer added to the library.");
+        toast.done(entry ? t("questionnaires.saved") : t("questionnaires.added"));
         onSaved(saved);
       },
       (failure: unknown) => {
@@ -75,14 +77,14 @@ export default function LibraryAnswerDrawer({
           onAuthFailure();
           onClose();
         } else if (code === "stale_revision" || (failure instanceof ApiError && failure.status === 404)) {
-          setError("Someone else changed or archived this answer. Close and open it again.");
+          setError("questionnaires.answerChanged");
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
-          setError("This answer was already added with other words. Check it and save again.");
+          setError("questionnaires.answerConflict");
         } else if (failure instanceof ApiError && failure.status === 400) {
-          setError("Check the question and the answer, then save again.");
+          setError("questionnaires.invalidAnswer");
         } else {
-          setError("Could not save the answer. Try again.");
+          setError("questionnaires.saveFailed");
         }
       },
     ).finally(() => {
@@ -91,29 +93,30 @@ export default function LibraryAnswerDrawer({
     });
   }
 
-  const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
+  const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
   return (
     <FormDrawer
-      title={entry ? "Edit answer" : "Add answer"}
+      title={entry ? t("questionnaires.editAnswer") : t("questionnaires.addAnswer")}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}
-      submitLabel={entry ? "Save" : "Add answer"}
+      cancelLabel={t("actions.cancel")}
+      submitLabel={entry ? t("questionnaires.save") : t("questionnaires.addAnswer")}
       isSubmitting={busy}
       isDirty={question !== (entry?.question ?? "") || answer !== (entry?.answer ?? "")}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
       <TextArea
-        label="Question"
-        description="Word it the way customers usually ask it. Questions with the same words get this answer suggested."
+        label={t("questionnaires.question")}
+        description={t("questionnaires.questionHint")}
         value={question}
         onChange={setQuestion}
         status={status("question")}
         isDisabled={busy}
       />
       <TextArea
-        label="Answer"
+        label={t("questionnaires.answer")}
         value={answer}
         onChange={setAnswer}
         status={status("answer")}

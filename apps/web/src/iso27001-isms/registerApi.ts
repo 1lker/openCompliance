@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
@@ -12,18 +13,60 @@ import { approvalKey } from "./registerApprovalApi";
 import { Iso27001ScopeError, requestScopedJson } from "./transport";
 
 export const registers = {
-  context: { label: "Context issues (4.1)", noun: "issue", plural: "issues", title: "Internal or external issue", details: "How it affects the business", response: "How we plan to respond" },
-  parties: { label: "Interested parties (4.2)", noun: "party", plural: "parties", title: "Person or group", details: "What they require", response: "Commitments we will meet and how" },
-  roles: { label: "Roles and competence (5.3 and 7.2)", noun: "role", plural: "roles", title: "Role", details: "Responsibilities and decision authority", response: "Skills needed and how we verify them" },
-  metrics: { label: "Measurement metrics (9.1)", noun: "metric", plural: "metrics", title: "Metric", details: "Data source, calculation and frequency", response: "Target and how results are evaluated" },
-  software: { label: "Approved software (Annex A 5.9, 5.23 and 8.19)", noun: "software", plural: "software", title: "Software or service", details: "What it is used for", response: "Approval conditions and the data it holds" },
-  continuity: { label: "Continuity dependencies (Annex A 5.29 and 5.30)", noun: "dependency", plural: "dependencies", title: "Dependency", details: "What stops when it is unavailable", response: "Fallback and recovery target" },
+  context: {
+    get label() { return translate("contextIssues41"); },
+    get noun() { return translate("issue"); },
+    get plural() { return translate("issues"); },
+    get title() { return translate("internalOrExternalIssue"); },
+    get details() { return translate("howItAffectsTheBusiness"); },
+    get response() { return translate("howWePlanToRespond"); },
+  },
+  parties: {
+    get label() { return translate("interestedParties42"); },
+    get noun() { return translate("party"); },
+    get plural() { return translate("parties"); },
+    get title() { return translate("personOrGroup"); },
+    get details() { return translate("whatTheyRequire"); },
+    get response() { return translate("commitmentsWeWillMeetAndHow"); },
+  },
+  roles: {
+    get label() { return translate("rolesAndCompetence53And7"); },
+    get noun() { return translate("role"); },
+    get plural() { return translate("roles"); },
+    get title() { return translate("roleTitle"); },
+    get details() { return translate("responsibilitiesAndDecisionAuthority"); },
+    get response() { return translate("skillsNeededAndHowWeVerifyThem"); },
+  },
+  metrics: {
+    get label() { return translate("measurementMetrics91"); },
+    get noun() { return translate("metric"); },
+    get plural() { return translate("metrics"); },
+    get title() { return translate("metricTitle"); },
+    get details() { return translate("dataSourceCalculationAndFrequency"); },
+    get response() { return translate("targetAndHowResultsAreEvaluated"); },
+  },
+  software: {
+    get label() { return translate("approvedSoftwareAnnexA595"); },
+    get noun() { return translate("software"); },
+    get plural() { return translate("software"); },
+    get title() { return translate("softwareOrService"); },
+    get details() { return translate("whatItIsUsedFor"); },
+    get response() { return translate("approvalConditionsAndTheDataItHolds"); },
+  },
+  continuity: {
+    get label() { return translate("continuityDependenciesAnnexA529And"); },
+    get noun() { return translate("dependency"); },
+    get plural() { return translate("dependencies"); },
+    get title() { return translate("dependencyTitle"); },
+    get details() { return translate("whatStopsWhenItIsUnavailable"); },
+    get response() { return translate("fallbackAndRecoveryTarget"); },
+  },
 };
 export type Kind = keyof typeof registers;
 export const kinds = Object.keys(registers) as Kind[];
 export const statuses = ["draft", "active", "retired"] as const;
 export type Status = typeof statuses[number];
-export const statusOptions = statuses.map(value => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }));
+export const statusOptions = statuses.map(value => ({ value, get label() { return translate(value === "retired" ? "retiredStatus" : value); } }));
 
 export type Revision = {
   kind: Kind;
@@ -88,11 +131,11 @@ export function registerPage(access: WorkspaceAccess, kind: Kind, page: number, 
       const { record } = await requestScopedJson(path + "?" + params, access, {}, signal);
       if (!Array.isArray(record.records) || typeof record.hasMore !== "boolean"
         || (filters.history && !record.records.length)) {
-        throw new Iso27001ScopeError("Invalid register page");
+        throw new Iso27001ScopeError(translate("invalidRegisterPage"));
       }
       const records = record.records.map((item: unknown) => {
         if (!validRevision(item, kind) || (filters.history && item.id !== filters.history)) {
-          throw new Iso27001ScopeError("Invalid register revision");
+          throw new Iso27001ScopeError(translate("invalidRegisterRevision"));
         }
         return item;
       });
@@ -134,7 +177,7 @@ export function registerSuggestions(access: WorkspaceAccess, kind: Kind) {
     queryFn: async ({ signal }) => {
       const { record } = await requestScopedJson(path + "/suggestions?kind=" + kind, access, {}, signal);
       if (!Array.isArray(record.suggestions) || !record.suggestions.every(validSuggestion)) {
-        throw new Iso27001ScopeError("Invalid register suggestions");
+        throw new Iso27001ScopeError(translate("invalidRegisterSuggestions"));
       }
       return record.suggestions as Suggestion[];
     },
@@ -149,7 +192,7 @@ export async function setSuggestionDismissed(access: WorkspaceAccess, kind: Kind
     body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, kind, source, dismissed }),
   }, signal);
   if (record.source !== source || record.dismissed !== dismissed) {
-    throw new Iso27001ScopeError("Invalid suggestion receipt");
+    throw new Iso27001ScopeError(translate("invalidSuggestionReceipt"));
   }
 }
 
@@ -167,7 +210,7 @@ export async function saveRevision(access: WorkspaceAccess, kind: Kind, existing
   }, signal);
   if (!isProgramRecordId(record.id) || (existing && record.id !== existing.id)
     || record.revision !== (existing?.revision ?? 0) + 1) {
-    throw new Iso27001ScopeError("Invalid register receipt");
+    throw new Iso27001ScopeError(translate("invalidRegisterReceipt"));
   }
   return record.id;
 }

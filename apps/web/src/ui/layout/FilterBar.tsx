@@ -165,14 +165,15 @@ function countActiveValues(node: ReactNode): number {
 }
 
 /**
- * The chip a facet filter draws in the toolbar (tables spec, shadcn's faceted filter, Stripe's filter chip): a pill
- * whose label is the facet ("Owner"). With nothing chosen it has a dashed edge and a leading plus; once it narrows the
- * list its edge is solid, its fill tinted, and it names the facet before the value ("Owner  Priya Shah"). The facet is
- * drawn by CSS from `data-oc-facet`, so the control's text (what a screen reader and a test read) stays the value.
+ * The button a facet filter draws in the toolbar (tables spec): the row's one control shape, a solid hairline like the
+ * search and the sort, whose label is the facet ("Owner") before a chevron. With nothing chosen its ink is secondary;
+ * once it narrows the list its ink is primary, its fill tinted, it names the facet before the value
+ * ("Owner  Priya Shah") and a clear button takes the chevron's place. The facet is drawn by CSS from `data-oc-facet`,
+ * so the control's text (what a screen reader and a test read) stays the value.
  */
 function chipClassName(existing: string | undefined, isActive: boolean, isClearable: boolean): string {
   const names = ["oc-filter-ghost-control", "oc-filter-chip"];
-  // A clearable chip shows a plus (empty) or a clear button (set) in place of the chevron; a valued one keeps it.
+  // A clearable chip shows its chevron while empty and a clear button once set; a valued one always keeps the chevron.
   names.push(isClearable ? "oc-filter-chip-clearable" : "oc-filter-chip-valued");
   if (isActive) names.push("oc-filter-chip-active");
   return appendClassName(existing, names.join(" "));
@@ -204,7 +205,6 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
       const isClearable = props.defaultValue === undefined && !props.isScope;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, isClearable);
       if (isActive && isClearable && props.renderValue === undefined) patch.renderValue = facetValue(props.label);
-      if (isClearable && !isActive && props.startIcon === undefined) patch.startIcon = "oc:filterAdd";
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
@@ -223,7 +223,6 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (isGhost && isHiddenLabelGhostControl(child)) {
       const isActive = countActiveValues(child) > 0;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, true);
-      if (!isActive && props.startIcon === undefined) patch.startIcon = "oc:filterAdd";
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
@@ -284,7 +283,8 @@ function filterSignature(items: readonly ReactNode[]): string {
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
  * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list.
  */
-export function NarrowFilters({ activeCount, label = translate("moreFilters"), children }: {
+export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
+  triggerLabel?: string;
   activeCount: number;
   label?: string;
   children: ReactNode;
@@ -314,7 +314,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), c
       )}
     >
       <Button
-        label={activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters")}
+        label={triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}
@@ -325,6 +325,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), c
 }
 
 export type FilterBarProps = {
+  overflowLabels?: { more: string; trigger: (activeCount: number) => string };
   /** Accessible name for `role="search"`. */
   label?: string;
   /** Result count text shown at the trailing end (for example `30 controls`). */
@@ -346,7 +347,7 @@ export type FilterBarProps = {
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  */
-export function FilterBar({ label, count, endContent, children }: FilterBarProps) {
+export function FilterBar({ label, count, endContent, children, overflowLabels }: FilterBarProps) {
   const narrow = useIsNarrow();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
@@ -612,7 +613,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               data-oc-filter-slot="overflow"
             >
               <Popover
-                label={translate("moreFilters")}
+                label={overflowLabels?.more ?? translate("moreFilters")}
                 isOpen={filtersOpen}
                 onOpenChange={setFiltersOpen}
                 isModal={false}
@@ -636,7 +637,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
                 )}
               >
                 <Button
-                  label={activeOverflowCount > 0 ? translate("activeFilters", { value: formatCount(activeOverflowCount) }) : translate("filters")}
+                  label={overflowLabels?.trigger(activeOverflowCount) ?? (activeOverflowCount > 0 ? translate("activeFilters", { value: formatCount(activeOverflowCount) }) : translate("filters"))}
                   variant="ghost"
                   className="oc-filter-overflow-trigger"
                   data-active={activeOverflowCount > 0 ? "true" : undefined}

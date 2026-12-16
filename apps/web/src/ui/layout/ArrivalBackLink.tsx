@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
@@ -22,8 +23,9 @@ export type ArrivalBackLinkProps = {
  * page type, as on a record page.
  */
 export function ArrivalBackLink({ label, href, onNavigateBack }: ArrivalBackLinkProps) {
+  const { t } = useTranslation("shell-home");
   return (
-    <nav aria-label="Back to previous location" className="oc-arrival-back" data-oc-arrival-back>
+    <nav aria-label={t("shell.previous")} className="oc-arrival-back" data-oc-arrival-back>
       <Link href={href} onClick={onNavigateBack} color="inherit">
         <HStack as="span" gap={1} vAlign="center">
           <Icon icon="chevronLeft" size="sm" color="inherit" />
@@ -40,8 +42,9 @@ export function ArrivalBackLink({ label, href, onNavigateBack }: ArrivalBackLink
  * page's navigation; this is not a breadcrumb and never repeats the heading under it.
  */
 export function ParentViewLink({ label, href, onNavigateBack }: ArrivalBackLinkProps) {
+  const { t } = useTranslation("shell-home");
   return (
-    <nav aria-label={"Back to " + label} className="oc-arrival-back">
+    <nav aria-label={t("shell.back", { label })} className="oc-arrival-back">
       <Text type="supporting" color="secondary">
         <Link href={href} onClick={onNavigateBack} type="inherit" color="inherit">
           <HStack as="span" gap={1} vAlign="center">

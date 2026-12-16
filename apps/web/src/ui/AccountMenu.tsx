@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   DropdownMenu,
   DropdownMenuDivider,
@@ -16,7 +17,7 @@ import { use, useState, type FocusEvent, type ReactNode, type SVGProps } from "r
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
 import { SubMenu } from "./overlay/SubMenu";
 import { DockModeContext } from "./layout/AppSidebar";
-import { Person, personName, type PersonRecord } from "./Person";
+import { Person, type PersonRecord } from "./Person";
 import "./account-menu.css";
 
 export type AccountMenuLayout = "rail" | "collapsed" | "topbar";
@@ -125,15 +126,16 @@ export function AccountMenu({
   onNotifications,
   signOutBusy = false,
 }: AccountMenuProps) {
+  const { t } = useTranslation("shell-home");
   const trimmedName = person?.displayName.trim() ?? "";
-  const primaryName = personName({ id: "", displayName: trimmedName });
+  const primaryName = trimmedName || t("roles.unnamed");
   // The row never shows the member ID, so a person with no name carries no ID for `Person` to put beside it.
   const resolvedPerson: PersonRecord = person && trimmedName
     ? { ...person, displayName: trimmedName }
-    : { id: "", displayName: "" };
+    : { id: "", displayName: primaryName };
   const workspaceLabel = workspace?.trim() || undefined;
   const supporting = [role, workspaceLabel].filter(Boolean);
-  const exampleTag = isExampleWorkspace && workspaceLabel !== "Example workspace" ? "Example workspace" : null;
+  const exampleTag = isExampleWorkspace && workspaceLabel !== t("shell.exampleWorkspace") ? t("shell.exampleWorkspace") : null;
   // A visible label is part of the accessible name (WCAG 2.5.3): the name and the facts, as they read on the row.
   const triggerLabel = [primaryName, ...supporting, exampleTag].filter(Boolean).join(" ");
   const collapsedLabel = [primaryName, supporting.join(" · "), exampleTag].filter(Boolean).join(" · ");
@@ -206,14 +208,14 @@ export function AccountMenu({
       {switchRole && (
         <SubMenu
           icon="arrowsUpDown"
-          label="Switch role"
+          label={t("shell.switchRole")}
           hasSpinner={switchRole.pending}
           isDisabled={switchRole.pending}
           presentation={submenuPresentation}
         >
-          <DropdownMenuGroup title="Example roster">
+          <DropdownMenuGroup title={t("shell.exampleRoster")}>
             <DropdownMenuRadioGroup
-              label="Example roster"
+              label={t("shell.exampleRoster")}
               value={switchRole.currentId}
               onChange={(memberId) => {
                 if (memberId !== switchRole.currentId) switchRole.onSelect(memberId);
@@ -234,13 +236,13 @@ export function AccountMenu({
       {onNotifications && (
         <DropdownMenuItem
           icon={NotificationsIcon}
-          label="Notifications"
+          label={t("nav.notifications")}
           onClick={onNotifications}
         />
       )}
       <SubMenu
         icon={AppearanceIcon}
-        label="Appearance"
+        label={t("shell.appearance")}
         presentation={submenuPresentation}
         onOpenChange={setAppearanceOpen}
       >
@@ -248,13 +250,13 @@ export function AccountMenu({
       </SubMenu>
       <DropdownMenuItem
         icon="info"
-        label="About"
+        label={t("shell.about")}
         onClick={onAbout}
       />
       <DropdownMenuDivider />
       <DropdownMenuItem
         icon={SignOutIcon}
-        label="Sign out"
+        label={t("shell.signOut")}
         isDisabled={signOutBusy}
         onClick={onSignOut}
       />

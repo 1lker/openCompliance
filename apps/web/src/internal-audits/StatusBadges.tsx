@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -59,10 +60,11 @@ export function NonconformityStatusText({ status }: { status: NonconformityStatu
 }
 
 export function EffectivenessOutcomeText({ outcome }: { outcome: EffectivenessOutcome }) {
+  const { t } = useTranslation("incidents-actions-registers");
   return (
     <StatusMark
       form={outcome === "effective" ? "done" : "attention"}
-      label={outcome === "effective" ? "Effective" : "Not effective"}
+      label={outcome === "effective" ? t("effective") : t("notEffective")}
     />
   );
 }

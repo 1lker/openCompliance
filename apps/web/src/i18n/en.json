@@ -12,6 +12,9 @@
     "policy": "Policy assignment",
     "identity": "Account mapping"
   },
+  "myWork": {
+    "vendorAgreementRenewal": "Vendor agreement renewal"
+  },
   "impact": {
     "title": "Transfer impact assessments",
     "new": "New TIA",
