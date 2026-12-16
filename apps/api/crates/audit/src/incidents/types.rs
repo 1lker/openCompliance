@@ -4,6 +4,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use super::exercise::{
+    ExerciseRecord, ExerciseScheduleSetting, ExerciseScheduleStatus, ExerciseType,
+};
 use crate::{
     access::Member,
     evidence_documents::Classification,
@@ -382,6 +385,8 @@ pub struct IncidentWorkspaceSettings {
     pub art33_checklist: Vec<ChecklistStep>,
     /// Statutory GDPR Art. 34 data subject communication checklist (4 steps).
     pub art34_checklist: Vec<ChecklistStep>,
+    /// How often each exercise type is due (every type, in a fixed order).
+    pub exercise_schedule: Vec<ExerciseScheduleSetting>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
@@ -615,6 +620,11 @@ pub struct IncidentSummary {
     pub engagement_count: i64,
     #[schema(required = true)]
     pub breach: Option<IncidentBreachSummary>,
+    /// The type of an exercise that has its exercise record; null otherwise.
+    #[schema(required = true)]
+    pub exercise_type: Option<ExerciseType>,
+    /// Whether a closed exercise has been approved.
+    pub exercise_approved: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -671,6 +681,9 @@ pub struct IncidentDetail {
     pub engagements: Vec<IncidentEngagementPin>,
     #[schema(required = true)]
     pub breach_assessment: Option<BreachAssessment>,
+    /// The exercise record of an incident marked as an exercise, once it is added.
+    #[schema(required = true)]
+    pub exercise: Option<ExerciseRecord>,
     pub timeline: Vec<IncidentTimelineEntry>,
     #[schema(required = true)]
     pub timeline_next_before: Option<String>,
@@ -696,6 +709,9 @@ impl NamesPeople for IncidentDetail {
         }
         if let Some(breach) = &mut self.breach_assessment {
             people.extend(breach.people());
+        }
+        if let Some(exercise) = &mut self.exercise {
+            people.extend(exercise.people());
         }
         for entry in &mut self.timeline {
             people.extend(entry.people());
@@ -731,6 +747,8 @@ pub struct IncidentPage {
     pub has_more: bool,
     pub summary: IncidentRegisterSummary,
     pub settings: IncidentWorkspaceSettings,
+    /// Each exercise type against its schedule: last held, next due, and due or overdue state.
+    pub exercise_schedule: Vec<ExerciseScheduleStatus>,
     pub incidents: Vec<IncidentSummary>,
 }
 
@@ -1067,4 +1085,7 @@ pub struct UpdateIncidentSettings {
     #[serde(default)]
     pub breach_due_soon_hours: Option<i32>,
     pub severity_tiers: Vec<UpdateSeverityTierInput>,
+    /// The exercise schedule to save; left out, the schedule stays as it is.
+    #[serde(default)]
+    pub exercise_schedule: Option<Vec<ExerciseScheduleSetting>>,
 }

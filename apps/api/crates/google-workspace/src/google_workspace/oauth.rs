@@ -424,6 +424,25 @@ impl fmt::Debug for DirectoryGrant {
 }
 
 impl DirectoryGrant {
+    /// Read only the directory user listing for an access review.
+    pub async fn review_users(
+        self,
+        directory: &Directory,
+        customer: &str,
+    ) -> Result<Vec<super::users::User>, SourceError> {
+        if !super::valid_customer(customer) {
+            return Err(SourceError::Configuration);
+        }
+        let auth = super::bearer(self.0.secret())?;
+        directory
+            .list_users(
+                customer,
+                &auth,
+                tokio::time::Instant::now() + super::COLLECTION_TIMEOUT,
+            )
+            .await
+    }
+
     pub async fn collect(
         self,
         directory: &Directory,

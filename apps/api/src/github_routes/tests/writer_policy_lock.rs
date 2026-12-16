@@ -54,12 +54,25 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
+fn start_review(workspace: &str, member: &str) -> Value {
+    json!({"workspaceId": workspace, "memberId": member, "requestId": "review-lock",
+           "systemName": "GitHub", "reviewerMemberId": member, "dueOn": "2027-03-01",
+           "source": "connected", "providers": ["github"]})
+}
+
 fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 229] {
+fn writers() -> [Writer; 232] {
     [
+        Writer {
+            name: "start an access review",
+            method: Method::POST,
+            path: "/api/access-reviews",
+            body: start_review,
+            event: None,
+        },
         Writer {
             name: "replace vendor services",
             method: Method::PUT,
@@ -556,6 +569,20 @@ fn writers() -> [Writer; 229] {
                 })
             },
             event: Some("external_finding_updated"),
+        },
+        Writer {
+            name: "set my language",
+            method: Method::PUT,
+            path: "/api/me/language",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
+            event: Some("member_language_changed"),
+        },
+        Writer {
+            name: "set the workspace language",
+            method: Method::PUT,
+            path: "/api/workspace/language",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
+            event: Some("workspace_language_changed"),
         },
         Writer {
             name: "rename the workspace",
@@ -2385,8 +2412,15 @@ struct HeldWriter {
     reads_github_settings: bool,
 }
 
-fn held_writers() -> [HeldWriter; 5] {
+fn held_writers() -> [HeldWriter; 6] {
     [
+        HeldWriter {
+            name: "freeze connected access review accounts after collection",
+            path: "/api/access-reviews",
+            body: start_review,
+            table: "access_review_accounts",
+            reads_github_settings: true,
+        },
         HeldWriter {
             name: "add a vendor",
             path: "/api/vendors",

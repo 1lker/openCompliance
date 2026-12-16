@@ -1121,6 +1121,7 @@ pub async fn commit(
             &member.workspace_id,
             &member.member_id,
             "change_record_imported",
+            None,
         )
         .await?;
     }

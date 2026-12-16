@@ -75,6 +75,7 @@ async function openAssigned(page: Page) {
 test("identifies staff before any legacy route reads and acknowledges only verified assigned text", async ({ page }) => {
   const admission = deferred();
   const forbidden: string[] = [];
+  let identified = false;
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     // The inbox's unread count is the member's own, read once they are identified.
@@ -83,12 +84,17 @@ test("identifies staff before any legacy route reads and acknowledges only verif
     if (path === "/api/document-signatures") return;
     // The sidebar shows the workspace's logo; every member may read the brand, once they are identified.
     if (path === "/api/workspace/brand") return;
+    if (identified && request.method() === "GET" && path === "/api/language-settings") return;
     if (path.startsWith("/api/") && path !== "/api/session" && !path.startsWith("/api/policy-acknowledgements")) forbidden.push(path);
   });
   await page.route("**/api/session", async (route) => {
     await admission.promise;
+    identified = true;
     await route.fulfill({ json: participant });
   });
+  await page.route("**/api/language-settings", (route) => route.fulfill({
+    json: { access: participant, language: "auto", workspaceDefault: "en" },
+  }));
   await page.route(listPath, (route) => route.fulfill({ json: { access: participant, assignments: [assignment], nextBefore: null } }));
   await page.route(detailPath, (route) => route.fulfill({ json: { access: participant, assignment, policy: text } }));
   const writes: components["schemas"]["AcknowledgePolicy"][] = [];

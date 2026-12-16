@@ -6,11 +6,13 @@ pub mod ai_assistant;
 pub mod api_tokens;
 pub mod assignment_members;
 pub mod first_setup;
+pub mod language_settings;
 pub mod members;
 pub mod oidc_routes;
 pub mod roles;
 mod routes;
 pub mod scim;
+pub mod website_profile;
 pub mod workspace_brand;
 pub mod workspace_name;
 

@@ -4,7 +4,7 @@
 //! A leaver is a departure of the people directory, with its end date. The systems that apply to
 //! it are
 //!
-//! - every connector leaver rule (a rule with the `leaver_grace_days` setting) that has recorded a
+//! - every connector leaver rule that has recorded a
 //!   run in the workspace, one system per rule and target. Its proof is the first complete run on
 //!   or after the end date that lists the person as having no account or an inactive one, read
 //!   from the run's own `who-left-<order>-<person>` observation. A partial or unknown run proves
@@ -38,7 +38,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    connector_contract::{Provider, health::provider_display_name},
+    connector_contract::{Provider, health::provider_display_name, leavers::leaver_key},
     control_register::policies::{
         audience::ensure_workspace_members_present_in_tx, roster::csv_safe_cell,
     },
@@ -390,7 +390,7 @@ fn bound_to_session(workspace_id: &str, member_id: &str, member: &Member) -> Res
     Ok(())
 }
 
-/// The connector leaver rules: every rule of the catalogue with the leaver grace days setting.
+/// Include connectors that configure grace days on the connector instead of in the test catalogue.
 fn leaver_rules() -> Vec<String> {
     let rules: BTreeSet<&str> = test_catalog::rule_parameters()
         .filter(|rule| {
@@ -399,6 +399,11 @@ fn leaver_rules() -> Vec<String> {
                 .any(|parameter| parameter.key == LEAVER_SETTING)
         })
         .map(|rule| rule.rule_id)
+        .chain([
+            "heroku-leavers-removed",
+            "mongodb-atlas-leavers-removed",
+            "render-leavers-removed",
+        ])
         .collect();
     rules.into_iter().map(str::to_owned).collect()
 }
@@ -666,7 +671,7 @@ struct HitRow {
 }
 
 /// What the connectors' complete runs on or after each end date say, per rule, target and leaver
-/// key. Only the keys of the listed leavers are looked up, by primary key.
+/// key. Match historical observations without rewriting the content-addressed checks.
 async fn hits(
     connection: &mut PgConnection,
     workspace: &str,
@@ -682,7 +687,7 @@ async fn hits(
         let start = day_start(departure.left_on);
         for id in hr_person_ids(external_ref) {
             for order in 0..=3 {
-                keys.push(format!("who-left-{order}-{id}"));
+                keys.push(leaver_key(order, &id));
                 since.push(start);
             }
         }
@@ -690,37 +695,15 @@ async fn hits(
     let Some(earliest) = since.iter().min().copied() else {
         return Ok(Vec::new());
     };
-    sqlx::query_as::<_, HitRow>(
-        "WITH wanted AS (
-             SELECT DISTINCT key, since FROM unnest($2::text[], $3::timestamptz[]) AS w(key, since)
-         ),
-         runs AS (
-             SELECT record.rule_id, record.target_id, record.check_id, run.checked_at
-             FROM connector_check_records record
-             JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
-             WHERE record.workspace_id = $1
-               AND record.rule_id = ANY($4)
-               AND record.coverage = 'complete'
-               AND run.checked_at >= $5
-         )
-         SELECT runs.rule_id, runs.target_id, wanted.key, wanted.since,
-                min(runs.checked_at) AS first_at,
-                (array_agg(runs.check_id ORDER BY runs.checked_at, runs.check_id))[1] AS first_check,
-                max(runs.checked_at) AS last_at
-         FROM wanted
-         JOIN runs ON runs.checked_at >= wanted.since
-         JOIN observations fact
-           ON (fact.workspace_id, fact.id) = ($1, runs.check_id || ':' || wanted.key)
-         GROUP BY runs.rule_id, runs.target_id, wanted.key, wanted.since",
-    )
-    .bind(workspace)
-    .bind(&keys)
-    .bind(&since)
-    .bind(rules)
-    .bind(earliest)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)
+    sqlx::query_as::<_, HitRow>(include_str!("offboarding/hits.sql"))
+        .bind(workspace)
+        .bind(&keys)
+        .bind(&since)
+        .bind(rules)
+        .bind(earliest)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 #[derive(FromRow)]

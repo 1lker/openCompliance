@@ -424,6 +424,8 @@ async fn nobody_decides_on_their_own_account() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review().await;
 }
 
 #[tokio::test]
@@ -581,6 +583,8 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     .execute(&fixture.pool)
     .await;
     assert_eq!(sqlstate(refused), "55000");
+
+    connected_identities_cannot_decide_or_complete_their_own_access().await;
 }
 
 #[tokio::test]
@@ -808,6 +812,8 @@ async fn a_retried_start_repeats_its_source_note_and_accounts() {
         assert_eq!(status, StatusCode::CONFLICT, "{refused}");
         assert_eq!(refused["error"], "request_id_reused");
     }
+
+    connected_accounts_freeze_all_pages_and_retries_never_recollect().await;
 }
 
 #[tokio::test]
@@ -932,4 +938,230 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "access_review_reviewer_not_eligible");
+}
+
+async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review() {
+    let fixture = fixture().await;
+    let (status, failure) = fixture
+        .start(
+            "sources",
+            json!({
+                "source": "connected", "providers": ["okta", "aws"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+    assert_eq!(failure["failedSources"], json!(["aws", "okta"]));
+
+    // The failed request did not consume its ID or create an empty review.
+    let (status, detail) = fixture
+        .start(
+            "sources",
+            json!({
+                "source": "csv", "sourceNote": "export.csv",
+                "csv": "account,displayName,role\r\nDANA@example.com,\"Dana, D.\",Owner\r\n"
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    assert_eq!(detail["accounts"][0]["displayName"], "Dana, D.");
+    let review = detail["review"]["id"].as_str().unwrap();
+    let account = account_id(&detail, "DANA@example.com");
+    let (status, _) = fixture
+        .decide(
+            &fixture.dana,
+            "dana",
+            review,
+            &account,
+            "change",
+            Some("Reader"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = fixture
+        .decide(&fixture.priya, "priya", review, &account, "change", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, changed) = fixture
+        .decide(
+            &fixture.priya,
+            "priya",
+            review,
+            &account,
+            "change",
+            Some("Reader"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["accounts"][0]["state"], "changed");
+}
+
+async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
+    let mut fixture = fixture().await;
+    let (connection, server) =
+        crate::github_tests::tests::review_connection(&fixture.workspace).await;
+    fixture.app = crate::app(
+        AppState {
+            pool: fixture.pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: Some(std::sync::Arc::new(connection)),
+        },
+        Path::new("unused"),
+    );
+    let (status, failure) = fixture
+        .start(
+            "live",
+            json!({
+                "source": "connected", "providers": ["github", "okta"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+    assert_eq!(failure["failedSources"], json!(["okta"]));
+
+    let input = json!({"source": "connected", "providers": ["github"]});
+    let (status, detail) = fixture.start("live", input.clone()).await;
+    server.abort();
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    let rows = detail["accounts"].as_array().unwrap();
+    assert_eq!(rows.len(), 5);
+    assert!(
+        rows.iter()
+            .all(|row| row["provider"] == "github" && row["fetchedAt"].is_string())
+    );
+    let owner = rows.iter().find(|r| r["account"] == "priya-shah").unwrap();
+    assert_eq!(owner["groups"], json!(["Owner"]));
+    let outside = rows
+        .iter()
+        .find(|r| r["account"] == "lena-fischer")
+        .unwrap();
+    assert_eq!(outside["mfa"], false);
+    assert!(
+        sqlx::query("UPDATE access_review_accounts SET mfa = NOT mfa WHERE workspace_id = $1")
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .is_err()
+    );
+    let (status, replay) = fixture.start("live", input).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["accounts"], detail["accounts"]);
+}
+
+async fn connected_identities_cannot_decide_or_complete_their_own_access() {
+    use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
+    use open_compliance_github::github_tests::linked_people;
+    let mut f = fixture().await;
+    let (connection, server) = crate::github_tests::tests::review_connection(&f.workspace).await;
+    f.app = crate::app(
+        AppState {
+            pool: f.pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: Some(std::sync::Arc::new(connection)),
+        },
+        Path::new("unused"),
+    );
+    let mut tx = f.pool.begin().await.unwrap();
+    test_settings::change(
+        &mut tx,
+        &f.workspace,
+        linked_people::PARAMETERS.rule_id,
+        &linked_people::ACCOUNT_LINKS,
+        Change::Operator {
+            value: SettingValue::Names {
+                names: vec!["priya-shah:dana@example.com".to_owned()],
+            },
+        },
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO oidc_identities(workspace_id,issuer,subject,member_id)
+                 VALUES ($1,'https://login.example.test','2','dana')",
+    )
+    .bind(&f.workspace)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let input = json!({"source":"connected","providers":["github"]});
+    let (a, b) = tokio::join!(
+        f.start("identity", input.clone()),
+        f.start("identity", input.clone())
+    );
+    server.abort();
+    let ((created, detail), (repeated, replay)) = if a.0 == StatusCode::CREATED {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    assert_eq!(created, StatusCode::CREATED, "{detail}");
+    assert_eq!(repeated, StatusCode::OK, "{replay}");
+    assert_eq!(detail["review"]["id"], replay["review"]["id"]);
+    let review = detail["review"]["id"].as_str().unwrap();
+    let today = f.today().await;
+    let mut unlinked = Vec::new();
+    for row in detail["accounts"].as_array().unwrap() {
+        let account = row["id"].as_str().unwrap();
+        let (status, body) = f
+            .decide(&f.dana, "dana", review, account, "keep", None)
+            .await;
+        if matches!(row["account"].as_str(), Some("priya-shah" | "tomas-berg")) {
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(body["error"], "access_review_own_account");
+            let (status, body) = f
+                .decide(
+                    &f.priya,
+                    "priya",
+                    review,
+                    account,
+                    "change",
+                    Some("Limit access"),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        } else {
+            assert_eq!(status, StatusCode::OK, "{body}");
+            unlinked.push(account);
+        }
+    }
+    let lena = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "lena",
+        "Lena",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let sign = json!({"workspaceId":f.workspace,"memberId":"lena","confirmedKeepIds":unlinked});
+    let path = format!("{REVIEWS}/{review}/sign-off");
+    assert_eq!(
+        call(&f.app, &path, Some(&lena), Some(sign.clone())).await.0,
+        StatusCode::CONFLICT
+    );
+    for login in ["priya-shah", "tomas-berg"] {
+        for (actor, cookie, expected) in [
+            ("dana", &f.dana, StatusCode::FORBIDDEN),
+            ("priya", &f.priya, StatusCode::OK),
+        ] {
+            let (status,body)=call(&f.app,&format!("{REVIEWS}/{review}/changes"),Some(cookie),Some(json!({
+                "workspaceId":f.workspace,"memberId":actor,"accountId":account_id(&detail,login),
+                "changedOn":today,"reference":"CHG-42"
+            }))).await;
+            assert_eq!(status, expected, "{body}");
+        }
+    }
+    assert_eq!(
+        f.sign_off(&lena, "lena", review).await.0,
+        StatusCode::CONFLICT
+    );
+    let (status, body) = call(&f.app, &path, Some(&lena), Some(sign)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }

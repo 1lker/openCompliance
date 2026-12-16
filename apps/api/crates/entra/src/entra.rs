@@ -206,3 +206,91 @@ fn credentials(
 
 #[cfg(test)]
 mod tests;
+
+pub async fn review_accounts(
+    config: &Config,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use source::{GRAPH, Graph, list_all};
+    let client = schedule::client().ok()?;
+    let token = auth::token_raw(&client, &config.tenant_id, &config.credentials)
+        .await
+        .ok()?;
+    let graph = Graph::new(client, token);
+    let url = format!("{GRAPH}/users?$select=id,displayName,mail,userPrincipalName,userType");
+    let mut users = list_all(&graph, format!("{url},signInActivity")).await;
+    if users.gap.is_some() {
+        users = list_all(&graph, url).await;
+    }
+    if users.gap.is_some() {
+        return None;
+    }
+    let registrations = list_all(
+        &graph,
+        format!("{GRAPH}/reports/authenticationMethods/userRegistrationDetails"),
+    )
+    .await;
+    let mfa: std::collections::HashMap<_, _> = registrations
+        .items
+        .iter()
+        .filter_map(|v| Some((v["id"].as_str()?, v["isMfaRegistered"].as_bool()?)))
+        .collect();
+    let assignments = list_all(&graph, collect::active_url()).await;
+    let definitions = list_all(&graph, collect::roles_url()).await;
+    // A user type is not a substitute for a missing privileged role.
+    if assignments.gap.is_some() || definitions.gap.is_some() {
+        return None;
+    }
+    let mut names = std::collections::HashMap::new();
+    for definition in &definitions.items {
+        let id = definition["id"].as_str()?.to_ascii_lowercase();
+        let name = definition["displayName"].as_str()?;
+        if id.is_empty() || name.trim().is_empty() || names.insert(id, name).is_some() {
+            return None;
+        }
+    }
+    let mut grants = std::collections::HashMap::<_, Vec<String>>::new();
+    for assignment in &assignments.items {
+        let principal = collect::object_id(assignment, "principalId")?;
+        let role = assignment["roleDefinitionId"]
+            .as_str()?
+            .to_ascii_lowercase();
+        let name = *names.get(&role)?;
+        match assignment["principal"]["@odata.type"].as_str()? {
+            "#microsoft.graph.user" => grants.entry(principal).or_default().push(name.to_owned()),
+            "#microsoft.graph.group" => {
+                let members = list_all(&graph, collect::members_url(&principal)).await;
+                if members.gap.is_some() {
+                    return None;
+                }
+                for member in members.items {
+                    let id = collect::object_id(&member, "id")?;
+                    grants.entry(id).or_default().push(name.to_owned());
+                }
+            }
+            "#microsoft.graph.servicePrincipal" => continue,
+            _ => return None,
+        }
+    }
+    users
+        .items
+        .iter()
+        .map(|v| {
+            let id = v["id"].as_str()?;
+            let mut roles = grants.remove(&id.to_ascii_lowercase()).unwrap_or_default();
+            if let Some(kind) = v["userType"].as_str() {
+                roles.push(kind.to_owned());
+            }
+            Some(open_compliance_connectors::ReviewIdentity {
+                subject: Some(id.to_owned()),
+                account: v["userPrincipalName"].as_str().unwrap_or(id).to_owned(),
+                display_name: v["displayName"].as_str().map(str::to_owned),
+                email: v["mail"].as_str().map(str::to_owned),
+                roles,
+                mfa: mfa.get(id).copied(),
+                last_activity: v
+                    .pointer("/signInActivity/lastSuccessfulSignInDateTime")
+                    .and_then(|t| t.as_str()?.parse().ok()),
+            })
+        })
+        .collect()
+}

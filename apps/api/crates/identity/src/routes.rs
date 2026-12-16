@@ -8,8 +8,8 @@ use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes,
 
 use crate::scim;
 use crate::{
-    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes, saml,
-    workspace_brand, workspace_name,
+    ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
+    oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -88,6 +88,20 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(OWN_CONTROLS), assignment_members::list),
         )
         .route(
+            "/language-settings",
+            route_guard::get(Members(ANY_MEMBER), language_settings::read),
+        )
+        .route(
+            "/me/language",
+            route_guard::put(Members(ANY_MEMBER), language_settings::set_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/workspace/language",
+            route_guard::put(Members(ADMINISTER), language_settings::set_default)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/workspace/name",
             route_guard::put(Members(ADMINISTER), workspace_name::rename)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
@@ -99,6 +113,11 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/website",
             route_guard::put(Members(ADMINISTER), workspace_brand::set_website)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/workspace/website-profile",
+            route_guard::post(Members(ADMINISTER), website_profile::read)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(

@@ -507,6 +507,12 @@ async fn end_to_end_compliant_collection_passes_all_29_rules_and_never_calls_sec
         );
         assert_eq!(assessment.coverage, CoverageState::Complete);
     }
+    assert!(
+        check_of(&collected.receipt.inputs, "render-leavers-removed")
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "who-left-3-wkr-cleo")
+    );
     assert_replays_all(&collected.receipt.inputs);
 
     // Confirm secret-exposing Render endpoints are NEVER called.

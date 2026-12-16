@@ -18,6 +18,7 @@ import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/Evi
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
+import { asksForSetup, guidesFirstRun } from "./home/FirstRunGuide";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsView";
@@ -26,6 +27,7 @@ import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
+import { useSessionLanguage } from "./settings/language";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
 import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
@@ -42,6 +44,8 @@ import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
 import { TextLink } from "./ui/layout/TextLink";
+
+const FirstSignIn = lazy(() => import("./onboarding/FirstSignIn"));
 
 function WorkspaceApp({
   appearanceMenu,
@@ -67,6 +71,7 @@ function WorkspaceApp({
     access,
     overview,
     sessionResolved,
+    publicDemo,
     sessionKey,
     signOutState,
     verifyingNavigation,
@@ -79,6 +84,7 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  useSessionLanguage(publicDemo ? "demo" : access, sessionResolved && state.kind !== "loading");
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
   const refusedConnector = useRefusedForRole(notFound ? "" : view, access);
@@ -176,6 +182,9 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "loading") {
     // The role may change with this read: a view is denied only once the session has answered.
     content = <WorkspacePending view={notFound ? undefined : view} />;
+  } else if (publicDemo && !notFound && view === "settings") {
+    // Only the browser-local Account pane is public. All workspace routes keep their session gate.
+    content = <SettingsShell view="settings"><WorkspaceRouteOutlet view="settings" /></SettingsShell>;
   } else if (protectedView && state.kind === "denied") {
     content = (
       <Page type="register">
@@ -250,7 +259,7 @@ function WorkspaceApp({
   }
 
   // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
-  const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
+  const settingsDialogView = !notFound && access && !publicDemo && !needsStartRedirect && !roleRestricted
     && !(protectedView && (state.kind === "denied" || state.kind === "error"))
     && isSettingsDialogView(view)
     ? view
@@ -288,6 +297,17 @@ function WorkspaceApp({
       )}
     </>
   );
+
+  // The first sign-in flow takes the whole window over Home: the shell comes back when it closes.
+  if (access && view === "overview" && !notFound && !needsStartRedirect && !roleRestricted && !verifyingNavigation
+    && !hideProtectedContent && isReadyWorkspaceState(state) && asksForSetup(search) && guidesFirstRun(access)) {
+    return (
+      <Suspense fallback={<WorkspaceEntryPending />}>
+        <FirstSignIn key={`first-sign-in:${sessionKey}`} access={access} onNavigate={navigate}
+          onClose={() => session.onNavigateSearch("", { replace: true })} />
+      </Suspense>
+    );
+  }
 
   return (
     <WorkspaceShell

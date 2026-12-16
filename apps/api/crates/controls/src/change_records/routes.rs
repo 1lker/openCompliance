@@ -272,6 +272,7 @@ pub async fn update_settings(
         &member.workspace_id,
         &member.member_id,
         "change_record_settings_updated",
+        None,
     )
     .await?;
     let settings = read_workspace_settings(&mut tx, &member.workspace_id, member.role).await?;
@@ -432,6 +433,7 @@ pub async fn create(
                 &member.workspace_id,
                 &member.member_id,
                 "change_record_created",
+                Some(id),
             )
             .await?;
             if input.submit {
@@ -453,6 +455,7 @@ pub async fn create(
                     &member.workspace_id,
                     &member.member_id,
                     "change_record_submitted",
+                    Some(id),
                 )
                 .await?;
             }
@@ -752,6 +755,7 @@ pub async fn submit(
             &member.workspace_id,
             &member.member_id,
             "change_record_submitted",
+            Some(change_id),
         )
         .await?;
     }
@@ -835,6 +839,7 @@ pub async fn return_to_draft(
             &member.workspace_id,
             &member.member_id,
             "change_record_returned_to_draft",
+            Some(change_id),
         )
         .await?;
     }
@@ -928,6 +933,7 @@ pub async fn approve(
             &member.workspace_id,
             &member.member_id,
             "change_record_approved",
+            Some(change_id),
         )
         .await?;
     }
@@ -1027,6 +1033,7 @@ pub async fn reject(
             &member.workspace_id,
             &member.member_id,
             "change_record_rejected",
+            Some(change_id),
         )
         .await?;
     }
@@ -1205,6 +1212,7 @@ pub async fn implement(
             &member.workspace_id,
             &member.member_id,
             "change_record_implemented",
+            Some(change_id),
         )
         .await?;
     }
@@ -1324,6 +1332,7 @@ pub async fn close(
             &member.workspace_id,
             &member.member_id,
             "change_record_closed",
+            Some(change_id),
         )
         .await?;
     }

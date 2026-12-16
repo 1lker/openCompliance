@@ -26,9 +26,9 @@ export type NewAccessReview = Omit<StartBody, "workspaceId" | "memberId" | "requ
 
 const reviewsPath = "/api/access-reviews";
 const STATUSES = ["in_review", "completed"] as const satisfies readonly AccessReviewStatus[];
-const SOURCES = ["workspace_members", "pasted_list"] as const satisfies readonly AccessReviewSource[];
-const DECISIONS = ["keep", "revoke"] as const satisfies readonly AccessDecision[];
-const ACCOUNT_STATES = ["to_decide", "kept", "removal_open", "removed"] as const satisfies readonly AccessReviewAccountState[];
+const SOURCES = ["workspace_members", "pasted_list", "csv", "connected"] as const satisfies readonly AccessReviewSource[];
+const DECISIONS = ["keep", "change", "revoke"] as const satisfies readonly AccessDecision[];
+const ACCOUNT_STATES = ["to_decide", "kept", "changed", "removal_open", "removed"] as const satisfies readonly AccessReviewAccountState[];
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -49,13 +49,14 @@ function isOptionalPerson(value: unknown): boolean {
 function isAccessReview(value: unknown): value is AccessReview {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.systemName)
     && isOneOf(SOURCES, value.source) && isOptional(value.sourceNote, isNonBlankString)
-    && (value.source === "pasted_list") === isNonBlankString(value.sourceNote)
+    && (value.source !== "workspace_members") === isNonBlankString(value.sourceNote)
     && isTimestamp(value.asOf) && isControlDate(value.dueOn)
     && isPerson(value.reviewer) && isPerson(value.startedBy)
     && isOneOf(STATUSES, value.status)
     && isOptionalPerson(value.signedOffBy) && isOptional(value.signedOffAt, isTimestamp)
     && (value.status === "completed") === isTimestamp(value.signedOffAt)
     && isNonNegativeSafeInteger(value.accountCount) && isNonNegativeSafeInteger(value.decidedCount)
+    && isNonNegativeSafeInteger(value.openChangeCount) && value.openChangeCount <= value.decidedCount
     && isNonNegativeSafeInteger(value.revokedCount) && isNonNegativeSafeInteger(value.openRemovalCount)
     && value.decidedCount <= value.accountCount && value.revokedCount <= value.decidedCount
     && value.openRemovalCount <= value.revokedCount && typeof value.overdue === "boolean";
@@ -64,13 +65,21 @@ function isAccessReview(value: unknown): value is AccessReview {
 function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.account)
     && isOptional(value.displayName, isNonBlankString) && isOptional(value.role, isNonBlankString)
+    && isOptional(value.provider, isNonBlankString) && isOptional(value.email, isNonBlankString)
+    && isOptional(value.fetchedAt, isTimestamp) && isOptional(value.lastActivity, isTimestamp)
+    && (value.mfa == null || typeof value.mfa === "boolean")
+    && (value.groups == null || (Array.isArray(value.groups) && value.groups.every(isNonBlankString)))
     && typeof value.isMember === "boolean" && isOneOf(ACCOUNT_STATES, value.state)
     && (value.decision === undefined || value.decision === null || isOneOf(DECISIONS, value.decision))
     && isOptional(value.reason, isNonBlankString) && isOptionalPerson(value.decidedBy)
     && isOptional(value.decidedAt, isTimestamp) && isOptional(value.removedOn, isControlDate)
+    && isOptional(value.changedOn, isControlDate) && isOptional(value.changeReference, isNonBlankString)
+    && isOptionalPerson(value.changeRecordedBy) && isOptional(value.changeRecordedAt, isTimestamp)
+    && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
     && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean"
     && (value.state === "to_decide") === (value.decision == null)
+    && (value.state === "changed") === (value.decision === "change")
     && (value.state === "kept") === (value.decision === "keep")
     && (value.state === "removed") === isControlDate(value.removedOn);
 }
@@ -82,6 +91,12 @@ function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
     throw new Error("Invalid access review");
   }
   return { review, accounts, canDecide, canSignOff };
+}
+
+export async function availableSystems(access: WorkspaceAccess, signal: AbortSignal): Promise<string[]> {
+  const { providers } = await requestControlPayload(`${reviewsPath}/sources`, access, { signal });
+  if (!Array.isArray(providers) || !providers.every(isNonBlankString)) throw new Error("Invalid account sources");
+  return providers;
 }
 
 export async function listAccessReviews(access: WorkspaceAccess, status: AccessReviewStatus, before: string | null,
@@ -125,8 +140,17 @@ export function recordAccessRemoval(access: WorkspaceAccess, reviewId: string,
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/removals`, input, signal);
 }
 
-export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, signal: AbortSignal): Promise<AccessReviewDetail> {
-  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, {}, signal);
+export function recordAccessChange(access: WorkspaceAccess, reviewId: string,
+  input: Omit<components["schemas"]["RecordAccessChange"], "workspaceId" | "memberId">, signal: AbortSignal) {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/changes`, input, signal);
+}
+
+export function exportAccessReview(access: WorkspaceAccess, reviewId: string, signal: AbortSignal) {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/export`, {}, signal);
+}
+
+export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, confirmedKeepIds: string[], signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, { confirmedKeepIds }, signal);
 }
 
 /**

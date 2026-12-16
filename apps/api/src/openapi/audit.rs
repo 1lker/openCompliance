@@ -174,6 +174,8 @@ define_openapi! {
         incidents::routes::append_timeline,
         incidents::routes::upsert_breach,
         incidents::routes::close,
+        incidents::exercise::upsert_exercise,
+        incidents::exercise::approve_exercise,
         incidents::routes::complete_follow_up,
         incidents::routes::pin_engagement,
         incidents::routes::unpin_engagement,
@@ -253,9 +255,12 @@ define_openapi! {
         audit_engagement::requests::download_attachment,
         access_reviews::list,
         access_reviews::start,
+        access_reviews::sources,
         access_reviews::read,
         access_reviews::decide,
         access_reviews::record_removal,
+        access_reviews::record_change,
+        access_reviews::export,
         access_reviews::sign_off
     )
 }

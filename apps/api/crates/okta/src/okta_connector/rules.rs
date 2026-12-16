@@ -503,7 +503,7 @@ fn phone_enrolled(account: &Account) -> bool {
         .any(AuthenticatorEnrollment::is_active_phone)
 }
 
-fn enrollment(account: &Account) -> Enrollment {
+pub(super) fn enrollment(account: &Account) -> Enrollment {
     if account.factors.iter().any(Factor::counts) || phone_enrolled(account) {
         Enrollment::Enrolled
     } else if account

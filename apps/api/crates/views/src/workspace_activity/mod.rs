@@ -290,6 +290,14 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) incident_title: Option<String>,
+    /// Change record ID and title when the event concerns one change record. Events recorded before the ID was
+    /// kept, a CSV import and a settings change carry none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) change_record_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) change_record_title: Option<String>,
     /// Vulnerability ID and title when the event concerns a vulnerability.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -751,6 +759,8 @@ fn select_prefix() -> String {
                 {sign_in_throttle},
                 a.incident_id::text AS incident_id,
                 incident.title AS incident_title,
+                a.change_record_id::text AS change_record_id,
+                change_record.title AS change_record_title,
                 a.vulnerability_id::text AS vulnerability_id,
                 vulnerability.title AS vulnerability_title,
                 resolved.dsr_ref,
@@ -882,6 +892,8 @@ fn select_prefix() -> String {
            ON (led.workspace_id, led.id) = (a.workspace_id, a.lifecycle_event_id)
          LEFT JOIN incidents incident
            ON (incident.workspace_id, incident.id) = (a.workspace_id, a.incident_id)
+         LEFT JOIN change_records change_record
+           ON (change_record.workspace_id, change_record.id) = (a.workspace_id, a.change_record_id)
          LEFT JOIN vulnerabilities vulnerability
            ON (vulnerability.workspace_id, vulnerability.id) = (a.workspace_id, a.vulnerability_id)
          LEFT JOIN program_scope_current_entries scope_entry
