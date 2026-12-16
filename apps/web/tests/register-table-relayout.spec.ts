@@ -82,7 +82,7 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   // The Activity log is a page of its own beside the full rail: the recent day fits its two columns, Activity and
   // Record, while the older day's long unbroken token does not fit the Record column and stays stacked.
   await expect.poll(() => readLayout(recent)).toEqual(wide);
-  await expect(recent.getByRole("columnheader")).toHaveText(["Activity", "Record"]);
+  await expect(recent.getByRole("columnheader")).toHaveText(["Activity", "By and time"]);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
   // The stacked list's one header still names the column for screen readers.
   await expect(older.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
