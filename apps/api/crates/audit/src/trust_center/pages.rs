@@ -51,7 +51,16 @@ async fn render(state: AppState, request: PageRequest) -> Option<Response> {
         (_, "/sitemap.xml") => Some(sitemap(&state, request.surface).await),
         (Surface::TrustCenter, "/" | "/index.html") => {
             let site = site?;
-            Some(page(&state, site.workspace(), true, &request.web_dist).await)
+            Some(
+                page(
+                    &state,
+                    site.workspace(),
+                    true,
+                    &request.web_dist,
+                    request.email_enabled,
+                )
+                .await,
+            )
         }
         (Surface::TrustCenter, path) if path.starts_with("/access/") => {
             let site = site?;
@@ -63,7 +72,16 @@ async fn render(state: AppState, request: PageRequest) -> Option<Response> {
             if let Some((slug, token)) = rest.split_once("/access/") {
                 return access_page(slug, token, false, &request.web_dist).await;
             }
-            Some(page(&state, rest, false, &request.web_dist).await)
+            Some(
+                page(
+                    &state,
+                    rest,
+                    false,
+                    &request.web_dist,
+                    request.email_enabled,
+                )
+                .await,
+            )
         }
         (Surface::TrustCenter, _) => None,
     }
@@ -95,7 +113,13 @@ async fn access_page(slug: &str, token: &str, on_site: bool, web_dist: &Path) ->
     Some(response)
 }
 
-async fn page(state: &AppState, slug: &str, on_site: bool, web_dist: &Path) -> Response {
+async fn page(
+    state: &AppState,
+    slug: &str,
+    on_site: bool,
+    web_dist: &Path,
+    email_enabled: bool,
+) -> Response {
     let template = tokio::fs::read_to_string(web_dist.join("index.html"))
         .await
         .unwrap_or_else(|_| FALLBACK_TEMPLATE.to_owned());
@@ -105,7 +129,7 @@ async fn page(state: &AppState, slug: &str, on_site: bool, web_dist: &Path) -> R
     if state.access.require_private_mode().is_err() || !valid_id(slug) {
         return html(StatusCode::NOT_FOUND, not_found_page(&template, site_slug));
     }
-    match load_public(state, slug).await {
+    match load_public(state, slug, email_enabled).await {
         Ok(Some(found)) => {
             let canonical = public_url(&state.access, slug);
             html(
@@ -354,6 +378,24 @@ fn content(payload: &PublicTrustCenter) -> String {
         }
         out.push_str("</section>");
     }
+    if !payload.updates.is_empty() {
+        let _ = write!(
+            out,
+            "<section><h2>{}</h2>",
+            escape(&super::mail::ENGLISH.updates)
+        );
+        for post in &payload.updates {
+            let _ = write!(
+                out,
+                "<article><h3>{}</h3><time datetime=\"{}\">{}</time><p>{}</p></article>",
+                escape(&post.title),
+                post.published_at.format("%Y-%m-%d"),
+                escape(&long_date(post.published_at)),
+                escape(&post.body)
+            );
+        }
+        out.push_str("</section>");
+    }
     if payload.subprocessors_enabled && !payload.subprocessors.is_empty() {
         out.push_str("<section><h2>Subprocessors</h2><ul>");
         for subprocessor in &payload.subprocessors {
@@ -587,14 +629,14 @@ async fn sitemap_entries(
     if surface == Surface::TrustCenter && site_workspace.is_none() {
         return Ok(Vec::new());
     }
-    // Every workspace that has settings or a published document; a workspace with neither has
+    // Every workspace that has settings or a publication; a workspace with neither has
     // nothing public. `has_public_content` then decides, as it does for the page: the list counts
     // only when it is switched on and has a vendor the page would show.
     let statement = format!(
-        "SELECT w.id, d.workspace_id IS NOT NULL,
+        "SELECT w.id, d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL,
                 COALESCE(s.subprocessors_enabled, false)
                     AND EXISTS (SELECT 1 FROM vendor_current v WHERE {listed}),
-                GREATEST(s.updated_at, d.published_at)
+                GREATEST(s.updated_at, d.published_at, u.published_at)
          FROM workspaces w
          LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
          LEFT JOIN (
@@ -603,9 +645,13 @@ async fn sitemap_entries(
              WHERE withdrawn_at IS NULL
              GROUP BY workspace_id
          ) d ON d.workspace_id = w.id
+         LEFT JOIN (
+             SELECT workspace_id, max(published_at) AS published_at
+             FROM trust_center_updates GROUP BY workspace_id
+         ) u ON u.workspace_id = w.id
          WHERE w.id <> $1
            AND COALESCE(s.public_visible AND s.indexing_enabled, true)
-           AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL)
+           AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL)
            AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
@@ -619,12 +665,12 @@ async fn sitemap_entries(
     .fetch(&state.pool);
     let mut entries = Vec::new();
     while entries.len() < SITEMAP_MAX_URLS
-        && let Some((workspace, has_document, has_subprocessor, modified)) = candidates
+        && let Some((workspace, has_publication, has_subprocessor, modified)) = candidates
             .try_next()
             .await
             .map_err(crate::errors::database_unavailable)?
     {
-        if has_public_content(has_document, has_subprocessor) {
+        if has_public_content(has_publication, has_subprocessor) {
             entries.push((public_url(&state.access, &workspace), modified));
         }
     }
@@ -651,6 +697,9 @@ mod tests {
             title: "Acme <Trust> Center".to_owned(),
             summary: Some("We protect data.\nAsk us anything & everything.".to_owned()),
             updated_at: Some(at("2026-12-14T08:00:00Z")),
+            updates: vec![],
+            email_enabled: false,
+            privacy_requests_enabled: false,
             documents: vec![PublicTrustCenterDocument {
                 id: "soc2".to_owned(),
                 title: "SOC 2 </script> summary".to_owned(),

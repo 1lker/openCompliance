@@ -10,7 +10,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { DSR_RIGHT_TYPES } from "../data-subject-requests/format";
@@ -30,8 +30,10 @@ import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { Mark } from "../ui/marks/Mark";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -216,20 +218,45 @@ function closureHint(task: RemediationTaskRecord): string | undefined {
  * What the task's check found: its result, what it requires, and what it observed, with a link to
  * the full check for a member who may open it.
  */
+/**
+ * One titled card of the task drawer. The read-only task is a peek, so the card is a `PeekBlock`; a task that takes a
+ * step is a form, so the card is a `FormSection`, and a card with an action keeps its heading and the action on one row.
+ */
+function TaskBlock({ inForm, title, headingId, action, children }: {
+  inForm: boolean;
+  title: string;
+  headingId: string;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  if (!inForm) return <PeekBlock title={title} actions={action || undefined}>{children}</PeekBlock>;
+  if (!action) return <FormSection title={title}>{children}</FormSection>;
+  return (
+    <FormSection>
+      <ContentStack as="section" aria-labelledby={headingId}>
+        <InlineRow justify="between">
+          <Heading level={3} id={headingId}>{title}</Heading>
+          {action}
+        </InlineRow>
+        {children}
+      </ContentStack>
+    </FormSection>
+  );
+}
+
 function TaskCheck({
   check,
   href,
+  inForm,
 }: {
   check: NonNullable<RemediationTaskRecord["checkDetail"]>;
   href?: string;
+  inForm: boolean;
 }) {
   const { t } = useTranslation("security-operations");
   return (
-    <ContentStack as="section" aria-labelledby="remediation-task-check-heading">
-      <InlineRow justify="between">
-        <Heading level={3} id="remediation-task-check-heading">{t("common.check")}</Heading>
-        {href && <Button label={t("remediation.openCheck")} variant="secondary" href={href} />}
-      </InlineRow>
+    <TaskBlock inForm={inForm} title={t("common.check")} headingId="remediation-task-check-heading"
+      action={href && <Button label={t("remediation.openCheck")} variant="secondary" href={href} />}>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
         <Rows aria-label={t("remediation.observations")}>
@@ -247,7 +274,7 @@ function TaskCheck({
           ))}
         </Rows>
       )}
-    </ContentStack>
+    </TaskBlock>
   );
 }
 
@@ -255,29 +282,22 @@ function TaskCheck({
 function TaskFinding({ href }: { href: string }) {
   const { t } = useTranslation("security-operations");
   return (
-    <ContentStack as="section" aria-labelledby="remediation-task-finding-heading">
-      <InlineRow justify="between">
-        <Heading level={3} id="remediation-task-finding-heading">{t("remediation.externalFinding")}</Heading>
-        <Button label={t("remediation.openFinding")} variant="secondary" href={href} />
-      </InlineRow>
-    </ContentStack>
+    <TaskBlock inForm title={t("remediation.externalFinding")} headingId="remediation-task-finding-heading"
+      action={<Button label={t("remediation.openFinding")} variant="secondary" href={href} />} />
   );
 }
 
 /** Vendor and finding details for a vendor finding remediation task, with a link to the vendor record when permitted. */
-function TaskVendor({ vendor, href }: { vendor: VendorSource; href?: string }) {
+function TaskVendor({ vendor, href, inForm }: { vendor: VendorSource; href?: string; inForm: boolean }) {
   const { t } = useTranslation("security-operations");
   return (
-    <ContentStack as="section" aria-labelledby="remediation-task-vendor-heading">
-      <InlineRow justify="between">
-        <Heading level={3} id="remediation-task-vendor-heading">{t("remediation.vendorFinding")}</Heading>
-        {href && <Button label={t("remediation.openVendor")} variant="secondary" href={href} />}
-      </InlineRow>
+    <TaskBlock inForm={inForm} title={t("remediation.vendorFinding")} headingId="remediation-task-vendor-heading"
+      action={href && <Button label={t("remediation.openVendor")} variant="secondary" href={href} />}>
       <Facts placement="peek">
         <MetadataListItem label={t("remediation.vendor")}>{vendor.vendorName}</MetadataListItem>
         <MetadataListItem label={t("remediation.finding")}>{vendor.findingTitle}</MetadataListItem>
       </Facts>
-    </ContentStack>
+    </TaskBlock>
   );
 }
 
@@ -289,21 +309,19 @@ function formatDsrRights(rights: readonly string[]): string {
 }
 
 /** Pseudonymised data subject request rights, with a link to the request when permitted. */
-function TaskDataSubjectRequest({ dsr, href }: {
+function TaskDataSubjectRequest({ dsr, href, inForm }: {
   dsr: DataSubjectRequestSource;
   href?: string;
+  inForm: boolean;
 }) {
   const { t } = useTranslation("security-operations");
   return (
-    <ContentStack as="section" aria-labelledby="remediation-task-dsr-heading">
-      <InlineRow justify="between">
-        <Heading level={3} id="remediation-task-dsr-heading">{t("remediation.request")}</Heading>
-        {href && <Button label={t("remediation.openRequest")} variant="secondary" href={href} />}
-      </InlineRow>
+    <TaskBlock inForm={inForm} title={t("remediation.request")} headingId="remediation-task-dsr-heading"
+      action={href && <Button label={t("remediation.openRequest")} variant="secondary" href={href} />}>
       <Facts placement="peek">
         <MetadataListItem label={t("remediation.rights")}>{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
       </Facts>
-    </ContentStack>
+    </TaskBlock>
   );
 }
 
@@ -704,9 +722,7 @@ export default function RemediationTaskDrawer({
 
   const isInteractive = showFixForm || verifies || maySendBack || canReplace;
 
-  const taskBody = (
-    <OriginScope origin={originLabel}>
-      <ContentStack>
+  const taskFacts = (
         <Facts placement="peek">
           <MetadataListItem label={t("common.status")}>
             <TightStack>
@@ -776,34 +792,36 @@ export default function RemediationTaskDrawer({
             </MetadataListItem>
           )}
         </Facts>
+  );
+
+  const taskBody = (
+    <OriginScope origin={originLabel}>
+      <ContentStack>
+        {isInteractive ? <FormSection title={t("remediation.properties")}>{taskFacts}</FormSection> : taskFacts}
         {task.checkDetail && (
-          <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} />
+          <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} inForm={isInteractive} />
         )}
         {!task.checkDetail && findingLink && isInteractive && (
           <TaskFinding href={findingLink} />
         )}
         {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
-          <TaskVendor vendor={task.vendor} href={isInteractive ? vendorLink : undefined} />
+          <TaskVendor vendor={task.vendor} href={isInteractive ? vendorLink : undefined} inForm={isInteractive} />
         )}
         {!task.checkDetail && task.sourceKind === "data_subject_request" && task.dataSubjectRequest && (
-          <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={isInteractive ? dsrLink : undefined} />
+          <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={isInteractive ? dsrLink : undefined} inForm={isInteractive} />
         )}
         {task.history.length > 0 && (
-          <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
-            <Heading level={3} id="remediation-task-history-heading">{t("remediation.history")}</Heading>
+          <TaskBlock inForm={isInteractive} title={t("remediation.history")} headingId="remediation-task-history-heading">
             <RemediationHistoryList
               history={task.history}
               access={access}
               ariaLabel={t("remediation.history")}
               openedAutomatically={task.openedAutomatically}
             />
-          </ContentStack>
+          </TaskBlock>
         )}
         {showFixForm && (
-          <ContentStack as="section" aria-labelledby="remediation-task-fix-heading">
-            <Heading level={3} id="remediation-task-fix-heading">
-              {replacing ? t("remediation.replaceTheFix") : t("remediation.recordTheFix")}
-            </Heading>
+          <FormSection title={replacing ? t("remediation.replaceTheFix") : t("remediation.recordTheFix")}>
             <FileInput
               label={t("remediation.document")}
               value={file}
@@ -836,7 +854,7 @@ export default function RemediationTaskDrawer({
                 label: classificationLabels[value],
               }))}
             />
-          </ContentStack>
+          </FormSection>
         )}
       </ContentStack>
     </OriginScope>

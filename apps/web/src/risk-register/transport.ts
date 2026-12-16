@@ -1,4 +1,5 @@
-import { i18n } from "../i18n";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
+import { formatNumber, i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
@@ -168,15 +169,27 @@ type RiskDraft = Omit<
 };
 
 const risksPath = "/api/program/risks";
-export const riskLevels: Record<RiskLevel, string> = { low: "Low", medium: "Medium", high: "High" };
+export const riskLevels: Record<RiskLevel, string> = {
+  get low() { return translate("risks.low"); },
+  get medium() { return translate("risks.medium"); },
+  get high() { return translate("risks.high"); },
+};
 /** The five-point likelihood and impact scale. */
 export const RISK_SCORES = [1, 2, 3, 4, 5] as const;
 export type RiskScore = (typeof RISK_SCORES)[number];
 export const likelihoodScores: Record<RiskScore, string> = {
-  1: "Rare", 2: "Unlikely", 3: "Possible", 4: "Likely", 5: "Almost certain",
+  get 1() { return translate("risks.rare"); },
+  get 2() { return translate("risks.unlikely"); },
+  get 3() { return translate("risks.possible"); },
+  get 4() { return translate("risks.likely"); },
+  get 5() { return translate("risks.almostCertain"); },
 };
 export const impactScores: Record<RiskScore, string> = {
-  1: "Negligible", 2: "Minor", 3: "Moderate", 4: "Major", 5: "Severe",
+  get 1() { return translate("risks.negligible"); },
+  get 2() { return translate("risks.minor"); },
+  get 3() { return translate("risks.moderate"); },
+  get 4() { return translate("risks.major"); },
+  get 5() { return translate("risks.severe"); },
 };
 /** The score a rating made before scores existed stands for. */
 const levelScores: Record<RiskLevel, RiskScore> = { low: 1, medium: 3, high: 5 };
@@ -209,12 +222,15 @@ export function riskScoresOf(risk: Partial<ScoredRisk>): RiskScores {
   };
 }
 export const treatmentStrategies: Record<TreatmentStrategy, string> = {
-  mitigate: "Mitigate", accept: "Accept", avoid: "Avoid", transfer: "Transfer",
+  get mitigate() { return translate("risks.mitigate"); },
+  get accept() { return translate("risks.accept"); },
+  get avoid() { return translate("risks.avoid"); },
+  get transfer() { return translate("risks.transfer"); },
 };
 export const treatmentItemStatuses: Record<RiskTreatmentItemStatus, string> = {
-  open: "Open",
-  in_progress: "In progress",
-  completed: "Completed",
+  get open() { return translate("risks.open"); },
+  get in_progress() { return translate("risks.inProgress"); },
+  get completed() { return translate("risks.completed"); },
 };
 
 const ANNEX_A_DOMAINS: readonly { prefix: string; count: number }[] = [
@@ -290,28 +306,28 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
   const rationale = trimProgramText(draft.rationale);
   const errors: FieldProblems<RiskField> = {};
   if (!isTrimmedText(title, TITLE_MAX)) {
-    errors.title = `Enter a title of up to ${TITLE_MAX} characters.`;
+    errors.title = translate("risks.invalidTitle", { limit: formatInlineCount(TITLE_MAX) });
   }
   if (!isTrimmedText(riskStatement, TEXT_MAX)) {
-    errors.riskStatement = `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
+    errors.riskStatement = translate("risks.invalidStatement", { limit: formatNumber(TEXT_MAX) });
   }
   if (!isValidMemberId(ownerMemberId)) {
-    errors.owner = "Choose an active operator as the risk owner.";
+    errors.owner = translate("risks.chooseRiskOwner");
   }
   if (draft.scopeEntryIds.length > LINKED_ITEMS_MAX || !draft.scopeEntryIds.every(isProgramRecordId)) {
-    errors.scope = `Choose up to ${LINKED_ITEMS_MAX} scope entries.`;
+    errors.scope = translate("risks.scopeLimit", { limit: formatInlineCount(LINKED_ITEMS_MAX) });
   }
   if (likelihood === undefined) {
-    errors.likelihood = "Choose a likelihood from 1 to 5.";
+    errors.likelihood = translate("risks.chooseLikelihood");
   }
   if (impact === undefined) {
-    errors.impact = "Choose an impact from 1 to 5.";
+    errors.impact = translate("risks.chooseImpact");
   }
   if (residualLikelihood === undefined) {
-    errors.residualLikelihood = "Choose a residual likelihood from 1 to 5.";
+    errors.residualLikelihood = translate("risks.chooseResidualLikelihood");
   }
   if (residualImpact === undefined) {
-    errors.residualImpact = "Choose a residual impact from 1 to 5.";
+    errors.residualImpact = translate("risks.chooseResidualImpact");
   }
   const scenarios = draft.scenarios.map(({ threat, vulnerability, asset }) => ({
     threat: trimProgramText(threat), vulnerability: trimProgramText(vulnerability), asset: trimProgramText(asset),
@@ -325,19 +341,19 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
     const code = raw.trim();
     if (!code) continue;
     if (!isAnnexACode(code)) {
-      errors.annexACodes = `Unknown ISO 27001 Annex A code "${code}". Choose codes from A.5.1 to A.8.34.`;
+      errors.annexACodes = translate("risks.unknownAnnex", { code });
       break;
     }
     trimmedAnnexA.push(code);
   }
   const annexACodes = [...new Set(trimmedAnnexA)].sort(compareAscii);
   if (!errors.annexACodes && annexACodes.length > ANNEX_A_CODES.length) {
-    errors.annexACodes = "Choose canonical ISO 27001 Annex A codes from A.5.1 to A.8.34.";
+    errors.annexACodes = translate("risks.invalidAnnex");
   }
   let treatment: Risk["treatment"] = null;
   if (strategy !== null) {
     if (!treatmentStrategy(strategy) || !isTrimmedText(rationale, TEXT_MAX)) {
-      errors.rationale = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`;
+      errors.rationale = translate("risks.invalidTreatment", { limit: formatNumber(TEXT_MAX) });
     } else {
       treatment = { strategy, rationale };
     }

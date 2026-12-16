@@ -519,6 +519,7 @@ define_error_codes! {
     PauseIntervalOverlaps => "pause_interval_overlaps",
     PayloadTooLarge => "payload_too_large",
     PdfEncrypted => "pdf_encrypted",
+    PdfInsufficientMemory => "pdf_insufficient_memory",
     PdfTooLarge => "pdf_too_large",
     PdfUnreadable => "pdf_unreadable",
     PeopleJoinsImportInvalid => "people_joins_import_invalid",

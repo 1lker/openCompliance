@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
@@ -47,41 +48,43 @@ export function useParticipantProgress(access: WorkspaceAccess, enabled: boolean
 }
 
 function ProgressLine({ name, count }: { name: string; count: Progress }) {
+  const { t } = useTranslation("workspace-admin");
   return (
     <MeterLine
       name={name}
-      figure={formatCount(count.done) + " of " + formatCount(count.total)}
+      figure={t("myWork.progress.completed", { done: formatCount(count.done), total: formatCount(count.total) })}
       bar={<ProgressBar label={name} isLabelHidden value={count.done} max={count.total} />}
     />
   );
 }
 
 export function ParticipantProgress({ progress }: { progress: ParticipantProgressState }) {
+  const { t } = useTranslation("workspace-admin");
   const { policy, training, devices } = progress;
   return (
     <>
       {(policy || training) && (
         <HomeCard
-          title="Your progress"
-          footer={policy && <ActionLink href={views["assigned-policies"].href} label="All assigned policies" />}
+          title={t("myWork.progress.yourProgress")}
+          footer={policy && <ActionLink href={views["assigned-policies"].href} label={t("myWork.progress.assigned")} />}
         >
-          <MeterList label="Your progress">
-            {policy && <ProgressLine name="Policies acknowledged" count={policy} />}
-            {training && <ProgressLine name="Training completed" count={training} />}
+          <MeterList label={t("myWork.progress.yourProgress")}>
+            {policy && <ProgressLine name={t("myWork.progress.acknowledged")} count={policy} />}
+            {training && <ProgressLine name={t("myWork.progress.training")} count={training} />}
           </MeterList>
         </HomeCard>
       )}
       {devices.length > 0 && (
-        <HomeCard title="Your devices">
-          <Rows aria-label="Your devices">
+        <HomeCard title={t("myWork.progress.devices")}>
+          <Rows aria-label={t("myWork.progress.devices")}>
             {devices.map((device) => (
               <ListRow
                 key={deviceKey(device)}
-                title={device.name ?? device.serialNumber ?? "Unnamed device"}
-                meta={device.sourceComplete ? device.source : device.source + " · Last sync incomplete"}
-                status={device.standing === "meets" ? <StatusMark form="done" label="Encrypted" />
-                  : device.standing === "attention" ? <StatusMark form="attention" label="Not encrypted" />
-                  : <StatusMark form="plain" label="Not reported" />}
+                title={device.name ?? device.serialNumber ?? t("myWork.progress.unnamed")}
+                meta={device.sourceComplete ? device.source : t("myWork.progress.incomplete", { source: device.source })}
+                status={device.standing === "meets" ? <StatusMark form="done" label={t("myWork.progress.encrypted")} />
+                  : device.standing === "attention" ? <StatusMark form="attention" label={t("myWork.progress.notEncrypted")} />
+                  : <StatusMark form="plain" label={t("myWork.progress.notReported")} />}
               />
             ))}
           </Rows>

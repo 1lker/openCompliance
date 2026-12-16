@@ -9,7 +9,7 @@ import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -129,22 +129,10 @@ export default function PinnedEvidenceReceiptReader({
 
       {state.kind === "ready" && link && revisionContext && (
         <>
-          <ContentStack>
-            <TightStack>
-              <InlineRow>
-                <CheckResultBadge result={link.result} />
-              </InlineRow>
-              <WrittenText as="p" color="secondary">
-                {state.receipt.evidence.description}
-              </WrittenText>
-              {revisionContext.isHistoric && revisionContext.detail && (
-                <Text as="p" color="secondary">
-                  {revisionContext.detail}
-                </Text>
-              )}
-            </TightStack>
-
             <Facts placement="peek">
+              <MetadataListItem label={t("checkResult")}>
+                <CheckResultBadge result={link.result} />
+              </MetadataListItem>
               <MetadataListItem label={t("checked")}>
                 <DateText value={link.checkedAt} withTime />
               </MetadataListItem>
@@ -177,7 +165,19 @@ export default function PinnedEvidenceReceiptReader({
                 </MetadataListItem>
               )}
             </Facts>
-          </ContentStack>
+
+          <PeekBlock title={t("summary")}>
+            <TightStack>
+              <WrittenText as="p" color="secondary">
+                {state.receipt.evidence.description}
+              </WrittenText>
+              {revisionContext.isHistoric && revisionContext.detail && (
+                <Text as="p" color="secondary">
+                  {revisionContext.detail}
+                </Text>
+              )}
+            </TightStack>
+          </PeekBlock>
 
           <PeekBlock title={t("rule")}>
             <WrittenText as="p">{state.receipt.evidence.rule}</WrittenText>

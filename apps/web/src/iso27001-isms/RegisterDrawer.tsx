@@ -12,6 +12,7 @@ import { isOneOf, isValidText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField, toDateValue } from "../ui/DateField";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -91,9 +92,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
     <FormDrawer
       cancelLabel={t("cancel")}
       isOpen size="wide" title={review ? t("reviewRecord", { noun: labels.noun }) : existing ? t("edit", { noun: labels.noun }) : t("add", { noun: labels.noun })}
-      subtitle={existing ? t("revisionNumberLabel", { revision: formatCount(existing.revision) })
-        : suggestion ? (suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile"))
-        : labels.label}
+      subtitle={existing ? t("revisionNumberLabel", { revision: formatCount(existing.revision) }) : labels.label}
       onClose={onClose} onSubmit={submit} isSubmitting={busy}
       isDirty={JSON.stringify(draft) !== JSON.stringify(initial)}
       submitLabel={review ? t("recordReview") : existing ? t("saveChanges") : t("add", { noun: labels.noun })}
@@ -105,23 +104,29 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
           : t("recordUnavailable")
         : mutation.isError && !conflict && !accepted ? t("couldNotSaveCheckTheOwnerAnd") : undefined}
     >
-      <TextInput {...field("title", labels.title)} />
-      <TextArea rows={3} {...field("details", labels.details)} />
-      <TextArea rows={3} {...field("response", labels.response)} />
-      <PersonPicker access={access} role="operator" label={t("owner")} isRequired isDisabled={busy}
-        knownPeople={existing ? [existing.owner] : suggestion?.owner ? [suggestion.owner] : []} value={draft.ownerMemberId}
-        onChange={ownerMemberId => change({ ownerMemberId })} onAuthFailure={onAccessChange}
-        status={submitted && !draft.ownerMemberId ? { type: "error", message: t("chooseAnOwner") } : undefined} />
-      <DateField label={t("nextReview")} utcSuffix={false} value={toDateValue(draft.reviewOn)}
-        isDisabled={busy} onChange={value => change({ reviewOn: value ?? "" })}
-        status={submitted && !isControlDate(draft.reviewOn) ? { type: "error", message: t("chooseAReviewDate") } : undefined} />
-      <Selector label={t("status")} value={draft.status} options={statusOptions} isDisabled={busy}
-        onChange={value => { if (isOneOf(statuses, value)) change({ status: value }); }} />
-      <ControlPicker access={access} label={t("linkedControls")} isMultiple isOptional isDisabled={busy}
-        value={draft.controls} onChange={controls => change({ controls })}
-        status={draft.controls.length > LINKED_ITEMS_MAX ? { type: "error", message: t("linkUpTo30Controls") } : undefined}
-        onAccessError={error => { if (isAuthError(error)) onAccessChange(error); }} />
-      {review && <TextArea rows={3} {...field("note", t("reviewFindingsAndDecision"))} />}
+      <FormSection title={t("basics")} description={existing || !suggestion ? undefined : suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile")}>
+        <TextInput {...field("title", labels.title)} />
+        <TextArea rows={3} {...field("details", labels.details)} />
+        <TextArea rows={3} {...field("response", labels.response)} />
+      </FormSection>
+      <FormSection title={t("ownershipAndReview")}>
+        <PersonPicker access={access} role="operator" label={t("owner")} isRequired isDisabled={busy}
+          knownPeople={existing ? [existing.owner] : suggestion?.owner ? [suggestion.owner] : []} value={draft.ownerMemberId}
+          onChange={ownerMemberId => change({ ownerMemberId })} onAuthFailure={onAccessChange}
+          status={submitted && !draft.ownerMemberId ? { type: "error", message: t("chooseAnOwner") } : undefined} />
+        <FieldPair>
+          <DateField label={t("nextReview")} utcSuffix={false} value={toDateValue(draft.reviewOn)}
+            isDisabled={busy} onChange={value => change({ reviewOn: value ?? "" })}
+            status={submitted && !isControlDate(draft.reviewOn) ? { type: "error", message: t("chooseAReviewDate") } : undefined} />
+          <Selector label={t("status")} value={draft.status} options={statusOptions} isDisabled={busy}
+            onChange={value => { if (isOneOf(statuses, value)) change({ status: value }); }} />
+        </FieldPair>
+        <ControlPicker access={access} label={t("linkedControls")} isMultiple isOptional isDisabled={busy}
+          value={draft.controls} onChange={controls => change({ controls })}
+          status={draft.controls.length > LINKED_ITEMS_MAX ? { type: "error", message: t("linkUpTo30Controls") } : undefined}
+          onAccessError={error => { if (isAuthError(error)) onAccessChange(error); }} />
+        {review && <TextArea rows={3} {...field("note", t("reviewFindingsAndDecision"))} />}
+      </FormSection>
     </FormDrawer>
   );
 }

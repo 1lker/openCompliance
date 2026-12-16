@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { frameworkName } from "../framework-packs/frameworkFamilies";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -15,7 +17,7 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -67,6 +69,7 @@ export function EngagementPeek({
   onMissing: (id: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [load, setLoad] = useState<PeekLoad>(() => ({ peekId, status: "loading" }));
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -126,7 +129,7 @@ export function EngagementPeek({
           onMissing(peekId);
           return;
         }
-        setLoad({ peekId, status: "error", message: "Could not load this audit engagement." });
+        setLoad({ peekId, status: "error", message: translate("couldNotLoadThisAuditEngagement") });
       },
     );
 
@@ -170,15 +173,15 @@ export function EngagementPeek({
     };
   }
   const openFullRecord = openSection();
-  const title = engagement?.title ?? "Audit engagement";
+  const title = engagement?.title ?? auditT("auditEngagement");
   const subtitle = engagement && isAuditTypeStated(engagement.assuranceType)
-    ? `${assuranceLabel(engagement.assuranceType)} · Audit engagement`
-    : "Audit engagement";
+    ? auditT("valueAuditEngagement", { value: assuranceLabel(engagement.assuranceType) })
+    : auditT("auditEngagement");
 
   const canReadPinned = detail
     ? access.role === "operator" || (access.role === "reviewer" && !detail.engagement.revokedAt)
     : false;
-  const evidenceCount = detail ? countSelectedEvidence(detail, canReadPinned) : undefined;
+  const evidenceCount = detail ? countSelectedEvidence(detail, canReadPinned) : 0;
   const hasGovernancePinned = detail
     ? Boolean(
       (canReadPinned && detail.applicabilityStatement)
@@ -192,35 +195,35 @@ export function EngagementPeek({
     : false;
   const locked = Boolean(detail?.engagement.revokedAt || detail?.engagement.state === "completed");
   const hasEvidenceSection = detail
-    ? (!hasGovernancePinned || (evidenceCount ?? 0) > 0 || (access.role === "operator" && !locked))
+    ? (!hasGovernancePinned || evidenceCount > 0 || (access.role === "operator" && !locked))
     : false;
 
   const sections: readonly { label: string; count: ReactNode; section: EngagementSectionId }[] = detail ? [
-    ...(hasEvidenceSection ? [{ label: "Selected evidence", count: `${evidenceCount}`, section: "evidence" as const }] : []),
-    { label: "Audit team", count: <InlineFacts items={teamFacts(detail.engagement)} />, section: "team" as const },
-    ...(detail.policies?.length ? [{ label: "Policies", count: `${detail.policies.length}`, section: "governance" as const }] : []),
+    ...(hasEvidenceSection ? [{ label: auditT("selectedEvidence"), count: inlineCount(evidenceCount), section: "evidence" as const }] : []),
+    { label: auditT("auditTeam"), count: <InlineFacts items={teamFacts(detail.engagement)} />, section: "team" as const },
+    ...(detail.policies?.length ? [{ label: auditT("policies"), count: inlineCount(detail.policies.length), section: "governance" as const }] : []),
     ...(detail.policyRosters?.length
-      ? [{ label: "Policy rosters", count: `${detail.policyRosters.length}`, section: "governance" as const }]
+      ? [{ label: auditT("policyRosters"), count: inlineCount(detail.policyRosters.length), section: "governance" as const }]
       : []),
-    ...(detail.risks?.length ? [{ label: "Risks", count: `${detail.risks.length}`, section: "governance" as const }] : []),
-    ...(detail.iso27001Soa ? [{ label: "ISO 27001 SoA", count: "1", section: "governance" as const }] : []),
+    ...(detail.risks?.length ? [{ label: auditT("risks"), count: inlineCount(detail.risks.length), section: "governance" as const }] : []),
+    ...(detail.iso27001Soa ? [{ label: auditT("iso27001SoA"), count: "1", section: "governance" as const }] : []),
     ...(detail.riskSnapshots?.length
-      ? [{ label: "Risk snapshots", count: `${detail.riskSnapshots.length}`, section: "governance" as const }]
+      ? [{ label: auditT("riskSnapshots"), count: inlineCount(detail.riskSnapshots.length), section: "governance" as const }]
       : []),
     ...(detail.internalAudits?.length
-      ? [{ label: "Internal audits", count: `${detail.internalAudits.length}`, section: "records" as const }]
+      ? [{ label: auditT("internalAudits"), count: inlineCount(detail.internalAudits.length), section: "records" as const }]
       : []),
     ...(detail.managementReviews?.length
-      ? [{ label: "Management reviews", count: `${detail.managementReviews.length}`, section: "records" as const }]
+      ? [{ label: auditT("managementReviews"), count: inlineCount(detail.managementReviews.length), section: "records" as const }]
       : []),
     ...(detail.nonconformities?.length
-      ? [{ label: "Corrective actions", count: `${detail.nonconformities.length}`, section: "records" as const }]
+      ? [{ label: auditT("correctiveActions"), count: inlineCount(detail.nonconformities.length), section: "records" as const }]
       : []),
     ...(detail.engagement.scopeEntries?.length
-      ? [{ label: "Program scope", count: `${detail.engagement.scopeEntries.length}`, section: "governance" as const }]
+      ? [{ label: auditT("programScope"), count: inlineCount(detail.engagement.scopeEntries.length), section: "governance" as const }]
       : []),
-    ...(detail.applicabilityStatement ? [{ label: "Applicability statement", count: "1", section: "governance" as const }] : []),
-    ...(detail.githubWindowSample ? [{ label: "GitHub collection window", count: "1", section: "governance" as const }] : []),
+    ...(detail.applicabilityStatement ? [{ label: auditT("applicabilityStatement"), count: "1", section: "governance" as const }] : []),
+    ...(detail.githubWindowSample ? [{ label: auditT("githubCollectionWindow"), count: "1", section: "governance" as const }] : []),
   ] : [];
   const reviewSummaryTotal = detail?.reviewSummary
     ? detail.reviewSummary.accepted
@@ -234,6 +237,16 @@ export function EngagementPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
+        status={engagement && activeLoad.status !== "missing" ? (
+          <>
+            <EngagementLifecycleState engagement={engagement} />
+            <EngagementPeriodState
+              state={engagement.periodState}
+              periodUntil={engagement.periodUntil}
+              asOfOn={engagement.asOfOn ?? undefined}
+            />
+          </>
+        ) : undefined}
         isOpen={!exporting}
         onClose={onClose}
         onPrevious={onPrevious}
@@ -243,13 +256,13 @@ export function EngagementPeek({
         footer={activeLoad.status !== "missing" ? (
           <>
             <Button
-              label="Open full record"
+              label={auditT("openFullRecord")}
               variant="secondary"
               href={fullRecordHref}
               onClick={openFullRecord}
             />
             <Button
-              label="Export handoff"
+              label={auditT("exportHandoff")}
               variant={access.role === "operator" && signingConfigured && !draft ? "primary" : "secondary"}
               onClick={() => setExporting(true)}
             />
@@ -260,69 +273,58 @@ export function EngagementPeek({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Engagement unavailable"
-            description="This engagement could not be found or is no longer active in your scope."
+            title={auditT("engagementUnavailable")}
+            description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
           />
         ) : (
           <>
             {engagement && (
               <PeekBlock>
-                <InlineRow>
-                  <EngagementLifecycleState engagement={engagement} />
-                  <EngagementPeriodState
-                    state={engagement.periodState}
-                    periodUntil={engagement.periodUntil}
-                    asOfOn={engagement.asOfOn ?? undefined}
-                  />
-                </InlineRow>
-
                 <Facts placement="peek">
-                  <MetadataListItem label="Audit type">
+                  <MetadataListItem label={auditT("auditType")}>
                     {isAuditTypeStated(engagement.assuranceType)
                       ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
                       : access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed"
                         ? (
-                          <Link href={fullRecordHref} onClick={openFullRecord}>
-                            Set audit type
-                          </Link>
+                          <Link href={fullRecordHref} onClick={openFullRecord}>{auditT("setAuditType")}</Link>
                         )
-                        : <Text color="secondary">Not set</Text>}
+                        : <Text color="secondary">{auditT("notSet")}</Text>}
                   </MetadataListItem>
                   {engagement.asOfOn ? (
-                    <MetadataListItem label="As of (UTC)">
+                    <MetadataListItem label={auditT("asOfUTC")}>
                       <DateText value={engagement.asOfOn} />
                     </MetadataListItem>
                   ) : (
-                    <MetadataListItem label="Period (UTC)">
+                    <MetadataListItem label={auditT("periodUTC")}>
                       <Text hasTabularNumbers>
                         <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
                       </Text>
                     </MetadataListItem>
                   )}
-                  <MetadataListItem label="Access">
+                  <MetadataListItem label={auditT("access")}>
                     <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
                   </MetadataListItem>
                   {access.role === "operator" && (
-                    <MetadataListItem label="Audit team">
+                    <MetadataListItem label={auditT("auditTeam")}>
                       <InlineFacts tone="body" items={teamFacts(engagement)} />
                     </MetadataListItem>
                   )}
                   {engagement.frameworkPack ? (
-                    <MetadataListItem label="Framework">
+                    <MetadataListItem label={auditT("framework")}>
                       <TightStack>
                         <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-                          <Text>{frameworkName(engagement.frameworkPack)}, edition {engagement.frameworkPack.edition}</Text>
+                          <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
                         </Mark>
                         {detail?.frameworkReadiness && (
                           <Text type="supporting" color="secondary" hasTabularNumbers>
-                            {readinessWords(detail.frameworkReadiness.figure, "short")} · as of{" "}
+                            {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}
                             <DateText value={detail.frameworkReadiness.judgedOn} />
                           </Text>
                         )}
                       </TightStack>
                     </MetadataListItem>
                   ) : engagement.auditorFirm ? (
-                    <MetadataListItem label="Auditor firm">
+                    <MetadataListItem label={auditT("auditorFirm")}>
                       <Text>{engagement.auditorFirm}</Text>
                     </MetadataListItem>
                   ) : null}
@@ -330,9 +332,9 @@ export function EngagementPeek({
               </PeekBlock>
             )}
 
-            <PeekBlock title="Included in this engagement">
+            <PeekBlock title={auditT("includedInThisEngagement")}>
               {activeLoad.status === "loading" && (
-                <RegionSkeleton label="Loading engagement summary" rows={3} />
+                <RegionSkeleton label={auditT("loadingEngagementSummary")} rows={3} />
               )}
               {activeLoad.status === "error" && (
                 <PageFailure
@@ -346,18 +348,18 @@ export function EngagementPeek({
                   {reviewSummaryTotal > 0 && detail.reviewSummary && (
                     <Facts
                       placement="page"
-                      aria-label="Review summary"
+                      aria-label={auditT("reviewSummary")}
                       items={[
-                        { label: "Accepted", value: <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text> },
-                        { label: "Waiting for review", value: <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text> },
-                        { label: "Flagged", value: <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text> },
+                        { label: auditT("accepted"), value: <Text hasTabularNumbers>{detail.reviewSummary.accepted}</Text> },
+                        { label: auditT("waitingForReview"), value: <Text hasTabularNumbers>{detail.reviewSummary.waitingForReview}</Text> },
+                        { label: auditT("flagged"), value: <Text hasTabularNumbers>{detail.reviewSummary.flagged}</Text> },
                         ...(detail.reviewSummary.notProvided > 0
-                          ? [{ label: "Not provided", value: <Text hasTabularNumbers>{detail.reviewSummary.notProvided}</Text> }]
+                          ? [{ label: auditT("notProvided"), value: <Text hasTabularNumbers>{detail.reviewSummary.notProvided}</Text> }]
                           : []),
                       ]}
                     />
                   )}
-                  <Rows aria-label="Engagement sections">
+                  <Rows aria-label={auditT("engagementSections")}>
                     {sections.map((section) => (
                       <ListRow
                         key={section.label}

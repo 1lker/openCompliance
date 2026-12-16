@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -26,6 +27,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
   onRefresh: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
   const participants = revision.participants?.filter((p) => p.duty === duty) ?? [];
@@ -42,7 +44,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
       onRefresh();
     },
   });
-  const manage = approval ? "Manage approvers" : "Manage signatories";
+  const manage = approval ? t("policies.manageApprovers") : t("policies.manageSignatories");
   function edit() {
     setTarget("");
     change.reset();
@@ -52,7 +54,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
         <TightStack key={person.id}>
           <MemberPerson person={person} secondary={decision
             ? <LifecycleText kind="policy" state={decision} size="supporting" />
-            : signedAt ? "Signed" : requestId ? "Awaiting signature" : approval && revision.state === "in_review" ? "Awaiting approval" : undefined} />
+            : signedAt ? t("policies.signed") : requestId ? t("policies.awaitingSignature") : approval && revision.state === "in_review" ? t("policies.awaitingApproval") : undefined} />
           {requestId && (signedAt || (person.id === access.memberId && revision.state === "approved")) && (
             <SignatureActions access={access} id={requestId} signed={Boolean(signedAt)} onRefresh={onRefresh} />
           )}
@@ -66,28 +68,28 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
           <IconButton variant="ghost" icon={<Icon icon="oc:add" />} tooltip={manage} label={manage} onClick={edit} />
         </InlineRow>
       ) : people}
-      {!editable && !participants.length && <Text color="secondary">None assigned</Text>}
+      {!editable && !participants.length && <Text color="secondary">{t("policies.noneAssigned")}</Text>}
       {editable && (
         <>
           {!participants.length && (
-            <Button variant="ghost" icon={<Icon icon="oc:add" />} label={`Add ${duty}`} onClick={edit} />
+            <Button variant="ghost" icon={<Icon icon="oc:add" />} label={t(approval ? "policies.addApprover" : "policies.addSignatory")} onClick={edit} />
           )}
           <FormDialog isOpen={open} title={manage} onClose={() => setOpen(false)}
-            submitLabel={`Add ${duty}`} isSubmitting={change.isPending} isSubmitDisabled={!target}
-            error={change.isError ? "Could not update this draft. Refresh and try again." : undefined}
+            submitLabel={t(approval ? "policies.addApprover" : "policies.addSignatory")} isSubmitting={change.isPending} isSubmitDisabled={!target}
+            error={change.isError ? t("policies.updateDraftFailed") : undefined}
             onSubmit={() => change.mutate({ member: target, add: true })}>
             {participants.map(({ person }) => (
               <InlineRow key={person.id} justify="between">
                 <MemberPerson person={person} />
-                <Button variant="ghost" label="Remove" isDisabled={change.isPending}
+                <Button variant="ghost" label={t("policies.remove")} isDisabled={change.isPending}
                   onClick={() => change.mutate({ member: person.id, add: false })} />
               </InlineRow>
             ))}
-            <PersonPicker access={access} label="Workspace member" value={target} onChange={setTarget}
+            <PersonPicker access={access} label={t("policies.workspaceMember")} value={target} onChange={setTarget}
               onAuthFailure={onAuthFailure} isDisabled={change.isPending}
               {...(approval ? { role: "operator" as const, capability: "approval" as const } : { roles: memberRoles })}
-              disabledMemberReason={(id) => participants.some((p) => p.person.id === id) ? "Already assigned" : undefined}
-              description={approval ? "Everyone listed must approve this revision." : "Each person must sign the approved revision before publication."} />
+              disabledMemberReason={(id) => participants.some((p) => p.person.id === id) ? t("policies.alreadyAssigned") : undefined}
+              description={approval ? t("policies.approverHint") : t("policies.signatoryHint")} />
           </FormDialog>
         </>
       )}

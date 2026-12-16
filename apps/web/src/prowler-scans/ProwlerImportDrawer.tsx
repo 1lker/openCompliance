@@ -11,6 +11,7 @@ import { prowlerScanRecordHref } from "../routes/paths";
 import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ProwlerExportInstructions } from "./ProwlerExportInstructions";
 import {
@@ -123,7 +124,6 @@ export function ProwlerImportDrawer({
   return (
     <FormDrawer
       title={t("prowler.import.title")}
-      subtitle={t("prowler.import.subtitle", { limit })}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -156,6 +156,7 @@ export function ProwlerImportDrawer({
         />
       )}
 
+      <FormSection title={t("prowler.import.target")} description={t("prowler.import.noCredentials")}>
       <Facts placement="peek" aria-label={t("prowler.import.target")}>
         <MetadataListItem label={t("prowler.awsAccount")}>
           {settings?.expectedAccountId
@@ -169,7 +170,9 @@ export function ProwlerImportDrawer({
           {limit}
         </MetadataListItem>
       </Facts>
+      </FormSection>
 
+      <FormSection title={t("prowler.register.report")}>
       <FileInput
         label={t("prowler.import.report")}
         value={file}
@@ -188,6 +191,7 @@ export function ProwlerImportDrawer({
       >
         <ProwlerExportInstructions settings={settings} />
       </Collapsible>
+      </FormSection>
     </FormDrawer>
   );
 }

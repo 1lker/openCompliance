@@ -741,6 +741,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(crate::jumpcloud_connector::rules::RULES);
     rules.extend(crate::jumpcloud_connector::rules::V1_RULES);
     rules.extend(github_tests::rules::REPOSITORY_RULES);
+    rules.push(github_tests::rules::CODE_SCANNING_V1);
     rules.extend(github_tests::rules::JUDGED_RULES);
     rules.extend(github_tests::rules::ORGANIZATION_RULES);
     rules.extend(supabase::ALL);

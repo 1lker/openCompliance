@@ -1,3 +1,4 @@
+import { translate } from "../i18n/people";
 import type { components } from "../generated/schema";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -9,38 +10,39 @@ type Answers = Schemas["ProgramAnswers"];
 export const PROFILE_STEPS = ["company", "frameworks", "systems"] as const satisfies readonly Schemas["ProfileStep"][];
 
 export const HEADCOUNT_LABELS: Record<Schemas["Headcount"], string> = {
-  up_to_10: "1–10",
-  up_to_50: "11–50",
-  up_to_200: "51–200",
-  up_to_1000: "201–1,000",
-  over_1000: "More than 1,000",
+  get up_to_10() { return translate("options.upTo10"); },
+  get up_to_50() { return translate("options.upTo50"); },
+  get up_to_200() { return translate("options.upTo200"); },
+  get up_to_1000() { return translate("options.upTo1000"); },
+  get over_1000() { return translate("options.moreThan1000"); },
 };
 
 export const WORK_MODEL_LABELS: Record<Schemas["WorkModel"], string> = {
-  remote: "Fully remote",
-  hybrid: "Office and remote",
-  office: "In an office",
+  get remote() { return translate("options.fullyRemote"); },
+  get hybrid() { return translate("options.officeAndRemote"); },
+  get office() { return translate("options.inAnOffice"); },
 };
 
 export const MARKET_LABELS: Record<Schemas["Market"], string> = {
-  eu: "European Union",
-  uk: "United Kingdom",
-  us: "United States",
-  tr: "Türkiye",
-  other: "Elsewhere",
+  get eu() { return translate("options.europeanUnion"); },
+  get uk() { return translate("options.unitedKingdom"); },
+  get us() { return translate("options.unitedStates"); },
+  get tr() { return translate("options.turkey"); },
+  get other() { return translate("options.elsewhere"); },
 };
 
 export const DATA_KIND_LABELS: Record<Schemas["DataKind"], string> = {
-  personal: "Personal data of customers or their users",
-  card_payments: "Payment card data",
-  health: "Health information",
+  get personal() { return translate("options.personalDataOfCustomersOrTheirUsers"); },
+  get card_payments() { return translate("options.paymentCardData"); },
+  get health() { return translate("options.healthInformation"); },
 };
 
 /** A provider's name as the Connectors page says it, or "Something else". */
 function providerLabels<K extends string>(keys: readonly K[]): Record<K, string> {
-  return Object.fromEntries(keys.map((key) => [
-    key, key === "other" ? "Something else" : providerDisplay[key as ConnectorProvider].label,
-  ])) as Record<K, string>;
+  const labels = Object.fromEntries(keys.filter((key) => key !== "other").map((key) => [
+    key, providerDisplay[key as ConnectorProvider].label,
+  ]));
+  return { ...labels, get other() { return translate("options.somethingElse"); } } as Record<K, string>;
 }
 
 export const IDENTITY_PROVIDER_LABELS = providerLabels<Schemas["IdentityProvider"]>(
@@ -85,27 +87,27 @@ export function suggestedFrameworks(answers: Answers): FrameworkSuggestion[] {
   const data = new Set(answers.dataKinds);
   const suggestions: FrameworkSuggestion[] = [];
   if (markets.has("us")) {
-    suggestions.push({ framework: "aicpa-soc2-security", reason: "US customers usually ask for a SOC 2 report." });
+    suggestions.push({ framework: "aicpa-soc2-security", reason: translate("options.soc2Suggestion") });
   }
   if (markets.has("eu") || markets.has("uk") || markets.has("tr") || markets.has("other") || markets.size === 0) {
-    suggestions.push({ framework: "iso-iec-27001", reason: "Customers outside the US usually ask for ISO/IEC 27001." });
+    suggestions.push({ framework: "iso-iec-27001", reason: translate("options.iso27001Suggestion") });
   }
   if (data.has("personal")) {
-    if (markets.has("eu")) suggestions.push({ framework: "eu-gdpr", reason: "You hold personal data of people in the EU." });
-    if (markets.has("uk")) suggestions.push({ framework: "uk-gdpr", reason: "You hold personal data of people in the UK." });
-    if (markets.has("tr")) suggestions.push({ framework: "tr-kvkk", reason: "You hold personal data of people in Türkiye." });
+    if (markets.has("eu")) suggestions.push({ framework: "eu-gdpr", reason: translate("options.euData") });
+    if (markets.has("uk")) suggestions.push({ framework: "uk-gdpr", reason: translate("options.ukData") });
+    if (markets.has("tr")) suggestions.push({ framework: "tr-kvkk", reason: translate("options.trData") });
   }
   if (data.has("card_payments")) {
-    suggestions.push({ framework: "pci-dss", reason: "You store, process or transmit payment card data." });
+    suggestions.push({ framework: "pci-dss", reason: translate("options.pciSuggestion") });
   }
   if (data.has("health") && markets.has("us")) {
-    suggestions.push({ framework: "hipaa-security-rule", reason: "You handle health information in the US." });
+    suggestions.push({ framework: "hipaa-security-rule", reason: translate("options.hipaaSuggestion") });
   }
   if (markets.has("uk")) {
-    suggestions.push({ framework: "uk-cyber-essentials", reason: "UK public sector buyers ask for Cyber Essentials." });
+    suggestions.push({ framework: "uk-cyber-essentials", reason: translate("options.cyberEssentialsSuggestion") });
   }
   if (markets.has("eu") && LARGER.has(answers.headcount)) {
-    suggestions.push({ framework: "eu-nis2", reason: "Companies of more than 50 people in covered EU sectors fall under NIS2." });
+    suggestions.push({ framework: "eu-nis2", reason: translate("options.nis2Suggestion") });
   }
   return suggestions;
 }

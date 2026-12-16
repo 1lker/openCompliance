@@ -1,3 +1,4 @@
+import { translate } from "./labels";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { ApiError, readApiError } from "../shared/apiError";
@@ -69,61 +70,65 @@ export type SaveVendorQuestionnaireDraftInput = Pick<
 >;
 
 export const dataSharedLabels: Record<DataShared, string> = {
-  none: "No company data",
-  internal: "Internal data",
-  personal: "Personal data",
-  special_category: "Special categories of personal data",
+  get none() { return translate("noCompanyData"); },
+  get internal() { return translate("internalData"); },
+  get personal() { return translate("personalData"); },
+  get special_category() { return translate("specialCategoriesOfPersonalData"); },
 };
 
 export const processingRoleLabels: Record<ProcessingRole, string> = {
-  none: "Not a processor",
-  processor: "Processor",
-  subprocessor: "Subprocessor",
+  get none() { return translate("notAProcessor"); },
+  get processor() { return translate("processor"); },
+  get subprocessor() { return translate("subprocessor"); },
 };
 
 export const examinedKindNouns: Record<ExaminedKind, string> = {
-  report: "a report",
-  questionnaire: "a questionnaire",
-  certificate: "a certificate with its document",
+  get report() { return translate("reportNoun"); },
+  get questionnaire() { return translate("questionnaireNoun"); },
+  get certificate() { return translate("certificateNoun"); },
 };
 
 export const statusLabels: Record<VendorStatus, string> = {
-  proposed: "Proposed",
-  approved: "Approved",
-  in_use: "In use",
-  ended: "Ended",
+  get proposed() { return translate("proposed"); },
+  get approved() { return translate("approved"); },
+  get in_use() { return translate("inUse"); },
+  get ended() { return translate("ended"); },
 };
 
-export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };
+export const tierLabels: Record<VendorTier, string> = {
+  get low() { return translate("low"); },
+  get medium() { return translate("medium"); },
+  get high() { return translate("high"); },
+};
 
 /** How often a tier's vendors are reviewed, as the tier drawer and its confirmation say it. */
 export const reviewIntervalLabels: Record<components["schemas"]["ReviewInterval"], string> = {
-  monthly: "Every month",
-  quarterly: "Every quarter",
-  half_yearly: "Every half year",
-  yearly: "Every year",
+  get monthly() { return translate("everyMonth"); },
+  get quarterly() { return translate("everyQuarter"); },
+  get half_yearly() { return translate("everyHalfYear"); },
+  get yearly() { return translate("everyYear"); },
 };
 
 export const decisionLabels: Record<ReviewDecision, string> = {
-  continue: "Continue",
-  continue_with_conditions: "Continue with conditions",
-  end_relationship: "End the relationship",
+  get continue() { return translate("continue"); },
+  get continue_with_conditions() { return translate("continueWithConditions"); },
+  get end_relationship() { return translate("endTheRelationship"); },
 };
 
 export const dispositionLabels: Record<DataDisposition, string> = {
-  returned: "Data returned",
-  deleted: "Data deleted",
+  get returned() { return translate("dataReturned"); },
+  get deleted() { return translate("dataDeleted"); },
 };
 
 export const changeLabels: Record<VendorChange, string> = {
-  created: "Proposed",
-  edited: "Details changed",
-  tiered: "Tier questions answered",
-  approved: "Approved",
-  in_use: "Marked in use",
-  reviewed: "Review recorded",
-  ended: "Ended",
-  reopened: "Reopened",
+  get created() { return translate("proposed"); },
+  get edited() { return translate("detailsChanged"); },
+  get tiered() { return translate("tierQuestionsAnswered"); },
+  get approved() { return translate("approved"); },
+  get in_use() { return translate("markedInUse"); },
+  get reviewed() { return translate("reviewRecorded"); },
+  get ended() { return translate("ended"); },
+  get reopened() { return translate("reopened"); },
 };
 
 async function readJson(response: Response): Promise<unknown> {
@@ -1154,16 +1159,16 @@ export const reviewFieldReasons: readonly string[] = ["review_date_in_future", "
 
 /** Words for the server's refusal reasons that a person can act on. */
 export const reasonMessages: Record<string, string> = {
-  dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference or link, or record why there is none.",
-  revision_changed: "The vendor changed since you opened it. Reload it and try again.",
-  vendor_ended: "This vendor has ended and can no longer change.",
-  vendor_not_ended: "Only an ended vendor can be reopened.",
-  vendor_not_proposed: "This vendor already has an approval decision.",
-  approval_required: "Approve the vendor before marking it in use.",
-  tier_required: "Answer the tier questions before recording a review.",
-  role_not_allowed: "Your role cannot change vendors.",
-  review_date_in_future: "The review date cannot be after today.",
-  review_evidence_required: "The review must examine what this vendor's tier requires.",
+  get dpa_reference_required() { return translate("dpa_reference_required"); },
+  get revision_changed() { return translate("revision_changed"); },
+  get vendor_ended() { return translate("vendor_ended"); },
+  get vendor_not_ended() { return translate("vendor_not_ended"); },
+  get vendor_not_proposed() { return translate("vendor_not_proposed"); },
+  get approval_required() { return translate("approval_required"); },
+  get tier_required() { return translate("tier_required"); },
+  get role_not_allowed() { return translate("role_not_allowed"); },
+  get review_date_in_future() { return translate("review_date_in_future"); },
+  get review_evidence_required() { return translate("review_evidence_required"); },
 };
 
 type TransferPage = components["schemas"]["TransferAssessments"];

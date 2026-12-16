@@ -4,6 +4,7 @@ import type { ElementSize } from "@astryxdesign/core/SizeContext";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateField } from "../ui/DateField";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type { PinChoice } from "./documentPinsTransport";
 import {
@@ -25,7 +26,10 @@ type DocumentPinDrawerProps = {
   error: string;
   onClose: () => void;
   label?: string;
+  /** A reference under the title, such as the period the evidence is for. */
   subtitle?: string;
+  /** One line under the section heading that says what the control keeps. */
+  note?: string;
   submitLabel?: string;
   uploadSubmitLabel?: string;
   initialMode?: DocumentPickerMode;
@@ -55,7 +59,8 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
     error,
     onClose,
     label = t("pinDocument"),
-    subtitle = t("theControlKeepsThisExactVersionEvenAfter"),
+    subtitle,
+    note = t("theControlKeepsThisExactVersionEvenAfter"),
     submitLabel = t("pinDocument"),
     uploadSubmitLabel = submitLabel === t("linkDocument") ? t("uploadAndLink") : t("uploadAndPin"),
     initialMode = "existing",
@@ -125,6 +130,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       disabledReason={submitted && missing && !isSubmitDisabled ? missing : undefined}
       error={error || (upload ? picker.uploadError : null) || undefined}
     >
+      <FormSection title={t("document")} description={note}>
       <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}
         documentProblem={submitted && !picker.documentId ? picker.disabledReason : null}>
         {showDateField && (
@@ -138,6 +144,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
           />
         )}
       </DocumentVersionPickerFields>
+      </FormSection>
     </FormDrawer>
   );
 }

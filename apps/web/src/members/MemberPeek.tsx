@@ -1,8 +1,9 @@
+import { Trans, useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
-import { memberLabel } from "../people/personRecord";
+import { memberLabel } from "./memberText";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -14,7 +15,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
-import { endMembershipLabel, memberState, newLinkLabel, signInLinkSummary } from "./signInLinkText";
+import { endMembershipLabel, memberState, newLinkLabel, signInSummary } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export const MEMBER_PEEK_PREFIX = "member:";
@@ -27,15 +28,6 @@ export function parseMemberPeekParam(value: string | null): string | null {
   if (!value || !value.startsWith(MEMBER_PEEK_PREFIX)) return null;
   const id = value.slice(MEMBER_PEEK_PREFIX.length).trim();
   return id.length > 0 ? id : null;
-}
-
-function signInSummary(member: MemberRow, method: SignInMethod): string {
-  if (member.role === null) return "Not available";
-  if (member.exampleRoster) return "Example roster";
-  if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked";
-  }
-  return signInLinkSummary(member);
 }
 
 export function MemberPeek({
@@ -100,20 +92,21 @@ function MemberPeekBody({
   onNext?: () => void;
   hasNavigation?: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   if (member === null) {
     return (
       <PeekPanel
         isOpen
-        title="Member"
+        title={t("members.member")}
         onClose={onClose}
         focusKey={`member-${peekId}`}
       >
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="Return to the members list or search by name to find this member."
+          hint={t("members.findMember")}
         >
-          Member not on this page
+          {t("members.missingMember")}
         </EmptyState>
       </PeekPanel>
     );
@@ -125,12 +118,12 @@ function MemberPeekBody({
 
   const headerEndContent = canManage ? (
     <MoreMenu
-      label={`More actions for ${name}`}
+      label={t("members.moreActions", { name })}
       alignment="end"
       items={[
-        { label: "Change role", onClick: () => onAction(member, "role", true) },
+        { label: t("members.changeRole"), onClick: () => onAction(member, "role", true) },
         ...(member.role === "operator"
-          ? [{ label: "Change permissions", onClick: () => onAction(member, "presets", true) }]
+          ? [{ label: t("members.changePermissions"), onClick: () => onAction(member, "presets", true) }]
           : []),
         ...(method === "accessCode" || !member.identityLinked
           ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code", true) }]
@@ -148,25 +141,25 @@ function MemberPeekBody({
   const recordLinks: Array<{ label: string; href: string }> = [];
   if (!lacksViewCapability(access, "controls")) {
     recordLinks.push({
-      label: "Owned controls",
+      label: t("members.ownedControls"),
       href: workspaceHref("controls", { owner: member.memberId }),
     });
   }
   if (!lacksViewCapability(access, "vendors")) {
     recordLinks.push({
-      label: "Owned vendors",
+      label: t("members.ownedVendors"),
       href: workspaceHref("vendors", { owner: member.memberId }),
     });
   }
   if (!lacksViewCapability(access, "vulnerabilities")) {
     recordLinks.push({
-      label: "Assigned vulnerabilities",
+      label: t("members.assignedVulnerabilities"),
       href: workspaceHref("vulnerabilities", { ownerMemberId: member.memberId }),
     });
   }
   if (!lacksViewCapability(access, "activity")) {
     recordLinks.push({
-      label: "Activity log",
+      label: t("members.activity"),
       href: workspaceHref("activity", { actor: member.memberId }),
     });
   }
@@ -175,8 +168,8 @@ function MemberPeekBody({
     <PeekPanel
       isOpen
       wholeTimes
-      title={isSelf ? `${name} (You)` : name}
-      subtitle="Workspace member"
+      title={isSelf ? t("members.self", { name }) : name}
+      subtitle={t("members.workspaceMember")}
       headerEndContent={headerEndContent}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -184,65 +177,65 @@ function MemberPeekBody({
       hasNavigation={hasNavigation}
       focusKey={member.memberId}
     >
-      <PeekBlock title="Details">
+      <PeekBlock title={t("members.details")}>
         <Facts placement="peek">
-          <MetadataListItem label="Status">
+          <MetadataListItem label={t("members.status")}>
             <LifecycleText kind="member" state={memberState(member)} />
           </MetadataListItem>
-          <MetadataListItem label="Role">
-            <Text>{member.role ? memberRoles[member.role] : "None"}</Text>
+          <MetadataListItem label={t("members.role")}>
+            <Text>{member.role ? memberRoles[member.role] : t("members.none")}</Text>
           </MetadataListItem>
           {member.role === "operator" && member.presets?.length ? (
-            <MetadataListItem label="Permissions">
+            <MetadataListItem label={t("members.permissions")}>
               <Text>{presetLabels(member.presets, member.customRoleName)}</Text>
             </MetadataListItem>
           ) : null}
           {member.contactEmail && (
-            <MetadataListItem label="Contact email">
+            <MetadataListItem label={t("members.contactEmail")}>
               <Text><bdi>{member.contactEmail}</bdi></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Sign-in">
+          <MetadataListItem label={t("members.signIn")}>
             <Text>{signInSummary(member, method)}</Text>
           </MetadataListItem>
           {member.role !== null && !member.exampleRoster && member.codeExpiresAt && (
-            <MetadataListItem label={member.lastSignedInAt === null ? "Invitation" : "Unused sign-in link"}>
-              <Text hasTabularNumbers>Expires <CheckTimestamp value={member.codeExpiresAt} /></Text>
+            <MetadataListItem label={member.lastSignedInAt === null ? t("members.invitation") : t("members.unusedLink")}>
+              <Text hasTabularNumbers><Trans ns="workspace-admin" i18nKey="members.expires" components={{ date: <CheckTimestamp value={member.codeExpiresAt} /> }} /></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Last sign-in">
+          <MetadataListItem label={t("members.lastSignIn")}>
             {member.lastSignedInAt
               ? <Text hasTabularNumbers><CheckTimestamp value={member.lastSignedInAt} /></Text>
-              : <Text color="secondary">Not yet</Text>}
+              : <Text color="secondary">{t("members.notYet")}</Text>}
           </MetadataListItem>
           {member.deactivatedAt && (
-            <MetadataListItem label="Deactivated">
+            <MetadataListItem label={t("members.deactivated")}>
               <Text hasTabularNumbers><CheckTimestamp value={member.deactivatedAt} /></Text>
             </MetadataListItem>
           )}
           {member.role === null && member.tombstonedAt && (
-            <MetadataListItem label="Retention">
+            <MetadataListItem label={t("members.retention")}>
               <LifecycleText kind="retention" state="tombstoned" date={member.tombstonedAt} />
             </MetadataListItem>
           )}
           {member.role === null && !member.tombstonedAt && member.retentionDueAt && (
-            <MetadataListItem label="Retention due">
+            <MetadataListItem label={t("members.retentionDue")}>
               <Text hasTabularNumbers><DateText value={member.retentionDueAt} /></Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Member ID">
-            <Identifier value={member.memberId} label="member ID" />
+          <MetadataListItem label={t("members.id")}>
+            <Identifier value={member.memberId} label={t("members.idLabel")} />
           </MetadataListItem>
         </Facts>
         {member.exampleRoster && (
           <Text type="supporting" color="secondary">
-            Example roster members belong to this preview workspace and cannot be edited. Switch roles from the account menu.
+            {t("members.exampleHint")}
           </Text>
         )}
       </PeekBlock>
       {recordLinks.length > 0 && (
-        <PeekBlock title="Records and activity">
-          <Rows aria-label="Member records and activity">
+        <PeekBlock title={t("members.records")}>
+          <Rows aria-label={t("members.memberRecords")}>
             {recordLinks.map((item) => (
               <ListRow key={item.label} title={item.label} href={item.href} />
             ))}

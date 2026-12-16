@@ -405,6 +405,8 @@ async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked(
     );
     assert!(!stored(&pool, &workspace, secret).await);
     assert!(stored(&pool, &workspace, &id).await);
+
+    scim::only_administrators_can_map_a_group_and_changes_keep_their_actor().await;
 }
 
 #[tokio::test]
@@ -929,6 +931,8 @@ async fn another_workspace_neither_sees_nor_revokes_a_token_and_each_token_reads
         ["api_token_status_read", "api_token_created"]
     );
     assert!(events.iter().all(|event| event["apiTokenName"] == "Second"));
+
+    scim::directory_access_requires_workspace_scope_and_an_active_admin().await;
 }
 
 #[tokio::test]
@@ -1157,4 +1161,8 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     let response = send(&app, Method::GET, STATUS, token, None).await;
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
     assert_eq!(response.error(), "api_token_invalid");
+
+    scim::manual_roles_and_token_owners_survive_membership_changes().await;
 }
+
+mod scim;

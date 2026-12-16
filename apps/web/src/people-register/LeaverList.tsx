@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -37,26 +39,26 @@ import {
 const FIRST_PAGE = { page: 1, peek: null } as const;
 
 const PERIOD_OPTIONS = [
-  { value: "all", label: "Any time" },
-  { value: "90d", label: "Last 90 days" },
-  { value: "12m", label: "Last 12 months" },
-  { value: "year", label: "This year" },
-  { value: "last_year", label: "Last year" },
+  { value: "all", get label() { return translate("leaverList.anyTime"); } },
+  { value: "90d", get label() { return translate("leaverList.last90Days"); } },
+  { value: "12m", get label() { return translate("leaverList.last12Months"); } },
+  { value: "year", get label() { return translate("leaverList.thisYear"); } },
+  { value: "last_year", get label() { return translate("leaverList.lastYear"); } },
 ];
 
 const stateOptions = (checklist: boolean) => [
-  { value: "all", label: "Every state" },
-  { value: "unresolved", label: checklist ? "Incomplete" : "Not removed yet" },
-  { value: "overdue", label: "Overdue" },
-  { value: "late", label: checklist ? "Late" : "Removed late" },
-  { value: "on_time", label: checklist ? "On time" : "Removed on time" },
+  { value: "all", get label() { return translate("leaverList.everyState"); } },
+  { value: "unresolved", label: checklist ? translate("leaverList.incomplete") : translate("leaverList.notRemovedYet") },
+  { value: "overdue", get label() { return translate("leaverList.overdue"); } },
+  { value: "late", label: checklist ? translate("leaverList.late") : translate("leaverList.removedLate") },
+  { value: "on_time", label: checklist ? translate("leaverList.onTime") : translate("leaverList.removedOnTime") },
 ];
 
 function leaverProgress(record: OffboardingRecord) {
   const due = record.items.filter((item) => item.state === "open" || item.state === "overdue")
     .map((item) => item.deadlineOn).sort()[0];
   return due
-    ? <InlineFacts items={[removalText(record), <Fragment key="due">Due <DateText value={due} /></Fragment>]} />
+    ? <InlineFacts items={[removalText(record), <Fragment key="due">{translate("leaverList.due")} <DateText value={due} /></Fragment>]} />
     : removalText(record);
 }
 
@@ -78,6 +80,7 @@ export default function LeaverList({
   onOpenSetup: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const narrow = useIsNarrow();
   const filters = { period: route.period, state: route.leaverState, page: route.page };
   const query = useQuery(leaversPageQuery(access, filters));
@@ -91,8 +94,8 @@ export default function LeaverList({
   const hasMore = data ? data.page * data.pageSize < data.total : false;
   const countText = data
     ? data.total > records.length
-      ? `${records.length} of ${data.total} leavers`
-      : `${data.total} ${data.total === 1 ? "leaver" : "leavers"}`
+      ? t("leaverList.shown", { total: inlineCount(data.total), shown: inlineCount(records.length) })
+      : t("leaverList.total", { count: data.total, value: inlineCount(data.total) })
     : undefined;
   const showState = (state: LeaverStateFilter) => ({
     href: peopleHref({ tab: "leavers", period: route.period, leaverState: state }),
@@ -106,7 +109,7 @@ export default function LeaverList({
 
   const columns: TableColumn<OffboardingRecord>[] = [{
     key: "leaver",
-    header: "Leaver",
+    header: t("leaverList.leaver"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (record) => (
       <RowSummary
@@ -125,7 +128,7 @@ export default function LeaverList({
         )}
         status={<OffboardingStatus entry={record} />}
         meta={<InlineFacts items={[
-          <Fragment key="left">Left <DateText value={record.leftOn} /></Fragment>,
+          <Fragment key="left">{t("leaverList.left")} <DateText value={record.leftOn} /></Fragment>,
           record.person.email,
           record.person.department,
         ]} />}
@@ -139,21 +142,21 @@ export default function LeaverList({
     <ContentStack>
       {data && data.summary.leavers > 0 && (
         <CountLinks
-          aria-label="Leavers summary"
+          aria-label={t("leaverList.leaversSummary")}
           items={[
-            { id: "overdue", label: <Text color="secondary">Overdue</Text>, count: data.summary.overdue, ...showState("overdue") },
-            { id: "open", label: <Text color="secondary">Not due yet</Text>, count: data.summary.open, ...showState("open") },
-            { id: "late", label: <Text color="secondary">{hasChecklist ? "Late" : "Removed late"}</Text>, count: data.summary.late, ...showState("late") },
-            { id: "on_time", label: <Text color="secondary">{hasChecklist ? "On time" : "Removed on time"}</Text>, count: data.summary.onTime, ...showState("on_time") },
+            { id: "overdue", label: <Text color="secondary">{t("leaverList.overdue")}</Text>, count: data.summary.overdue, ...showState("overdue") },
+            { id: "open", label: <Text color="secondary">{t("leaverList.notDueYet")}</Text>, count: data.summary.open, ...showState("open") },
+            { id: "late", label: <Text color="secondary">{hasChecklist ? t("leaverList.late") : t("leaverList.removedLate")}</Text>, count: data.summary.late, ...showState("late") },
+            { id: "on_time", label: <Text color="secondary">{hasChecklist ? t("leaverList.onTime") : t("leaverList.removedOnTime")}</Text>, count: data.summary.onTime, ...showState("on_time") },
           ]}
         />
       )}
       <FilterBar
-        label="Filter leavers"
+        label={t("leaverList.filterLeavers")}
         count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       >
         <FilterSelector
-          label="Left"
+          label={t("leaverList.left")}
           isLabelHidden
           options={PERIOD_OPTIONS}
           value={route.period}
@@ -161,7 +164,7 @@ export default function LeaverList({
           onChange={(value) => onNavigate({ period: isLeaverPeriod(value) ? value : "all", ...FIRST_PAGE })}
         />
         <FilterSelector
-          label="State"
+          label={t("leaverList.state")}
           isLabelHidden
           options={stateOptions(Boolean(hasChecklist))}
           value={route.leaverState}
@@ -171,41 +174,40 @@ export default function LeaverList({
       </FilterBar>
 
       {query.isError && data && (
-        <PageFailure kind="refresh" title="Could not refresh leavers." loadedAt={query.dataUpdatedAt || undefined}
+        <PageFailure kind="refresh" title={t("leaverList.couldNotRefreshLeavers")} loadedAt={query.dataUpdatedAt || undefined}
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
       )}
       {query.isPending ? (
-        <RegionSkeleton label="Loading leavers" rows={6} />
+        <RegionSkeleton label={t("leaverList.loadingLeavers")} rows={6} />
       ) : query.isError && !data ? (
-        <PageFailure kind="load" title="Could not load leavers." isRetrying={query.isRefetching}
+        <PageFailure kind="load" title={t("leaverList.couldNotLoadLeavers")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
       ) : records.length === 0 ? (
         hasFilters ? (
           <EmptyState
             variant="no-results"
-            action={<Button label="Clear filters" variant="secondary"
+            action={<Button label={t("leaverList.clearFilters")} variant="secondary"
               onClick={() => onNavigate({ period: "all", leaverState: "all", ...FIRST_PAGE })} />}
           >
-            No leavers match the filters.
+            {t("leaverList.noLeaversMatchTheFilters")}
           </EmptyState>
         ) : (
           <EmptyState variant="first-use"
-            action={<Button label={hasChecklist ? "Offboarding settings" : "Systems & deadline"} variant="secondary" onClick={onOpenSetup} />}>
-            When someone leaves the directory, through the HR roster or the workspace, they appear here with each{" "}
-            {hasChecklist ? "access removal and checklist item." : "system their access must be removed from and the proof that it was."}
+            action={<Button label={hasChecklist ? t("leaverList.offboardingSettings") : t("leaverList.systemsDeadline")} variant="secondary" onClick={onOpenSetup} />}>
+            {hasChecklist ? t("leaverList.emptyChecklist") : t("leaverList.emptySystems")}
           </EmptyState>
         )
       ) : (
         <>
           <RegisterTable
             kind="records"
-            aria-label="Leavers"
+            aria-label={t("leaverList.leavers")}
             data={records}
             idKey="id"
             columns={columns}
             isOneColumnList
             pagination={(
-              <RecordPages label="Leaver pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+              <RecordPages label={t("leaverList.leaverPages")} page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
                 pageSize={data?.pageSize} itemCount={records.length}
                 onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
             )}

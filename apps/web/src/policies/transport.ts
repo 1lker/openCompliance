@@ -1,3 +1,4 @@
+import { translate } from "../i18n/policiesRisksChecks";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -85,9 +86,9 @@ export type PolicyWrite = { kind: "create"; draft: PolicyDraft; template?: Templ
   | { kind: "publish"; base: PolicyRevision; effectiveFrom?: string; nextReviewOn?: string | null };
 
 const policiesPath = "/api/program/policies";
-const stateLabels: Record<PolicyState, string> = {
-  draft: "Draft", in_review: "In review", changes_requested: "Changes requested", approved: "Approved",
-  in_force: "In force", superseded: "Superseded", retired: "Retired",
+const policyStates: Record<PolicyState, true> = {
+  draft: true, in_review: true, changes_requested: true, approved: true,
+  in_force: true, superseded: true, retired: true,
 };
 const illegalContent = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/u;
 
@@ -130,7 +131,7 @@ function optionalRevision(value: unknown): value is number | null {
 }
 
 function knownState(value: unknown): value is PolicyState {
-  return typeof value === "string" && Object.hasOwn(stateLabels, value);
+  return typeof value === "string" && Object.hasOwn(policyStates, value);
 }
 
 function positiveVersion(value: unknown): value is number {
@@ -427,7 +428,7 @@ export async function readPolicy(access: WorkspaceAccess, id: string, signal: Ab
     && (!sameRevision(lastPublishedRevision, currentRevision) || !sameReview(lastPublishedRevision, currentRevision)
       || !samePublication(lastPublishedRevision, currentRevision))) throw new ControlScopeError();
   if (verifiedPublication && !retainsPublication(verifiedPublication, lastPublishedRevision)) {
-    throw new Error("The latest publication could not be confirmed");
+    throw new Error(translate("policies.theLatestPublicationCouldNotBeConfirmed"));
   }
   if (receipt) {
     const publication = knownPublication(receipt);
@@ -436,7 +437,7 @@ export async function readPolicy(access: WorkspaceAccess, id: string, signal: Ab
       || (currentRevision.revision === receipt.revision && (!sameRevision(receipt, currentRevision)
         || (receipt.review && !sameReview(receipt, currentRevision)) || (receipt.publication && !samePublication(receipt, currentRevision))))
       || (publication && !retainsPublication(publication, lastPublishedRevision))) {
-      throw new Error("The saved revision could not be confirmed");
+      throw new Error(translate("policies.theSavedRevisionCouldNotBeConfirmed"));
     }
   }
   return { access, policy, currentRevision, lastPublishedRevision, inForceRevision };

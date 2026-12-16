@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -17,7 +19,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import {
   isPolicyAccessDeniedError,
@@ -74,6 +76,7 @@ export default function PolicyInspectDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [load, setLoad] = useState<LoadState>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
   const accessRef = useRef(access);
@@ -147,7 +150,7 @@ export default function PolicyInspectDrawer({
         setLoad({
           status: "error",
           key: requestKey,
-          message: "Could not load this pinned policy version.",
+          message: translate("couldNotLoadThisPinnedPolicyVersion"),
         });
       },
     );
@@ -156,9 +159,9 @@ export default function PolicyInspectDrawer({
   }, [attempt, engagementId, isOpen, policyId, requestKey, targetRevision]);
 
   const policy = load.status === "ready" && load.key === requestKey ? load.policy : undefined;
-  const title = policy?.title ?? summary?.title ?? "Pinned policy version";
+  const title = policy?.title ?? summary?.title ?? auditT("pinnedPolicyVersion");
   const revision = policy?.revision ?? target?.revision ?? summary?.revision;
-  const subtitle = revision !== undefined ? `Version ${revision} · Pinned policy` : "Pinned policy";
+  const subtitle = revision !== undefined ? auditT("versionRevisionPinnedPolicy", { revision: inlineCount(revision) }) : auditT("pinnedPolicy");
   const feedbackTarget: PolicyFeedbackTarget | undefined = policy
     ? { kind: "policy_version", policyId: policy.policyId, revision: policy.revision }
     : undefined;
@@ -166,12 +169,12 @@ export default function PolicyInspectDrawer({
   const footer = canReview && feedbackTarget ? (
     <>
       <Button
-        label="Open follow-up"
+        label={auditT("openFollowUp")}
         variant="secondary"
         onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
       />
       <Button
-        label="Record disposition"
+        label={auditT("recordDisposition")}
         variant="primary"
         onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
       />
@@ -188,15 +191,15 @@ export default function PolicyInspectDrawer({
       footer={footer}
     >
       {(!requestKey || load.status === "idle" || (load.status === "loading" && load.key === requestKey)) && (
-        <PeekSkeleton label="Loading pinned policy version" />
+        <PeekSkeleton label={auditT("loadingPinnedPolicyVersion")} />
       )}
 
       {load.status === "denied" && load.key === requestKey && (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Policy revision not selected"
-          description="This policy revision is not included in this engagement, so its text and approval record are not available."
+          title={auditT("policyRevisionNotSelected")}
+          description={auditT("thisPolicyRevisionIsNotIncludedInThisEngagement")}
         />
       )}
 
@@ -204,8 +207,8 @@ export default function PolicyInspectDrawer({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Policy revision unavailable"
-          description="This pinned policy revision could not be found in your current scope."
+          title={auditT("policyRevisionUnavailable")}
+          description={auditT("thisPinnedPolicyRevisionCouldNotBeFoundIn")}
         />
       )}
 
@@ -219,19 +222,19 @@ export default function PolicyInspectDrawer({
 
       {policy && (
         <>
-          <PeekBlock title="Version details">
-            <Facts placement="stack" aria-label="Pinned policy details">
-              <MetadataListItem label="In force">
+          <PeekBlock title={auditT("versionDetails")}>
+            <Facts placement="stack" aria-label={auditT("pinnedPolicyDetails")}>
+              <MetadataListItem label={auditT("inForce")}>
                 <Text hasTabularNumbers>
                   <DateText value={policy.effectiveFrom} />
                   {" – "}
-                  {policy.supersededOn ? <DateText value={policy.supersededOn} /> : "Current"}
+                  {policy.supersededOn ? <DateText value={policy.supersededOn} /> : auditT("current")}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Revision fingerprint">
-                <Identifier value={policy.revisionDigest} label="policy revision fingerprint" />
+              <MetadataListItem label={auditT("revisionFingerprint")}>
+                <Identifier value={policy.revisionDigest} label={auditT("policyRevisionFingerprint")} />
               </MetadataListItem>
-              <MetadataListItem label="Approved by">
+              <MetadataListItem label={auditT("approvedBy")}>
                 <TightStack>
                   <Person
                     person={policy.approval.reviewedBy}
@@ -242,24 +245,20 @@ export default function PolicyInspectDrawer({
                     <WrittenText color="secondary">{policy.approval.reason}</WrittenText>
                   )}
                   {policy.approval.singleOperator && (
-                    <Text color="secondary">
-                      Single-operator approval (author approved their own revision)
-                    </Text>
+                    <Text color="secondary">{auditT("singleOperatorApprovalAuthorApprovedTheirOwnRevision")}</Text>
                   )}
                   {!policy.approval.approvalRecorded && (
-                    <Text color="secondary">
-                      Published before approval records were captured
-                    </Text>
+                    <Text color="secondary">{auditT("publishedBeforeApprovalRecordsWereCaptured")}</Text>
                   )}
                 </TightStack>
               </MetadataListItem>
-              <MetadataListItem label="Selection">
-                <Text>{policy.frozen ? "Frozen at selection" : "Pinned to engagement window"}</Text>
+              <MetadataListItem label={auditT("selection")}>
+                <Text>{policy.frozen ? auditT("frozenAtSelection") : auditT("pinnedToEngagementWindow")}</Text>
               </MetadataListItem>
             </Facts>
           </PeekBlock>
 
-          <PeekBlock title="Reviewer feedback">
+          <PeekBlock title={auditT("reviewerFeedback")}>
             <TightStack>
               {disposition ? (
                 <>
@@ -267,8 +266,7 @@ export default function PolicyInspectDrawer({
                     disposition={disposition.disposition}
                     reviewer={disposition.reviewerName}
                   />
-                  <Text type="supporting" color="secondary">
-                    Recorded <DateText value={disposition.recordedAt} withTime />
+                  <Text type="supporting" color="secondary">{auditT("recorded")} <DateText value={disposition.recordedAt} withTime />
                   </Text>
                   {disposition.rationale && (
                     <WrittenText color="secondary">{disposition.rationale}</WrittenText>
@@ -280,17 +278,17 @@ export default function PolicyInspectDrawer({
             </TightStack>
 
             {followUps.length > 0 && (
-              <Rows kind="log" aria-label="Policy follow-ups">
+              <Rows kind="log" aria-label={auditT("policyFollowUps")}>
                 {followUps.map((item) => {
                   const replies = item.replyCount > 0
-                    ? (item.replyCount === 1 ? "1 reply" : `${item.replyCount} replies`)
+                    ? (translate("counts.reply", { count: item.replyCount, value: inlineCount(item.replyCount) }))
                     : undefined;
                   const metaTitle = [item.authorName, formatDateTime(item.recordedAt), replies].filter(Boolean).join(" · ");
                   return (
                     <ListRow
                       key={item.id}
                       title={(
-                        <LifecycleText
+                        <AuditLifecycleText
                           kind="follow_up"
                           state={item.resolved ? "resolved" : "open"}
                         />
@@ -307,7 +305,7 @@ export default function PolicyInspectDrawer({
                       metaTitle={metaTitle}
                       body={item.prompt ? <WrittenText>{item.prompt}</WrittenText> : undefined}
                       onActivate={() => onViewFollowUpThread(item.id)}
-                      activateHint={canRespond && !item.resolved ? "Respond" : "Open thread"}
+                      activateHint={canRespond && !item.resolved ? auditT("respond") : auditT("openThread")}
                     />
                   );
                 })}
@@ -315,7 +313,7 @@ export default function PolicyInspectDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title="Approved policy text">
+          <PeekBlock title={auditT("approvedPolicyText")}>
             <WrittenText>{policy.content}</WrittenText>
           </PeekBlock>
         </>

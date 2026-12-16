@@ -7,6 +7,7 @@ import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
+import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import type { PersonRecord } from "../ui/Person";
 import { meets } from "../workspace-session/capabilities";
 import {
@@ -208,6 +209,7 @@ function decodePerson(value: unknown, fallbackId?: string | null): PersonRecord 
     if (checked === undefined) throw new Error("Mismatched person reference");
     return checked;
   }
+  if (value.id === TRUST_CENTER_ACTOR) return trustCenterActor();
   return value.active === undefined
     ? { id: value.id, displayName: value.displayName }
     : { id: value.id, displayName: value.displayName, active: Boolean(value.active) };

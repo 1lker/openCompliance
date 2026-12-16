@@ -1,0 +1,82 @@
+{
+  "loading": "SCIM kullanıcı yönetimi yükleniyor",
+  "scope": "Kullanıcıları ve grup üyeliklerini SCIM 2.0 ile yönetin.",
+  "scim_sync": "SCIM dizini değişti",
+  "scim_contact_changed": "SCIM iletişim e-postası değişti",
+  "scim_mapping_changed": "SCIM grup eşlemesi değişti",
+  "events": {
+    "User created": "Kullanıcı oluşturuldu",
+    "User updated": "Kullanıcı güncellendi",
+    "User deleted": "Kullanıcı silindi",
+    "User deactivated": "Kullanıcı devre dışı bırakıldı",
+    "User reactivated": "Kullanıcı yeniden etkinleştirildi",
+    "Group created": "Grup oluşturuldu",
+    "Group updated": "Grup güncellendi",
+    "Group deleted": "Grup silindi",
+    "Group mapping changed": "Grup eşlemesi değişti",
+    "Contact email changed": "İletişim e-postası değişti",
+    "Member access changed": "Üye erişimi değişti"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Uyum yöneticisi",
+      "description": "Çerçeveleri, kontrolleri, politikaları, tedarikçileri, denetimleri ve onayları yönetir."
+    },
+    "control_owner": {
+      "label": "Kontrol sorumlusu",
+      "description": "Sorumlu olduğu kontrolleri yönetir ve diğerlerini görüntüler."
+    },
+    "contributor": {
+      "label": "Katkıda bulunan",
+      "description": "Yalnızca kendisine atanan kanıt taleplerine ve görevlere erişir."
+    },
+    "approver": {
+      "label": "Onaylayan",
+      "description": "Politikaları, tedarikçileri, kontrol istisnalarını ve risk kabullerini onaylar."
+    }
+  },
+  "groupAccess": "Grup erişimi",
+  "save": "Eşlemeyi kaydet",
+  "mapError": "Erişim güncellenemedi. Grup listesini yenileyip tekrar deneyin.",
+  "permissions": "Çalışma alanı izinleri",
+  "none": "Ek erişim yok",
+  "noneHint": "Bu grup hiçbir izin vermez.",
+  "applies": "Grubun mevcut ve gelecekteki üyeleri için geçerlidir. Erişimi değişen üyelerin oturumları kapatılır.",
+  "participant": "Katılımcı",
+  "byYou": "Siz değiştirdiniz",
+  "saveError": "Değişiklik kaydedilemedi. Tekrar denemeden önce anahtar listesini yenileyin.",
+  "loadError": "Kullanıcı yönetimi yüklenemedi",
+  "nameRequired": "Anahtar adını girin.",
+  "dateRequired": "İzin verilen aralıkta bir son kullanma tarihi seçin.",
+  "createTitle": "SCIM anahtarı oluştur",
+  "create": "Anahtar oluştur",
+  "name": "Anahtar adı",
+  "provider": "Kimlik sağlayıcı",
+  "expiry": "Son kullanma tarihi",
+  "tokenHint": "Bu anahtarla kullanıcı oluşturabilir, kullanıcıları devre dışı bırakabilir ve grup üyeliklerini eşitleyebilirsiniz. Yalnızca çalışma alanı yöneticileri grupları izinlerle eşleyebilir.",
+  "revokeHint": "Bu anahtarla eşitleme hemen durur. Mevcut kullanıcıların erişimi korunur.",
+  "revokeToken": "Anahtarı iptal et",
+  "url": "SCIM 2.0 temel URL’si",
+  "copy": "Temel URL’yi kopyala",
+  "copied": "Temel URL kopyalandı",
+  "copyFailed": "URL’yi seçip elle kopyalayın.",
+  "tokens": "Bearer anahtarları",
+  "unused": "Henüz kullanılmadı",
+  "revoke": "İptal et",
+  "emptyTokens": "Kimlik sağlayıcınızı bağlamak için bir anahtar oluşturun.",
+  "groupHint": "Yeni kullanıcılar Katılımcı rolüyle başlar. Eşlenen gruplar ek izinler verir. Elle atanan roller önceliklidir.",
+  "edit": "Eşlemeyi düzenle",
+  "map": "Grubu eşle",
+  "emptyGroups": "Erişim vermek için kimlik sağlayıcınızdaki grupları eşitleyin.",
+  "recent": "Son değişiklikler",
+  "refresh": "Yenile",
+  "activity": "Kullanıcı yönetimi etkinliği",
+  "emptyEvents": "Henüz değişiklik yok.",
+  "cancel": "Vazgeç",
+  "token": "Anahtar <name/>",
+  "by": "Değiştiren <actor/>",
+  "expires": "Bitiş",
+  "lastUsed": "Son kullanım",
+  "revokeTitle": "{{name}} anahtarı iptal edilsin mi?",
+  "actions": "{{name}} için işlemler"
+}

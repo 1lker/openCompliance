@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -22,6 +23,7 @@ export default function ManagerDialog({ access, person, onClose, onScopeError }:
   onClose: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const [manager, select] = useState<Manager | null>(person.manager ?? null);
   const client = useQueryClient();
   const toast = useActionToast();
@@ -29,32 +31,32 @@ export default function ManagerDialog({ access, person, onClose, onScopeError }:
     mutationFn: () => setManager(access, person.id, manager?.id ?? null, withRequestTimeout(new AbortController().signal)),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: peopleKeys.all(access) });
-      toast.done(manager ? "Manager updated." : "Manager removed.");
+      toast.done(manager ? t("managerDialog.managerUpdated") : t("managerDialog.managerRemoved"));
       onClose();
     },
     onError: (error) => { if (isAuthError(error)) onScopeError(error); },
   });
   const error = save.error;
   return (
-    <FormDialog title="Change manager" subtitle={personName(person)} onClose={onClose}
-      onSubmit={() => save.mutate()} submitLabel="Save" isSubmitting={save.isPending}
+    <FormDialog title={t("managerDialog.changeManager")} subtitle={personName(person)} onClose={onClose}
+      onSubmit={() => save.mutate()} submitLabel={t("managerDialog.save")} isSubmitting={save.isPending}
       isSubmitDisabled={manager?.id === person.manager?.id}
-      error={isNotFoundError(error) ? "The person or manager is no longer available. Refresh the register."
-        : error instanceof ApiError && error.status === 400 ? "Choose someone outside this person’s reporting chain."
-          : error ? "Could not save the manager. Try again." : undefined}>
-      <SearchPicker<Manager> access={access} label="Manager" isOptional isDisabled={save.isPending}
+      error={isNotFoundError(error) ? t("managerDialog.managerUnavailable")
+        : error instanceof ApiError && error.status === 400 ? t("managerDialog.managerCycle")
+          : error ? t("managerDialog.couldNotSaveTheManagerTryAgain") : undefined}>
+      <SearchPicker<Manager> access={access} label={t("managerDialog.manager")} isOptional isDisabled={save.isPending}
         value={manager ? option(manager) : null} toItem={option}
         onChange={(next) => { save.reset(); select(next); }}
         onAccessError={onScopeError}
-        unavailableReason={(id) => id === person.id ? "A person cannot manage themselves." : undefined}
+        unavailableReason={(id) => id === person.id ? t("managerDialog.aPersonCannotManageThemselves") : undefined}
         search={async (scope, q, signal) => {
           const result = await listPeople(scope, { q, page: 1, status: "active", overdue: false, group: null }, signal);
           return { items: result.people, hasMore: result.total > result.people.length };
         }}
         words={{
-          placeholder: "Search by name or email", emptyList: "No active people", noMatch: "No matching people",
-          moreMatch: "Narrow your search to see more people.", moreOnOpen: "Search to find more people.",
-          loadFailed: "Could not load people.",
+          placeholder: t("managerDialog.searchByNameOrEmail"), emptyList: t("managerDialog.noActivePeople"), noMatch: t("managerDialog.noMatchingPeople"),
+          moreMatch: t("managerDialog.narrowYourSearchToSeeMorePeople"), moreOnOpen: t("managerDialog.searchToFindMorePeople"),
+          loadFailed: t("managerDialog.couldNotLoadPeople"),
         }} />
     </FormDialog>
   );

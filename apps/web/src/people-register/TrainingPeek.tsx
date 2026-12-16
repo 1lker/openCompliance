@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -21,7 +23,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { personFact } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "./PeopleStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { MaterialLink, materialLabels, renewalText } from "./MyTrainingPeek";
 import { refreshTraining, rememberTraining, trainingQuery } from "./queries";
@@ -50,14 +52,14 @@ function personFacts(person: TrainingPersonStatus) {
   const { completion } = person;
   if (person.state === "complete" && completion) {
     return [
-      <Fragment key="done">Completed <DateText value={completion.completedOn} /></Fragment>,
-      completion.selfAttested ? "Marked by them" : `Recorded by ${personFact(completion.recordedBy)}`,
-      completion.reference ? `Ref. ${completion.reference}` : null,
+      <Fragment key="done">{translate("trainingPeek.completed")} <DateText value={completion.completedOn} /></Fragment>,
+      completion.selfAttested ? translate("trainingPeek.markedByThem") : translate("trainingPeek.recordedBy", { person: personFact(completion.recordedBy) }),
+      completion.reference ? translate("trainingPeek.referenceNumber", { reference: completion.reference }) : null,
     ];
   }
-  if (person.state === "excluded") return ["Excluded from the directory's counts"];
-  return [person.dueOn ? <Fragment key="due">Due <DateText value={person.dueOn} /></Fragment> : null,
-    <Fragment key="assigned">Assigned <DateText value={person.assignedOn} /></Fragment>];
+  if (person.state === "excluded") return [translate("trainingPeek.excludedFromTheDirectorySCounts")];
+  return [person.dueOn ? <Fragment key="due">{translate("trainingPeek.due")} <DateText value={person.dueOn} /></Fragment> : null,
+    <Fragment key="assigned">{translate("trainingPeek.assigned")} <DateText value={person.assignedOn} /></Fragment>];
 }
 
 /**
@@ -84,6 +86,7 @@ export default function TrainingPeek({
   onArchived: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const query = useQuery({ ...trainingQuery(access, trainingId), retry: false });
@@ -100,8 +103,8 @@ export default function TrainingPeek({
     }
     const code = apiErrorCode(failure);
     setError(code === "training_completion_date_invalid"
-      ? "Enter a day from 2000 up to today."
-      : isNotFoundError(failure) ? "This person is no longer assigned the training. Refresh and try again." : fallback);
+      ? t("trainingPeek.invalidDate")
+      : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fallback);
   };
   const close = () => { setOpened(null); setError(""); };
 
@@ -113,30 +116,30 @@ export default function TrainingPeek({
     ),
     onSuccess: (_, { person }) => {
       refreshTraining(queryClient, access, trainingId);
-      toast.done(`Completion recorded for ${person.displayName}.`);
+      toast.done(t("trainingPeek.recorded", { person: person.displayName }));
       close();
     },
-    onError: (failure) => fail(failure, "Could not record the completion. Try again."),
+    onError: (failure) => fail(failure, t("trainingPeek.couldNotRecordTheCompletionTryAgain")),
   });
   const withdraw = useMutation({
     mutationFn: ({ completionId, signal }: { completionId: string; signal: AbortSignal }) =>
       withdrawTrainingCompletion(access, trainingId, completionId, withRequestTimeout(signal)),
     onSuccess: () => {
       refreshTraining(queryClient, access, trainingId);
-      toast.done("Completion withdrawn.");
+      toast.done(t("trainingPeek.completionWithdrawn"));
       close();
     },
-    onError: (failure) => fail(failure, "Could not withdraw the completion. Try again."),
+    onError: (failure) => fail(failure, t("trainingPeek.couldNotWithdrawTheCompletionTryAgain")),
   });
   const archive = useMutation({
     mutationFn: (signal: AbortSignal) => archiveTraining(access, trainingId, withRequestTimeout(signal)),
     onSuccess: () => {
       refreshTraining(queryClient, access, trainingId);
-      toast.done("Training archived.");
+      toast.done(t("trainingPeek.trainingArchived"));
       close();
       onArchived();
     },
-    onError: (failure) => fail(failure, "Could not archive the training. Try again."),
+    onError: (failure) => fail(failure, t("trainingPeek.couldNotArchiveTheTrainingTryAgain")),
   });
 
   const unavailable = query.isError && (isNotFoundError(query.error) || query.error instanceof ControlScopeError);
@@ -146,8 +149,8 @@ export default function TrainingPeek({
   return (
     <>
       <PeekPanel
-        title={training?.title ?? "Training"}
-        subtitle={training ? `${materialLabels[training.materialKind]} · ${progressText(training)}` : undefined}
+        title={training?.title ?? t("trainingPeek.training")}
+        subtitle={training ? t("trainingPeek.materialProgress", { material: materialLabels[training.materialKind], progress: progressText(training) }) : undefined}
         isOpen={opened === null || opened.kind === "archive"}
         wholeTimes
         onClose={onClose}
@@ -157,60 +160,60 @@ export default function TrainingPeek({
         focusKey={trainingId}
         footer={training ? (
           <>
-            <Button label="Archive" variant="ghost" onClick={() => { setError(""); setOpened({ kind: "archive" }); }} />
-            <Button label="Edit training" variant="secondary" onClick={() => setOpened({ kind: "edit" })} />
+            <Button label={t("trainingPeek.archive")} variant="ghost" onClick={() => { setError(""); setOpened({ kind: "archive" }); }} />
+            <Button label={t("trainingPeek.editTraining")} variant="secondary" onClick={() => setOpened({ kind: "edit" })} />
           </>
         ) : undefined}
       >
         {query.isPending ? (
-          <PeekSkeleton label="Loading training" />
+          <PeekSkeleton label={t("trainingPeek.loadingTraining")} />
         ) : unavailable ? (
-          <PageFailure kind="denied" title="This training is no longer available." description="It may have been archived." />
+          <PageFailure kind="denied" title={t("trainingPeek.thisTrainingIsNoLongerAvailable")} description={t("trainingPeek.itMayHaveBeenArchived")} />
         ) : !detail || !training ? (
-          <PageFailure kind="load" title="Could not load the training." isRetrying={query.isRefetching}
+          <PageFailure kind="load" title={t("trainingPeek.couldNotLoadTheTraining")} isRetrying={query.isRefetching}
             onRetry={() => void query.refetch()} />
         ) : (
           <>
             <ContentStack>
               <Facts placement="peek">
-                <MetadataListItem label="Material">
+                <MetadataListItem label={t("trainingPeek.material")}>
                   <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
                     fileHref={trainingMaterialHref(training.id)} />
                 </MetadataListItem>
-                <MetadataListItem label="Assigned to">
+                <MetadataListItem label={t("trainingPeek.assignedTo")}>
                   <Text>{audienceText(training)}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Due">
-                  <Text>{training.dueDays === 1 ? "1 day" : `${training.dueDays} days`} after it is assigned</Text>
+                <MetadataListItem label={t("trainingPeek.due")}>
+                  <Text>{t("trainingPeek.assignmentDays", { count: training.dueDays, value: inlineCount(training.dueDays) })}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Repeats">
+                <MetadataListItem label={t("trainingPeek.repeats")}>
                   <Text>{renewalText(training.renewalMonths)}</Text>
                 </MetadataListItem>
               </Facts>
             </ContentStack>
             {training.description && (
-              <PeekBlock title="Instructions">
+              <PeekBlock title={t("trainingPeek.instructions")}>
                 <WrittenText>{training.description}</WrittenText>
               </PeekBlock>
             )}
-            <PeekBlock title={`People (${detail.people.length})`}>
+            <PeekBlock title={t("trainingPeek.peopleCount", { value: inlineCount(detail.people.length) })}>
               {detail.people.length === 0 ? (
-                <Text color="secondary">Nobody is assigned yet. Edit the training to choose who takes it.</Text>
+                <Text color="secondary">{t("trainingPeek.noAssignments")}</Text>
               ) : (
-                <Rows aria-label="Assigned people">
+                <Rows aria-label={t("trainingPeek.assignedPeople")}>
                   {detail.people.map((person) => (
                     <RowSummary
                       key={person.personId}
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
-                      status={<LifecycleText kind="training" state={person.state} />}
+                      status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu
                           alignment="end"
-                          label={`Actions for ${person.displayName}`}
+                          label={t("trainingPeek.actions", { name: person.displayName })}
                           items={person.state === "complete" && person.completion
-                            ? [{ label: "Withdraw completion", onClick: () => { setError(""); setOpened({ kind: "withdraw", person }); } }]
-                            : [{ label: "Record completion", onClick: () => {
+                            ? [{ label: t("trainingPeek.withdrawCompletion"), onClick: () => { setError(""); setOpened({ kind: "withdraw", person }); } }]
+                            : [{ label: t("trainingPeek.recordCompletion"), onClick: () => {
                               setError("");
                               setCompletedOn(todayUtc());
                               setReference("");
@@ -231,22 +234,22 @@ export default function TrainingPeek({
       <OverlayPresence value={opened?.kind === "record" ? opened.person : null}>
         {(person) => (
           <FormDialog
-            title="Record completion"
-            subtitle={`${person.displayName} · ${training?.title ?? ""}`}
+            title={t("trainingPeek.recordCompletion")}
+            subtitle={t("trainingPeek.completionTitle", { person: person.displayName, title: training?.title ?? "" })}
             onClose={close}
             onSubmit={() => record.mutate({ person, signal: new AbortController().signal })}
-            submitLabel="Record completion"
+            submitLabel={t("trainingPeek.recordCompletion")}
             isSubmitting={record.isPending}
-            disabledReason={!completedOn ? "Enter the day it was completed."
+            disabledReason={!completedOn ? t("trainingPeek.enterTheDayItWasCompleted")
               : reference.trim().length > TRAINING_REFERENCE_MAX
-                ? `Keep the reference to ${TRAINING_REFERENCE_MAX} characters.` : undefined}
+                ? t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) }) : undefined}
             error={error || undefined}
           >
-            <DateField label="Completed on" value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
+            <DateField label={t("trainingPeek.completedOn")} value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
             <TextInput
-              label="Reference"
+              label={t("trainingPeek.reference")}
               isOptional
-              description="A certificate number or where the proof is kept."
+              description={t("trainingPeek.referenceHint")}
               value={reference}
               onChange={setReference}
               isDisabled={record.isPending}
@@ -258,9 +261,9 @@ export default function TrainingPeek({
       <OverlayPresence value={opened?.kind === "withdraw" ? opened.person : null}>
         {(person) => (
           <ConfirmDialog
-            title="Withdraw completion?"
-            description={`${person.displayName}'s completion stays on record but no longer counts. The training is due again.`}
-            actionLabel="Withdraw completion"
+            title={t("trainingPeek.withdrawQuestion")}
+            description={t("trainingPeek.withdrawDescription", { person: person.displayName })}
+            actionLabel={t("trainingPeek.withdrawCompletion")}
             actionVariant="destructive"
             isBusy={withdraw.isPending}
             error={error || undefined}
@@ -273,9 +276,9 @@ export default function TrainingPeek({
 
       <OverlayPresence value={opened?.kind === "archive" ? true : null}>
         <ConfirmDialog
-          title="Archive training?"
-          description="Nobody is asked to take it any more and it leaves My work. Completions already recorded are kept."
-          actionLabel="Archive training"
+          title={t("trainingPeek.archiveQuestion")}
+          description={t("trainingPeek.archiveHint")}
+          actionLabel={t("trainingPeek.archiveTraining")}
           actionVariant="destructive"
           isBusy={archive.isPending}
           error={error || undefined}

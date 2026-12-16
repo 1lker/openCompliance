@@ -1,0 +1,82 @@
+{
+  "loading": "Loading SCIM provisioning",
+  "scope": "Manage provisioned users and group memberships through SCIM 2.0.",
+  "scim_sync": "SCIM directory change",
+  "scim_contact_changed": "SCIM contact email changed",
+  "scim_mapping_changed": "SCIM group mapping changed",
+  "events": {
+    "User created": "User created",
+    "User updated": "User updated",
+    "User deleted": "User deleted",
+    "User deactivated": "User deactivated",
+    "User reactivated": "User reactivated",
+    "Group created": "Group created",
+    "Group updated": "Group updated",
+    "Group deleted": "Group deleted",
+    "Group mapping changed": "Group mapping changed",
+    "Contact email changed": "Contact email changed",
+    "Member access changed": "Member access changed"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Compliance manager",
+      "description": "Frameworks, controls, policies, vendors, audits and approvals."
+    },
+    "control_owner": {
+      "label": "Control owner",
+      "description": "Works on the controls they own and reads the others."
+    },
+    "contributor": {
+      "label": "Contributor",
+      "description": "Only the evidence requests and tasks assigned to them."
+    },
+    "approver": {
+      "label": "Approver",
+      "description": "Approves policies, vendors, check exceptions and risk acceptances."
+    }
+  },
+  "groupAccess": "Group access",
+  "save": "Save mapping",
+  "mapError": "Could not update access. Refresh the group list and try again.",
+  "permissions": "Workspace permissions",
+  "none": "No additional access",
+  "noneHint": "This group grants no permissions.",
+  "applies": "Applies to current and future members of this group. A change in access signs affected members out.",
+  "participant": "Participant",
+  "byYou": "Changed by you",
+  "saveError": "Could not save the change. Refresh the token list before trying again.",
+  "loadError": "Could not load provisioning",
+  "nameRequired": "Enter a token name.",
+  "dateRequired": "Choose an expiry date within the allowed range.",
+  "createTitle": "Create SCIM token",
+  "create": "Create token",
+  "name": "Token name",
+  "provider": "Identity provider",
+  "expiry": "Expires on",
+  "tokenHint": "This token can provision users, deactivate them and sync group memberships. Only workspace administrators can map groups to permissions.",
+  "revokeHint": "Provisioning with this token stops immediately. Existing users keep their access.",
+  "revokeToken": "Revoke token",
+  "url": "SCIM 2.0 base URL",
+  "copy": "Copy base URL",
+  "copied": "Base URL copied",
+  "copyFailed": "Select the URL and copy it manually.",
+  "tokens": "Bearer tokens",
+  "unused": "Not used yet",
+  "revoke": "Revoke",
+  "emptyTokens": "Create a token to connect your identity provider.",
+  "groupHint": "New users start as Participants. Mapped groups add permissions. Roles assigned manually take precedence.",
+  "edit": "Edit mapping",
+  "map": "Map group",
+  "emptyGroups": "Sync groups from your identity provider to assign access.",
+  "recent": "Recent changes",
+  "refresh": "Refresh",
+  "activity": "Provisioning activity",
+  "emptyEvents": "No provisioning changes yet.",
+  "cancel": "Cancel",
+  "token": "Token <name/>",
+  "by": "Changed by <actor/>",
+  "expires": "Expires",
+  "lastUsed": "Last used",
+  "revokeTitle": "Revoke {{name}}?",
+  "actions": "Actions for {{name}}"
+}

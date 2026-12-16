@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -8,6 +10,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WrittenText } from "../ui/WrittenText";
 import { exceptionReasons, normalizeReason, type CheckException, type Decision, type ExceptionDraft } from "./transport";
@@ -27,6 +30,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
   save: (draft: ExceptionDraft) => void;
   cancel: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [decision, setDecision] = useState<Decision>();
   const [reason, setReason] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);
@@ -46,8 +50,8 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
   function submit() {
     if (busy) return;
     const rationale = normalizeReason(reason);
-    if (!rationale) { setProblem({ field: "rationale", message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.` }); return; }
-    if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
+    if (!rationale) { setProblem({ field: "rationale", message: t("exceptions.invalidRationale", { limit: formatNumber(TEXT_MAX) }) }); return; }
+    if (!decision) { setProblem({ field: "decision", message: t("exceptions.chooseDecision") }); return; }
     const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
     if (notIndependent && !alone) {
       setProblem({ field: decision === "approved" ? "approver" : "decision", message: notIndependentText(notIndependent, decision, proposal.compensatingControl) });
@@ -63,44 +67,48 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
   }
 
   return (
-    <FormDrawer title="Record exception decision" subtitle={checkTitle}
-      submitLabel="Save exception decision" isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
+    <FormDrawer title={t("exceptions.recordDecision")} subtitle={checkTitle}
+      submitLabel={t("exceptions.saveDecision")} isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
+      <FormSection title={t("exceptions.proposal")}>
       <Facts placement="peek">
-        <MetadataListItem label="Proposed by">
+        <MetadataListItem label={t("exceptions.proposedBy")}>
           <MemberPerson person={proposal.proposedBy} inline />
         </MetadataListItem>
-        <MetadataListItem label="Requested until">
+        <MetadataListItem label={t("exceptions.requestedUntil")}>
           <DateText value={proposal.expiresAt} withTime />
         </MetadataListItem>
         {proposal.reasonCode && (
-          <MetadataListItem label="Reason">
+          <MetadataListItem label={t("exceptions.reason")}>
             <Text>{exceptionReasons[proposal.reasonCode].shortLabel}</Text>
           </MetadataListItem>
         )}
       </Facts>
       <TightStack>
-        <Text type="label">Proposal rationale</Text>
+        <Text type="label">{t("exceptions.proposalRationale")}</Text>
         <WrittenText as="p" color="secondary">{proposal.reason}</WrittenText>
       </TightStack>
-      <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}
+      </FormSection>
+      <FormSection title={t("exceptions.decision")}>
+      <RadioList label={t("exceptions.decision")} value={decision ?? ""} isRequired isDisabled={busy}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {
           if (value !== "approved" && value !== "rejected") return;
           setDecision(value);
           choiceChanged();
         }}>
-        <RadioListItem value="approved" label="Approve" />
-        <RadioListItem value="rejected" label="Reject" />
+        <RadioListItem value="approved" label={t("exceptions.approve")} />
+        <RadioListItem value="rejected" label={t("exceptions.reject")} />
       </RadioList>
-      <TextArea label="Decision rationale" value={reason} onChange={setReason} rows={3} isDisabled={busy}
+      <TextArea label={t("exceptions.decisionRationale")} value={reason} onChange={setReason} rows={3} isDisabled={busy}
         status={fieldStatus(problem, "rationale")} />
       {showsApprover && (
-        <CheckboxInput label="Approve without an independent approver"
-          description="The exception is marked as approved without an independent approver in every view and export."
+        <CheckboxInput label={t("exceptions.singleOperator")}
+          description={t("exceptions.singleOperatorHint")}
           value={singleOperator} isDisabled={busy} status={fieldStatus(problem, "approver") ?? refusalStatus}
           onChange={(value) => { setSingleOperator(value); choiceChanged(); }} />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

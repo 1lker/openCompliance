@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import type { WorkspaceAccess } from "../api";
 import { governanceHref, parseGovernanceRoute } from "../internal-audits/route";
 import { workspaceHref } from "../routes/paths";
@@ -54,7 +55,7 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
   if (!isRoleRestricted(access, "engagements")) {
     items.push({
       id: "engagements",
-      label: "Audit engagements",
+      label: translate("auditEngagements"),
       href: workspaceHref("engagements"),
       search: "?view=engagements",
     });
@@ -63,7 +64,7 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
     if (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")) {
       items.push({
         id: "internal-audits",
-        label: "Internal audits",
+        label: translate("internalAudits"),
         href: governanceHref({ section: "audits" }),
         search: "?view=internal-audits",
       });
@@ -71,7 +72,7 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
     if (access.role === "reviewer" || reachesSection(access, "managementReviewsRegister")) {
       items.push({
         id: "management-reviews",
-        label: "Management reviews",
+        label: translate("managementReviews"),
         href: governanceHref({ section: "reviews" }),
         search: "?view=internal-audits&section=reviews",
       });
@@ -80,7 +81,7 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
   if (!isRoleRestricted(access, "questionnaires")) {
     items.push({
       id: "questionnaires",
-      label: "Questionnaires",
+      label: translate("questionnaires"),
       href: workspaceHref("questionnaires"),
       search: "?view=questionnaires",
     });
@@ -88,7 +89,7 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
   if (!isRoleRestricted(access, "findings")) {
     items.push({
       id: "findings",
-      label: "External findings",
+      label: translate("externalFindings"),
       href: workspaceHref("findings"),
       search: "?view=findings",
     });
@@ -117,24 +118,24 @@ export function resolveActiveSectionId(
 export function sectionLabel(id: AuditsSectionId): string {
   switch (id) {
     case "engagements":
-      return "Audit engagements";
+      return translate("auditEngagements");
     case "internal-audits":
-      return "Internal audits";
+      return translate("internalAudits");
     case "management-reviews":
-      return "Management reviews";
+      return translate("managementReviews");
     case "corrective-actions":
-      return "Corrective actions";
+      return translate("correctiveActions");
     case "questionnaires":
-      return "Questionnaires";
+      return translate("questionnaires");
     case "findings":
-      return "External findings";
+      return translate("externalFindings");
   }
 }
 
 /** The title of the Audits page while its sections are tabs under it; one section or a record keeps its own. */
 export function auditsAreaTitle(view: AuditsView, access: WorkspaceAccess | undefined, search: string): string | undefined {
   if (resolveActiveSectionId(view, search, access) === "corrective-actions") return undefined;
-  return !isAuditsDetailSearch(view, search) && visibleAuditsSections(access).length > 1 ? "Audits" : undefined;
+  return !isAuditsDetailSearch(view, search) && visibleAuditsSections(access).length > 1 ? translate("audits") : undefined;
 }
 
 export function isAuditsDetailSearch(view: AuditsView, search: string): boolean {

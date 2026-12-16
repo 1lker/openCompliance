@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -10,16 +11,16 @@ type Draft = Pick<MessageTemplate, "title" | "message">;
 
 export const standardTemplates: Draft[] = [
   {
-    title: "Request more evidence",
-    message: "Please share the supporting evidence for this finding, including the dates covered and the systems in scope.",
+    get title() { return auditText("requestMoreEvidence"); },
+    get message() { return auditText("pleaseShareTheSupportingEvidenceForThisFinding"); },
   },
   {
-    title: "Accept remediation",
-    message: "I reviewed the updated evidence and confirmed that the fix addresses the finding.",
+    get title() { return auditText("acceptRemediation"); },
+    get message() { return auditText("iReviewedTheUpdatedEvidenceAndConfirmedThat"); },
   },
   {
-    title: "Reopen with reason",
-    message: "Please reopen this finding. The latest evidence shows the same issue after the fix.",
+    get title() { return auditText("reopenWithReason"); },
+    get message() { return auditText("pleaseReopenThisFindingTheLatestEvidenceShows"); },
   },
 ];
 

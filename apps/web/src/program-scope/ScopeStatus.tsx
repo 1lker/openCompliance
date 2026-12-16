@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { translate } from "../i18n/workspaceAdmin";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -38,24 +40,25 @@ export function heldPeriods<T extends { inScopeFrom: string; retiredOn: string |
 export function NeverInScope({ retiredOn }: { retiredOn: string }) {
   return (
     <>
-      Never in scope (retired <ScopeDay value={retiredOn} />)
+      <Trans ns="workspace-admin" i18nKey="scope.never" components={{ date: <ScopeDay value={retiredOn} /> }} />
     </>
   );
 }
 
 /** In-scope dates of a period, with the last in-scope day when it is retired; inherits the surrounding text style. */
 export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: string | null }) {
+  const { t } = useTranslation("workspace-admin");
   const never = neverInScopeRetiredOn(from, retiredOn);
   if (never) {
     return (
       <>
-        0 days in scope (retired <ScopeDay value={never} />)
+        <Trans ns="workspace-admin" i18nKey="scope.zeroDays" components={{ date: <ScopeDay value={never} /> }} />
       </>
     );
   }
   return (
     <>
-      <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : "no end date"}
+      <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : t("scope.noEnd")}
     </>
   );
 }
@@ -63,6 +66,9 @@ export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: strin
 /** The same in-scope dates as plain text, for an option description or a field message. */
 export function scopeDatesText(from: string, retiredOn: string | null) {
   const never = neverInScopeRetiredOn(from, retiredOn);
-  if (never) return `0 days in scope (retired ${formatDate(never)})`;
-  return `${formatDate(from)} – ${retiredOn ? formatDate(lastInScopeDay(retiredOn)) : "no end date"}`;
+  if (never) return translate("scope.zeroDaysText", { date: formatDate(never) });
+  return translate("scope.range", {
+    start: formatDate(from),
+    end: retiredOn ? formatDate(lastInScopeDay(retiredOn)) : translate("scope.noEnd"),
+  });
 }

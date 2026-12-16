@@ -118,6 +118,9 @@ function PublishedDocumentPeekBody({
   return (
     <PeekPanel
       title={activeDocument ? activeDocument.publicTitle : "Document not found"}
+      status={activeDocument ? (
+        <LifecycleText kind="trust_center_document" state={activeDocument.status} detail={statusDetail} />
+      ) : undefined}
       isOpen
       isBusy={isBusy}
       onClose={onClose}
@@ -170,11 +173,6 @@ function PublishedDocumentPeekBody({
       ) : (
         <>
           <ContentStack id={TRUST_CENTER_PEEK_ID}>
-            <LifecycleText
-              kind="trust_center_document"
-              state={activeDocument.status}
-              detail={statusDetail}
-            />
             <Facts placement="peek">
               {activeDocument.documentTitle !== activeDocument.publicTitle ? (
                 <MetadataListItem label="Document">
