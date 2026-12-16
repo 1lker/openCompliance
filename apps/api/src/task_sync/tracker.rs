@@ -262,10 +262,7 @@ async fn reconcile(
     event: Option<Change<'_>>,
 ) -> Result<()> {
     // Do not hold a connection or the policy and membership locks over HTTP.
-    let mut read = state.pool.begin().await?;
-    access::require_current_sign_in(&mut read, &state.access)
-        .await
-        .map_err(|_| "policy changed")?;
+    let mut read = begin(state).await?;
     let saved = l.baseline(&mut read, w, p).await?;
     let local = l.local(&mut read, w).await?;
     read.commit().await?;
@@ -292,10 +289,7 @@ async fn reconcile(
         remote = Ok(t.remote(p, l, Some((before, &local))).await?);
     }
 
-    let mut tx = state.pool.begin().await?;
-    access::require_current_sign_in(&mut tx, &state.access)
-        .await
-        .map_err(|_| "policy changed")?;
+    let mut tx = begin(state).await?;
     if let Some(e) = &event
         && !claim(&mut tx, w, &e.key).await?
     {

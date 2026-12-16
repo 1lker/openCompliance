@@ -135,6 +135,19 @@ pub(super) fn start(state: &AppState, router: &mut Router) -> Option<tokio::task
     }))
 }
 
+/// Provider callbacks have no browser session. Enforce the same deployment
+/// boundary on each side of a network call and on Slack commands.
+async fn begin(state: &AppState) -> Result<Tx<'static>> {
+    let mut tx = state.pool.begin().await?;
+    access::require_current_sign_in(&mut tx, &state.access)
+        .await
+        .map_err(|_| "policy changed")?;
+    if crate::installation_identity::is_paused_held(&mut tx).await? {
+        return Err("collection paused".into());
+    }
+    Ok(tx)
+}
+
 async fn member(db: &mut PgConnection, workspace: &str, id: &str) -> Result<Member> {
     sqlx::query("SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE")
         .bind(workspace)
