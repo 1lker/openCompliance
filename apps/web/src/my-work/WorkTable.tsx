@@ -1,4 +1,3 @@
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -11,7 +10,7 @@ import { NO_OWNER_LABEL, Person, personFact } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
-import { StatusMark } from "../ui/status/StatusMark";
+import { WorkList, WorkListRow } from "../ui/MyWorkLayout";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import {
   isBulkSelectable,
@@ -254,28 +253,6 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
 ]);
 
 /**
- * The end of a queue row as a list row: a state worth noticing (a result, a health, an overdue date, a missing owner) on
- * the title line, and the governing date on the meta line. Plain dates stay plain text in the date slot.
- */
-function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
-  if (item.kind === "failed_check" || item.kind === "insufficient_evidence") {
-    return {
-      status: <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />,
-      date: item.waitingSince ? <>Checked <DateText value={item.waitingSince} /></> : undefined,
-    };
-  }
-  if (hasReason(item, showOwner)) {
-    // A row whose state names a person (no owner, or an owner who may not act) still shows the date its group sorts by.
-    const status = <Why item={item} asOf={asOf} showOwner={showOwner} />;
-    return item.kind === "connector_attention" ? { status } : { status, date: groupDate(item, asOf) };
-  }
-  if (item.group === "overdue") {
-    return { status: <StatusMark form="attention" label="Overdue" />, date: groupDate(item, asOf) };
-  }
-  return { date: groupDate(item, asOf) };
-}
-
-/**
  * The end of a row on Home, where the group's heading already says why the row is there: one short phrase of how late
  * or near it is ("10 days late" in the danger ink, "Today"), or since when it has waited, and no badge that repeats the
  * group's name. A state that names a person (no owner) stays, since the group does not say it.
@@ -333,24 +310,13 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
   return `Account ending in ${(name || account.targetId).slice(-4)}`;
 }
 
-/** Why a row a team manager cannot select has no checkbox: the change is made on its record. */
-const NOT_SELECTABLE_NOTE = "Update on record";
-
 /** The selection a queue offers a member who may act on many items at once. */
 export type WorkRowSelection = {
   selectedKeys: ReadonlySet<string>;
   onSelectedChange: (row: QueueRow, isSelected: boolean) => void;
 };
 
-/**
- * The rows of a work queue as shared list rows (list-row.md): the title; one muted meta line with the kind, the owner
- * (in a team scope) and the subject; the end slot with the state and the date. No header row; the whole row opens the
- * item's peek, its form drawer or its record.
- *
- * With `selection`, every row carries the selection slot: a checkbox when the row can be updated in bulk, an empty
- * slot otherwise. In a group that has rows to select, a row without a checkbox says "Update on record" as the last
- * fact of its meta line, or at the end of its date line when the meta line already holds three facts.
- */
+/** Home keeps its summary rows. My work adds aligned fields and task actions. */
 export function WorkRows({
   rows,
   headingId,
@@ -382,22 +348,23 @@ export function WorkRows({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const opened = openKey && !activePeekKey ? accounts.get(openKey) : undefined;
   if (openKey && !accounts.has(openKey)) setOpenKey(null);
-  const groupHasSelectableRows = Boolean(selection) && rows.some(isBulkSelectable);
+  const List = isHome ? Rows : WorkList;
   const list = (
-    <Rows aria-labelledby={headingId} aria-busy={isBusy}>
+    <List aria-labelledby={headingId} aria-busy={isBusy}>
       {rows.map((item) => {
         const account = accounts.get(item.rowKey);
         if (account && account.checks.length > 1) {
           if (account.checks[0] !== item) return null;
           const connector = providerDisplay[account.provider].label;
           return (
-            <ListRow
+            <WorkListRow
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
-              title={<Mark inline kind="connector" id={account.provider}>{account.checks.length} failed checks</Mark>}
-              meta={<InlineFacts items={[connector, accountLabel(account)]} />}
+              title={`${connector} · ${account.checks.length} failed checks`}
+              mark={account.provider}
+              kind={accountLabel(account)}
+              ownerLabel="Workspace"
               isCurrent={account === opened || account.checks.some((row) => row.rowKey === activePeekKey)}
-              selection={selection ? null : undefined}
               onActivate={() => {
                 if (activePeekKey) {
                   const params = new URLSearchParams(search);
@@ -418,10 +385,42 @@ export function WorkRows({
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
           : null;
-        const { status, date } = isHome ? homeRowEnd(item, asOf, showOwner) : rowEnd(item, asOf, showOwner);
-        const selectable = isBulkSelectable(item);
-        // A task is completed in its own panel, so it needs no pointer to its record.
-        const notesNotSelectable = groupHasSelectableRows && !selectable && item.kind !== "ad_hoc_task";
+        const href = workRowHref(item, item.group, access);
+        const onActivate = opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined;
+        const isCurrent = item.rowKey === activePeekKey;
+        const step = item.kind === "finding" ? FINDING_STEPS[item.primaryAction] : undefined;
+        if (!isHome) {
+          const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training")
+            && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
+          const selectable = selection && isBulkSelectable(item);
+          const selected = selection?.selectedKeys.has(item.rowKey) ?? false;
+          const kind = item.kind === "failed_check" ? "Failed check"
+            : item.kind === "insufficient_evidence" ? "Insufficient evidence"
+            : step ?? kindLabels[item.kind];
+          return (
+            <WorkListRow
+              key={item.rowKey}
+              titleId={workTitleId(item.rowKey)}
+              title={title}
+              detail={detailText}
+              mark={source?.provider ?? (item.kind === "connector_attention" ? item.id : undefined)}
+              href={href}
+              onActivate={onActivate}
+              isCurrent={isCurrent}
+              kind={kind}
+              due={item.dueOn}
+              since={item.waitingSince}
+              late={item.group === "overdue"}
+              ownerLabel={isGroupedRow(item) ? "Multiple records" : ownerFact(item)}
+              owner={isGroupedRow(item) ? null : item.owner}
+              onComplete={canComplete ? onActivate : undefined}
+              onSelect={selectable ? () => selection.onSelectedChange(item, !selected) : undefined}
+              selected={selected}
+              bulk={Boolean(selection?.selectedKeys.size)}
+            />
+          );
+        }
+        const { status, date } = homeRowEnd(item, asOf, showOwner);
         const metaFacts: ReactNode[] = [kindLabel];
         const metaText: string[] = [kindLabel];
         if (showOwner) {
@@ -432,19 +431,10 @@ export function WorkRows({
           metaFacts.push(detailText);
           metaText.push(detailText);
         }
-        const step = item.kind === "finding" ? FINDING_STEPS[item.primaryAction] : undefined;
         if (step) {
           metaFacts.push(step);
           metaText.push(step);
         }
-        const noteOnMeta = notesNotSelectable && metaFacts.length < 3;
-        if (noteOnMeta) {
-          metaFacts.push(NOT_SELECTABLE_NOTE);
-          metaText.push(NOT_SELECTABLE_NOTE);
-        }
-        const dateLine = notesNotSelectable && !noteOnMeta
-          ? <InlineFacts items={[date, NOT_SELECTABLE_NOTE]} />
-          : date;
         return (
           <ListRow
             key={item.rowKey}
@@ -452,26 +442,16 @@ export function WorkRows({
             title={source ? <Mark inline kind="connector" id={source.provider}>{title}</Mark>
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
-            date={dateLine}
+            date={date}
             meta={<InlineFacts items={metaFacts} />}
             metaTitle={metaText.join(" · ")}
-            href={workRowHref(item, item.group, access)}
-            onActivate={opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined}
-            isCurrent={activePeekKey !== null && item.rowKey === activePeekKey}
-            selection={selection ? (
-              selectable ? (
-                <CheckboxInput
-                  label={`Select ${title}`}
-                  isLabelHidden
-                  value={selection.selectedKeys.has(item.rowKey)}
-                  onChange={(checked) => selection.onSelectedChange(item, checked)}
-                />
-              ) : null
-            ) : undefined}
+            href={href}
+            onActivate={onActivate}
+            isCurrent={isCurrent}
           />
         );
       })}
-    </Rows>
+    </List>
   );
   return (
     <>

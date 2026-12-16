@@ -14,8 +14,9 @@ function normalizedKinds(kinds?: readonly WorkKind[]): readonly WorkKind[] {
 /** Query keys for the My work queue, scoped to the current session. */
 export const myWorkKeys = {
   all: (access: WorkspaceAccess) => ["my-work", ...sessionScopeKey(access)] as const,
-  queue: (access: WorkspaceAccess, scope: WorkScope = "mine", kinds?: readonly WorkKind[]) => {
+  queue: (access: WorkspaceAccess, scope: WorkScope = "mine", kinds?: readonly WorkKind[], q = "") => {
     const sorted = normalizedKinds(kinds);
+    if (q) return [...myWorkKeys.all(access), "queue", { scope, q }, ...sorted] as const;
     return scope === "mine" && sorted.length === 0
       ? ([...myWorkKeys.all(access), "queue"] as const)
       : ([...myWorkKeys.all(access), "queue", scope, ...sorted] as const);
@@ -71,11 +72,12 @@ export function myWorkQuery(
   access: WorkspaceAccess,
   scope: WorkScope = "mine",
   kinds?: readonly WorkKind[],
+  q = "",
 ) {
   const sorted = normalizedKinds(kinds);
   return queryOptions({
-    queryKey: myWorkKeys.queue(access, scope, sorted),
-    queryFn: ({ signal }) => loadMyWork(access, withRequestTimeout(signal), { scope, kinds: sorted }),
+    queryKey: myWorkKeys.queue(access, scope, sorted, q),
+    queryFn: ({ signal }) => loadMyWork(access, withRequestTimeout(signal), { scope, kinds: sorted, q }),
     retry: false,
   });
 }
