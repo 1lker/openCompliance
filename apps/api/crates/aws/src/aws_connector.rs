@@ -470,6 +470,7 @@ pub(crate) struct RunCheck {
 
 /// What a run read before it recorded its checks.
 struct Reading {
+    inventory: Vec<sdk::inventory::Listing>,
     regions: Vec<String>,
     evaluations: Vec<(crate::connector_contract::RuleIdentity, Evaluation)>,
     failure: Option<Failure>,
@@ -586,6 +587,7 @@ async fn read(
             let finished_at = Utc::now().max(started_at);
             return (
                 Reading {
+                    inventory: Vec::new(),
                     health: run_health(Some((failure, call_error)), &evaluations),
                     regions: configured,
                     evaluations,
@@ -612,6 +614,7 @@ async fn read(
                 let finished_at = Utc::now().max(started_at);
                 return (
                     Reading {
+                        inventory: Vec::new(),
                         health: run_health(Some((Failure::RegionsUnreadable, error)), &evaluations),
                         regions: Vec::new(),
                         evaluations,
@@ -622,7 +625,7 @@ async fn read(
             }
         },
     };
-    let (evaluations, finished_at) = collect::run_all(
+    let checks = collect::run_all(
         &session,
         &regions,
         &config.password,
@@ -631,10 +634,12 @@ async fn read(
         hr_roster,
         started_at,
         deadline,
-    )
-    .await;
+    );
+    let ((evaluations, finished_at), inventory) =
+        tokio::join!(Box::pin(checks), Box::pin(sdk::inventory::read(&session, &regions, deadline)));
     (
         Reading {
+            inventory,
             health: run_health(None, &evaluations),
             regions,
             evaluations,
@@ -830,6 +835,9 @@ async fn record(
     finished_at: DateTime<Utc>,
     reading: Reading,
 ) -> Result<i64, store::StoreError> {
+    for listing in reading.inventory {
+        listing.store(connection, &config.workspace, &config.account_id, started_at).await?;
+    }
     let mut checks = Vec::new();
     let mut unread_regions: Vec<String> = Vec::new();
     let mut complete = reading.failure.is_none();

@@ -323,6 +323,23 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         service,
     )
     .await?;
+    for (service, id, name, owner) in [
+        ("EC2", "i-0123456789abcdef0", "API worker", "Platform"),
+        ("RDS", "db-EXAMPLE", "Billing database", "Finance"),
+        ("S3", "archive-example", "archive-example", "Operations"),
+        ("Lambda", "billing-export", "billing-export", "Finance"),
+        ("EKS", "checkout-preview", "checkout-preview", "Platform"),
+    ] {
+        let source = format!("123456789012/eu-west-1/{service}");
+        let asset = observed(id, name, json!({
+            "service": service, "region": "eu-west-1", "ownerTag": owner,
+        }));
+        let missing = service == "EKS";
+        reconcile(&mut tx, Provider::Aws, &source, Kind::System, if missing { 3 } else { 0 }, &[asset]).await?;
+        if missing {
+            reconcile(&mut tx, Provider::Aws, &source, Kind::System, 0, &[]).await?;
+        }
+    }
     tx.commit().await?;
     Ok(())
 }

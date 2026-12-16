@@ -70,6 +70,7 @@ mod cloudwatch_server_logs;
 mod critical;
 mod elb;
 mod essential_eight;
+pub(super) mod inventory;
 mod identity_center;
 mod log_protection;
 mod resources;
