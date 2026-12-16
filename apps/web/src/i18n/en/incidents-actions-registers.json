@@ -1924,5 +1924,7 @@
       "singular": "restore drill",
       "plural": "restore drills"
     }
-  }
+  },
+  "basics": "Basics",
+  "peopleAndTiming": "People and timing"
 }

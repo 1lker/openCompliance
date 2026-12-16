@@ -17,6 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -370,6 +371,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Saves revision ${vendor.revision + 1}` : undefined}
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={submitMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
+      <FormSection title="Vendor">
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
       {entityOptions.length > 0 && pick.chosen && (
@@ -393,20 +395,29 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           }}
         />
       )}
+      <FieldPair>
       <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
         onChange={set("legalEntity")} isDisabled={locked}
         status={legalEntityTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined} />
+      <TextInput label="Country" description="Where the vendor processes your data." value={fields.country}
+        onChange={set("country")} isDisabled={locked} />
+      </FieldPair>
       <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={TEXT_MAX} isDisabled={locked} />
+      </FormSection>
+      <FormSection title="Ownership and data">
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
         isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
+      <FieldPair>
       <Selector label="Data shared" value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
       <Selector label="Processing role" value={fields.processingRole} options={options(processingRoleLabels)}
         description="Subprocessors in use appear on the subprocessor list."
         onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
-      <TextInput label="Country" description="Where the vendor processes your data." value={fields.country}
-        onChange={set("country")} isDisabled={locked} />
+      </FieldPair>
+      </FormSection>
+      <FormSection title="Agreements">
+      <FieldPair>
       <TextInput label="Contract reference" isOptional value={fields.contractReference ?? ""}
         onChange={(value) => set("contractReference")(value)} isDisabled={locked} />
       {fields.contractReference?.trim() && (
@@ -420,7 +431,11 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         <DateField label="Agreement signed" utcSuffix={false} value={dateValue(fields.dpaSignedOn)}
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={locked} />
       )}
+      </FieldPair>
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
+      </FormSection>
+      <FormSection title="Links">
+      <FieldPair>
       {linkFields.map(([key, label]) => {
         const input = (
           <TextInput htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
@@ -437,7 +452,9 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           </TightStack>
         ) : <Fragment key={key}>{input}</Fragment>;
       })}
-      {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
+      </FieldPair>
+      </FormSection>
+      {pick.chosen && <FormSection><CatalogFacts access={access} vendor={pick.chosen} /></FormSection>}
       <OverlayPresence value={registered}>
         {(existing) => (
           <ConfirmDialog

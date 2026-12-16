@@ -111,6 +111,7 @@ export function VendorPeek({
       title={vendor?.name ?? "Vendor"}
       mark={mark}
       subtitle={subtitle}
+      status={vendor ? <VendorStatusText status={vendor.status} /> : undefined}
       isOpen
       focusKey={route.peekId}
       onClose={onClose}
@@ -147,8 +148,6 @@ export function VendorPeek({
                 onRetry={onRetry}
               />
             )}
-            <VendorStatusText status={vendor.status} />
-            <Text>{vendor.service}</Text>
             <Facts
               placement="peek"
               items={[
@@ -185,6 +184,9 @@ export function VendorPeek({
                   : []),
               ]}
             />
+            <PeekBlock title="Service provided">
+              <Text>{vendor.service}</Text>
+            </PeekBlock>
           </ContentStack>
         </PeekBlock>
       )}
