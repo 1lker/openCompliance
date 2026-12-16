@@ -395,6 +395,7 @@ export default function AccessReviewRecord({
             )}
           </OverlayPresence>
           <ConfirmDialog
+            cancelLabel={t("cancel")}
             isOpen={opened?.kind === "sign_off"}
             title={t("confirmSign")}
             description={unlinked.length

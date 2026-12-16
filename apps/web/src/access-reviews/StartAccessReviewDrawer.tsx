@@ -202,6 +202,7 @@ export default function StartAccessReviewDrawer({
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("startTitle")}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
