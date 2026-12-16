@@ -6,6 +6,17 @@
     "auto": "Tarayıcı ({{language}})",
     "preview": "Tarih ve sayı biçimi"
   },
+  "scopeReturn": {
+    "action": "Yeniden kapsama al",
+    "day": "Kapsama dönüş tarihi (UTC)",
+    "dateHint": "{{date}} tarihini veya daha sonraki bir günü seçin. Önceki dönemler korunur.",
+    "dateError": "{{date}} tarihini veya daha sonraki bir günü seçin.",
+    "reason": "Gerekçe",
+    "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
+    "reasonError": "Bir gerekçe girin.",
+    "length": "En fazla {{limit}} karakter kullanın.",
+    "saved": "{{name}} için yeni dönem kaydedildi."
+  },
   "setupCheck": {
     "result": "Sunucu ve bağlayıcı kontrolleri",
     "coverage": "Bu listede sunucu kontrolleri bağlayıcıya göre gruplandırılır. Slack, e-posta alan adları ve kişi eşleştirmeleri için sunucu kurulum kontrolü yoktur. Prowler, içe aktarma için bir çalışma alanı gerektiğinden burada yer alır."

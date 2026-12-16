@@ -1,6 +1,7 @@
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
@@ -19,21 +20,25 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 /**
- * Corrects a scope entry's first in-scope day with a required written reason. Stays mounted while
+ * Records a first-day correction or a new period with a required written reason. Stays mounted while
  * closed so initial focus and form reset behave consistently across reopenings.
  */
 export default function CorrectScopeFirstDayDialog({
-  isOpen, entry, firstPeriod, busy, error, confirm, close,
+  isOpen, entry, firstPeriod, reenter, busy, error, confirm, close,
 }: {
   isOpen: boolean;
   entry: ScopeRegisterEntry;
   firstPeriod: ScopePeriod;
+  reenter: boolean;
   busy: boolean;
   error: string;
   confirm: (input: { inScopeFrom: string; reason: string }) => void;
   close: () => void;
 }) {
-  const [inScopeFrom, setInScopeFrom] = useState(firstPeriod.inScopeFrom);
+  const { t } = useTranslation();
+  const initialDay = reenter ? "" : firstPeriod.inScopeFrom;
+  const retirement = entry.retiredOn ? formatDate(entry.retiredOn) : "";
+  const [inScopeFrom, setInScopeFrom] = useState(initialDay);
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [focusInvalid, setFocusInvalid] = useState(0);
@@ -42,7 +47,7 @@ export default function CorrectScopeFirstDayDialog({
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
     if (isOpen) {
-      setInScopeFrom(firstPeriod.inScopeFrom);
+      setInScopeFrom(initialDay);
       setReason("");
       setSubmitted(false);
       setFocusInvalid(0);
@@ -54,17 +59,22 @@ export default function CorrectScopeFirstDayDialog({
   }, [focusInvalid]);
 
   const trimmed = trimProgramText(reason);
-  const dayError = !isScopeDay(inScopeFrom)
+  const correctionError = !isScopeDay(inScopeFrom)
     ? "Choose the first day in scope."
     : inScopeFrom === firstPeriod.inScopeFrom
       ? "Choose a different day from the current first day in scope."
       : firstPeriod.retiredOn !== null && inScopeFrom > firstPeriod.retiredOn
         ? "Choose a day on or before the first period's retirement day."
         : "";
+  const dayError = reenter
+    ? isScopeDay(inScopeFrom) && entry.retiredOn && inScopeFrom >= entry.retiredOn
+      ? ""
+      : t("scopeReturn.dateError", { date: retirement })
+    : correctionError;
   const reasonError = trimmed === ""
-    ? "Enter the reason for correcting the first day in scope."
+    ? reenter ? t("scopeReturn.reasonError") : "Enter the reason for correcting the first day in scope."
     : codePointLength(trimmed) > TEXT_MAX
-      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      ? t("scopeReturn.length", { limit: TEXT_MAX.toLocaleString() })
       : "";
 
   const dateDescription = firstPeriod.retiredOn
@@ -85,27 +95,27 @@ export default function CorrectScopeFirstDayDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={close}
-      title="Correct first day in scope"
+      title={reenter ? t("scopeReturn.action") : "Correct first day in scope"}
       subtitle={entry.name}
       onSubmit={submit}
-      submitLabel="Save correction"
+      submitLabel={reenter ? t("scopeReturn.action") : "Save correction"}
       submitVariant="primary"
       isSubmitting={busy}
       error={error || undefined}
       formRef={formRef}
     >
       <DateField
-        label="First day in scope (UTC)"
+        label={reenter ? t("scopeReturn.day") : "First day in scope (UTC)"}
         isRequired
         isDisabled={busy}
         value={(inScopeFrom || undefined) as DateInputProps["value"]}
         onChange={(value) => setInScopeFrom(value ?? "")}
-        description={dateDescription}
+        description={reenter ? t("scopeReturn.dateHint", { date: retirement }) : dateDescription}
         status={submitted && dayError ? { type: "error", message: dayError } : undefined}
       />
       <TextArea
-        label="Reason"
-        description="Recorded on this entry and in Activity log."
+        label={t("scopeReturn.reason")}
+        description={reenter ? t("scopeReturn.reasonHint") : "Recorded on this entry and in Activity log."}
         value={reason}
         onChange={setReason}
         isRequired
