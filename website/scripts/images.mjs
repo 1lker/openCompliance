@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { markup, raw } from "../lib/html.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -14,19 +15,19 @@ const inter = readFileSync(join(root, "assets/fonts/inter-latin.woff2")).toStrin
 const serif = readFileSync(join(root, "assets/fonts/source-serif-latin.woff2")).toString("base64");
 const shot = readFileSync(join(root, "assets/images/home-detail-1880.webp")).toString("base64");
 
-const base = `
+const base = raw(`
 @font-face { font-family: Inter; src: url(data:font/woff2;base64,${inter}) format("woff2"); font-weight: 100 900; }
 @font-face { font-family: Serif; src: url(data:font/woff2;base64,${serif}) format("woff2"); font-weight: 200 900; }
 * { box-sizing: border-box; margin: 0; }
 body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
-`;
+`);
 
 // The logo: a rounded square with a check, as in lib/html.mjs.
 const mark = (size, fill = "#1c1b18", check = "#fbfaf7") =>
-  `<svg width="${size}" height="${size}" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="${fill}"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="${check}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  markup`<svg width="${size}" height="${size}" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="${fill}"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="${check}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function card(width, height) {
-  return `<!doctype html><html><head><style>${base}
+  return markup`<!doctype html><html><head><style>${base}
   body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; color: #1c1b18; background: #fbfaf7; }
   .text { position: absolute; left: 72px; top: 64px; width: 560px; }
   .brand { display: flex; align-items: center; gap: 14px; font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
@@ -50,13 +51,14 @@ function card(width, height) {
 }
 
 function icon(size, padding = 0) {
-  return `<!doctype html><html><head><style>${base} body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${padding ? "#fbfaf7" : "transparent"}; }</style></head><body>${mark(size - padding * 2)}</body></html>`;
+  return markup`<!doctype html><html><head><style>${base} body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${padding ? "#fbfaf7" : "transparent"}; }</style></head><body>${mark(size - padding * 2)}</body></html>`;
 }
 
 const browser = await chromium.launch();
 async function render(htmlText, width, height, out, transparent = false) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-  await page.setContent(htmlText, { waitUntil: "load" });
+  // Reviewed: the page is built above from constants and committed fonts and images, nothing from outside.
+  await page.setContent(String(htmlText), { waitUntil: "load" }); // nosemgrep
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(root, out), omitBackground: transparent });
   await page.close();

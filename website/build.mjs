@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
+import { markup } from "./lib/html.mjs";
 import { absolute, layout } from "./lib/layout.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -51,18 +52,19 @@ for (const file of readdirSync(join(root, "pages")).sort()) {
   const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;
   pages.push(page);
   const output = page.output ?? (page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`);
-  writeFileSync(join(dist, output), layout(page, { stars, cssHref: css.href, jsHref: js.href }));
+  writeFileSync(join(dist, output), String(layout(page, { stars, cssHref: css.href, jsHref: js.href })));
 }
 
 const today = new Date().toISOString().slice(0, 10);
 const indexed = pages.filter((p) => p.sitemap !== false && !p.noindex).sort((a, b) => a.path.localeCompare(b.path));
+const urls = indexed.map((p) => markup`  <url><loc>${absolute(p.path)}</loc><lastmod>${p.updated ?? today}</lastmod></url>
+`);
 writeFileSync(
   join(dist, "sitemap.xml"),
-  `<?xml version="1.0" encoding="UTF-8"?>
+  String(markup`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${indexed.map((p) => `  <url><loc>${absolute(p.path)}</loc><lastmod>${p.updated ?? today}</lastmod></url>`).join("\n")}
-</urlset>
-`,
+${urls}</urlset>
+`),
 );
 writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
 
