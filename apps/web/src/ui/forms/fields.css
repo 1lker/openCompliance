@@ -26,8 +26,12 @@
     --oc-field-gap: var(--spacing-7);
     /* From a label to its field: claude.ai's create dialog puts 12 between them (`gap-sm`). */
     --oc-field-label-gap: var(--spacing-3);
-    /* Field height: claude.ai's text field is 40 high (create dialog, measured 12 Dec 2026), at every width. */
-    --oc-field-height: var(--spacing-10);
+    /*
+     * Field height: the app's one control size (DESIGN.md §4.8 "Control sizes"), so a field is as tall as the buttons
+     * of its form and footer: `md`, 32 px at a fine pointer (shadcn's `h-8`, Linear, Primer's medium). On a phone and
+     * with a coarse pointer it is claude.ai's 40 px field (create dialog, measured 12 Dec 2026), below.
+     */
+    --oc-field-height: var(--size-element-md);
     /* Field radius: claude.ai's text field is radius 10 (create dialog, measured 12 Dec 2026). */
     --oc-field-radius: 0.625rem;
     /* Textarea radius: claude.ai's textarea is radius 8 (create dialog, measured 12 Dec 2026). */
@@ -94,10 +98,15 @@
   }
 
   /*
-   * Below 640 px Astryx makes the controls inside a select and a picker 44 high for touch, which would make the field
-   * 46; the field keeps 40 and the 44 high control stays as its pointer target.
+   * Below 640 px and with a coarse pointer a field is 40 px high, a touch target (DESIGN.md §4.8, Neutral's touch
+   * adaptation). Astryx makes the controls inside a select and a picker 44 high for touch there, which would make the
+   * field 46; the field keeps 40 and the 44 high control stays as its pointer target.
    */
-  @media (width < 40rem) {
+  @media (width < 40rem), (pointer: coarse) {
+    :root {
+      --oc-field-height: var(--spacing-10);
+    }
+
     :is(.astryx-typeahead, .astryx-selector[data-variant="input"]):not(.oc-filter-bar *) {
       height: var(--oc-field-height);
     }
