@@ -153,6 +153,7 @@ function createTrustCenterHarness() {
       ndaRequired: false,
       brandAccent: null,
       faviconUrl: null,
+      logoUrl: null,
       faqs: [],
       contactEmail: null,
       privacyUrl: null,

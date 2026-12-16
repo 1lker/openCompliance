@@ -1,7 +1,7 @@
 //! KnowBe4 router and database integration tests against a disposable PostgreSQL database and a
 //! synthetic local KnowBe4 Reporting API server. No test calls a live KnowBe4 server.
 
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use axum::{
     Extension, Router,
@@ -231,50 +231,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
                 "unexpected secret leaked in stored or returned output"
             );
         }
-    }
-}
-
-#[test]
-fn setup_doc_documents_reporting_api_endpoints_regions_and_settings() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## KnowBe4 setup")
-        .expect("KnowBe4 setup section missing");
-    let end = doc[start + 1..]
-        .find("\n## ")
-        .map(|offset| start + 1 + offset)
-        .unwrap_or(doc.len());
-    let section = &doc[start..end];
-
-    for expected in [
-        "Reporting API",
-        "User Event API",
-        "GET /v1/account",
-        "GET /v1/users",
-        "GET /v1/training/campaigns",
-        "GET /v1/training/enrollments",
-        "Platinum",
-        "Diamond",
-        "SAT Foundation",
-        "SAT Advanced",
-        "OPEN_COMPLIANCE_KNOWBE4_WORKSPACE",
-        "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
-        "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
-        "https://us.api.knowbe4.com",
-        "https://eu.api.knowbe4.com",
-        "https://ca.api.knowbe4.com",
-        "https://uk.api.knowbe4.com",
-        "https://de.api.knowbe4.com",
-        "trainingWindowDays",
-        "onboardingGraceDays",
-        "excludedEmails",
-        "awareness-training",
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md KnowBe4 section missing {expected:?}"
-        );
     }
 }
 

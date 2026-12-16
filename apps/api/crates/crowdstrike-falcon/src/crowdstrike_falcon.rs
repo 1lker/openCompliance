@@ -528,12 +528,6 @@ pub struct Claim {
     fence: i64,
 }
 
-/// Whether a run finished without a connection or provider gap across one check result.
-#[cfg(test)]
-pub(crate) fn run_complete(collected: &Collected, result: &CheckResult) -> bool {
-    collected.failure.is_none() && result.collection().coverage.complete_for_connection()
-}
-
 /// Whether a multi-rule run finished without a connection or provider gap across all six checks.
 /// Checks left undecided only by unset operator settings do not mark the run incomplete.
 pub(crate) fn run_complete_all(collected: &Collected, results: &[&CheckResult]) -> bool {

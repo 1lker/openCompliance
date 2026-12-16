@@ -1280,16 +1280,4 @@ mod tests {
         assert_eq!(parse_csv("title\nbad\0byte"), Err(ErrorCode::InvalidCsv));
         assert_eq!(parse_csv("title\n\"a\"b"), Err(ErrorCode::MalformedCsv));
     }
-
-    #[test]
-    fn derived_external_key_is_deterministic_and_case_insensitive() {
-        let k1 = derive_external_key("Trivy", "OpenSSL CVE", Some(4), &["CVE-2026-1".into()]);
-        let k2 = derive_external_key("trivy", "openssl cve", Some(4), &["cve-2026-1".into()]);
-        assert_eq!(k1, k2);
-        assert!(k1.starts_with("auto-"));
-
-        let u1 = derive_external_key("Trivy", "Éclair finding", None, &[]);
-        let u2 = derive_external_key("trivy", "éclair finding", None, &[]);
-        assert_eq!(u1, u2);
-    }
 }

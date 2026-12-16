@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn retention_vs_concurrent_legal_hold_and_pin_never_destroys_held_record() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -305,7 +305,7 @@ async fn retention_vs_concurrent_legal_hold_and_pin_never_destroys_held_record()
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn retention_run_vs_concurrent_rule_clear_never_deletes_unexpired_record() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -479,7 +479,7 @@ async fn retention_run_vs_concurrent_rule_clear_never_deletes_unexpired_record()
 async fn cleanup_unreferenced_blobs_waits_for_uncommitted_github_store_write() {
     use std::num::NonZeroU64;
 
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let dir = TempDir::new().unwrap();
     let store = EvidenceStore::create(dir.path().join("evidence")).unwrap();
@@ -610,7 +610,7 @@ async fn cleanup_unreferenced_blobs_waits_for_uncommitted_github_store_write() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_44_check_redaction_locks_against_retention_and_dsr_erasure() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -889,7 +889,7 @@ async fn b75c_356_44_check_redaction_locks_against_retention_and_dsr_erasure() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_45a_lock_order_cycle_a_rules_engagement_and_retest_no_deadlock() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1073,7 +1073,7 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
     const FIXTURE_ARCHIVE: &[u8] =
         include_bytes!("../../../../web/tests/fixtures/ciso-assistant-backup-full.tar.gz");
 
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1221,7 +1221,7 @@ async fn b75c_356_45c_platform_migration_three_way_fifo_no_deadlock() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn b75d_356_62_period_preview_reversed_checks_vs_update_rule_no_deadlock() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

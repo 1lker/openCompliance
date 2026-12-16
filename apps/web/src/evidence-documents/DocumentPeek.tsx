@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -59,6 +60,7 @@ function DocumentVersionRow({
   canReadRetention: boolean;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const recordId = `${documentId}:v${version.version}`;
   const retentionStatus = useRecordRetentionStatus(
     canReadRetention && access ? access : null,
@@ -77,7 +79,7 @@ function DocumentVersionRow({
   const holderSummary = blockers.length > 0
     ? (
       <Fragment key="holders">
-        Held by{" "}
+        {t("evidence.heldBy")}{" "}
         {blockers.map((blocker, index) => {
           const href = retentionHolderHref(blocker, access);
           return (
@@ -95,7 +97,7 @@ function DocumentVersionRow({
 
   return (
     <ListRow
-      title={`Version ${version.version}`}
+      title={t("evidence.version", { version: version.version })}
       status={isTombstoned
         ? <LifecycleText kind="retention" state="tombstoned" />
         : hasLegalHold
@@ -108,19 +110,19 @@ function DocumentVersionRow({
               !isTombstoned && <bdi key="file">{version.fileName}</bdi>,
               !isTombstoned && formatBytes(version.sizeBytes),
               <Fragment key="uploader">
-                Uploaded by <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
+                {t("evidence.uploadedBy")} <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
                 <ThroughApiToken name={version.uploadedThrough} />
               </Fragment>,
               <DateText key="uploadedAt" value={version.uploadedAt} withTime />,
-              isTombstoned && "Deleted under retention",
-              !isTombstoned && !isStorageSetUp && "Download not available",
+              isTombstoned && t("evidence.deletedUnderRetention"),
+              !isTombstoned && !isStorageSetUp && t("evidence.downloadNotAvailable"),
             ]}
           />
           {showRetentionLine && (
             <InlineFacts
               items={[
                 retentionDueAt
-                  ? <Fragment key="due">Retention due <DateText value={retentionDueAt} withTime /></Fragment>
+                  ? <Fragment key="due">{t("evidence.retentionDue")} <DateText value={retentionDueAt} withTime /></Fragment>
                   : KEPT_INDEFINITELY,
                 holderSummary,
               ]}
@@ -132,10 +134,10 @@ function DocumentVersionRow({
         <Link
           href={downloadHref(documentId, version.version)}
           download
-          aria-label={`Download version ${version.version}`}
+          aria-label={t("evidence.downloadVersion", { version: version.version })}
           onClick={(event) => event.stopPropagation()}
         >
-          Download
+          {t("evidence.download")}
         </Link>
       ) : undefined}
     />
@@ -155,6 +157,7 @@ function DocumentVersionRedactions({
   isStorageSetUp: boolean;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const query = useInfiniteQuery({
     queryKey: documentRedactionKeys.version(access, documentId, version.version),
     queryFn: ({ pageParam, signal }) =>
@@ -173,15 +176,15 @@ function DocumentVersionRedactions({
   const redactions = pages.shown?.redactions ?? [];
 
   if (query.isPending) {
-    return <RegionSkeleton label={`Loading redacted copies of version ${version.version}`} rows={2} />;
+    return <RegionSkeleton label={t("evidence.loadingRedactedCopiesOfVersion", { version: version.version })} rows={2} />;
   }
 
   if (query.isError && redactions.length === 0) {
     return (
       <PageFailure
         kind="load"
-        title={`Could not load redacted copies of version ${version.version}`}
-        description="Try loading redacted copies again."
+        title={t("evidence.couldNotLoadRedactedCopiesOfVersion", { version: version.version })}
+        description={t("evidence.tryLoadingRedactedCopiesAgain")}
         onRetry={() => void query.refetch()}
       />
     );
@@ -191,42 +194,42 @@ function DocumentVersionRedactions({
 
   return (
     <ContentStack>
-      <Rows aria-label={`Redacted copies of version ${version.version}`}>
+      <Rows aria-label={t("evidence.redactedCopiesOfVersion", { version: version.version })}>
         {redactions.map((redaction) => (
           <ListRow
             key={redaction.id}
-            title={`Version ${version.version}`}
+            title={t("evidence.version", { version: version.version })}
             body={(
               <>
                 <InlineFacts
                   items={[
                     redaction.redactedFileName ? <bdi key="name">{redaction.redactedFileName}</bdi> : false,
                     <TruncatedMachineValue key="redacted" value={redaction.redactedDigest} as="span" />,
-                    `Redacted fields: ${redaction.redactedFields.join(", ")}`,
+                    t("evidence.redactedFields", { value: redaction.redactedFields.join(", ") }),
                     <DateText key="created" value={redaction.createdAt} withTime />,
                   ]}
                 />
-                <Text color="secondary">Reason: {redaction.reason}</Text>
+                <Text color="secondary">{t("evidence.reasonLabel")} {redaction.reason}</Text>
               </>
             )}
             menu={isStorageSetUp ? (
               <Link
                 href={redactionDownloadHref(documentId, version.version, redaction.id)}
                 download
-                aria-label={`Download redacted copy of version ${version.version}`}
+                aria-label={t("evidence.downloadRedactedCopyOfVersion", { version: version.version })}
                 onClick={(event) => event.stopPropagation()}
               >
-                Download
+                {t("evidence.download")}
               </Link>
             ) : undefined}
           />
         ))}
       </Rows>
-      <RecordPages label={`Redacted copy pages of version ${version.version}`} page={pages.page} hasMore={pages.hasMore}
+      <RecordPages label={t("evidence.redactedCopyPagesOfVersion", { version: version.version })} page={pages.page} hasMore={pages.hasMore}
         pageSize={REGISTER_PAGE_SIZE} itemCount={redactions.length}
         isDisabled={query.isFetching} onChange={pages.goTo}
         failure={pages.pageFailed
-          ? { title: `Could not load this page of redacted copies of version ${version.version}.`, onRetry: pages.retry, isRetrying: query.isFetching }
+          ? { title: t("evidence.couldNotLoadThisPageOfRedacted", { version: version.version }), onRetry: pages.retry, isRetrying: query.isFetching }
           : undefined} />
     </ContentStack>
   );
@@ -259,6 +262,7 @@ function DocumentPeekBody({
   createRedactionButtonRef: RefObject<HTMLButtonElement | null>;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { document } = detail;
   const notDemo = access !== undefined && access.workspaceId !== "demo";
   const canReadRetention = notDemo && reachesSection(access, "recordRetentionStatus");
@@ -273,7 +277,7 @@ function DocumentPeekBody({
         <PageFailure
           kind="refresh"
           headingLevel={3}
-          title="Document could not be refreshed"
+          title={t("evidence.documentCouldNotBeRefreshed")}
           loadedAt={loadedAt || undefined}
           isRetrying={isRetrying}
           onRetry={onRetry}
@@ -281,19 +285,19 @@ function DocumentPeekBody({
       )}
       <PeekBlock>
         <Facts placement="peek">
-          <MetadataListItem label="Owner">
+          <MetadataListItem label={t("evidence.owner")}>
             <MemberPerson person={document.owner} />
           </MetadataListItem>
-          <MetadataListItem label="Classification">
+          <MetadataListItem label={t("evidence.classification")}>
             <Text>{classificationLabels[document.classification]}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Last uploaded">
+          <MetadataListItem label={t("evidence.lastUploaded")}>
             <Text><DateText value={document.currentVersion.uploadedAt} withTime /></Text>
           </MetadataListItem>
         </Facts>
       </PeekBlock>
-      <PeekBlock title="Versions">
-        <Rows aria-label="Versions">
+      <PeekBlock title={t("evidence.versions")}>
+        <Rows aria-label={t("evidence.versions")}>
           {detail.versions.map((version) => (
             <DocumentVersionRow
               key={version.version}
@@ -308,17 +312,17 @@ function DocumentPeekBody({
         </Rows>
         {detail.nextBefore !== null && (
           <Actions stretchBelow="narrow">
-            <Button label="Show more" variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
+            <Button label={t("evidence.showMore")} variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
           </Actions>
         )}
       </PeekBlock>
       {access && canReadRedactions && (
         <PeekBlock
-          title="Redacted copies"
+          title={t("evidence.redactedCopies")}
           actions={canCreateRedaction && isStorageSetUp && defaultTargetVersion ? (
             <Button
               ref={createRedactionButtonRef}
-              label="Create redacted copy"
+              label={t("evidence.createRedactedCopy")}
               variant="secondary"
               onClick={(event) => {
                 event.currentTarget.focus();
@@ -339,11 +343,11 @@ function DocumentPeekBody({
           ))}
         </PeekBlock>
       )}
-      <PeekBlock title="Details">
+      <PeekBlock title={t("evidence.details")}>
         <Facts placement="peek">
           {detail.versions.map((version) => (
-            <MetadataListItem key={version.version} label={`Version ${version.version} fingerprint`}>
-              <Identifier value={version.digest} label={`version ${version.version} fingerprint`} />
+            <MetadataListItem key={version.version} label={t("evidence.versionFingerprint", { version: version.version })}>
+              <Identifier value={version.digest} label={t("evidence.versionFingerprintLabel", { version: version.version })} />
             </MetadataListItem>
           ))}
         </Facts>
@@ -396,7 +400,8 @@ export function DocumentPeek({
   onNewVersion?: (documentId: string, title: string) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const lastTitle = useRef("Document");
+  const { t } = useTranslation("evidence-connectors");
+  const lastTitle = useRef(t("evidence.document"));
   const lastChildActionRef = useRef<"redaction" | "hold" | "pin" | null>(null);
   const createRedactionButtonRef = useRef<HTMLButtonElement | null>(null);
   const placeHoldButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -421,7 +426,7 @@ export function DocumentPeek({
   const holdVersionOptions = readyDetail
     ? nonTombstonedVersions.map((version) => ({
         value: `${readyDetail.document.id}:v${version.version}`,
-        label: `Version ${version.version} (${readyDetail.document.id}:v${version.version}) — ${version.fileName}`,
+        label: t("evidence.versionV", { version: version.version, id: readyDetail.document.id, versionOther: version.version, fileName: version.fileName }),
       }))
     : undefined;
   const hasChildOpen = redactingVersion !== null || holdingRecordId !== null || pinningToControl;
@@ -459,16 +464,16 @@ export function DocumentPeek({
     ));
   }, [hasChildOpen, isOpen]);
 
-  const title = readyDetail ? readyDetail.document.title : isOpen ? "Document" : lastTitle.current;
+  const title = readyDetail ? readyDetail.document.title : isOpen ? t("evidence.document") : lastTitle.current;
   const peekVisible = isOpen && !hasChildOpen;
   const headerEndContent = readyDetail && peekVisible && canPlaceLegalHold && defaultHoldTarget ? (
     <MoreMenu
       ref={placeHoldButtonRef}
-      label="More document actions"
+      label={t("evidence.moreDocumentActions")}
       alignment="end"
       items={[
         {
-          label: "Place legal hold",
+          label: t("evidence.placeLegalHold"),
           onClick: () => {
             lastChildActionRef.current = "hold";
             setHoldingRecordId(`${readyDetail.document.id}:v${defaultHoldTarget.version}`);
@@ -484,7 +489,7 @@ export function DocumentPeek({
       {showPinAction && (
         <Button
           ref={pinToControlButtonRef}
-          label="Pin to control"
+          label={t("evidence.pinToControl")}
           variant="secondary"
           onClick={(event) => {
             event.currentTarget.focus();
@@ -495,7 +500,7 @@ export function DocumentPeek({
       )}
       {showUploadAction && onNewVersion && (
         <Button
-          label="Upload new version"
+          label={t("evidence.uploadNewVersion")}
           variant="primary"
           onClick={(event) => {
             event.currentTarget.focus();
@@ -519,29 +524,29 @@ export function DocumentPeek({
         headerEndContent={headerEndContent}
         footer={footer}
       >
-        {detail.kind === "loading" && <PeekSkeleton label="Loading document" />}
+        {detail.kind === "loading" && <PeekSkeleton label={t("evidence.loadingDocument")} />}
         {detail.kind === "denied" && (
           <PageFailure
             kind="denied"
             headingLevel={3}
-            title="Document unavailable"
-            description="Your role in this workspace does not include this document."
+            title={t("evidence.documentUnavailable")}
+            description={t("evidence.yourRoleInThisWorkspaceDoesNot")}
           />
         )}
         {detail.kind === "missing" && (
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Document not found"
-            description="This document may have been removed or is no longer available."
+            title={t("evidence.documentNotFound")}
+            description={t("evidence.thisDocumentMayHaveBeenRemovedOr")}
           />
         )}
         {detail.kind === "error" && (
           <PageFailure
             kind="load"
             headingLevel={3}
-            title="Could not load this document"
-            description="Try again."
+            title={t("evidence.couldNotLoadThisDocument")}
+            description={t("evidence.tryAgain")}
             onRetry={onRetry}
           />
         )}

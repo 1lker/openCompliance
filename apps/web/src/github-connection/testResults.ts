@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { isCoverageReasons } from "../api";
 import type { components } from "../generated/schema";
 import { isIsoTimestamp, isNonEmptyString, isRecord } from "../shared/decoders";
@@ -36,19 +37,19 @@ export type SettingsReport = RepositoryScope & {
 
 /** GitHub's names for the permissions the tests read, as its App settings page shows them. */
 const PERMISSION_NAMES: Record<string, string> = {
-  metadata: "Metadata",
-  pull_requests: "Pull requests",
-  administration: "Administration",
-  contents: "Contents",
-  organization_administration: "Organization administration",
-  security_events: "Code scanning alerts",
-  members: "Members",
-  vulnerability_alerts: "Dependabot alerts",
-  secret_scanning_alerts: "Secret scanning alerts",
+  get metadata() { return connectorText("providers.github.metadata"); },
+  get pull_requests() { return connectorText("providers.github.pullRequests"); },
+  get administration() { return connectorText("providers.github.administration"); },
+  get contents() { return connectorText("providers.github.contents"); },
+  get organization_administration() { return connectorText("providers.github.organizationAdministration"); },
+  get security_events() { return connectorText("providers.github.codeScanningAlerts"); },
+  get members() { return connectorText("providers.github.members"); },
+  get vulnerability_alerts() { return connectorText("providers.github.dependabotAlerts"); },
+  get secret_scanning_alerts() { return connectorText("providers.github.secretScanningAlerts"); },
 };
 
 export function permissionName(permission: string): string {
-  return `${PERMISSION_NAMES[permission] ?? permission} (read)`;
+  return connectorText("providers.github.read", { v0: PERMISSION_NAMES[permission] ?? permission });
 }
 
 const outcomes: readonly string[] = ["passed", "failed", "insufficient_evidence", "not_applicable"] satisfies TestOutcome[];

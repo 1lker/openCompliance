@@ -1,3 +1,4 @@
+import { connectorText } from "./connectorText";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { Connector, HealthReason, SecretProblem } from "./transport";
 import type { ConnectorRow } from "./useConnectorRows";
@@ -14,24 +15,21 @@ export type ConnectorRowHealth = ConnectionHealthState | "loading" | "failed";
  * reads as refused there and as one missing permission when the rest of the source was read.
  */
 const reasonDetails: Record<HealthReason, { failing: string; degraded: string }> = {
-  missing_permission: { failing: "Access refused or revoked", degraded: "A permission is missing" },
-  source_unavailable: { failing: "Source unreachable", degraded: "Source unreachable" },
-  rate_limit: { failing: "Rate limited", degraded: "Rate limited" },
-  pagination_gap: { failing: "Incomplete listing", degraded: "Incomplete listing" },
-  out_of_licence: { failing: "Outside the licence", degraded: "Outside the licence" },
-  unconfirmed_roster: { failing: "Roster not confirmed", degraded: "Roster not confirmed" },
-  setting_not_set: { failing: "A test setting is not set", degraded: "A test setting is not set" },
-  overlapping_settings: { failing: "Test settings overlap", degraded: "Test settings overlap" },
+  missing_permission: { get failing() { return connectorText("connectors.accessRefusedOrRevoked"); }, get degraded() { return connectorText("connectors.aPermissionIsMissing"); } },
+  source_unavailable: { get failing() { return connectorText("connectors.sourceUnreachable"); }, get degraded() { return connectorText("connectors.sourceUnreachable"); } },
+  rate_limit: { get failing() { return connectorText("connectors.rateLimited"); }, get degraded() { return connectorText("connectors.rateLimited"); } },
+  pagination_gap: { get failing() { return connectorText("connectors.incompleteListing"); }, get degraded() { return connectorText("connectors.incompleteListing"); } },
+  out_of_licence: { get failing() { return connectorText("connectors.outsideTheLicence"); }, get degraded() { return connectorText("connectors.outsideTheLicence"); } },
+  unconfirmed_roster: { get failing() { return connectorText("connectors.rosterNotConfirmed"); }, get degraded() { return connectorText("connectors.rosterNotConfirmed"); } },
+  setting_not_set: { get failing() { return connectorText("connectors.aTestSettingIsNotSet"); }, get degraded() { return connectorText("connectors.aTestSettingIsNotSet"); } },
+  overlapping_settings: { get failing() { return connectorText("connectors.testSettingsOverlap"); }, get degraded() { return connectorText("connectors.testSettingsOverlap"); } },
 };
-
-/** What a verified connection says when its last run read only part of its source. */
-export const LAST_RUN_INCOMPLETE = "Last run incomplete";
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
 const secretProblemTexts: Record<SecretProblem, string> = {
-  unreadable: "The secret file cannot be read.",
-  refused: "The secret reference is not a regular file inside the secret directory.",
-  invalid_key: "The secret file holds no valid private key.",
+  get unreadable() { return connectorText("connectors.theSecretFileCannotBeRead"); },
+  get refused() { return connectorText("connectors.theSecretReferenceIsNotARegular"); },
+  get invalid_key() { return connectorText("connectors.theSecretFileHoldsNoValidPrivate"); },
 };
 
 /**
@@ -53,22 +51,22 @@ export function connectionState({
     case "not_configured":
       return { state: "not_configured" };
     case "disconnected":
-      return { state: "not_configured", detail: "Disconnected" };
+      return { state: "not_configured", detail: connectorText("connectors.disconnected") };
     case "connected":
       if (secretProblem && health !== "disconnected") {
         return { state: "failing", detail: secretProblemTexts[secretProblem] };
       }
       switch (health) {
         case "disconnected":
-          return { state: "not_configured", detail: "Disconnected" };
+          return { state: "not_configured", detail: connectorText("connectors.disconnected") };
         case "unchecked":
-          return { state: "configured", detail: "Not checked yet" };
+          return { state: "configured", detail: connectorText("connectors.notCheckedYet") };
         case "healthy":
-          return { state: "verified", detail: lastRunCoverage === "incomplete" ? LAST_RUN_INCOMPLETE : "Verified" };
+          return { state: "verified", detail: lastRunCoverage === "incomplete" ? connectorText("connectors.lastRunIncomplete") : connectorText("connectors.verified") };
         case "degraded":
-          return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : "Partial read" };
+          return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : connectorText("connectors.partialRead") };
         case "failing":
-          return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : "Credentials refused" };
+          return { state: "failing", detail: healthReason ? reasonDetails[healthReason].failing : connectorText("connectors.credentialsRefused") };
       }
   }
 }

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -8,7 +10,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { controlRecordHref, type ControlTab } from "../controls/links";
-import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { policyRecordHref } from "../policies/policyRoute";
 import PolicyStatus from "../policies/PolicyStatus";
@@ -59,10 +60,10 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
  * name of a tile that draws the bar (Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
-  if (figure.percent === null || figure.percent === undefined) return "No requirement applies";
-  if (length === "short") return `${figure.percent}% · ${figure.met} of ${figure.applicable}`;
-  const dueSoon = figure.dueSoon > 0 ? ` · ${figure.dueSoon} due soon` : "";
-  return `${figure.percent}% ready · ${figure.met} of ${figure.applicable} requirements met${dueSoon}`;
+  if (figure.percent === null || figure.percent === undefined) return translate("noRequirementApplies");
+  if (length === "short") return translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable });
+  const dueSoon = figure.dueSoon > 0 ? translate("dueSoonSuffix", { value: figure.dueSoon }) : "";
+  return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
 }
 
 /**
@@ -71,9 +72,10 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
  * `isLabelHidden` keeps the label for screen readers only, for a figure under the framework's own name (Home's lines).
  */
 export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFigure; isLabelHidden?: boolean }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <ProgressFigure
-      label="Readiness"
+      label={t("readiness")}
       isLabelHidden={isLabelHidden}
       value={figure.met}
       max={Math.max(figure.applicable, 1)}
@@ -86,29 +88,25 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
 export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode, ReactNode] {
   return [
     <Text key="percent" type="supporting" color="secondary" hasTabularNumbers>{`${figure.percent}%`}</Text>,
-    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{`${figure.met} of ${figure.applicable}`}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
   ];
 }
 
-/** The one rule, kept short so the readiness header stays scannable. */
-export const READINESS_RULE =
-  "Met when mapped controls have current evidence, passing checks and required policies in force.";
-
 const MISSING_TITLES: Record<MissingPart, string> = {
-  requirements: "Requirements not met",
-  controls: "Controls without current evidence",
-  checks: "Checks not passing",
-  policies: "Policies not in force",
-  documents: "Evidence documents not collected",
+  get requirements() { return translate("requirementsNotMet"); },
+  get controls() { return translate("controlsWithoutCurrentEvidence"); },
+  get checks() { return translate("checksNotPassing"); },
+  get policies() { return translate("policiesNotInForce"); },
+  get documents() { return translate("evidenceDocumentsNotCollected"); },
 };
 
 /** What to do when a part counts nothing at all. */
 const NOTHING_COUNTED: Record<MissingPart, string> = {
-  requirements: "Every control mapped to this framework is excluded in the Statement of Applicability.",
-  controls: "No applicable control is mapped. Map a control to a requirement to count it.",
-  checks: "No check is pinned to a mapped control. Pin a check to a control to count it.",
-  policies: "This framework requires no policy and none is linked to a mapped control. Link a policy to a control from Policies to count it.",
-  documents: "No mapped control asks for an evidence document. Add an evidence item to a control to count it.",
+  get requirements() { return translate("everyControlMappedToThisFrameworkIsExcluded"); },
+  get controls() { return translate("noApplicableControlIsMappedMapAControl"); },
+  get checks() { return translate("noCheckIsPinnedToAMappedControl"); },
+  get policies() { return translate("thisFrameworkRequiresNoPolicyAndNoneIs"); },
+  get documents() { return translate("noMappedControlAsksForAnEvidenceDocument"); },
 };
 
 function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
@@ -116,8 +114,8 @@ function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
 }
 
 /**
- * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): no underline, the
- * primary text colour and a heavier weight, where the others stay underlined links.
+ * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the primary text colour
+ * and a heavier weight, where the others are plain links (no link is underlined, DESIGN.md 4.10).
  */
 function MissingLink({ pack, period, part, active, label, type, children }: {
   pack: PackKey;
@@ -147,9 +145,10 @@ function PartLink({ pack, period, part, active, met, total, label }: {
   total: number;
   label: string;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
-    <MissingLink pack={pack} period={period} part={part} active={active} label={`${label}: ${met} of ${total}`}>
-      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{`${met} of ${total}`}</Text>
+    <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatInlineCount(total) })}>
+      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
     </MissingLink>
   );
 }
@@ -166,12 +165,13 @@ function PeriodSelector({ periods, period, onReadOn }: {
   period: string | null;
   onReadOn: (period: string | null) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const options = [
-    { value: TODAY, label: "Today" },
+    { value: TODAY, label: t("today") },
     ...periods.map((entry) => ({ value: entry.engagementId, label: `${entry.title} · ${formatDate(entry.lastDay)}` })),
   ];
   return (
-    <Selector label="Audit period" isLabelHidden variant="secondary" value={period ?? TODAY} options={options}
+    <Selector label={t("auditPeriod")} isLabelHidden variant="secondary" value={period ?? TODAY} options={options}
       onChange={(value) => onReadOn(value === TODAY ? null : value)} />
   );
 }
@@ -199,6 +199,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   onRetry: () => void;
   onReadOn: (period: string | null) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const readiness = reading?.readiness;
   // The selector waits for the closed periods, and a period that is not one of them offers today's figure instead.
   const selector = periods.length > 0 && !periodUnavailable
@@ -207,9 +208,9 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   const body = (): ReactNode => {
     if (periodUnavailable) {
       return (
-        <AstryxEmptyState title="Audit period not available" isCompact headingLevel={3}
-          description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
-          actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
+        <AstryxEmptyState title={t("auditPeriodNotAvailable")} isCompact headingLevel={3}
+          description={t("readinessCanBeReadAsOfAClosed")}
+          actions={<Button label={t("showTodaySReadiness")} variant="secondary" onClick={() => onReadOn(null)} />} />
       );
     }
     if (!readiness) {
@@ -217,11 +218,11 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         <PageFailure
           kind="load"
           headingLevel={3}
-          title="Could not load readiness."
+          title={t("couldNotLoadReadiness")}
           onRetry={onRetry}
         />
       ) : (
-        <RegionSkeleton label="Loading readiness" rows={3} />
+        <RegionSkeleton label={t("loadingReadiness")} rows={3} />
       );
     }
     const { figure } = readiness;
@@ -230,22 +231,22 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     const partItems = [
       {
         part: "controls" as const,
-        label: "Controls with current evidence",
+        label: t("controlsWithCurrentEvidence"),
         data: readiness.controls,
       },
       {
         part: "checks" as const,
-        label: "Checks passing",
+        label: t("checksPassing"),
         data: readiness.checks,
       },
       {
         part: "policies" as const,
-        label: "Policies in force",
+        label: t("policiesInForce"),
         data: readiness.policies,
       },
       {
         part: "documents" as const,
-        label: "Evidence documents collected",
+        label: t("evidenceDocumentsCollected"),
         data: readiness.evidenceDocuments,
       },
     ].filter(({ data }) => !unmappedFramework || data.total > 0);
@@ -253,10 +254,10 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
       <ContentStack>
         <TightStack>
           {figure.percent === null || figure.percent === undefined ? (
-            <Text weight="semibold">No requirement applies</Text>
+            <Text weight="semibold">{t("noRequirementApplies")}</Text>
           ) : (
             <ProgressFigure
-              label="Requirements met"
+              label={t("requirementsMet")}
               value={figure.met}
               max={Math.max(figure.applicable, 1)}
               facts={readinessFigureFacts(figure)}
@@ -267,17 +268,17 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
               items={[
                 figure.dueSoon > 0 && (
                   <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {figure.dueSoon} due soon
+                    {t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) })}
                   </Text>
                 ),
                 figure.notApplicable > 0 && (
                   <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {figure.notApplicable} not applicable
+                    {t("excludedCount", { total: formatInlineCount(figure.notApplicable) })}
                   </Text>
                 ),
                 unmet > 0 && (
                   <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
-                    Requirements not met ({unmet})
+                    {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
                   </MissingLink>
                 ),
               ]}
@@ -287,7 +288,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         {partItems.length > 0 && (
           <Facts
             placement="page"
-            aria-label="Readiness parts"
+            aria-label={t("readinessParts")}
             items={partItems.map(({ part, label, data }) => ({
               label,
               value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
@@ -298,10 +299,10 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     );
   };
   const asOf = !reading || periodUnavailable ? undefined
-    : reading.period ? <>As of <DateText value={reading.readiness.judgedOn} /></>
-      : <>As of <DateText value={reading.readiness.asOf} withTime /></>;
+    : reading.period ? <>{t("asOf")} <DateText value={reading.readiness.judgedOn} /></>
+      : <>{t("asOf")} <DateText value={reading.readiness.asOf} withTime /></>;
   return (
-    <Region title="Readiness" level={2} headingId="framework-readiness-heading" description={READINESS_RULE}
+    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={t("metWhenMappedControlsHaveCurrentEvidencePassing")}
       meta={asOf} actions={selector}>
       {body()}
     </Region>
@@ -338,10 +339,11 @@ export function EvidencePeriods({ period, controls, canOpenControls = true }: {
   controls: ControlPeriods[];
   canOpenControls?: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const range = period.startsOn ? <><DateText value={period.startsOn} /> – <DateText value={period.lastDay} /></> : undefined;
   const control = (row: ControlPeriodsRow) => <ControlLink id={row.controlId} title={row.title} canOpenControls={canOpenControls} />;
   return (
-    <Region title="Evidence by period" level={2} headingId="framework-evidence-periods-heading" meta={range}>
+    <Region title={t("evidenceByPeriod")} level={2} headingId="framework-evidence-periods-heading" meta={range}>
       <RegisterTable<ControlPeriodsRow>
         kind="log"
         aria-labelledby="framework-evidence-periods-heading"
@@ -351,16 +353,16 @@ export function EvidencePeriods({ period, controls, canOpenControls = true }: {
         emptyState={<EmptyState
           variant="first-use"
           placement="region"
-          hint="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here."
+          hint={t("noApplicableMappedControlAsksForEvidenceOn")}
         >
-          No recurring evidence
+          {t("noRecurringEvidence")}
         </EmptyState>}
         columns={[
-          { key: "control", header: "Control", width: proportional(2), renderCell: control },
-          { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
+          { key: "control", header: t("control"), width: proportional(2), renderCell: control },
+          { key: "periods", header: t("periods"), width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
         ]}
         narrowColumns={[{
-          key: "control", header: "Control",
+          key: "control", header: t("control"),
           renderCell: (row) => <TightStack>{control(row)}<SchedulePeriods periods={row.periods} /></TightStack>,
         }]}
       />
@@ -373,7 +375,8 @@ export function EvidencePeriods({ period, controls, canOpenControls = true }: {
  * today, so the link leaves an audit period's reading.
  */
 function RequirementCodes({ pack, identifiers, supporting = false }: { pack: PackKey; identifiers: string[]; supporting?: boolean }) {
-  if (identifiers.length === 0) return <Text type="supporting" color="secondary">No requirement</Text>;
+  const { t } = useTranslation("controls-frameworks");
+  if (identifiers.length === 0) return <Text type="supporting" color="secondary">{t("noRequirement")}</Text>;
   return (
     <Text type={supporting ? "supporting" : undefined}>
       <CommaList>
@@ -433,22 +436,22 @@ function requirementBlockerReasons(
   const { identifier } = row;
   const retired = row.retiredControlCount ?? 0;
   const noControl = retired > 0
-    ? (retired === 1 ? "Mapped control retired" : `${retired} mapped controls retired`)
-    : "No control mapped";
+    ? (translate("recordMappedControlsRetired", { count: retired, value: formatInlineCount(retired) }))
+    : translate("noControlMapped");
   const req = requirementMap.get(identifier);
   if (req && req.state === "no_control") return [noControl];
   const reasons: string[] = [];
   if (readiness.controls.missing.some((row) => row.requirements.includes(identifier))) {
-    reasons.push("Control evidence missing");
+    reasons.push(translate("controlEvidenceMissing"));
   }
   if (readiness.checks.missing.some((row) => row.requirements.includes(identifier))) {
-    reasons.push("Check not passing");
+    reasons.push(translate("checkNotPassing"));
   }
   if (readiness.evidenceDocuments.missing.some((row) => row.requirements.includes(identifier))) {
-    reasons.push("Evidence document missing");
+    reasons.push(translate("evidenceDocumentMissing"));
   }
   if (readiness.policies.missing.some((row) => row.requirements.includes(identifier))) {
-    reasons.push("Policy not in force");
+    reasons.push(translate("policyNotInForce"));
   }
   return reasons.length > 0 ? reasons : [noControl];
 }
@@ -520,9 +523,10 @@ function pieces<T extends Record<string, unknown>>(columns: Column<T>[], row: T)
 
 /** A missing list while the readiness it lists is read: its heading and rows in the same place, so nothing moves. */
 export function MissingListSkeleton({ part }: { part: MissingPart }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <Region title={MISSING_TITLES[part]} level={2} headingId="framework-missing-heading">
-      <RegionSkeleton label={`Loading ${MISSING_TITLES[part].toLowerCase()}`} rows={3} />
+      <RegionSkeleton label={t("loading1", { value: MISSING_TITLES[part].toLowerCase() })} rows={3} />
     </Region>
   );
 }
@@ -553,6 +557,7 @@ export function MissingList({
   onLinkPolicy?: (controlId: string) => void;
   onAddStarter?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const isNarrow = useIsNarrow();
   const openControlPeek = canOpenControls && !isNarrow ? onOpenControl : undefined;
   useEffect(() => {
@@ -562,7 +567,7 @@ export function MissingList({
 
   const requirementMap = new Map(requirements.map((item) => [item.identifier, item]));
   const title = MISSING_TITLES[part];
-  const close = <Button label="Show requirements" variant="secondary" onClick={onClose} />;
+  const close = <Button label={t("showRequirements")} variant="secondary" onClick={onClose} />;
   const counted = part === "requirements" ? readiness.figure.applicable : {
     controls: readiness.controls, checks: readiness.checks, policies: readiness.policies, documents: readiness.evidenceDocuments,
   }[part].total;
@@ -572,21 +577,21 @@ export function MissingList({
       placement="region"
       hint={NOTHING_COUNTED[part]}
     >
-      Nothing to count yet
+      {t("nothingToCountYet")}
     </EmptyState>
     : <EmptyState
       variant="first-use"
       placement="region"
-      hint="Every item this part counts is in place."
+      hint={t("everyItemThisPartCountsIsInPlace")}
     >
-      Nothing missing
+      {t("nothingMissing")}
     </EmptyState>;
   const table = (() => {
     switch (part) {
       case "requirements": {
         const cols: Column<RequirementRow>[] = [
           {
-            key: "identifier", header: "Requirement",
+            key: "identifier", header: t("requirement"),
             renderCell: (row) => (
               <Text>
                 <Link href={packHref(pack, row.identifier, undefined, null)} color="inherit">
@@ -596,7 +601,7 @@ export function MissingList({
             ),
           },
           {
-            key: "reason", header: "Blocker", narrow: "supporting",
+            key: "reason", header: t("blocker"), narrow: "supporting",
             renderCell: (row, isNarrowCell) => (
               <TightStack>
                 {requirementBlockerReasons(row, readiness, requirementMap).map((reason) => (
@@ -608,15 +613,15 @@ export function MissingList({
             ),
             renderPieces: (row) => requirementBlockerReasons(row, readiness, requirementMap),
           },
-          { key: "state", header: "Readiness", renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
+          { key: "state", header: t("readiness"), renderCell: (row, isNarrowCell) => <ReadinessText state={row.state} size={isNarrowCell ? "supporting" : undefined} /> },
           ...(onMapRequirement ? [{
-            key: "action", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(56), align: "end" as const, narrow: "action" as const,
+            key: "action", header: <VisuallyHidden>{t("actions")}</VisuallyHidden>, width: pixel(56), align: "end" as const, narrow: "action" as const,
             renderCell: (row: RequirementRow) => (
               <RowHoverActions>
                 <MoreMenu
-                  label={`Actions for ${row.identifier}`}
+                  label={t("actionsFor1", { value: row.identifier })}
                   alignment="end"
-                  items={[{ label: "Map control", onClick: () => onMapRequirement(row.identifier) }]}
+                  items={[{ label: t("mapControl"), onClick: () => onMapRequirement(row.identifier) }]}
                 />
               </RowHoverActions>
             ),
@@ -638,7 +643,7 @@ export function MissingList({
       case "controls": {
         const cols: Column<ControlRow>[] = [
           {
-            key: "title", header: "Control",
+            key: "title", header: t("control"),
             renderCell: (row) => (
               <ControlLink
                 id={row.controlId}
@@ -649,33 +654,33 @@ export function MissingList({
               />
             ),
           },
-          { key: "owner", header: "Owner", narrow: "supporting", renderCell: (row, isNarrowCell) => <Person person={row.owner} inline size={isNarrowCell ? "supporting" : undefined} /> },
+          { key: "owner", header: t("owner"), narrow: "supporting", renderCell: (row, isNarrowCell) => <Person person={row.owner} inline size={isNarrowCell ? "supporting" : undefined} /> },
           {
-            key: "freshness", header: "Evidence",
+            key: "freshness", header: t("evidence"),
             renderCell: (row) => (
               <TightStack>
                 {row.evidenceNotDefined
-                  ? <StatusMark form="attention" label="Evidence not defined" />
+                  ? <StatusMark form="attention" label={t("evidenceNotDefined")} />
                   : <FreshnessText state={row.freshness.state} date={row.freshness.date} />}
                 <DocumentsNotCollectedText count={row.documentsNotCollected} />
               </TightStack>
             ),
             renderPieces: (row) => [
               row.evidenceNotDefined
-                ? <StatusMark key="freshness" form="attention" label="Evidence not defined" size="supporting" />
+                ? <StatusMark key="freshness" form="attention" label={t("evidenceNotDefined")} size="supporting" />
                 : <FreshnessText key="freshness" state={row.freshness.state} date={row.freshness.date} size="supporting" />,
               row.documentsNotCollected > 0 && <DocumentsNotCollectedText key="documents" count={row.documentsNotCollected} size="supporting" />,
             ],
           },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
+          { key: "requirements", header: t("requirements"), renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...(canOpenControls ? [{
-            key: "action", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(56), align: "end" as const, narrow: "action" as const,
+            key: "action", header: <VisuallyHidden>{t("actions")}</VisuallyHidden>, width: pixel(56), align: "end" as const, narrow: "action" as const,
             renderCell: (row: ControlRow) => (
               <RowHoverActions>
                 <MoreMenu
-                  label={`Actions for ${row.title}`}
+                  label={t("actionsFor1", { value: row.title })}
                   alignment="end"
-                  items={[{ label: "Open evidence", href: controlRecordHref(row.controlId, { tab: "evidence" }) }]}
+                  items={[{ label: t("openEvidence"), href: controlRecordHref(row.controlId, { tab: "evidence" }) }]}
                 />
               </RowHoverActions>
             ),
@@ -697,11 +702,11 @@ export function MissingList({
       case "checks": {
         const cols: Column<CheckRow>[] = [
           {
-            key: "title", header: "Check", width: proportional(2.0, { minWidth: 0 }),
+            key: "title", header: t("check"), width: proportional(2.0, { minWidth: 0 }),
             renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{row.title}</Link></Text>,
           },
           {
-            key: "control", header: "Control", width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",
+            key: "control", header: t("control"), width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",
             renderCell: (row, isNarrowCell) => (
               <ControlLink
                 id={row.controlId}
@@ -715,7 +720,7 @@ export function MissingList({
           },
           {
             // A passed check whose custom rule is not reported does not count as passing, and says why.
-            key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+            key: "result", header: t("result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH),
             renderCell: (row) => (
               <TightStack>
                 <CheckResultBadge result={row.result} />
@@ -729,20 +734,20 @@ export function MissingList({
           },
           {
             // A check a script reported says so beside when it was checked, as a control's linked evidence does.
-            key: "checkedAt", header: "Checked", width: proportional(1.5, { minWidth: 0 }), narrow: "supporting",
+            key: "checkedAt", header: t("checked"), width: proportional(1.5, { minWidth: 0 }), narrow: "supporting",
             renderCell: (row) => row.selfReported ? (
               <TightStack>
                 <Text><DateText value={row.checkedAt} withTime /></Text>
-                <Text type="supporting" color="secondary">{SELF_REPORTED}</Text>
+                <Text type="supporting" color="secondary">{t("selfReported")}</Text>
               </TightStack>
             ) : <Text><DateText value={row.checkedAt} withTime /></Text>,
             renderPieces: (row) => [
               <DateText key="checked" value={row.checkedAt} withTime />,
-              row.selfReported && SELF_REPORTED,
+              row.selfReported && t("selfReported"),
             ],
           },
           {
-            key: "requirements", header: "Requirements", width: proportional(1.5, { minWidth: 0 }),
+            key: "requirements", header: t("requirements"), width: proportional(1.5, { minWidth: 0 }),
             renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} />,
           },
         ];
@@ -766,7 +771,7 @@ export function MissingList({
         );
         const cols: Column<PolicyRow>[] = [
           {
-            key: "title", header: "Policy",
+            key: "title", header: t("policy"),
             renderCell: (row) => {
               const displayTitle = row.required ? row.title : row.policy?.title ?? row.title;
               if (row.policy) {
@@ -780,15 +785,15 @@ export function MissingList({
             },
           },
           {
-            key: "state", header: "Status",
+            key: "state", header: t("status"),
             renderCell: (row, isNarrowCell) => row.state === "not_in_force" && row.policy
               ? <PolicyStatus state={row.policy.state} revision={row.policy.currentRevision} size={isNarrowCell ? "supporting" : undefined} />
               : <PolicyGapText state={row.state} size={isNarrowCell ? "supporting" : undefined} />,
           },
           {
-            key: "controls", header: "Control", narrow: "supporting",
+            key: "controls", header: t("control"), narrow: "supporting",
             renderCell: (row, isNarrowCell) => row.controls.length === 0
-              ? <Text type="supporting" color="secondary">Starter control not adopted</Text>
+              ? <Text type="supporting" color="secondary">{t("starterControlNotAdopted")}</Text>
               : (
                 <Text type={isNarrowCell ? "supporting" : undefined}>
                   <CommaList>
@@ -815,21 +820,21 @@ export function MissingList({
                 </Text>
               ),
           },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
+          { key: "requirements", header: t("requirements"), renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
           ...(hasPolicyAction ? [{
-            key: "action", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(56), align: "end" as const, narrow: "action" as const,
+            key: "action", header: <VisuallyHidden>{t("actions")}</VisuallyHidden>, width: pixel(56), align: "end" as const, narrow: "action" as const,
             renderCell: (row: PolicyRow) => {
               const items: { label: string; onClick: () => void }[] = [];
               if (row.state === "no_policy_linked" && onLinkPolicy && row.controls[0]) {
-                items.push({ label: "Link policy", onClick: () => onLinkPolicy(row.controls[0]!.controlId) });
+                items.push({ label: t("linkPolicy"), onClick: () => onLinkPolicy(row.controls[0]!.controlId) });
               }
               if (row.state === "control_not_adopted" && onAddStarter) {
-                items.push({ label: "Add starter control", onClick: onAddStarter });
+                items.push({ label: t("addStarterControl"), onClick: onAddStarter });
               }
               if (items.length === 0) return null;
               return (
                 <RowHoverActions>
-                  <MoreMenu label={`Actions for ${row.title}`} alignment="end" items={items} />
+                  <MoreMenu label={t("actionsFor1", { value: row.title })} alignment="end" items={items} />
                 </RowHoverActions>
               );
             },
@@ -853,7 +858,7 @@ export function MissingList({
       case "documents": {
         const cols: Column<DocumentRow>[] = [
           {
-            key: "name", header: "Evidence item",
+            key: "name", header: t("evidenceItem"),
             renderCell: (row) => (
               <Text dir="auto">
                 {canOpenControls ? (
@@ -865,7 +870,7 @@ export function MissingList({
             ),
           },
           {
-            key: "control", header: "Control", narrow: "supporting",
+            key: "control", header: t("control"), narrow: "supporting",
             renderCell: (row, isNarrowCell) => (
               <ControlLink
                 id={row.controlId}
@@ -877,8 +882,8 @@ export function MissingList({
               />
             ),
           },
-          { key: "state", header: "State", renderCell: (row, isNarrowCell) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={isNarrowCell ? "supporting" : undefined} /> },
-          { key: "requirements", header: "Requirements", renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
+          { key: "state", header: t("state"), renderCell: (row, isNarrowCell) => <EvidenceItemStateText state={row.state} required evidenceOn={row.evidenceOn} dueOn={row.dueOn} size={isNarrowCell ? "supporting" : undefined} /> },
+          { key: "requirements", header: t("requirements"), renderCell: (row, isNarrowCell) => <RequirementCodes pack={pack} identifiers={row.requirements} supporting={isNarrowCell} /> },
         ];
         return (
           <RegisterTable<DocumentRow>

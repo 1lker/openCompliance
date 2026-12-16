@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
@@ -5,9 +7,20 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { TileGrid } from "../layout/Grids";
+import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage } from "../layout/PageContext";
+import { usePageHostContext } from "../layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../layout/WayfindingBreadcrumbs";
 import "../ui.css";
+
+/**
+ * Loading placeholders (DESIGN.md 4.5, "Skeletons and loading states"). A page loads as its own shape: the same page
+ * frame and column, the header where the header will be, the tab row and the filter row at their heights, rows at the
+ * real row height, the Properties panel and the cards in the grids the page uses. Text loads as `Line`, a bar the
+ * height of the text's x-height in the line box the text will take, so nothing moves when the words arrive.
+ */
 
 function Bar({
   width = "100%",
@@ -28,112 +41,414 @@ function Bar({
 }
 
 /**
- * One line of text while it loads: the line box of body text (`--spacing-5`) holding a bar a little taller than the
- * text's x-height (`--spacing-3`), as shadcn and Vercel draw text placeholders. The list keeps the height its text
- * will have, and the bar reads as a line of words rather than as a field.
+ * The text step a `Line` stands for: body text (14 / 20), the meta line under a row title (13 / 17), a page title
+ * (28 / 34, 24 / 30 below 640 px), a tile's figure (32) or Home's large figure (44). `states.css` sizes the line box
+ * and the bar in it.
  */
-function Line({ width = "100%" }: { width?: string }) {
+type LineSize = "body" | "meta" | "title" | "figure" | "display";
+
+/**
+ * One line of text while it loads: the text's own line box holding a bar about 60% of it (12 px in the 20 px body
+ * line), as shadcn and Vercel draw text placeholders. The list keeps the height its text will have, and the bar reads
+ * as a line of words rather than as a field. `isNarrowOnly` draws a line only below 640 px, where the text wraps.
+ */
+function Line({ width = "100%", size = "body", isNarrowOnly = false }: { width?: string; size?: LineSize; isNarrowOnly?: boolean }) {
   return (
-    <span className="oc-skeleton-line">
-      <Skeleton width={width} height="var(--spacing-3)" radius={1} />
+    <span className="oc-skeleton-line" data-size={size === "body" ? undefined : size} data-narrow-only={isNarrowOnly ? "true" : undefined}>
+      <Skeleton width={width} height="var(--oc-skeleton-bar)" radius={1} />
     </span>
   );
+}
+
+/** A control's outline (a button, a search field, a tab pill) at the control's own height. */
+function Control({ width, height = "var(--size-element-sm)", isPill = false }: { width: string; height?: string; isPill?: boolean }) {
+  return <Skeleton width={width} height={height} radius={isPill ? "rounded" : 2} />;
 }
 
 /** Widths of the two lines of a placeholder row, alternating so a column of rows reads as text, not as a grid. */
 const ROW_LINE_WIDTHS = [
   ["min(82%, 15rem)", "min(58%, 10rem)"],
   ["min(68%, 12.5rem)", "min(50%, 8.5rem)"],
+  ["min(76%, 18rem)", "min(64%, 12rem)"],
 ] as const;
 
-function rowWidths(index: number) {
-  return index % 2 === 0 ? ROW_LINE_WIDTHS[0] : ROW_LINE_WIDTHS[1];
+function rowWidths(index: number): readonly [string, string] {
+  return ROW_LINE_WIDTHS[index % ROW_LINE_WIDTHS.length] ?? ROW_LINE_WIDTHS[0];
 }
 
-function SkeletonRows({ count }: { count: number }) {
+/** A register row is 63 px wide (two lines) and 104 px below 640 px (the status takes its own line). */
+const ROW_HEIGHT = { wide: 63, narrow: 104 } as const;
+const MAX_FILL_ROWS = 24;
+
+/** As many rows as fill the window, so a long list does not load as five rows and then run down the screen. */
+function useFillRows(rows: number | undefined): number {
+  const narrow = useIsNarrow();
+  if (rows !== undefined) return rows;
+  const viewport = typeof window === "undefined" ? 1000 : window.innerHeight;
+  return Math.min(MAX_FILL_ROWS, Math.ceil(viewport / (narrow ? ROW_HEIGHT.narrow : ROW_HEIGHT.wide)));
+}
+
+/**
+ * One register or list row as `RegisterTable` and `ListRow` draw it: the title on the 20 px line with the status chip
+ * at its end, the meta line (13 / 17) under it, `--spacing-3` above and below, a hairline between rows that takes no
+ * height. Below 640 px the chip takes its own line and the meta line wraps, as the stacked row does.
+ */
+function SkeletonRow({ index, hasStatus = true }: { index: number; hasStatus?: boolean }) {
+  const [title, meta] = rowWidths(index);
   return (
-    <VStack gap={0}>
-      {Array.from({ length: count }, (_, index) => (
-        <VStack key={index} gap={0}>
-          {index > 0 && <Divider />}
-          <div className="oc-skeleton-row">
-            <VStack gap={1}>
-              <Bar width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} />
-              <Bar width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={3} />
-            </VStack>
-            <Bar width="min(100%, 5.5rem)" height={5} radius="rounded" />
-          </div>
-        </VStack>
-      ))}
-    </VStack>
+    <div className="oc-skeleton-row">
+      <Line width={title} />
+      {hasStatus && <span className="oc-skeleton-row-status"><Control width="5.5rem" height="var(--spacing-5)" isPill /></span>}
+      <Line size="meta" width={meta} />
+      <Line size="meta" width="min(40%, 6.5rem)" isNarrowOnly />
+    </div>
   );
 }
 
-const FILTER_BAR_WIDTHS = ["7rem", "7rem", "9.5rem", "6.5rem", "8rem"] as const;
-
-/** Companion placeholder for a register's FilterBar (DESIGN.md §4.9). */
-function RegisterFilterSkeleton({ filters, hasSearch }: { filters: number; hasSearch: boolean }) {
-  const narrow = useIsNarrow();
-  const count = Math.max(0, filters);
-  if (narrow) {
-    return (
-      <VStack gap={3} aria-hidden="true" className="oc-skeleton-pulse">
-        <VStack gap={2}>
-          {Array.from({ length: count + (hasSearch ? 1 : 0) }, (_, index) => (
-            <Bar key={index} height={11} />
-          ))}
-        </VStack>
-        <Bar width="5.5rem" height={4} />
-      </VStack>
-    );
-  }
+function SkeletonRows({ count, hasStatus = true }: { count: number; hasStatus?: boolean }) {
   return (
-    <HStack gap={3} wrap="wrap" vAlign="center" justify="between" aria-hidden="true" className="oc-skeleton-pulse">
-      <HStack gap={3} wrap="wrap" vAlign="center">
-        {hasSearch && <Skeleton width="min(100%, 16.5rem)" height="var(--size-element-md)" radius={1} />}
-        {Array.from({ length: count }, (_, index) => (
-          <Skeleton
-            key={index}
-            width={FILTER_BAR_WIDTHS[index % FILTER_BAR_WIDTHS.length]}
-            height="var(--size-element-md)"
-            radius={1}
-          />
+    <div className="oc-skeleton-rows">
+      {Array.from({ length: count }, (_, index) => <SkeletonRow key={index} index={index} hasStatus={hasStatus} />)}
+    </div>
+  );
+}
+
+/** Which filter row a register has: view tabs with search and filters on one line, tabs only, filters only, or none. */
+export type RegisterToolbarSkeleton = "tabs-filters" | "tabs" | "filters" | "none";
+
+/**
+ * The register's filter row (DESIGN.md §4.9) as the loaded page stands it: the view tabs (the current one a filled
+ * pill) with the search, filter chips and sort on one line over the tab row's hairline, in the selection toolbar's
+ * slot (`tabs-filters`); the tabs alone on their hairline (`tabs`); or the filters alone (`filters`). The rows then
+ * start where the loaded table starts. Below 640 px the tabs keep their line and the search takes the line under them.
+ */
+function RegisterToolbarSkeleton({ variant, filters, hasSearch }: { variant: Exclude<RegisterToolbarSkeleton, "none">; filters: number; hasSearch: boolean }) {
+  const hasTabs = variant !== "filters";
+  const hasFilters = variant !== "tabs";
+  return (
+    <div className="oc-skeleton-toolbar" data-variant={variant} aria-hidden="true">
+      <div className="oc-skeleton-pulse oc-skeleton-toolbar-row">
+        {hasTabs && (
+          <span className="oc-skeleton-toolbar-tabs">
+            <Control width="4.5rem" height="var(--oc-skeleton-pill)" isPill />
+            <span className="oc-skeleton-tab"><Line width="3.5rem" /></span>
+          </span>
+        )}
+        {hasFilters && (
+          <span className="oc-skeleton-toolbar-filters">
+            {hasSearch && <span className="oc-skeleton-toolbar-search"><Control width="100%" height="var(--oc-skeleton-control)" /></span>}
+            {Array.from({ length: filters }, (_, index) => (
+              <span key={index} className="oc-skeleton-toolbar-chip"><Control width={FILTER_CHIP_WIDTHS[index % FILTER_CHIP_WIDTHS.length] ?? "6rem"} height="var(--oc-skeleton-control)" /></span>
+            ))}
+            <span className="oc-skeleton-toolbar-sort"><Control width="6.5rem" height="var(--oc-skeleton-control)" /></span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const FILTER_CHIP_WIDTHS = ["6.5rem", "5.5rem", "6rem", "5rem", "6.5rem"] as const;
+
+/**
+ * The header of a record whose title is not known yet: the wayfinding line (the screen's own trail when it knows it),
+ * the title bar on the title's own line (one line from 640 px, two below, where a record's name wraps) and the
+ * actions (`⋯` and the primary) level with it.
+ */
+function RecordHeaderSkeleton({ breadcrumbs, isTitleShort = false }: { breadcrumbs?: ReactNode; isTitleShort?: boolean }) {
+  const host = usePageHostContext();
+  return (
+    <div className="oc-page-header oc-skeleton-header">
+      {breadcrumbs !== undefined ? (
+        <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={breadcrumbs} />
+      ) : (
+        <span className="oc-skeleton-crumbs oc-skeleton-pulse" aria-hidden="true"><Line size="meta" width="8.5rem" /></span>
+      )}
+      <div className="oc-skeleton-title-row oc-skeleton-pulse" aria-hidden="true">
+        <span className="oc-skeleton-title">
+          <Line size="title" width="min(72%, 26rem)" />
+          {!isTitleShort && <Line size="title" width="55%" isNarrowOnly />}
+        </span>
+        <span className="oc-skeleton-header-actions">
+          <Control width="var(--size-element-sm)" />
+          <Control width="7.5rem" />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** A record's tab row: the current tab a filled pill, the others their labels, on the tab row's hairline (`Page tabs`). */
+function RecordTabsSkeleton() {
+  return (
+    <div className="oc-skeleton-tabs oc-skeleton-pulse" aria-hidden="true">
+      <Control width="5.25rem" height="var(--spacing-8)" isPill />
+      {["3.25rem", "4.25rem", "3rem", "3.75rem"].map((width, index) => (
+        <span key={index} className="oc-skeleton-tab"><Line width={width} /></span>
+      ))}
+    </div>
+  );
+}
+
+/** The Properties panel's facts: label beside value, one per row on the panel's hairlines (`record-page.css`). */
+function PropertiesSkeleton({ rows = 4 }: { rows?: number }) {
+  const values = ["min(70%, 7rem)", "min(85%, 9rem)", "min(60%, 6rem)", "min(75%, 8rem)", "min(55%, 5.5rem)"];
+  return (
+    <div className="oc-facts oc-skeleton-pulse" aria-hidden="true">
+      <dl>
+        {Array.from({ length: rows }, (_, index) => (
+          <SkeletonFact key={index} label={index % 2 === 0 ? "70%" : "85%"} value={values[index % values.length] ?? "70%"} />
         ))}
-      </HStack>
-      <Bar width="5.5rem" height={3} />
-    </HStack>
+      </dl>
+    </div>
+  );
+}
+
+function SkeletonFact({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt><Line width={label} /></dt>
+      <dd><Line width={value} /></dd>
+    </>
   );
 }
 
 /**
- * Companion skeleton for an overview page (counts + recent rows). Overview pages draw their counts as plain figures on
- * the page, not in bordered cards, so the placeholder does not draw cards either.
+ * A section card as a detail page draws it (`record-page.css`): the tinted title bar with the title's line, then rows.
+ * On a page that draws regions without frames it is the region's title line over its rows.
  */
-function OverviewSkeletonBody() {
+function RegionCardSkeleton({ rows, titleWidth = "9rem" }: { rows: number; titleWidth?: string }) {
   return (
-    <VStack gap={6}>
-      <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center">
-          <Bar width="min(75%, 9.5rem)" height={6} />
-          <Bar width="min(60%, 10rem)" height={3} />
-        </HStack>
-        <HStack gap={8} wrap="wrap">
-          {[0, 1, 2, 3].map((index) => (
-            <VStack key={index} gap={1}>
-              <Bar width="var(--spacing-10)" height={8} />
-              <Bar width="min(85%, 6.5rem)" height={3} />
-            </VStack>
-          ))}
-        </HStack>
+    <VStack as="section" gap={3} className="oc-region oc-skeleton-region" aria-hidden="true">
+      <div className="oc-region-header">
+        <div className="oc-region-title-row"><Line width={titleWidth} /></div>
+      </div>
+      <SkeletonRows count={rows} />
+    </VStack>
+  );
+}
+
+/**
+ * Companion skeleton for a record page's content column: the first section card with its rows and the start of the
+ * next (DESIGN.md 4.9, Record page). The frame around it (header, tabs, Properties panel) is `PageSkeleton kind="record"`.
+ */
+export function RecordSkeletonBody() {
+  return (
+    <VStack gap={4}>
+      <RegionCardSkeleton rows={5} />
+      <RegionCardSkeleton rows={2} titleWidth="7rem" />
+    </VStack>
+  );
+}
+
+/**
+ * One count tile as `TileGrid` holds it (`StatTile`): the label, then the figure (or the progress bar of a tile that
+ * counts towards a whole), then the fact under it.
+ */
+function StatTileSkeleton({ index, hasBar }: { index: number; hasBar: boolean }) {
+  return (
+    <Card padding={5} className="oc-stat-tile">
+      <div className="oc-stat-tile-body">
+        <Line width={index % 2 === 0 ? "min(70%, 9rem)" : "min(55%, 7rem)"} />
+        {hasBar ? <ProgressSkeleton /> : <Line size="figure" width="var(--spacing-12)" />}
+        <Line size="meta" width={index % 2 === 0 ? "min(60%, 7.5rem)" : "min(45%, 6rem)"} />
+      </div>
+    </Card>
+  );
+}
+
+/** A progress bar (`ProgressBar`, 8 px) in the 12 px row a stat tile gives it. */
+function ProgressSkeleton() {
+  return <span className="oc-skeleton-progress"><Skeleton width="100%" height="var(--spacing-2)" radius="rounded" /></span>;
+}
+
+/** A region's title row on a page whose regions are not framed: the 20 px title line, and an action at its end. */
+function RegionHeadSkeleton({ width = "7rem", hasAction = false }: { width?: string; hasAction?: boolean }) {
+  return (
+    <div className="oc-skeleton-region-head">
+      <Line width={width} />
+      {hasAction && <Control width="8rem" />}
+    </div>
+  );
+}
+
+/**
+ * Companion skeleton for an overview page: its count tiles in the page's own `TileGrid` (three or four to a row from
+ * 640 px, two below), then the list region under them. Overview pages draw their regions without frames.
+ */
+function OverviewSkeletonBody({ tiles }: { tiles: number }) {
+  return (
+    <TileGrid>
+      {Array.from({ length: tiles }, (_, index) => <StatTileSkeleton key={index} index={index} hasBar={index < 3} />)}
+    </TileGrid>
+  );
+}
+
+/** One catalogue card (`CatalogueCard`): the mark beside the name and its facts, the action at the end, a line under. */
+function CatalogueCardSkeleton({ index }: { index: number }) {
+  const [name, meta] = rowWidths(index);
+  return (
+    <Card padding={4}>
+      <VStack gap={3}>
+        <div className="oc-skeleton-catalogue-head">
+          <Control width="var(--spacing-6)" height="var(--spacing-6)" />
+          <span className="oc-skeleton-catalogue-text">
+            <Line width={name} />
+            <Line size="meta" width={meta} />
+          </span>
+          <Control width="var(--spacing-12)" />
+        </div>
+        <Line width="min(70%, 14rem)" />
       </VStack>
-      <VStack gap={4}>
-        <HStack gap={2} justify="between" vAlign="center">
-          <Bar width="min(75%, 10.5rem)" height={6} />
-          <Bar width="min(45%, 7rem)" height={3} />
-        </HStack>
-        <SkeletonRows count={5} />
+    </Card>
+  );
+}
+
+/**
+ * Companion skeleton for a catalogue overview (Frameworks): the active ones as rows in one framed list, then the
+ * catalogue as cards two to a row.
+ */
+function CatalogueSkeletonBody() {
+  return (
+    <VStack gap={4}>
+      <VStack gap={3}>
+        <RegionHeadSkeleton width="4.5rem" hasAction />
+        <div className="oc-skeleton-framed-list" data-rows-kind="readiness"><SkeletonRows count={3} /></div>
+      </VStack>
+      <VStack gap={3}>
+        <RegionHeadSkeleton width="5rem" />
+        <Line size="meta" width="5.5rem" />
+        <TileGrid maxColumns={2}>
+          {Array.from({ length: 6 }, (_, index) => <CatalogueCardSkeleton key={index} index={index} />)}
+        </TileGrid>
       </VStack>
     </VStack>
+  );
+}
+
+/** A Home card's title bar (`HomeCard`): the title's line, and the quiet action at its end when the card has one. */
+function HomeCardHead({ width, hasAction = false }: { width: string; hasAction?: boolean }) {
+  return (
+    <div className="oc-home-card-head">
+      <Line width={width} />
+      {hasAction && <Control width="5.5rem" height="var(--size-element-md)" />}
+    </div>
+  );
+}
+
+/** Home's next audit card: the large figure, the audit's name and period, the phase track, the review count. */
+function HomeAuditCardSkeleton() {
+  return (
+    <section className="oc-home-card">
+      <HomeCardHead width="5rem" />
+      <div className="oc-home-card-body">
+        <span className="oc-skeleton-stack">
+          <Line size="display" width="6.5rem" />
+          <Line width="min(85%, 18rem)" />
+          <Line width="35%" isNarrowOnly />
+          <Line size="meta" width="min(50%, 9rem)" />
+        </span>
+        {/* The phase track's own frame, so its names fold into one line under it where the card is narrow. */}
+        <div className="oc-home-phases">
+          <span className="oc-home-phase-track">
+            {[0, 1, 2, 3].map((index) => (
+              <span key={index} className="oc-home-phase">
+                <Skeleton width="100%" height="var(--spacing-1-5)" radius="rounded" />
+                <span className="oc-home-phase-name"><Line size="meta" width="75%" /></span>
+              </span>
+            ))}
+          </span>
+          <span className="oc-home-phase-now"><Line size="meta" width="8rem" /></span>
+        </div>
+      </div>
+      <div className="oc-home-card-foot"><Line size="meta" width="6.5rem" /></div>
+    </section>
+  );
+}
+
+/** Home's checks card: the stacked bar, a count line per result, the link to the rest. */
+function HomeChecksCardSkeleton() {
+  return (
+    <section className="oc-home-card">
+      <HomeCardHead width="7.5rem" />
+      <div className="oc-home-card-body">
+        <Skeleton width="100%" height="var(--spacing-3)" radius="rounded" />
+        <span className="oc-skeleton-stats">
+          {["5rem", "8.5rem", "4.5rem"].map((width, index) => (
+            <span key={index} className="oc-skeleton-stat"><Line width={width} /><Line width="2rem" /></span>
+          ))}
+        </span>
+      </div>
+      <div className="oc-home-card-foot"><Line width="7rem" /></div>
+    </section>
+  );
+}
+
+/** Home's frameworks card: a meter per framework (name and figure, bar, count). */
+function HomeMetersCardSkeleton() {
+  return (
+    <section className="oc-home-card">
+      <HomeCardHead width="6rem" hasAction />
+      <div className="oc-home-card-body">
+        <span className="oc-skeleton-meters">
+          {[0, 1, 2].map((index) => (
+            <span key={index} className="oc-skeleton-stack" data-gap="meter">
+              <Line width={rowWidths(index)[1]} />
+              <Skeleton width="100%" height="var(--spacing-2)" radius="rounded" />
+              <Line size="meta" width={rowWidths(index)[0]} />
+            </span>
+          ))}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+/** A Home card that holds rows (a group of the work, the recent record). */
+function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus = true }: {
+  rows: number;
+  titleWidth: string;
+  hasAction?: boolean;
+  hasStatus?: boolean;
+}) {
+  return (
+    <section className="oc-home-card">
+      <HomeCardHead width={titleWidth} hasAction={hasAction} />
+      <SkeletonRows count={rows} hasStatus={hasStatus} />
+    </section>
+  );
+}
+
+/**
+ * Companion skeleton for Home (`Page type="dashboard"`): the same two columns from 1024 px (`HomeFocus`), the work as
+ * a titled stack of cards with rows, beside it the rail of the program's cards (the next audit, the checks, the
+ * frameworks), and the recent record under the work. Below 1024 px one column in Home's order.
+ */
+function DashboardSkeletonBody() {
+  const { t } = useTranslation("shell-home");
+  return (
+    <HomeFocus
+      coverageLabel={t("home.coverage")}
+      lead={<HomeAuditCardSkeleton />}
+      main={(
+        <section className="oc-home-stack">
+          <div className="oc-home-stack-head">
+            <Line width="8rem" />
+            <Control width="6.5rem" height="var(--size-element-md)" />
+          </div>
+          <HomeRowsCardSkeleton rows={3} titleWidth="5.5rem" />
+          <HomeRowsCardSkeleton rows={1} titleWidth="6.5rem" />
+          <HomeRowsCardSkeleton rows={1} titleWidth="7.5rem" />
+        </section>
+      )}
+      coverage={(
+        <>
+          <HomeChecksCardSkeleton />
+          <HomeMetersCardSkeleton />
+        </>
+      )}
+      activity={<HomeRowsCardSkeleton rows={5} titleWidth="7.5rem" hasAction hasStatus={false} />}
+    />
   );
 }
 
@@ -142,34 +457,34 @@ export function CheckDetailSkeletonBody() {
   return (
     <VStack gap={6}>
       <VStack gap={2}>
-        <Bar width="min(82%, 17rem)" height={6} />
+        <Line size="title" width="min(82%, 17rem)" />
         <HStack gap={2}>
-          <Bar width="6.5rem" height={5} radius="rounded" />
-          <Bar width="8rem" height={5} radius={1} />
+          <Control width="6.5rem" height="var(--spacing-5)" isPill />
+          <Control width="8rem" height="var(--spacing-5)" />
         </HStack>
-        <VStack gap={1}>
-          <Bar width="94%" />
-          <Bar width="68%" />
+        <VStack gap={0}>
+          <Line width="94%" />
+          <Line width="68%" />
         </VStack>
       </VStack>
       <HStack gap={6} wrap="wrap">
-        <VStack gap={1}>
-          <Bar width="5rem" height={3} />
-          <Bar width="11rem" />
+        <VStack gap={0}>
+          <Line size="meta" width="5rem" />
+          <Line width="11rem" />
         </VStack>
-        <VStack gap={1}>
-          <Bar width="4.5rem" height={3} />
-          <Bar width="12rem" />
+        <VStack gap={0}>
+          <Line size="meta" width="4.5rem" />
+          <Line width="12rem" />
         </VStack>
       </HStack>
       <Divider />
       <VStack gap={2}>
-        <Bar width="var(--spacing-12)" height={5} />
-        <Bar width="92%" />
+        <Line width="var(--spacing-12)" />
+        <Line width="92%" />
       </VStack>
       <Divider />
       <VStack gap={3}>
-        <Bar width="min(70%, 8.5rem)" height={5} />
+        <Line width="min(70%, 8.5rem)" />
         <SkeletonRows count={2} />
       </VStack>
     </VStack>
@@ -182,14 +497,14 @@ export function ConnectionSkeletonBody() {
     <VStack gap={6}>
       <HStack gap={6} wrap="wrap">
         {[0, 1, 2, 3].map((index) => (
-          <VStack key={index} gap={1}>
-            <Bar width="5rem" height={3} />
-            <Bar width="9rem" />
+          <VStack key={index} gap={0}>
+            <Line size="meta" width="5rem" />
+            <Line width="9rem" />
           </VStack>
         ))}
       </HStack>
-      <VStack gap={4}>
-        <Bar width="min(80%, 10rem)" height={6} />
+      <VStack gap={3}>
+        <Line width="min(80%, 10rem)" />
         <SkeletonRows count={4} />
       </VStack>
     </VStack>
@@ -197,20 +512,65 @@ export function ConnectionSkeletonBody() {
 }
 
 /**
- * Companion skeleton for a record page: title, the tab row and the first region (DESIGN.md 4.9, Record page). The
- * facts load into the Properties panel, which is not drawn until they arrive; the page around it draws the real
- * breadcrumbs, so the placeholder draws none.
+ * Companion skeleton for a settings page: its groups as the framed rows `SettingsGroup` draws (a label on the start,
+ * the value or action at the end, `--spacing-4` above and below).
  */
-export function RecordSkeletonBody() {
+function SettingsSkeletonBody({ rows }: { rows: number }) {
+  const firstGroup = Math.min(rows, 4);
+  const groups = rows > firstGroup ? [firstGroup, rows - firstGroup] : [firstGroup];
   return (
-    <VStack gap={6}>
-      <Bar width="min(65%, 22rem)" height={7} />
-      <HStack gap={4} wrap="wrap">
-        {["4.5rem", "5.5rem", "4rem", "5rem"].map((width, index) => (
-          <Bar key={index} width={width} height={4} />
+    <VStack gap={8}>
+      {groups.map((count, group) => (
+        <VStack key={group} gap={3}>
+          {group > 0 && <RegionHeadSkeleton width="8.5rem" />}
+          <div className="oc-skeleton-framed-list" data-rows-kind="settings">
+            {Array.from({ length: count }, (_, index) => (
+              <div key={index} className="oc-skeleton-setting">
+                <Line width={rowWidths(index + group)[1]} />
+                <Line width="min(30%, 7rem)" />
+              </div>
+            ))}
+          </div>
+        </VStack>
+      ))}
+    </VStack>
+  );
+}
+
+/**
+ * Companion skeleton for a stepped settings form (Company profile): the four steps of its `Stepper` (side by side, or
+ * stacked where the window is narrow), then its first questions, each a label over its choices.
+ */
+function StepsSkeletonBody() {
+  return (
+    <VStack gap={8}>
+      <div className="oc-skeleton-steps">
+        {["4.5rem", "6rem", "4.5rem", "5.5rem"].map((width, index) => (
+          <span key={index} className="oc-skeleton-step">
+            <span className="oc-skeleton-step-bar"><Skeleton width="100%" height="var(--spacing-1)" radius="rounded" /></span>
+            <span className="oc-skeleton-step-dot"><Skeleton width="var(--spacing-6)" height="var(--spacing-6)" radius="rounded" /></span>
+            <Line width={width} />
+          </span>
         ))}
-      </HStack>
-      <SkeletonRows count={4} />
+      </div>
+      <VStack gap={6}>
+        {[5, 3].map((choices, question) => (
+          <VStack key={question} gap={3}>
+            <span className="oc-skeleton-stack">
+              <Line width={question === 0 ? "min(80%, 17rem)" : "min(60%, 11rem)"} />
+              {question === 0 && <Line size="meta" width="min(60%, 12rem)" />}
+            </span>
+            <VStack gap={2}>
+              {Array.from({ length: choices }, (_, index) => (
+                <span key={index} className="oc-skeleton-choice">
+                  <Skeleton width="var(--spacing-6)" height="var(--spacing-6)" radius="rounded" />
+                  <Line width={index % 2 === 0 ? "4.5rem" : "6.5rem"} />
+                </span>
+              ))}
+            </VStack>
+          </VStack>
+        ))}
+      </VStack>
     </VStack>
   );
 }
@@ -220,20 +580,20 @@ export function FormSkeletonBody() {
   return (
     <VStack gap={6}>
       <VStack gap={2}>
-        <Bar width="min(65%, 16rem)" height={6} />
-        <Bar width="min(90%, 26rem)" height={4} />
+        <Line width="min(65%, 16rem)" />
+        <Line width="min(90%, 26rem)" />
       </VStack>
       <VStack gap={4}>
         {["min(40%, 8rem)", "min(45%, 10rem)", "min(35%, 7rem)"].map((labelWidth, index) => (
           <VStack key={index} gap={2}>
-            <Bar width={labelWidth} height={3} />
-            <Bar width="100%" height={10} />
+            <Line width={labelWidth} />
+            <Control width="100%" height="var(--size-element-lg)" />
           </VStack>
         ))}
       </VStack>
       <HStack gap={2} justify="end">
-        <Bar width="min(35%, 6rem)" height={10} />
-        <Bar width="min(45%, 8rem)" height={10} />
+        <Control width="min(35%, 6rem)" height="var(--size-element-md)" />
+        <Control width="min(45%, 8rem)" height="var(--size-element-md)" />
       </HStack>
     </VStack>
   );
@@ -258,9 +618,9 @@ export function PeekSkeleton({ label }: { label: string }) {
       <VStack gap={2}>
         <Line width="min(40%, 7rem)" />
         {[0, 1, 2].map((index) => (
-          <VStack key={index} gap={1}>
+          <VStack key={index} gap={0}>
             <Line width={rowWidths(index)[0]} />
-            <Line width={rowWidths(index)[1]} />
+            <Line size="meta" width={rowWidths(index)[1]} />
           </VStack>
         ))}
       </VStack>
@@ -269,8 +629,8 @@ export function PeekSkeleton({ label }: { label: string }) {
 }
 
 /**
- * Inline skeleton for a region or section while its own query loads: `rows` items of two text lines each, the
- * first line longer, on the region's content line. It never draws full-width slabs, which read as empty fields.
+ * Inline skeleton for a region or section while its own query loads: `rows` items of a text line and a meta line
+ * each, the first longer, on the region's content line. It never draws full-width slabs, which read as empty fields.
  */
 export function RegionSkeleton({
   as = "div",
@@ -282,7 +642,7 @@ export function RegionSkeleton({
   rows?: number;
 }) {
   const lines = (index: number) => (
-    <VStack gap={1} aria-hidden="true">
+    <VStack gap={0} aria-hidden="true">
       <Line width={rowWidths(index)[0]} />
       <Line width={rowWidths(index)[1]} />
     </VStack>
@@ -359,9 +719,9 @@ export function InlineRowSkeleton({ label }: { label: string }) {
     <HStack gap={3} vAlign="center" justify="between" aria-busy="true">
       <VisuallyHidden role="status">{label}</VisuallyHidden>
       <HStack gap={4} vAlign="center" wrap="wrap" aria-hidden="true">
-        <Bar width="3.5rem" height={6} />
-        <Bar width="9.5rem" height={6} />
-        <Bar width="7rem" height={6} />
+        <Line width="3.5rem" />
+        <Line width="9.5rem" />
+        <Line width="7rem" />
       </HStack>
       <HStack aria-hidden="true">
         <Bar width="var(--spacing-7)" height={7} radius={1} />
@@ -411,59 +771,134 @@ export function PendingBox({ label, children }: { label: string; children: React
   );
 }
 
-export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "split" | "settings" | "form";
+export type SettingsSkeletonLayout = "rows" | "steps";
+
+export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "dashboard" | "split" | "settings" | "form";
+
+/** Which overview: count tiles over a list (an ISMS, coverage), or a catalogue of cards (Frameworks). */
+export type OverviewSkeletonLayout = "tiles" | "catalogue";
 
 /**
- * Full-page companion skeleton (DESIGN 5.1 `PageSkeleton`).
- * Automatically wraps itself in a `Page` frame when rendered as a top-level route pending state,
- * or renders only its body when already inside a `Page`.
+ * Full-page companion skeleton (DESIGN.md 4.5, "Skeletons and loading states"). It has the shape of the page that
+ * replaces it, so nothing moves when the data arrives:
+ * - every kind sits in its page type's frame and column (`Page`: register, overview and settings 960 px, a record with
+ *   its Properties panel and the dashboard 1200 px, a form 640 px), under the header the shell already knows;
+ * - `register`: the filter row (view tabs, search, filters, sort) on one line with its hairline, then rows at the
+ *   register's row height, as many as fill the window (`rows` when the count is known);
+ * - `record`: the header (wayfinding line, title bar, actions), the tab row, the summary line (`hasSummary`), the
+ *   section cards and the Properties panel beside them from the same container width as the record;
+ * - `overview`: count tiles in `TileGrid` over a list, or the catalogue (`overview="catalogue"`);
+ * - `dashboard`: Home's two columns (`HomeFocus`) with its cards.
+ * Rendered inside a `Page` (a screen's own frame), it draws only its body.
  */
 export function PageSkeleton({
   kind,
   label,
-  rows = 5,
-  filters,
+  rows,
+  toolbar = "tabs-filters",
+  filters = 3,
   hasSearch = true,
+  hasSummary = false,
+  overview = "tiles",
+  settings = "rows",
+  tiles = 6,
   hideHeader = false,
+  hasProperties = true,
+  recordBody = "regions",
+  isTitleShort = false,
+  breadcrumbs,
+  overlays,
 }: {
   kind: PageSkeletonKind;
   label: string;
+  /** How many rows the list will show when that is known; otherwise the rows fill the window. */
   rows?: number;
-  /** How many controls follow the search in the register's header `FilterBar`; leave it out for a register that has none there. */
+  /** The register's filter row; a short list such as the inbox has none. */
+  toolbar?: RegisterToolbarSkeleton;
+  /** How many filter chips follow the search in that row. */
   filters?: number;
-  /** Whether that `FilterBar` starts with a search field. */
+  /** Whether that filter row starts with a search field. */
   hasSearch?: boolean;
+  /** Whether the record opens with its summary line (a control's objective, a risk statement). */
+  hasSummary?: boolean;
+  overview?: OverviewSkeletonLayout;
+  /** A settings page's content: framed setting rows, or a stepped form (Company profile). */
+  settings?: SettingsSkeletonLayout;
+  /** How many count tiles an `overview` shows. */
+  tiles?: number;
   hideHeader?: boolean;
+  /** Whether the record has the Properties panel beside its content (1200 frame); without it the frame is 960. */
+  hasProperties?: boolean;
+  /** A record's content: section cards, or the count tiles of a record that opens on its overview (ISO 27001). */
+  recordBody?: "regions" | "tiles";
+  /** The record's name fits one line even on a phone (a framework's), so the title bar keeps one line there too. */
+  isTitleShort?: boolean;
+  /** A record's trail when the screen knows it (`Breadcrumbs`, under the area's own); otherwise a placeholder line. */
+  breadcrumbs?: ReactNode;
+  /** The screen's drawers and dialogs, kept mounted while it loads. */
+  overlays?: ReactNode;
 }) {
   const insidePage = useIsInsidePage();
+  // A view inside an area shell (Connectors, Audits, Privacy) has its tab row, with the filters on it, from the shell.
+  const hasAreaTabs = Boolean(usePageHostContext()?.areaTabs);
+  const fillRows = useFillRows(rows);
   const pageType: PageType = kind === "split" ? "register" : kind;
   const body = (
     <PendingBox label={label}>
       {kind === "overview" ? (
-        <OverviewSkeletonBody />
+        overview === "catalogue" ? <CatalogueSkeletonBody /> : <OverviewSkeletonBody tiles={tiles} />
+      ) : kind === "dashboard" ? (
+        <DashboardSkeletonBody />
       ) : kind === "connection" ? (
         <ConnectionSkeletonBody />
       ) : kind === "record" ? (
-        <RecordSkeletonBody />
+        recordBody === "tiles" ? <OverviewSkeletonBody tiles={tiles} /> : <RecordSkeletonBody />
       ) : kind === "form" ? (
         <FormSkeletonBody />
+      ) : kind === "settings" ? (
+        settings === "steps" ? <StepsSkeletonBody /> : <SettingsSkeletonBody rows={rows ?? 4} />
       ) : kind === "split" ? (
         <div className="oc-skeleton-split">
-          <SkeletonRows count={4} />
+          <SkeletonRows count={6} />
           <CheckDetailSkeletonBody />
         </div>
       ) : (
-        <SkeletonRows count={rows} />
+        <SkeletonRows count={fillRows} />
       )}
     </PendingBox>
   );
 
   if (insidePage) return body;
+  if (kind === "record") {
+    return (
+      <Page
+        type="record"
+        hideHeader={hideHeader}
+        pending={{
+          header: <RecordHeaderSkeleton breadcrumbs={breadcrumbs} isTitleShort={isTitleShort} />,
+          summary: hasSummary ? (
+            <span className="oc-skeleton-pulse" aria-hidden="true">
+              <Line width="min(92%, 46rem)" />
+              <Line width="70%" isNarrowOnly />
+            </span>
+          ) : undefined,
+        }}
+        tabs={hideHeader ? undefined : <RecordTabsSkeleton />}
+        facts={hasProperties ? <PropertiesSkeleton /> : undefined}
+        overlays={overlays}
+      >
+        {body}
+      </Page>
+    );
+  }
   return (
     <Page
       type={pageType}
-      toolbar={kind === "register" && filters !== undefined ? <RegisterFilterSkeleton filters={filters} hasSearch={hasSearch} /> : undefined}
+      toolbar={kind === "register" && toolbar !== "none" && !hasAreaTabs
+        ? <RegisterToolbarSkeleton variant={toolbar} filters={filters} hasSearch={hasSearch} />
+        : undefined}
       hideHeader={hideHeader}
+      overlays={overlays}
     >
       {body}
     </Page>

@@ -1,3 +1,4 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -36,35 +37,35 @@ export const GRAPH_API_PERMISSIONS: ReadonlySet<string> = new Set([
 export const DEFENDER_RULES = [
   {
     ruleId: SENSOR_COVERAGE_RULE_ID,
-    title: "Every managed computer is onboarded to Defender for Endpoint and reporting",
+    get title() { return connectorText("providers.microsoftDefenderEndpoint.everyManagedComputerIsOnboardedToDefenderFor"); },
   },
 ] as const;
 
 export const CREDENTIAL_LABELS: Record<MicrosoftDefenderEndpointCredentialSource, string> = {
-  client_secret: "Client secret file",
-  client_certificate: "Client certificate file",
+  get client_secret() { return connectorText("providers.common.clientSecretFile"); },
+  get client_certificate() { return connectorText("providers.common.clientCertificateFile"); },
 };
 
 export const PLATFORM_LABELS: Record<DeviceRosterPlatform, string> = {
   macos: "macOS",
-  windows: "Windows",
-  linux: "Linux",
+  get windows() { return connectorText("providers.common.windows"); },
+  get linux() { return connectorText("providers.common.linux"); },
   ios: "iOS",
   ipados: "iPadOS",
-  android: "Android",
-  chromeos: "ChromeOS",
-  other: "Other",
+  get android() { return connectorText("providers.common.android"); },
+  get chromeos() { return connectorText("providers.common.chromeos"); },
+  get other() { return connectorText("providers.common.other"); },
 };
 
 export const MATCHED_BY_LABELS: Record<MicrosoftDefenderEndpointMatchedBy, string> = {
-  entra_device_id: "Matched by Entra device ID",
-  hostname: "Matched by hostname",
+  get entra_device_id() { return connectorText("providers.microsoftDefenderEndpoint.matchedByEntraDeviceID"); },
+  get hostname() { return connectorText("providers.microsoftDefenderEndpoint.matchedByHostname"); },
 };
 
 /** Research names emitted in `missingParameters[]`, mapped to Test Settings labels. */
 export const PARAMETER_LABELS: Record<string, string> = {
-  maxDaysSinceLastSeen: "Last-seen window",
-  excludedDeviceNames: "Excluded device names",
+  get maxDaysSinceLastSeen() { return connectorText("providers.microsoftDefenderEndpoint.lastSeenWindow"); },
+  get excludedDeviceNames() { return connectorText("providers.microsoftDefenderEndpoint.excludedDeviceNames"); },
 };
 
 export const COVERAGE_KINDS: Record<MicrosoftDefenderEndpointAssessment["coverage"], Coverage> = {
@@ -103,14 +104,14 @@ export function parameterLabel(researchName: string): string {
 }
 
 export function formatLastSeenWindow(days: number): string {
-  return days === 1 ? "1 day" : `${days} days`;
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 export function formatExcludedDeviceNames(names: readonly string[] | null): string {
-  if (names === null) return "Not set";
-  if (names.length === 0) return "None";
+  if (names === null) return connectorText("providers.common.notSet");
+  if (names.length === 0) return connectorText("providers.common.none");
   if (names.length <= 2) return names.join(", ");
-  return `${names.slice(0, 2).join(", ")} (+${names.length - 2} more)`;
+  return connectorText("providers.common.more", { v0: names.slice(0, 2).join(", "), v1: names.length - 2 });
 }
 
 export function computerDisplayName(computer: Pick<
@@ -170,38 +171,38 @@ function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection):
 } {
   const run = connection.latestRun;
   if (!run) return { summary: null, detail: null };
-  if (run.failure !== null) return { summary: "Authentication failed", detail: null };
+  if (run.failure !== null) return { summary: connectorText("providers.microsoftDefenderEndpoint.authenticationFailed"), detail: null };
   const { assessment } = run;
   if (!hasCompleteCollection(assessment)) {
     if (isNoMachinesInRetention(connection)) {
-      return { summary: "No machines in retention", detail: null };
+      return { summary: connectorText("providers.microsoftDefenderEndpoint.noMachinesInRetention"), detail: null };
     }
     if (isMissingOrIncompleteRoster(connection)) {
       return {
-        summary: assessment.rosterSource ? "Incomplete device roster" : "No device roster",
+        summary: assessment.rosterSource ? connectorText("providers.microsoftDefenderEndpoint.incompleteDeviceRoster") : connectorText("providers.microsoftDefenderEndpoint.noDeviceRoster"),
         detail: assessment.rosterSource,
       };
     }
     if (assessment.coverageReasons.includes("missing_permission")) {
-      return { summary: "Permission missing", detail: MACHINE_READ_ALL_PERMISSION };
+      return { summary: connectorText("providers.microsoftDefenderEndpoint.permissionMissing"), detail: MACHINE_READ_ALL_PERMISSION };
     }
     if (assessment.coverageReasons.includes("rate_limit")) {
-      return { summary: "Rate limited", detail: null };
+      return { summary: connectorText("providers.microsoftDefenderEndpoint.rateLimited"), detail: null };
     }
     if (assessment.coverageReasons.includes("pagination_gap")) {
-      return { summary: "Pagination interrupted", detail: null };
+      return { summary: connectorText("providers.microsoftDefenderEndpoint.paginationInterrupted"), detail: null };
     }
-    return { summary: "Not read in full", detail: null };
+    return { summary: connectorText("providers.microsoftDefenderEndpoint.notReadInFull"), detail: null };
   }
 
   const parts: string[] = [];
-  if (assessment.notOnboarded > 0) parts.push(`${assessment.notOnboarded} not onboarded`);
-  if (assessment.stale > 0) parts.push(`${assessment.stale} stale`);
-  if (assessment.unmatched > 0) parts.push(`${assessment.unmatched} unmatched`);
-  if (assessment.undecided > 0) parts.push(`${assessment.undecided} undecided`);
-  if (assessment.excluded > 0) parts.push(`${assessment.excluded} excluded`);
+  if (assessment.notOnboarded > 0) parts.push(connectorText("providers.microsoftDefenderEndpoint.notOnboarded", { v0: assessment.notOnboarded }));
+  if (assessment.stale > 0) parts.push(connectorText("providers.microsoftDefenderEndpoint.stale", { v0: assessment.stale }));
+  if (assessment.unmatched > 0) parts.push(connectorText("providers.microsoftDefenderEndpoint.unmatched", { v0: assessment.unmatched }));
+  if (assessment.undecided > 0) parts.push(connectorText("providers.common.undecided", { v0: connectorCount(assessment.undecided) }));
+  if (assessment.excluded > 0) parts.push(connectorText("providers.common.excluded", { v0: connectorCount(assessment.excluded) }));
   return {
-    summary: `${assessment.onboarded} of ${assessment.inScope} onboarded`,
+    summary: connectorText("providers.microsoftDefenderEndpoint.ofOnboarded", { v0: connectorCount(assessment.onboarded), v1: connectorCount(assessment.inScope) }),
     detail: parts.length > 0 ? parts.join(" · ") : assessment.rosterSource,
   };
 }

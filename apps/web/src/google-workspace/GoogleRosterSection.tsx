@@ -1,3 +1,5 @@
+import { connectorCount } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -18,12 +20,13 @@ import type { GoogleRosterDifferenceView, GoogleRosterEntry, GoogleWorkspaceStat
 
 /** The earlier exclusion a difference reopened: the note, the reason and when it was decided. */
 function ReopenedExclusion({ difference, exclusion }: { difference: GoogleRosterDifferenceView; exclusion: GoogleRosterEntry }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <TightStack>
       <LifecycleText kind="google_roster_difference" state={difference.cause === "roles_changed" ? "roles_changed" : "excluded_earlier"} />
       <Text as="span" type="supporting" color="secondary">
-        Excluded as {exclusion.excludedRoles ? administratorRoles(exclusion.excludedRoles).toLowerCase() : "an account"}
-        {" "}on <DateText value={exclusion.decidedAt} />: {exclusion.reason}
+        {t("providers.googleWorkspace.excludedAs")} {exclusion.excludedRoles ? administratorRoles(exclusion.excludedRoles).toLowerCase() : t("providers.googleWorkspace.anAccount")}
+        {" "}{t("providers.googleWorkspace.onDate")} <DateText value={exclusion.decidedAt} />: {exclusion.reason}
       </Text>
     </TightStack>
   );
@@ -38,6 +41,7 @@ function Differences({
   busy: boolean;
   onReview: (difference: GoogleRosterDifferenceView) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const account = (difference: GoogleRosterDifferenceView) => (
     <GoogleAccountName
       userId={difference.userId}
@@ -61,7 +65,7 @@ function Differences({
   );
   const reviewButton = (difference: GoogleRosterDifferenceView) => (
     <Button
-      label="Review"
+      label={t("providers.googleWorkspace.review")}
       variant="secondary"
       isDisabled={busy}
       onClick={() => onReview(difference)}
@@ -69,7 +73,7 @@ function Differences({
   );
   const narrowColumns: TableColumn<GoogleRosterDifferenceView>[] = [{
     key: "userId",
-    header: "Administrator",
+    header: t("providers.common.administrator"),
     width: proportional(1),
     renderCell: (difference) => (
       <ContentStack>
@@ -82,13 +86,13 @@ function Differences({
   const columns: TableColumn<GoogleRosterDifferenceView>[] = [
     {
       key: "userId",
-      header: "Administrator",
+      header: t("providers.common.administrator"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: account,
     },
     {
       key: "kind",
-      header: "Difference",
+      header: t("providers.common.difference"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (difference) => (
         <TightStack>
@@ -101,13 +105,13 @@ function Differences({
   return (
     <Region
       level={3}
-      title="Differences"
-      meta={`${differences.length} open`}
-      description="Coverage stays partial until every difference is accepted or excluded. The roster never changes on its own."
+      title={t("providers.common.differences")}
+      meta={t("providers.common.open", { v0: differences.length })}
+      description={t("providers.googleWorkspace.coverageStaysPartialUntilEveryDifferenceIsAccepted")}
     >
       <RegisterTable
         kind="log"
-        aria-label="Differences"
+        aria-label={t("providers.common.differences")}
         data={differences}
         idKey="userId"
         columns={columns}
@@ -128,6 +132,7 @@ function Entries({
   busy: boolean;
   onReturn: (entry: GoogleRosterEntry) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const count = (state: GoogleRosterEntry["state"]) => entries.filter((entry) => entry.state === state).length;
   const removed = count("removed");
   const excluded = count("excluded");
@@ -139,7 +144,7 @@ function Entries({
       supporting={(
         <Text as="span" type="supporting" color="secondary">
           {ENTRY_STATE_LABELS[entry.state]}
-          {entry.excludedRoles ? ` · covers ${administratorRoles(entry.excludedRoles).toLowerCase()}` : ""}
+          {entry.excludedRoles ? t("providers.googleWorkspace.covers", { v0: administratorRoles(entry.excludedRoles).toLowerCase() }) : ""}
         </Text>
       )}
     />
@@ -150,15 +155,15 @@ function Entries({
         <Person person={entry.decidedBy} secondary={<DateText value={entry.decidedAt} withTime />} />
       ) : (
         <Text as="span" type="supporting" color="secondary">
-          Seeded at upgrade · <DateText value={entry.decidedAt} withTime />
+          {t("providers.googleWorkspace.seededAtUpgrade")} <DateText value={entry.decidedAt} withTime />
         </Text>
       )}
-      <Text as="span">{entry.reason ?? "No reason recorded"}</Text>
+      <Text as="span">{entry.reason ?? t("providers.googleWorkspace.noReasonRecorded")}</Text>
     </TightStack>
   );
   const narrowColumns: TableColumn<GoogleRosterEntry>[] = [{
     key: "userId",
-    header: "Administrator",
+    header: t("providers.common.administrator"),
     width: proportional(1),
     renderCell: (entry) => (
       <ContentStack>
@@ -167,8 +172,8 @@ function Entries({
         {entry.state === "excluded" && (
           <Actions stretchBelow="narrow">
             <Button
-              label="Return to roster"
-              aria-label={`Return to roster: ${entry.name ?? entry.email ?? "this administrator"}`}
+              label={t("providers.googleWorkspace.returnToRoster")}
+              aria-label={t("providers.googleWorkspace.returnToRoster2", { v0: entry.name ?? entry.email ?? t("providers.googleWorkspace.thisAdministrator") })}
               variant="secondary"
               isDisabled={busy}
               onClick={() => onReturn(entry)}
@@ -179,19 +184,19 @@ function Entries({
     ),
   }];
   const columns: TableColumn<GoogleRosterEntry>[] = [
-    { key: "userId", header: "Administrator", width: proportional(1, { minWidth: 0 }), renderCell: account },
-    { key: "decidedBy", header: "Decision", width: proportional(1, { minWidth: 0 }), renderCell: decision },
+    { key: "userId", header: t("providers.common.administrator"), width: proportional(1, { minWidth: 0 }), renderCell: account },
+    { key: "decidedBy", header: t("providers.common.decision"), width: proportional(1, { minWidth: 0 }), renderCell: decision },
     ...(excluded > 0 ? [{
       key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
       width: pixel(72),
       renderCell: (entry: GoogleRosterEntry) =>
         entry.state === "excluded" ? (
           <MoreMenu
-            label={`Actions for ${entry.name ?? entry.email ?? "this administrator"}`}
+            label={t("providers.common.actionsFor", { v0: entry.name ?? entry.email ?? t("providers.googleWorkspace.thisAdministrator") })}
             alignment="end"
             isDisabled={busy}
-            items={[{ label: "Return to roster", onClick: () => onReturn(entry) }]}
+            items={[{ label: t("providers.googleWorkspace.returnToRoster"), onClick: () => onReturn(entry) }]}
           />
         ) : null,
     }] : []),
@@ -199,15 +204,15 @@ function Entries({
   return (
     <Region
       level={3}
-      title="Confirmed roster"
-      meta={`${count("expected")} checked · ${excluded} excluded${removed > 0 ? ` · ${removed} removed` : ""}`}
+      title={t("providers.common.confirmedRoster")}
+      meta={t("providers.googleWorkspace.checkedExcluded", { v0: count("expected"), v1: excluded, v2: removed > 0 ? t("providers.googleWorkspace.removedCount", { removed: connectorCount(removed) }) : "" })}
       description={seededAt
-        ? <>The upgrade on <DateText value={seededAt} withTime /> started this roster from the retired server account list.</>
+        ? <>{t("providers.googleWorkspace.theUpgradeOn")} <DateText value={seededAt} withTime /> {t("providers.googleWorkspace.startedThisRosterFromTheRetiredServerAccount")}</>
         : undefined}
     >
       <RegisterTable
         kind="log"
-        aria-label="Confirmed roster"
+        aria-label={t("providers.common.confirmedRoster")}
         data={entries}
         idKey="userId"
         columns={columns}
@@ -228,18 +233,18 @@ export default function GoogleRosterSection({
   onReview: (difference: GoogleRosterDifferenceView) => void;
   onReturn: (entry: GoogleRosterEntry) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const empty = roster.entries.length === 0 && roster.differences.length === 0;
   return (
     <Region
-      title="Administrator roster"
+      title={t("providers.common.administratorRoster")}
       description={(
         <>
-          Each collection reads role assignments, including delegated roles and roles held through
-          groups, and compares them with the roster an operator confirmed.{" "}
+          {t("providers.googleWorkspace.eachCollectionReadsRoleAssignmentsIncludingDelegatedRoles")}{" "}
           {roster.discoveredAt ? (
-            <>Last read on <DateText value={roster.discoveredAt} withTime />.</>
+            <>{t("providers.googleWorkspace.lastReadOn")} <DateText value={roster.discoveredAt} withTime />.</>
           ) : (
-            "Role assignments have not been read in full yet."
+            t("providers.googleWorkspace.roleAssignmentsHaveNotBeenReadInFull")
           )}
         </>
       )}
@@ -248,9 +253,9 @@ export default function GoogleRosterSection({
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="The first collection lists every administrator Google reports as a difference to accept or exclude."
+          hint={t("providers.googleWorkspace.theFirstCollectionListsEveryAdministratorGoogleReports")}
         >
-          No administrators confirmed yet
+          {t("providers.googleWorkspace.noAdministratorsConfirmedYet")}
         </EmptyState>
       ) : (
         <>

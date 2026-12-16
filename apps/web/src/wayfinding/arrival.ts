@@ -19,6 +19,7 @@ export type NavAreaKey =
   | "policies"
   | "assigned-policies"
   | "risk-register"
+  | "governance"
   | "vendors"
   | "incidents"
   | "changes"
@@ -60,6 +61,7 @@ const NAV_AREA_KEYS: ReadonlySet<string> = new Set<NavAreaKey>([
   "policies",
   "assigned-policies",
   "risk-register",
+  "governance",
   "vendors",
   "incidents",
   "changes",
@@ -116,6 +118,11 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   jira: "connectors",
   linear: "connectors",
   snyk: "connectors",
+  fleet: "connectors",
+  "sophos-central": "connectors",
+  snowflake: "connectors",
+  "tenable-vm": "connectors",
+  "qualys-vmdr": "connectors",
   "people-joins": "connectors",
   controls: "controls",
   frameworks: "frameworks",
@@ -126,11 +133,13 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   people: "policies",
   "assigned-policies": "assigned-policies",
   "risk-register": "risk-register",
+  "governance": "governance",
   vendors: "vendors",
   incidents: "incidents",
   changes: "changes",
   privacy: "privacy",
   "data-subject-requests": "privacy",
+  "cookie-banner": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -170,6 +179,7 @@ const ORIGIN_VIEW_LABELS: Partial<Record<ArrivalView, string>> = {
   get privacy() { return t("nav.privacy"); },
   get audits() { return t("nav.audits"); },
   get "risk-register"() { return t("nav.risks"); },
+  get governance() { return i18n.t("governance.title"); },
   get github() { return t("nav.github"); },
   get "iso27001-isms"() { return t("nav.isoIec27001"); },
 };

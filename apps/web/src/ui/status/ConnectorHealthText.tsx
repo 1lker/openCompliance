@@ -1,4 +1,4 @@
-import { i18n } from "../../i18n";
+import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import type { ConnectorHealth } from "../../api";
 import { formOf, StatusMark, type BadgeTone, type StatusTextSize } from "./StatusMark";
@@ -10,8 +10,8 @@ type HealthForm =
   | { label: string; form: "done" | "plain" }
   | { label: string; form: "badge"; tone: BadgeTone };
 
-const CONNECTED: HealthForm = { get label() { return i18n.t("shell-home:notifications.connected"); }, form: "done" };
-const NEEDS_ATTENTION: HealthForm = { get label() { return i18n.t("shell-home:notifications.attention"); }, form: "badge", tone: "warning" };
+const CONNECTED: HealthForm = { get label() { return translate("connected"); }, form: "done" };
+const NEEDS_ATTENTION: HealthForm = { get label() { return translate("needsAttention"); }, form: "badge", tone: "warning" };
 
 /**
  * Connection health is its own fact, never merged with coverage or a check result. A working
@@ -20,7 +20,7 @@ const NEEDS_ATTENTION: HealthForm = { get label() { return i18n.t("shell-home:no
  * error badge: a broken connection is the one row in a list of connectors the reader must notice.
  */
 export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> = {
-  not_configured: { get label() { return i18n.t("shell-home:notifications.disconnected"); }, form: "plain" },
+  not_configured: { get label() { return translate("notConnected"); }, form: "plain" },
   configured: CONNECTED,
   verified: CONNECTED,
   degraded: NEEDS_ATTENTION,

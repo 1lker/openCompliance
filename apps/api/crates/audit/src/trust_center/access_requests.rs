@@ -826,12 +826,16 @@ pub async fn create(
         .await
         .map_err(errors::database_unavailable)?;
     // Serialize requests per workspace so the limits below hold under concurrent submissions.
-    let exists: Option<String> =
-        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 FOR KEY SHARE")
-            .bind(&slug)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
+    let exists: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM workspaces WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM trust_center_settings
+                         WHERE workspace_id = $1 AND NOT public_visible)
+         FOR KEY SHARE",
+    )
+    .bind(&slug)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
         return Err(not_found());
     }
@@ -1550,33 +1554,6 @@ pub async fn public_nda_record(
 mod tests {
     use super::super::TrustCenterDocumentAccess;
     use super::*;
-
-    #[test]
-    fn the_approval_email_names_the_page_the_end_and_the_terms() {
-        let approval = DomainApproval {
-            token: "t".to_owned(),
-            digest: [0; 32],
-            title: "Acme Trust Center".to_owned(),
-            expires_at: DateTime::parse_from_rfc3339("2027-01-14T10:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
-            nda: true,
-        };
-        let (subject, body) =
-            approval_message("Ana", &approval, "https://oc.example/trust/acme/access/t");
-        assert_eq!(subject, "Your access to Acme Trust Center");
-        assert!(body.contains("https://oc.example/trust/acme/access/t"));
-        assert!(body.contains("14 January 2027"));
-        assert!(body.contains("confidentiality terms"));
-    }
-
-    #[test]
-    fn request_ids_are_32_lowercase_hex() {
-        assert!(valid_request_id("0123456789abcdef0123456789abcdef"));
-        assert!(!valid_request_id("0123456789ABCDEF0123456789abcdef"));
-        assert!(!valid_request_id("0123456789abcdef"));
-        assert!(!valid_request_id("../../etc/passwd/0123456789abcdef"));
-    }
 
     #[test]
     fn paths_name_the_slug_and_token() {

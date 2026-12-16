@@ -1,10 +1,11 @@
+import { connectorText } from "../connectors/connectorText";
 import type { EntraEvidence, EntraResult } from "./transport";
 
 /** The three reads a tenant can refuse, each with the permission that unlocks it. */
 const GATED_FACTS = [
-  { read: "eligibleAssignments", fact: "Eligible role assignments", permission: "RoleEligibilitySchedule.Read.Directory" },
-  { read: "registrationDetails", fact: "Registration details", permission: "AuditLog.Read.All" },
-  { read: "conditionalAccess", fact: "Conditional Access policies", permission: "Policy.Read.All" },
+  { read: "eligibleAssignments", get fact() { return connectorText("providers.entra.eligibleRoleAssignments"); }, permission: "RoleEligibilitySchedule.Read.Directory" },
+  { read: "registrationDetails", get fact() { return connectorText("providers.entra.registrationDetails"); }, permission: "AuditLog.Read.All" },
+  { read: "conditionalAccess", get fact() { return connectorText("providers.entra.conditionalAccessPolicies"); }, permission: "Policy.Read.All" },
 ] as const satisfies readonly { read: keyof EntraEvidence; fact: string; permission: string }[];
 
 export interface NotObservedRead {

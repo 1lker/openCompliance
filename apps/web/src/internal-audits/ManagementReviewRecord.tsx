@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -489,16 +490,16 @@ export default function ManagementReviewRecord({
         panelId={panelId("inputs")}
         value="inputs"
         label="Inputs"
-        endContent={<Text type="supporting">{coveredCount}/{MANAGEMENT_REVIEW_INPUTS.length}</Text>}
+        endContent={<TabCount value={`${coveredCount}/${MANAGEMENT_REVIEW_INPUTS.length}`} />}
       />
       <Tab
         id={tabId("decisions")}
         panelId={panelId("decisions")}
         value="decisions"
         label="Decisions & actions"
-        endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
+        endContent={<TabCount value={review.decisions.length + detail.actions.length} />}
       />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
     </TabList>
   );
 

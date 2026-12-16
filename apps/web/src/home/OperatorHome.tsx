@@ -11,7 +11,7 @@ import { HomeChecks, HomeFrameworks, HomeNextAudit, HomePeople } from "./HomeCou
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
 import HomeRecentActivity from "./HomeRecentActivity";
-import SetupChecklist from "./SetupChecklist";
+import SetupChecklist from "./HomeSetupChecklist";
 
 /**
  * The operator's Home (DESIGN pattern 4, in focus): from 1024 px the work that needs attention, each group of it a

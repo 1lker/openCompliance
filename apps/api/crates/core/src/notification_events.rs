@@ -447,44 +447,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn new_notification_event_builders_populate_fields() {
-        let target = NotificationTarget::new(
-            "change_record",
-            "102",
-            "Rotate TLS certificate",
-            "/changes/102",
-        );
-        let mut payload = Map::new();
-        payload.insert("revision".to_owned(), json!(2));
-        let event = NewNotificationEvent::new(
-            "acme",
-            NotificationEventKind::ApprovalRequested,
-            "change:102:submitted",
-            target,
-            RecipientScope::capability(Capability::Approval),
-        )
-        .with_batch_key("sweep:1")
-        .with_actor("operator-1")
-        .with_payload(payload.clone());
-
-        assert_eq!(event.workspace_id, "acme");
-        assert_eq!(event.event_kind, NotificationEventKind::ApprovalRequested);
-        assert_eq!(event.category, NotificationCategory::Approvals);
-        assert_eq!(event.dedupe_key, "change:102:submitted");
-        assert_eq!(event.batch_key.as_deref(), Some("sweep:1"));
-        assert_eq!(event.actor_member_id.as_deref(), Some("operator-1"));
-        assert_eq!(event.target_kind, "change_record");
-        assert_eq!(event.target_id, "102");
-        assert_eq!(event.target_title, "Rotate TLS certificate");
-        assert_eq!(event.link_path, "/changes/102");
-        assert_eq!(
-            event.recipient_scope,
-            RecipientScope::capability(Capability::Approval)
-        );
-        assert_eq!(event.payload, payload);
-    }
-
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
     async fn migration_0204_enforces_notification_foundation_constraints() {

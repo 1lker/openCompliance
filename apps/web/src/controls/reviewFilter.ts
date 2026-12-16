@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import type { paths } from "../generated/schema";
 import { workspaceHref } from "../routes/paths";
 
@@ -13,10 +14,10 @@ export const REVIEW_STATES: readonly ReviewState[] = ["overdue", "due_today", "d
 
 /** Option labels for the review filter dropdown in the register bar. */
 export const REVIEW_FILTER_OPTIONS: { value: ReviewState; label: string }[] = [
-  { value: "overdue", label: "Overdue" },
-  { value: "due_today", label: "Due today" },
-  { value: "due_soon", label: "Due soon" },
-  { value: "upcoming", label: "Upcoming" },
+  { value: "overdue", get label() { return translate("overdueText"); } },
+  { value: "due_today", get label() { return translate("dueToday"); } },
+  { value: "due_soon", get label() { return translate("dueSoon"); } },
+  { value: "upcoming", get label() { return translate("upcoming"); } },
 ];
 
 export function isReviewState(value: string | null | undefined): value is ReviewState {

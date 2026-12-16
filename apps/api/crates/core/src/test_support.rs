@@ -113,9 +113,44 @@ pub async fn migrate_once(
                 .or_insert_with(|| Arc::new(OnceCell::new())),
         )
     };
-    cell.get_or_try_init(|| run_migrations_without_lock_timeout(pool, migrator))
-        .await?;
+    cell.get_or_try_init(|| async {
+        if already_migrated(pool, migrator).await {
+            return Ok(());
+        }
+        run_migrations_without_lock_timeout(pool, migrator).await
+    })
+    .await?;
     Ok(())
+}
+
+/// Whether the database behind `pool` already holds every migration of `migrator`, each applied
+/// successfully with the checksum it has now.
+///
+/// cargo-nextest runs each test in its own process, so every database test calls [`migrate_once`]
+/// for the same shared database. Reading the ledger takes no lock, while `Migrator::run` takes a
+/// database-wide advisory lock that would queue every test process behind the others. Anything
+/// else (a missing ledger, a pending, failed or edited migration) falls through to
+/// `Migrator::run`, which applies or reports it as before.
+async fn already_migrated(pool: &PgPool, migrator: &Migrator) -> bool {
+    let Ok(applied) = sqlx::query_as::<_, (i64, Vec<u8>, bool)>(
+        "SELECT version, checksum, success FROM _sqlx_migrations ORDER BY version",
+    )
+    .fetch_all(pool)
+    .await
+    else {
+        return false;
+    };
+    let expected: Vec<(i64, &[u8])> = migrator
+        .iter()
+        .filter(|migration| !migration.migration_type.is_down_migration())
+        .map(|migration| (migration.version, migration.checksum.as_ref()))
+        .collect();
+    applied.len() == expected.len()
+        && applied.iter().zip(&expected).all(
+            |((version, checksum, success), (expected_version, expected_checksum))| {
+                *success && version == expected_version && checksum.as_slice() == *expected_checksum
+            },
+        )
 }
 
 fn generate_rsa_private_key_pem() -> Vec<u8> {

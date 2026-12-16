@@ -147,12 +147,6 @@ impl Okta {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_max_pages(mut self, max_pages: usize) -> Self {
-        self.max_pages = max_pages;
-        self
-    }
-
     pub fn origin(&self) -> &Url {
         &self.origin
     }

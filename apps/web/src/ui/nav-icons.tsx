@@ -1,5 +1,4 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import type { ComponentProps, SVGProps } from "react";
+import type { SVGProps } from "react";
 
 function NavIcon({ children, ...props }: SVGProps<SVGSVGElement>) {
   return (
@@ -20,20 +19,6 @@ function NavIcon({ children, ...props }: SVGProps<SVGSVGElement>) {
   );
 }
 
-/**
- * A rail item's icon at the Astryx default size (20). `SideNavItem` draws a bare icon prop at `sm`
- * (16); passing it as an element keeps the item's own colour rule (muted at rest, inherited when current).
- */
-export function RailItemIcon({
-  icon,
-  isSelected,
-}: {
-  icon: ComponentProps<typeof Icon>["icon"];
-  isSelected: boolean;
-}) {
-  return <Icon icon={icon} size="md" color={isSelected ? "inherit" : "secondary"} />;
-}
-
 /** A tray: the events a member chose to see in the app. */
 export function InboxIcon(props: SVGProps<SVGSVGElement>) {
   return (
@@ -51,6 +36,15 @@ export function FrameworksIcon(props: SVGProps<SVGSVGElement>) {
       <path d="M12 3 3 8l9 5 9-5-9-5Z" />
       <path d="m3 12.5 9 5 9-5" />
       <path d="m3 17 9 5 9-5" />
+    </NavIcon>
+  );
+}
+
+export function GovernanceIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M12 3v17M7 20h10M3 6h18" />
+      <path d="m6 6-4 8a5 5 0 0 0 8 0L6 6Zm12 0-4 8a5 5 0 0 0 8 0l-4-8Z" />
     </NavIcon>
   );
 }
@@ -222,27 +216,6 @@ export function HomeIcon(props: SVGProps<SVGSVGElement>) {
     <NavIcon {...props}>
       <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
       <path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6a2 2 0 0 1 .7 1.5v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-    </NavIcon>
-  );
-}
-
-/** Design B section icon: an archive box, the evidence the workspace keeps. */
-export function EvidenceSectionIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <rect x="3" y="4" width="18" height="5" rx="1.5" />
-      <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
-      <path d="M10 13h4" />
-    </NavIcon>
-  );
-}
-
-/** Design B section icon: a shield with a check, the program of controls and policies. */
-export function ProgramSectionIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <NavIcon {...props}>
-      <path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Z" />
-      <path d="m9 12 2 2 4-4" />
     </NavIcon>
   );
 }

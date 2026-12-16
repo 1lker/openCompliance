@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
@@ -6,9 +7,6 @@ import { providerDisplay } from "./providerDisplay";
 import { parseRepositories, type Connector } from "./transport";
 
 export type DrawerTask = "scope" | "rotate";
-
-const SCOPE_RULE = "Enter each repository as owner/name, one per line.";
-const REFERENCE_RULE = "Enter a file name or path inside the connector secret directory.";
 
 /** Change scope and rotate secret, each a form in a Drawer opened from the connector's menu. */
 export default function ConnectorDrawer({ task, connector, busy, error, onScope, onRotate, onClose }: {
@@ -20,6 +18,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
   onRotate: (reference: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [text, setText] = useState("");
   const provider = providerDisplay[connector.provider].label;
   const isScope = task === "scope";
@@ -38,21 +37,21 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
     else onRotate(reference);
   }
 
-  const title = isScope ? "Change scope" : "Rotate secret";
+  const title = isScope ? t("connectors.changeScope") : t("connectors.rotateSecret");
 
   return (
     <FormDrawer title={title}
       subtitle={isScope
-        ? `${provider} reads only the repositories selected here. Earlier runs keep the scope they ran with.`
-        : `${provider} checks the new credential with a dry read first. The next run uses it, and the current reference is kept until that run completes.`}
-      onClose={onClose} onSubmit={submit} submitLabel={isScope ? "Save scope" : "Rotate secret"} isSubmitting={busy}
+        ? t("connectors.readsOnlyTheRepositoriesSelectedHereEarlier", { name: provider })
+        : t("connectors.checksTheNewCredentialWithADry", { name: provider })}
+      onClose={onClose} onSubmit={submit} submitLabel={isScope ? t("connectors.saveScope") : t("connectors.rotateSecret")} isSubmitting={busy}
       isDirty={text !== opened}
-      disabledReason={valid ? undefined : isScope ? SCOPE_RULE : REFERENCE_RULE} error={error || undefined}>
+      disabledReason={valid ? undefined : isScope ? t("connectors.enterEachRepositoryAsOwnerNameOne") : t("connectors.enterAFileNameOrPathInside")} error={error || undefined}>
       {isScope ? (
-        <TextArea label="Repositories" description={SCOPE_RULE} value={text} onChange={setText}
+        <TextArea label={t("connectors.repositories")} description={t("connectors.enterEachRepositoryAsOwnerNameOne")} value={text} onChange={setText}
           isDisabled={busy} />
       ) : (
-        <TextInput label="Secret reference" description={REFERENCE_RULE} value={text} onChange={setText}
+        <TextInput label={t("connectors.secretReference")} description={t("connectors.enterAFileNameOrPathInside")} value={text} onChange={setText}
           isDisabled={busy} autoComplete="off" hasSpellCheck={false} />
       )}
     </FormDrawer>

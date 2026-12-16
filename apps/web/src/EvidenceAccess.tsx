@@ -1,3 +1,4 @@
+import { evidenceText } from "./evidence/messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
@@ -222,8 +223,8 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
 type ExportAction = "export" | "bundle";
 
 const exportErrors: Record<ExportAction, string> = {
-  export: "Could not download this evidence.",
-  bundle: "Could not download this verification bundle.",
+  get export() { return evidenceText("evidence.couldNotDownloadThisEvidence"); },
+  get bundle() { return evidenceText("evidence.couldNotDownloadThisVerificationBundle"); },
 };
 
 export function EvidenceExportAction({
@@ -237,6 +238,7 @@ export function EvidenceExportAction({
   bundleAvailable?: boolean;
   onEnd: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [busy, setBusy] = useState<ExportAction>();
   const toast = useActionToast();
   const pending = useRef<AbortController | undefined>(undefined);
@@ -258,7 +260,7 @@ export function EvidenceExportAction({
       link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.done(bundle ? "Verification bundle downloaded" : "Evidence downloaded");
+      toast.done(bundle ? evidenceText("evidence.verificationBundleDownloaded") : evidenceText("evidence.evidenceDownloaded"));
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
@@ -275,7 +277,7 @@ export function EvidenceExportAction({
   return (
     <Actions stretchBelow="narrow">
       <Button
-        label="Download evidence"
+        label={t("evidence.downloadEvidence")}
         variant="secondary"
         isLoading={busy === "export"}
         isDisabled={busy !== undefined}
@@ -283,11 +285,11 @@ export function EvidenceExportAction({
       />
       {bundleAvailable && (
         <PageHeaderMenu
-          label="More evidence actions"
+          label={t("evidence.moreEvidenceActions")}
           isDisabled={busy !== undefined}
           items={[
             {
-              label: "Download verification bundle",
+              label: t("evidence.downloadVerificationBundle"),
               isDisabled: busy !== undefined,
               onClick: () => void download("bundle"),
             },
@@ -299,7 +301,6 @@ export function EvidenceExportAction({
 }
 
 export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
-  const { t } = useTranslation("shell-home");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | undefined>(undefined);
@@ -327,7 +328,7 @@ export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError(t("shell.signOutError"));
+        setError(evidenceText("evidence.couldNotSignOutTryAgain"));
       }
     } finally {
       pending.current = undefined;

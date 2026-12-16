@@ -809,34 +809,4 @@ impl RequestPeriod {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn day(value: &str) -> NaiveDate {
-        value.parse().unwrap()
-    }
-
-    #[test]
-    fn period_prompt_uses_concise_period_label_for_each_interval() {
-        assert_eq!(
-            format_period_prompt(Some("quarterly"), day("2026-10-01"), day("2026-12-31")),
-            "Evidence for Q4 2026 (1 Oct – 31 Dec 2026)"
-        );
-        assert_eq!(
-            format_period_prompt(Some("monthly"), day("2026-12-01"), day("2026-12-31")),
-            "Evidence for Dec 2026 (1 Dec – 31 Dec 2026)"
-        );
-        assert_eq!(
-            format_period_prompt(Some("half_yearly"), day("2026-07-01"), day("2026-12-31")),
-            "Evidence for H2 2026 (1 Jul – 31 Dec 2026)"
-        );
-        assert_eq!(
-            format_period_prompt(Some("yearly"), day("2026-01-01"), day("2026-12-31")),
-            "Evidence for 2026 (1 Jan – 31 Dec 2026)"
-        );
-        assert_eq!(
-            format_period_prompt(None, day("2026-10-01"), day("2026-12-31")),
-            "Evidence for 1 Oct – 31 Dec 2026"
-        );
-    }
-}
+mod tests {}

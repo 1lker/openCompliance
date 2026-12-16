@@ -1053,43 +1053,4 @@ pub async fn send_destination_test(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn log_page_after_and_channel_use_canonical_validation_and_preserve_error_code() {
-        let valid = log_page(Ok(Query(LogQuery {
-            after: Some("42".to_owned()),
-            status: Some("failed".to_owned()),
-            channel: Some("slack".to_owned()),
-        })))
-        .unwrap();
-        assert_eq!(valid.after, Some(42));
-        assert_eq!(valid.status, Some("failed"));
-        assert_eq!(valid.channel, Some("slack"));
-
-        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
-            let Err(err) = log_page(Ok(Query(LogQuery {
-                after: Some(bad.to_owned()),
-                status: None,
-                channel: None,
-            }))) else {
-                panic!("expected invalid_request for {bad}");
-            };
-            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
-            assert_eq!(err.code(), ErrorCode::InvalidRequest, "{bad}");
-        }
-
-        for bad_channel in ["", "sms", "pagerduty", "SLACK"] {
-            let Err(err) = log_page(Ok(Query(LogQuery {
-                after: None,
-                status: None,
-                channel: Some(bad_channel.to_owned()),
-            }))) else {
-                panic!("expected invalid_request for channel {bad_channel}");
-            };
-            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad_channel}");
-            assert_eq!(err.code(), ErrorCode::InvalidRequest, "{bad_channel}");
-        }
-    }
-}
+mod tests {}

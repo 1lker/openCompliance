@@ -2,6 +2,7 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { i18n } from "../i18n";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
@@ -42,9 +43,10 @@ function Step({ label, detail }: { label: string; detail?: ReactNode }) {
  * what to do on this page afterwards. The setting names stay in the guide; this page names only what a person copies.
  */
 export function ServerTurnOnSteps({ capability }: { capability: ServerCapability }) {
+  const { t: evidence } = useTranslation("evidence-connectors");
   const label = capabilityLabels[capability];
   return (
-    <Region title={t("states.turnOn")}>
+    <Region title={evidence("connectors.howToTurnItOn")}>
       <Rows listStyle="decimal" aria-label={t("states.steps", { label: label.toLocaleLowerCase(i18n.language) })}>
         {capability === "document-storage" && (
           <>

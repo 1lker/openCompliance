@@ -5,7 +5,6 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, type MouseEvent } from "react";
-import { useIsNarrow } from "../breakpoints";
 import { isPlainLinkClick } from "../plainLinkClick";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -73,12 +72,11 @@ function hasOnePage(props: PagerProps): boolean {
  * content line, previous and next as a pair of outlined icon buttons at the right (`.oc-pager-steps`: a ghost button
  * with a hairline edge), under the last row, as shadcn's data table and Stripe's lists page. Only a register with more than one
  * page draws it, so a short one keeps its count in the toolbar. Previous is disabled, not hidden, on the first page and
- * next on the last, so the buttons never move; each carries a tooltip with its accessible name. It follows the
- * register's own paging (links, cursor, totals) and decides nothing about which rows a page holds. Pass it through the
- * `RegisterTable` `pagination` slot.
+ * next on the last, so the buttons never move; each is a 32 px square, as tall as the toolbar's controls, and carries a
+ * tooltip with its accessible name. It follows the register's own paging (links, cursor, totals) and decides nothing
+ * about which rows a page holds. Pass it through the `RegisterTable` `pagination` slot.
  */
 export function Pager(props: PagerProps) {
-  const narrow = useIsNarrow();
   if (hasOnePage(props)) return null;
   const { page, hasMore, label, onChange, getPageHref, isDisabled } = props;
   const last = lastPageOf(props);
@@ -91,7 +89,6 @@ export function Pager(props: PagerProps) {
     <PagerStep
       name={name}
       icon={icon}
-      narrow={narrow}
       isDisabled={!enabled || isDisabled === true}
       href={enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined}
       onPage={onChange ? () => onChange(target) : undefined}
@@ -130,13 +127,12 @@ function useFocusAcrossSwap() {
 type PagerStepProps = {
   name: string;
   icon: "chevronLeft" | "chevronRight";
-  narrow: boolean;
   isDisabled: boolean;
   href: string | undefined;
   onPage: (() => void) | undefined;
 };
 
-function PagerStep({ name, icon, narrow, isDisabled, href, onPage }: PagerStepProps) {
+function PagerStep({ name, icon, isDisabled, href, onPage }: PagerStepProps) {
   const ref = useFocusAcrossSwap();
   return (
     <IconButton
@@ -145,7 +141,8 @@ function PagerStep({ name, icon, narrow, isDisabled, href, onPage }: PagerStepPr
       tooltip={name}
       icon={<Icon icon={icon} size="sm" />}
       variant="ghost"
-      size={narrow ? "md" : "sm"}
+      // The app's one control size (DESIGN.md §4.8): 32 px square at a fine pointer, the touch target below 640 px and on touch.
+      size="md"
       isDisabled={isDisabled}
       href={href}
       onClick={onPage ? (event: MouseEvent) => {

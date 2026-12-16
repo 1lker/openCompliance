@@ -4,20 +4,35 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
+import { useActionToast } from "../ui/feedback";
+import { InfoDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
 import {
+  Facts,
   FilterBar,
   FilterSelector,
   InlineFacts,
+  InlineRow,
   ItemLines,
   Page,
   PageFailure,
   Region,
   RegisterTable,
+  RowHoverActions,
   SettingRow,
   SettingRows,
   SettingsGroup,
@@ -33,8 +48,11 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import {
   deliveryChannels, deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery,
   type DeliveryChannel, type DeliveryEvent, type DeliveryFailure, type DeliveryStatus, type LogChannel,
-  type NotificationSettings,
+  type NotificationSettings, type WorkspaceReminderSettings,
+  readDelivery, retryDelivery, saveReminderSettings,
 } from "./transport";
+import { Destinations } from "./Destinations";
+import { ReminderDrawer, weekdayLabel } from "./ReminderDrawer";
 import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
 import { choiceLabel, MyNotificationChoices, WorkspaceNotificationDefaults } from "./NotificationChoices";
 import type { Loaded, NotificationsController } from "./useNotifications";
@@ -174,7 +192,7 @@ function Recipient({
   viewerMemberId?: string;
   size?: "body" | "supporting";
 }) {
-  if (!delivery.recipientMemberId) return <Text>{t("notifications.webhookEndpoint")}</Text>;
+  if (!delivery.recipientMemberId) return <Text>{delivery.destinationName?.trim() || t("notifications.webhookEndpoint")}</Text>;
   return (
     <Person
       person={{ id: delivery.recipientMemberId, displayName: delivery.recipientName ?? "", active: true }}
@@ -248,37 +266,146 @@ function retryWait(seconds: number) {
   ].filter(Boolean).join(" ");
 }
 
-function Reminders({ settings }: { settings: NotificationSettings }) {
+/**
+ * When reminders go out. The digest hour, weekly day and due-soon window are the workspace's own, which an
+ * administrator edits here; how often a failed message is tried again stays with the server.
+ */
+function Reminders({ settings, workspaceSettings, access, onChanged }: {
+  settings: NotificationSettings | null;
+  workspaceSettings: WorkspaceReminderSettings | null;
+  access: WorkspaceAccess | undefined;
+  onChanged: () => void;
+}) {
+  const toast = useActionToast();
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const save = useMutation({
+    mutationFn: (input: Parameters<typeof saveReminderSettings>[1]) => saveReminderSettings(access!, input),
+    onSuccess: () => {
+      setEditing(false);
+      onChanged();
+      toast.done(t("notifications.saved"));
+    },
+    onError: (failure) => {
+      if (!isAuthError(failure)) setError(t("notifications.saveFailed"));
+    },
+  });
+  const shown = workspaceSettings ?? settings;
+  if (!shown) return null;
   return (
     <SettingsGroup
       title={t("notifications.reminders")}
       headingId="notifications-reminders"
-      description={t("notifications.managed")}
+      description={workspaceSettings ? undefined : t("notifications.managed")}
+      actions={workspaceSettings && access ? (
+        <Button label={t("notifications.editReminders")} variant="secondary" onClick={() => { setError(""); setEditing(true); }} />
+      ) : undefined}
     >
       <SettingRows aria-label={t("notifications.reminders")}>
-        <SettingRow label={t("notifications.dailyDigest")} value={<Text>{t("notifications.each", { hour: formatHourUtc(settings.digestHourUtc) })}</Text>} />
+        <SettingRow label={t("notifications.dailyDigest")} value={<Text>{t("notifications.each", { hour: formatHourUtc(shown.digestHourUtc) })}</Text>} />
+        {workspaceSettings && (
+          <SettingRow label={t("notifications.weeklyDigest")} value={<Text>{weekdayLabel(workspaceSettings.weeklyDigestDay)}</Text>} />
+        )}
         <SettingRow
           label={t("home.dueSoon")}
           value={(
             <Text>
-              {settings.dueSoonDays == null ? t("notifications.notSetDigestsListOverdueWork")
-                : t("notifications.within", { count: settings.dueSoonDays, value: formatCount(settings.dueSoonDays) })}
+              {shown.dueSoonDays == null ? t("notifications.notSetDigestsListOverdueWork")
+                : t("notifications.within", { count: shown.dueSoonDays, value: formatCount(shown.dueSoonDays) })}
             </Text>
           )}
         />
         <SettingRow label={t("notifications.collectionAlert")} value={<Text>{t("notifications.operatorsOnceWhenScheduledCollectionIs")}</Text>} />
         <SettingRow
           label={t("notifications.retries")}
-          value={<Text>{t("notifications.retriesAfter", { max: formatCount(settings.maxAttempts), wait: retryWait(settings.retrySeconds) })}</Text>}
+          description={workspaceSettings ? t("notifications.managed") : undefined}
+          value={<Text>{t("notifications.retriesAfter", { max: formatCount(shown.maxAttempts), wait: retryWait(shown.retrySeconds) })}</Text>}
         />
       </SettingRows>
+      <OverlayPresence value={editing && workspaceSettings ? workspaceSettings : undefined}>
+        {(current) => (
+          <ReminderDrawer
+            settings={current}
+            busy={save.isPending}
+            error={error}
+            onClose={() => setEditing(false)}
+            onSave={(input) => save.mutate(input)}
+          />
+        )}
+      </OverlayPresence>
     </SettingsGroup>
+  );
+}
+
+/** What a refused retry says, by the server's error code. */
+function retryFailure(error: unknown): string {
+  switch (apiErrorCode(error)) {
+    case "notification_delivery_not_failed":
+      return t("notifications.alreadyRetried");
+    case "notifications_not_configured":
+      return t("notifications.missingChannel");
+    case "encryption_not_configured":
+      return t("notifications.missingSecret");
+    default:
+      return t("notifications.retryFailed");
+  }
+}
+
+/**
+ * One logged message as it stands now, read again from the server when it opens: who or what it went to, each attempt's
+ * outcome, and, for a failed one, the action that queues it again as a new message.
+ */
+function DeliveryDialog({ access, delivery: listed, viewerMemberId, retrying, onRetry, onClose }: {
+  access: WorkspaceAccess;
+  delivery: Delivery;
+  viewerMemberId?: string;
+  retrying: boolean;
+  onRetry: (delivery: Delivery) => void;
+  onClose: () => void;
+}) {
+  const query = useQuery({
+    queryKey: ["notification-delivery", ...sessionScopeKey(access), listed.id] as const,
+    queryFn: ({ signal }) => readDelivery(access, listed.id, signal),
+    staleTime: 0,
+  });
+  const delivery = query.data ?? listed;
+  const failure = delivery.failure ? failureLabels[delivery.failure as DeliveryFailure] : null;
+  return (
+    <InfoDialog
+      title={deliveryEventLabel(delivery.event)}
+      onClose={onClose}
+      footer={delivery.status === "failed" ? (
+        <Button label={t("notifications.sendAgain")} variant="primary" isLoading={retrying} onClick={() => onRetry(delivery)} />
+      ) : undefined}
+    >
+      {query.isPending && <InlineTextSkeleton label={t("notifications.refreshMessage")} />}
+      <Facts placement="peek" aria-label={t("notifications.message")}>
+        <MetadataListItem label={t("notifications.status")}><DeliveryStatusMark delivery={delivery} /></MetadataListItem>
+        <MetadataListItem label={t("notifications.to")}><Recipient delivery={delivery} viewerMemberId={viewerMemberId} /></MetadataListItem>
+        <MetadataListItem label={t("notifications.channel")}>{channelLabels[delivery.channel as LogChannel]}</MetadataListItem>
+        {failure && <MetadataListItem label={t("notifications.why")}>{failure}</MetadataListItem>}
+        {delivery.httpStatus != null && <MetadataListItem label={t("notifications.answer")}>{t("notifications.httpStatus", { code: delivery.httpStatus })}</MetadataListItem>}
+        {delivery.attempts > 0 && <MetadataListItem label={t("notifications.attempts")}>{formatCount(delivery.attempts)}</MetadataListItem>}
+        <MetadataListItem label={t("notifications.created")}><DateText value={delivery.createdAt} withTime /></MetadataListItem>
+        {delivery.finishedAt && (
+          <MetadataListItem label={delivery.status === "sent" ? t("notifications.sent") : t("notifications.ended")}><DateText value={delivery.finishedAt} withTime /></MetadataListItem>
+        )}
+        {delivery.nextAttemptAt && delivery.status === "pending" && (
+          <MetadataListItem label={t("notifications.nextAttempt")}><DateText value={delivery.nextAttemptAt} withTime /></MetadataListItem>
+        )}
+        {delivery.retriedFromDeliveryId != null && (
+          <MetadataListItem label={t("notifications.retriedFrom")}>{t("notifications.original", { id: delivery.retriedFromDeliveryId })}</MetadataListItem>
+        )}
+      </Facts>
+    </InfoDialog>
   );
 }
 
 function DeliveryLog({
   loaded,
+  access,
   viewerMemberId,
+  onChanged,
   loading,
   status,
   after,
@@ -289,7 +416,10 @@ function DeliveryLog({
   onStatusChange,
 }: {
   loaded: Loaded;
+  access: WorkspaceAccess | undefined;
   viewerMemberId?: string;
+  /** Reads the page again after a message is queued again. */
+  onChanged: () => void;
   loading: boolean;
   status: DeliveryStatus | null;
   after: string | null;
@@ -299,12 +429,42 @@ function DeliveryLog({
   getPageHref: (page: number) => string;
   onStatusChange: (status: DeliveryStatus | null) => void;
 }) {
+  const toast = useActionToast();
+  const [opened, setOpened] = useState<Delivery>();
+  const retry = useMutation({
+    mutationFn: (delivery: Delivery) => retryDelivery(access!, delivery.id),
+    onSuccess: () => {
+      setOpened(undefined);
+      onChanged();
+      toast.done(t("notifications.requeued"));
+    },
+    onError: (failure) => {
+      if (isAuthError(failure)) return;
+      toast.failed(retryFailure(failure));
+      onChanged();
+    },
+  });
+  const menu = (delivery: Delivery) => access && (
+    <RowHoverActions isBusy={retry.isPending && retry.variables?.id === delivery.id}>
+      <MoreMenu
+        alignment="end"
+        label={t("notifications.actionsFor", { event: deliveryEventLabel(delivery.event), id: delivery.id })}
+        items={[
+          { label: t("notifications.details"), onClick: () => setOpened(delivery) },
+          ...(delivery.status === "failed"
+            ? [{ label: t("notifications.sendAgain"), isDisabled: retry.isPending, onClick: () => retry.mutate(delivery) }]
+            : []),
+        ]}
+      />
+    </RowHoverActions>
+  );
   const narrowColumns: TableColumn<Delivery>[] = [
     {
       key: "message",
       header: t("notifications.message"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (delivery) => (
+        <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
         <ItemLines
           lead={deliveryEventLabel(delivery.event)}
           supporting={(
@@ -313,17 +473,18 @@ function DeliveryLog({
                 delivery.recipientMemberId ? (
                   <Recipient key="recipient" delivery={delivery} viewerMemberId={viewerMemberId} size="supporting" />
                 ) : (
-                  delivery.channel === "webhook"
-                    ? t("notifications.webhookEndpoint")
-                    : channelLabels[delivery.channel as LogChannel]
+                  delivery.destinationName?.trim()
+                    || (delivery.channel === "webhook" ? t("notifications.webhookEndpoint") : channelLabels[delivery.channel as LogChannel])
                 ),
-                delivery.recipientMemberId ? channelLabels[delivery.channel as LogChannel] : null,
+                delivery.recipientMemberId || delivery.destinationName?.trim() ? channelLabels[delivery.channel as LogChannel] : null,
                 <DateText key="created" value={delivery.createdAt} withTime />,
               ]}
             />
           )}
           body={<DeliveryStatusText delivery={delivery} inline />}
         />
+        {menu(delivery)}
+        </InlineRow>
       ),
     },
   ];
@@ -358,6 +519,7 @@ function DeliveryLog({
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: (delivery) => <DateText value={delivery.createdAt} withTime />,
     },
+    { key: "actions", header: <VisuallyHidden>{t("notifications.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
@@ -432,6 +594,18 @@ function DeliveryLog({
           getPageHref={getPageHref}
         />
       )}
+      <OverlayPresence value={access ? opened : undefined}>
+        {(delivery) => (
+          <DeliveryDialog
+            access={access!}
+            delivery={delivery}
+            viewerMemberId={viewerMemberId}
+            retrying={retry.isPending}
+            onRetry={(current) => retry.mutate(current)}
+            onClose={() => setOpened(undefined)}
+          />
+        )}
+      </OverlayPresence>
     </Region>
   );
 }
@@ -546,7 +720,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
       : <WorkspacePending view="notifications" />;
   }
   const anyChannelSetUp = deliveryChannels.some((channel) => isChannelSetUp(channel, shown.channels, shown.settings));
-  const showDeliveryLog = anyChannelSetUp || shown.deliveries.length > 0 || status !== null || after !== null;
+  const showDeliveryLog = anyChannelSetUp || shown.destinations.length > 0 || shown.deliveries.length > 0
+    || status !== null || after !== null;
   const refreshNotice = state.kind === "error" ? (
     <PageFailure
       kind="refresh"
@@ -583,11 +758,21 @@ export default function NotificationsView({ controller }: { controller: Notifica
     <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>
       {personal}
       <ChannelsSection shown={shown} access={access} />
-      {shown.settings && <Reminders settings={shown.settings} />}
+      {access && (
+        <Destinations
+          access={access}
+          destinations={shown.destinations}
+          encryptionConfigured={shown.encryptionConfigured}
+          onChanged={refresh}
+        />
+      )}
+      <Reminders settings={shown.settings} workspaceSettings={shown.workspaceSettings} access={access} onChanged={refresh} />
       {showDeliveryLog && (
         <DeliveryLog
           loaded={shown}
+          access={access}
           viewerMemberId={access?.memberId}
+          onChanged={refresh}
           loading={state.kind === "loading"}
           status={status}
           after={after}
