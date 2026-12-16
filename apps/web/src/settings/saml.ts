@@ -1,22 +1,9 @@
+import type { components } from "../generated/schema";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
-export type SamlSettings = {
-  entityId: string;
-  acsUrl: string;
-  administrators: { memberId: string; displayName?: string }[];
-  connection: null | {
-    revision: string;
-    issuer: string;
-    domains: string[];
-    emailAttribute: string;
-    nameAttribute: string;
-    recoveryMember: string;
-    enforced: boolean;
-    testedAt: string | null;
-  };
-};
+export type SamlSettings = components["schemas"]["SamlSettings"];
 
 async function send(path: string, method: string, data?: unknown, signal?: AbortSignal) {
   const response = await fetch(path, {
@@ -40,14 +27,11 @@ export async function readSaml(signal: AbortSignal): Promise<SamlSettings> {
   return data as SamlSettings;
 }
 
-export async function saveSaml(input: {
-  revision?: string; metadataUrl?: string; metadataXml?: string; domains: string[];
-  emailAttribute: string; nameAttribute: string; recoveryMember: string; enforced: boolean;
-}) {
+export async function saveSaml(input: components["schemas"]["SamlUpdate"]) {
   await send("/api/workspace/saml", "PUT", input);
 }
 
-export async function startSaml(input?: { workspaceId: string; returnTo?: string }) {
+export async function startSaml(input?: components["schemas"]["SamlStart"]) {
   const target = await send(input ? "/api/saml/start" : "/api/workspace/saml/test", "POST", input);
   if (typeof target !== "string" || new URL(target).protocol !== "https:") throw new Error("Invalid sign-in address");
   window.location.assign(target);

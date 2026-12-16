@@ -70907,6 +70907,106 @@
         "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
       }
     },
+    "/api/saml/start": {
+      "post": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "startSaml",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SamlStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/saml/{workspace}/acs": {
+      "post": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "consumeSaml",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SamlPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Confirm an IdP launch"
+          },
+          "303": {
+            "description": "Verified assertion"
+          },
+          "401": {
+            "description": "Invalid sign-in"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/saml/{workspace}/metadata": {
+      "get": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "samlMetadata",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/samlmetadata+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/security-questionnaires": {
       "get": {
         "tags": [
@@ -81647,6 +81747,128 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/saml": {
+      "get": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "readSaml",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "saveSaml",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SamlUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Connection saved"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/saml/test": {
+      "post": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "testSaml",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/setup-check": {
       "get": {
         "tags": [
@@ -88321,6 +88543,9 @@
         ],
         "properties": {
           "oidc": {
+            "type": "boolean"
+          },
+          "saml": {
             "type": "boolean"
           },
           "workspaceId": {
@@ -164811,6 +165036,172 @@
           "not_implemented",
           "not_applicable"
         ]
+      },
+      "SamlConnection": {
+        "type": "object",
+        "required": [
+          "revision",
+          "issuer",
+          "emailAttribute",
+          "nameAttribute",
+          "domains",
+          "enforced",
+          "recoveryMember"
+        ],
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emailAttribute": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "nameAttribute": {
+            "type": "string"
+          },
+          "recoveryMember": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "testedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SamlPost": {
+        "type": "object",
+        "required": [
+          "SAMLResponse"
+        ],
+        "properties": {
+          "RelayState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "SAMLResponse": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SamlSettings": {
+        "type": "object",
+        "required": [
+          "entityId",
+          "acsUrl",
+          "administrators"
+        ],
+        "properties": {
+          "acsUrl": {
+            "type": "string"
+          },
+          "administrators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SamlConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          }
+        }
+      },
+      "SamlStart": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "SamlUpdate": {
+        "type": "object",
+        "required": [
+          "emailAttribute",
+          "nameAttribute",
+          "domains",
+          "enforced",
+          "recoveryMember"
+        ],
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emailAttribute": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "metadataUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadataXml": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nameAttribute": {
+            "type": "string"
+          },
+          "recoveryMember": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "SampleEvidence": {
         "type": "string",

@@ -1,0 +1,21 @@
+# SAML single sign-on
+
+Each workspace trusts one identity provider. SAML supplements the server's existing sign-in method. Set the external HTTPS origin before exchanging metadata. A cross-site HTTP POST needs the secure sign-in cookie.
+
+## Connect a workspace
+
+1. In **Settings → Workspace**, choose **Set up SAML**. Copy the entity ID and assertion consumer service (ACS) URL. The entity ID is also the URL for downloading the service provider metadata.
+2. In your provider, create a SAML 2.0 application with those exact values. Use HTTP Redirect for requests and HTTP POST for responses. Require a signature on the assertion itself. An additional response signature is supported. Configure MFA at the provider if required.
+3. Import the provider's metadata from a public HTTPS URL or upload its XML. The document must describe one provider and include a signing certificate. The server imports a snapshot. Reimport metadata when rotating certificates.
+4. Map the email and name attributes by their SAML names. Send one value for each. Use an email address the provider verifies and controls. It must match exactly one active member's contact email in this workspace. A sign-in can fill an empty display name. It cannot create members or change their permissions.
+5. Enter the exact email domains, including any subdomains you intend to cover. Choose a break-glass administrator with an existing sign-in path. On OIDC servers this must be an administrator already linked to the configured issuer.
+6. Save, then choose **Test connection**. Use your own administrator account with an email on a listed domain. A successful test returns you to Workspace without replacing your session. The SAML option is now available to members on those domains.
+7. Verify the recovery path, then choose **Manage SAML**, continue to **Identity and access**, and select **Required**. Saving ends existing SAML sessions and closes other sessions subject to enforcement. Changing metadata, mappings or domains requires another test before enforcement.
+
+Members can choose **Continue with SAML** or launch the app from their provider. For a provider launch, confirm the displayed email before continuing. A response to a browser request must reach the same browser within five minutes. Assertions must be current and expire within an hour. Keep the server and provider clocks synchronized.
+
+## Recovery
+
+The designated administrator can still use OIDC or, on servers without OIDC, a fresh administrator sign-in link. This exception does not bypass the existing provider's authentication requirements. Each use creates an activity entry and an in-app notification for every other workspace administrator. Assign a different recovery administrator before demoting or removing the current one.
+
+To suspend enforcement, use the recovery path and change **Required** to **Optional**. Optional mode still accepts SAML from the tested provider. Replacing its metadata resets the connection test and ends sessions issued under the old settings.
