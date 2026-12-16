@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,12 +29,10 @@ import { RetentionPreviewTab } from "./RetentionPreviewTab";
 import { RetentionRulesTab } from "./RetentionRulesTab";
 import { formatTombstonePeekParam, parseTombstonePeekParam } from "./TombstonePeek";
 import { TombstonesTab } from "./TombstonesTab";
-import { isRetentionScopeFailure, retentionErrorMessage } from "./transport";
+import { isRetentionScopeFailure, retentionErrorKey } from "./transport";
 import {
-  EVIDENCE_CLASS_FILTER_OPTIONS,
-  EVIDENCE_CLASS_LABELS,
+  EVIDENCE_RETENTION_CLASSES,
   isEvidenceRetentionClass,
-  LEGAL_HOLD_STATUS_OPTIONS,
   RETENTION_REASON_MAX,
   type EvidenceRetentionClass,
   type LegalHoldStatusFilter,
@@ -95,6 +95,7 @@ export default function EvidenceRetentionPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const toast = useActionToast();
   const tabIdPrefix = useId();
   const route = useMemo(() => parseRetentionRoute(search), [search]);
@@ -187,7 +188,7 @@ export default function EvidenceRetentionPage({
   }
 
   const runReasonError = codePointLength(runReason.trim()) > RETENTION_REASON_MAX
-    ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
+    ? t("retention.error.limit", { limit: formatNumber(RETENTION_REASON_MAX) })
     : undefined;
 
   function submitRunRetention() {
@@ -203,7 +204,9 @@ export default function EvidenceRetentionPage({
         onSuccess: (result) => {
           rotateRunRequestId();
           toast.done(
-            `Retention run completed: ${result.deletedCount.toLocaleString()} deleted, ${result.heldCount.toLocaleString()} held.`,
+            t("retention.page.completed", {
+              deleted: formatNumber(result.deletedCount), held: formatNumber(result.heldCount),
+            }),
           );
           setRunDialogOpen(false);
           setRunReason("");
@@ -219,7 +222,7 @@ export default function EvidenceRetentionPage({
           if (apiErrorCode(failure) === "request_id_reused") {
             rotateRunRequestId();
           }
-          setRunError(retentionErrorMessage(failure, "Retention run could not be completed. Try again."));
+          setRunError(retentionErrorKey(failure, "retention.page.failed"));
         },
       },
     );
@@ -230,7 +233,7 @@ export default function EvidenceRetentionPage({
     return (
       <Page
         type="register"
-        title="Evidence retention"
+        title={t("retention.title")}
       >
         <PageUnavailable />
       </Page>
@@ -240,7 +243,7 @@ export default function EvidenceRetentionPage({
   const canRunActiveScope = canRunRetentionScope(access, canConfigureRetention, route.evidenceClass);
   const primaryAction = route.tab === "holds" && canManageLegalHolds ? (
     <Button
-      label="Place legal hold"
+      label={t("retention.placeHold")}
       variant="primary"
       onClick={(event) => {
         event.currentTarget.focus();
@@ -249,7 +252,7 @@ export default function EvidenceRetentionPage({
     />
   ) : route.tab === "preview" && canRunActiveScope && (preview?.eligibleCount ?? 0) > 0 ? (
     <Button
-      label="Run retention now"
+      label={t("retention.page.run")}
       variant="primary"
       onClick={(event) => {
         event.currentTarget.focus();
@@ -263,28 +266,28 @@ export default function EvidenceRetentionPage({
 
   const tabCount = (count: number | undefined) => count === undefined
     ? undefined
-    : <Text type="supporting" hasTabularNumbers>{count.toLocaleString()}</Text>;
+    : <Text type="supporting" hasTabularNumbers>{formatNumber(count)}</Text>;
 
   const tabs = (
     <TabList
       role="tablist"
       value={route.tab}
       onChange={(value) => updateRoute({ tab: value as RetentionTab })}
-      aria-label="Evidence retention sections"
+      aria-label={t("retention.page.sections")}
     >
-      <Tab id={`${tabIdPrefix}-tab-rules`} value="rules" label="Rules" panelId={panelId} />
-      <Tab id={`${tabIdPrefix}-tab-preview`} value="preview" label="Deletion preview" panelId={panelId} />
+      <Tab id={`${tabIdPrefix}-tab-rules`} value="rules" label={t("retention.page.rules")} panelId={panelId} />
+      <Tab id={`${tabIdPrefix}-tab-preview`} value="preview" label={t("retention.page.preview")} panelId={panelId} />
       <Tab
         id={`${tabIdPrefix}-tab-holds`}
         value="holds"
-        label="Legal holds"
+        label={t("retention.legalHolds")}
         panelId={panelId}
         endContent={tabCount(overview?.activeHoldCount)}
       />
       <Tab
         id={`${tabIdPrefix}-tab-tombstones`}
         value="tombstones"
-        label="Deletion log"
+        label={t("retention.deletionLog")}
         panelId={panelId}
         endContent={tabCount(overview?.tombstoneCount)}
       />
@@ -292,63 +295,70 @@ export default function EvidenceRetentionPage({
   );
 
   const previewFilterCount = preview
-    ? `${preview.eligibleCount.toLocaleString()} eligible · ${preview.heldCount.toLocaleString()} held`
+    ? t("retention.page.previewCount", {
+      eligible: formatNumber(preview.eligibleCount), held: formatNumber(preview.heldCount),
+    })
     : undefined;
 
   const classCount = overview?.rules.length ?? 0;
   const ruleCount = overview?.rules.filter((rule) => rule.retentionDays !== null).length ?? 0;
   const rulesFilterCount = overview
-    ? `${classCount.toLocaleString()} ${classCount === 1 ? "class" : "classes"} · ${ruleCount.toLocaleString()} with a rule`
+    ? t("retention.page.rulesCount", {
+      count: classCount, classes: formatNumber(classCount), rules: formatNumber(ruleCount),
+    })
     : undefined;
 
+  const classOptions = ["all", ...EVIDENCE_RETENTION_CLASSES].map((value) => ({
+    value, label: t(`retention.classes.${value}`),
+  }));
   const toolbar = route.tab === "rules" ? (
     rulesFilterCount ? <FilterBar count={rulesFilterCount} /> : undefined
   ) : route.tab === "preview" ? (
-    <FilterBar label="Filter deletion preview" count={previewFilterCount}>
+    <FilterBar label={t("retention.page.filterPreview")} count={previewFilterCount}>
       <FilterSelector
-        label="Evidence class"
+        label={t("retention.evidenceClass")}
         isLabelHidden
         value={route.evidenceClass}
         defaultValue="all"
-        options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
+        options={classOptions}
         onChange={(value) => updateRoute({ evidenceClass: (value ?? "all") as EvidenceRetentionClass | "all" })}
       />
     </FilterBar>
   ) : route.tab === "holds" ? (
-    <FilterBar label="Filter legal holds" count={holdsCount}>
+    <FilterBar label={t("retention.page.filterHolds")} count={holdsCount}>
       <FilterSelector
-        label="Hold status"
+        label={t("retention.page.holdStatus")}
         isLabelHidden
         value={route.status}
         defaultValue="active"
-        options={[...LEGAL_HOLD_STATUS_OPTIONS]}
+        options={HOLD_STATUSES.map((value) => ({ value, label: t(`retention.holdStatus.${value}`) }))}
         onChange={(value) => updateRoute({ status: (value ?? "active") as LegalHoldStatusFilter })}
       />
       <FilterSelector
-        label="Evidence class"
+        label={t("retention.evidenceClass")}
         isLabelHidden
         value={route.evidenceClass}
         defaultValue="all"
-        options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
+        options={classOptions}
         onChange={(value) => updateRoute({ evidenceClass: (value ?? "all") as EvidenceRetentionClass | "all" })}
       />
     </FilterBar>
   ) : route.tab === "tombstones" ? (
-    <FilterBar label="Filter deletion log" count={deletionsCount}>
+    <FilterBar label={t("retention.page.filterDeletions")} count={deletionsCount}>
       <FilterSelector
-        label="Evidence class"
+        label={t("retention.evidenceClass")}
         isLabelHidden
         value={route.evidenceClass}
         defaultValue="all"
-        options={[...EVIDENCE_CLASS_FILTER_OPTIONS]}
+        options={classOptions}
         onChange={(value) => updateRoute({ evidenceClass: (value ?? "all") as EvidenceRetentionClass | "all" })}
       />
     </FilterBar>
   ) : undefined;
 
   const runScopeText = route.evidenceClass === "all"
-    ? "all configured evidence classes"
-    : EVIDENCE_CLASS_LABELS[route.evidenceClass].toLowerCase();
+    ? t("retention.page.allConfigured")
+    : t(`retention.classes.${route.evidenceClass}`).toLowerCase();
   const eligibleCount = preview?.eligibleCount ?? 0;
   const heldCount = preview?.heldCount ?? 0;
 
@@ -374,10 +384,15 @@ export default function EvidenceRetentionPage({
       <ReasonDialog
         isOpen={runDialogOpen}
         onClose={closeRunDialog}
-        title="Run retention now?"
-        consequence={`Deletes ${eligibleCount.toLocaleString()} eligible ${eligibleCount === 1 ? "record" : "records"} across ${runScopeText} (${heldCount.toLocaleString()} held ${heldCount === 1 ? "record" : "records"} skipped). Removes stored files and personal details while keeping a verifiable deletion receipt.`}
-        reasonLabel="Reason"
-        reasonPlaceholder="Optional note recorded in Activity log for this manual retention run"
+        title={t("retention.page.question")}
+        consequence={t("retention.page.consequence", {
+          count: eligibleCount,
+          eligible: formatNumber(eligibleCount),
+          scope: runScopeText,
+          skipped: t("retention.page.skipped", { count: heldCount, value: formatNumber(heldCount) }),
+        })}
+        reasonLabel={t("retention.reason")}
+        reasonPlaceholder={t("retention.page.note")}
         reasonValue={runReason}
         onReasonChange={(value) => {
           setRunReason(value);
@@ -385,10 +400,10 @@ export default function EvidenceRetentionPage({
         }}
         reasonError={runReasonError}
         isReasonOptional
-        actionLabel="Run retention now"
+        actionLabel={t("retention.page.run")}
         actionVariant="destructive"
         isSubmitting={runMutation.isPending}
-        error={runError || undefined}
+        error={runError ? t(runError) : undefined}
         onSubmit={submitRunRetention}
       />
     </>
@@ -399,8 +414,8 @@ export default function EvidenceRetentionPage({
       kind={overview ? "refresh" : "load"}
       announcement="alert"
       headingLevel={2}
-      title="Could not load evidence retention"
-      description={overview ? "Showing the last loaded retention summary." : "Try loading evidence retention again."}
+      title={t("retention.page.unavailable")}
+      description={overview ? t("retention.page.lastSummary") : t("retention.page.retry")}
       onRetry={() => void overviewQuery.refetch()}
     />
   ) : undefined;
@@ -408,7 +423,7 @@ export default function EvidenceRetentionPage({
   return (
     <Page
       type="register"
-      title="Evidence retention"
+      title={t("retention.title")}
       primaryAction={primaryAction}
       tabs={tabs}
       toolbar={toolbar}
@@ -418,7 +433,7 @@ export default function EvidenceRetentionPage({
       <TabPanel id={panelId} aria-labelledby={activeTabId}>
         {route.tab === "rules" && (
           overviewQuery.isPending && !overview ? (
-            <PageSkeleton kind="register" label="Loading retention rules" rows={4} />
+            <PageSkeleton kind="register" label={t("retention.page.loading")} rows={4} />
           ) : overview ? (
             <RetentionRulesTab
               access={access}

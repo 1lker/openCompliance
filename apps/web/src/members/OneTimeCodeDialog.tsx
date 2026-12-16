@@ -1,9 +1,11 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
-import { hasDisplayName, memberLabel } from "../people/personRecord";
+import { hasDisplayName } from "../people/personRecord";
+import { memberLabel } from "./memberText";
 import { DateText } from "../ui/DateText";
 import { Actions, SecretCard, TightStack } from "../ui/layout";
 import { OneTimeValueField } from "../ui/OneTimeValueField";
@@ -13,8 +15,6 @@ import { invitationEmailFailure, useInvitationEmailAvailable, useSendInvitationE
 import type { WorkspaceAccess } from "../api";
 import type { MemberRow, OneTimeCode } from "./transport";
 
-const COPY_FAILED_MESSAGE = "Could not copy the link. Select it and copy it manually.";
-
 /**
  * Shows a member's one-time sign-in link once. For a member who has never signed in it is their
  * invitation, which lasts a week; otherwise it is a short sign-in link.
@@ -22,12 +22,13 @@ const COPY_FAILED_MESSAGE = "Could not copy the link. Select it and copy it manu
 export default function OneTimeCodeDialog({ access, member, code, onClose }: {
   access: WorkspaceAccess; member: MemberRow; code: OneTimeCode; onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [stored, setStored] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   // Runs after the dialog's own opening focus, which this component's passive effect follows.
   useEffect(() => { copyButton.current?.focus(); }, []);
   const invitation = member.lastSignedInAt === null;
-  const recipient = hasDisplayName(member) ? memberLabel(member) : "this member";
+  const recipient = hasDisplayName(member) ? memberLabel(member) : t("members.thisMember");
   const email = useSendInvitationEmail();
   const contactEmail = member.contactEmail;
   const emailAvailable = useInvitationEmailAvailable(access, Boolean(contactEmail));
@@ -36,46 +37,46 @@ export default function OneTimeCodeDialog({ access, member, code, onClose }: {
 
   return (
     <InfoDialog
-      title={`${invitation ? "Invitation link" : "Sign-in link"} for ${memberLabel(member)}`}
+      title={t(invitation ? "members.invitationFor" : "members.signInFor", { name: memberLabel(member) })}
       subtitle={hasDisplayName(member) ? undefined : member.memberId}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
-      footer={<Button label="Done" variant={stored || email.isSuccess ? "primary" : "secondary"}
+      footer={<Button label={t("members.done")} variant={stored || email.isSuccess ? "primary" : "secondary"}
         isDisabled={!stored && !email.isSuccess} onClick={onClose} />}
     >
       <Banner
         status="warning"
-        title="This link is shown only once"
-        description="It cannot be shown again. A new link replaces it."
+        title={t("members.bulk.linkOnce", { count: 1 })}
+        description={t("members.linkHintOnce")}
       />
       <SecretCard>
         <OneTimeValueField
           value={signInLink(code.code)}
-          label={invitation ? "Invitation link" : "Sign-in link"}
-          copyLabel="Copy link"
-          copiedAnnouncement="Link copied"
-          copyFailedMessage={COPY_FAILED_MESSAGE}
+          label={invitation ? t("members.invitationLink") : t("members.signInLink")}
+          copyLabel={t("members.copyLink")}
+          copiedAnnouncement={t("members.linkCopied")}
+          copyFailedMessage={t("members.copyFailure")}
           copyButtonRef={copyButton}
         />
       </SecretCard>
       <Text as="p" color="secondary">
-        Expires <DateText value={code.expiresAt} withTime />. Send it to {recipient} through a private channel; it works once.
+        <Trans ns="workspace-admin" i18nKey="members.expiresAndSend" components={{ date: <DateText value={code.expiresAt} withTime />, recipient: <>{recipient}</> }} />
       </Text>
       {emailAvailable && contactEmail && (
         email.isSuccess
-          ? <Text as="p" color="secondary" role="status">Emailed to {contactEmail}.</Text>
+          ? <Text as="p" color="secondary" role="status">{t("members.mailedTo", { email: contactEmail })}</Text>
           : (
             <TightStack>
               <Actions>
-                <Button label={`Email it to ${contactEmail}`} variant="secondary" isLoading={email.isPending}
+                <Button label={t("members.emailTo", { email: contactEmail })} variant="secondary" isLoading={email.isPending}
                   onClick={() => email.mutate(code.code)} />
               </Actions>
               {email.isError && <Text as="p" color="secondary" role="status">{invitationEmailFailure(email.error)}</Text>}
             </TightStack>
           )
       )}
-      <CheckboxInput label="I copied this link" value={stored} onChange={setStored} />
+      <CheckboxInput label={t("members.bulk.copied", { count: 1 })} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

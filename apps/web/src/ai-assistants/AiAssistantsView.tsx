@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -64,7 +66,8 @@ import {
 } from "./transport";
 
 /** The assistants the setup steps cover, in the order the picker lists them. */
-type Client = "claude-code" | "claude-desktop" | "cursor" | "chatgpt";
+const clients = ["claude-code", "claude-desktop", "cursor", "chatgpt"] as const;
+type Client = typeof clients[number];
 const TOKEN_PLACEHOLDER = "YOUR_TOKEN";
 
 /** The server's full address: the path the server reports, on the address this browser reached the app at. */
@@ -77,7 +80,7 @@ function setupCode(client: Client, url: string, token: string): { language: stri
     case "claude-code":
       return {
         language: "bash",
-        title: "Terminal",
+        title: translate("assistants.setup.terminal"),
         code: `claude mcp add --transport http open-compliance ${url} \\\n  --header "Authorization: Bearer ${token}"`,
       };
     case "claude-desktop":
@@ -103,32 +106,18 @@ function setupCode(client: Client, url: string, token: string): { language: stri
         }, null, 2),
       };
     case "chatgpt":
-      return { language: "text", title: "Server URL", code: url };
+      return { language: "text", title: translate("assistants.setup.url"), code: url };
   }
 }
 
-const clientSteps: Record<Client, string> = {
-  "claude-code": "Run this once in a terminal. Claude Code then lists the workspace's tools under open-compliance.",
-  "claude-desktop":
-    "In Claude Desktop, open Settings, Developer, Edit Config, add this server to the file, and restart Claude Desktop. It needs Node.js.",
-  cursor: "Add this server to the file, or to .cursor/mcp.json in a project, then turn it on in Cursor's MCP settings.",
-  chatgpt:
-    "In ChatGPT, open Plugins, choose + and Add custom MCP server, paste the server address and set authentication to OAuth. ChatGPT then sends you here to allow it, so it needs no token. ChatGPT has to reach the address from the internet.",
-};
-
-const clientOptions: Array<{ value: Client; label: string }> = [
-  { value: "claude-code", label: "Claude Code" },
-  { value: "claude-desktop", label: "Claude Desktop" },
-  { value: "cursor", label: "Cursor" },
-  { value: "chatgpt", label: "ChatGPT" },
-];
-
 function isClient(value: string | null | undefined): value is Client {
-  return clientOptions.some((option) => option.value === value);
+  return clients.some((client) => client === value);
 }
 
 /** The steps for one assistant, with the server's address and the token, or a placeholder for it. */
 export function SetupSteps({ url, token }: { url: string; token?: string }) {
+  const { t } = useTranslation("workspace-admin");
+  const clientOptions = clients.map((value) => ({ value, label: t(`assistants.clients.${value}`) }));
   const [client, setClient] = useState<Client>("claude-code");
   // Four names do not fit side by side on a phone, so the picker becomes a dropdown there instead of cutting them.
   const isNarrow = useIsNarrow();
@@ -137,14 +126,14 @@ export function SetupSteps({ url, token }: { url: string; token?: string }) {
     <ContentStack>
       {isNarrow ? (
         <Selector
-          label="Assistant"
+          label={t("assistants.setup.assistant")}
           options={clientOptions}
           value={client}
           onChange={(value) => { if (isClient(value)) setClient(value); }}
         />
       ) : (
         <SegmentedControl
-          label="Assistant"
+          label={t("assistants.setup.assistant")}
           value={client}
           onChange={(value) => { if (isClient(value)) setClient(value); }}
         >
@@ -154,8 +143,8 @@ export function SetupSteps({ url, token }: { url: string; token?: string }) {
         </SegmentedControl>
       )}
       <Text as="p" color="secondary">
-        {clientSteps[client]}
-        {code.code.includes(TOKEN_PLACEHOLDER) && ` Replace ${TOKEN_PLACEHOLDER} with your token.`}
+        {t(`assistants.steps.${client}`)}
+        {code.code.includes(TOKEN_PLACEHOLDER) && <>{" "}{t("assistants.steps.replace", { placeholder: TOKEN_PLACEHOLDER })}</>}
       </Text>
       <CodeBlock title={code.title} language={code.language} isWrapped code={code.code} />
     </ContentStack>
@@ -163,23 +152,26 @@ export function SetupSteps({ url, token }: { url: string; token?: string }) {
 }
 
 function TokenState({ token }: { token: AiAssistantTokenRow }) {
+  const { t } = useTranslation("workspace-admin");
   const lastUse = token.lastUsedAt
-    ? <>Last used <DateText value={token.lastUsedAt} withTime /></>
-    : token.state === "active" ? "Not used yet" : "Never used";
+    ? <Trans ns="workspace-admin" i18nKey="assistants.tokens.lastUsed" components={{ date: <DateText value={token.lastUsedAt} withTime /> }} />
+    : token.state === "active" ? t("assistants.tokens.notUsed") : t("assistants.tokens.neverUsed");
   if (token.state === "active") {
-    return <LifecycleText kind="api_token" state="active" detail={<>Expires <DateText value={token.expiresAt} /> · {lastUse}</>} />;
+    const expiry = <Trans ns="workspace-admin" i18nKey="assistants.tokens.expires" components={{ date: <DateText value={token.expiresAt} /> }} />;
+    return <LifecycleText kind="api_token" state="active" detail={<>{expiry} · {lastUse}</>} />;
   }
   return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} />;
 }
 
 function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRevoke: (token: AiAssistantTokenRow) => void }) {
+  const { t } = useTranslation("workspace-admin");
   const menu = (token: AiAssistantTokenRow) => token.state !== "revoked" && (
     <RowHoverActions>
       <MoreMenu
         data-ai-token-actions={token.id}
         alignment="end"
-        label={`Actions for ${token.name} (${token.hint})`}
-        items={[{ label: "Revoke", variant: "destructive" as const, onClick: () => onRevoke(token) }]}
+        label={t("assistants.tokens.actionLabel", { name: token.name, hint: token.hint })}
+        items={[{ label: t("assistants.tokens.revoke"), variant: "destructive" as const, onClick: () => onRevoke(token) }]}
       />
     </RowHoverActions>
   );
@@ -189,21 +181,21 @@ function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRev
       <InlineFacts
         items={[
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
-          <>Created <DateText value={token.createdAt} /></>,
-          token.allowsRecordChanges ? "Manage records" : token.allowsChanges ? "Comments and new tasks" : "Read only",
+          <Trans ns="workspace-admin" i18nKey="assistants.tokens.createdOn" components={{ date: <DateText value={token.createdAt} /> }} />,
+          token.allowsRecordChanges ? t("assistants.permission.manage") : token.allowsChanges ? t("assistants.permission.comment") : t("assistants.permission.read"),
         ]}
       />
       {stacked && <TokenState token={token} />}
     </ItemLines>
   );
   const columns: TableColumn<AiAssistantTokenRow>[] = [
-    { key: "token", header: "Token", width: proportional(2, { minWidth: 0 }), renderCell: (token) => identity(token, false) },
-    { key: "state", header: "Status", width: proportional(1.5, { minWidth: 0 }), renderCell: (token) => <TokenState token={token} /> },
-    { key: "actions", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
+    { key: "token", header: t("assistants.tokens.token"), width: proportional(2, { minWidth: 0 }), renderCell: (token) => identity(token, false) },
+    { key: "state", header: t("assistants.tokens.status"), width: proportional(1.5, { minWidth: 0 }), renderCell: (token) => <TokenState token={token} /> },
+    { key: "actions", header: <VisuallyHidden>{t("assistants.tokens.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<AiAssistantTokenRow>[] = [{
     key: "token",
-    header: "Token",
+    header: t("assistants.tokens.token"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (token) => (
       <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
@@ -215,7 +207,7 @@ function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRev
   return (
     <RegisterTable
       kind="records"
-      aria-label="Your AI assistant tokens"
+      aria-label={t("assistants.tokens.table")}
       data={tokens}
       idKey="id"
       verticalAlign="middle"
@@ -225,11 +217,9 @@ function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRev
   );
 }
 
-function nameProblem(name: string) {
+function invalidName(name: string) {
   const trimmed = name.trim();
-  return !trimmed || [...trimmed].length > TITLE_MAX || /\p{Cc}/u.test(trimmed)
-    ? `Enter a name of up to ${TITLE_MAX} characters.`
-    : undefined;
+  return !trimmed || [...trimmed].length > TITLE_MAX || /\p{Cc}/u.test(trimmed);
 }
 
 function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
@@ -239,20 +229,21 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
   onClose: () => void;
   onSubmit: (input: NewAiAssistantToken) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const { expiry } = settings;
   const [name, setName] = useState("");
   const [permission, setPermission] = useState<Permission>("read");
   const [expiresOn, setExpiresOn] = useState<string | undefined>(expiry.defaultExpiresOn);
-  const [problem, setProblem] = useState<{ name?: string; expiresOn?: string }>({});
-  const range = `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`;
+  const [problem, setProblem] = useState<{ name?: boolean; expiresOn?: boolean }>({});
+  const range = t("assistants.tokens.range", {
+    from: formatDate(expiry.earliestExpiresOn), to: formatDate(expiry.latestExpiresOn),
+  });
 
   function submit() {
-    const nameMessage = nameProblem(name);
-    const dateMessage = !expiresOn || expiresOn < expiry.earliestExpiresOn || expiresOn > expiry.latestExpiresOn
-      ? range
-      : undefined;
-    if (nameMessage || dateMessage || !expiresOn) {
-      setProblem({ name: nameMessage, expiresOn: dateMessage });
+    const nameError = invalidName(name);
+    const dateError = !expiresOn || expiresOn < expiry.earliestExpiresOn || expiresOn > expiry.latestExpiresOn;
+    if (nameError || dateError || !expiresOn) {
+      setProblem({ name: nameError, expiresOn: dateError });
       return;
     }
     onSubmit({ name: name.trim(), expiresOn, ...grants(settings.mayAllowChanges ? permission : "read") });
@@ -260,39 +251,39 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
 
   return (
     <FormDrawer
-      title="Create AI assistant token"
+      title={t("assistants.tokens.createTitle")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Create token"
+      submitLabel={t("assistants.tokens.create")}
       isSubmitting={busy}
       isDirty={Boolean(name.trim()) || expiresOn !== expiry.defaultExpiresOn || permission !== "read"}
       error={error}
     >
       <TextInput
-        label="Name"
+        label={t("assistants.tokens.name")}
         value={name}
         isDisabled={busy}
         hasAutoFocus
-        placeholder="Claude Desktop"
-        description="Use a name you’ll recognize in Activity."
+        placeholder={t("assistants.clients.claude-desktop")}
+        description={t("assistants.tokens.nameHint")}
         onChange={(value) => { setName(value); setProblem((current) => ({ ...current, name: undefined })); }}
-        status={problem.name ? { type: "error", message: problem.name } : undefined}
+        status={problem.name ? { type: "error", message: t("assistants.tokens.invalidName", { limit: formatInlineCount(TITLE_MAX) }) } : undefined}
       />
       <DateField
-        label="Expires on (UTC)"
+        label={t("assistants.tokens.expiry")}
         value={expiresOn as ISODateString | undefined}
         isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString}
         max={expiry.latestExpiresOn as ISODateString}
-        description={`Access ends at the start of this day.`}
+        description={t("assistants.tokens.expiryHint")}
         onChange={(value) => { setExpiresOn(value); setProblem((current) => ({ ...current, expiresOn: undefined })); }}
-        status={problem.expiresOn ? { type: "error", message: problem.expiresOn } : undefined}
+        status={problem.expiresOn ? { type: "error", message: range } : undefined}
       />
       {settings.mayAllowChanges && (
         <AssistantPermissions value={permission} onChange={setPermission} disabled={busy} />
       )}
       <Text as="p" color="secondary">
-        Your role limits what the assistant can do. Activity logs every read and change. Copy the token when it appears.
+        {t("assistants.tokens.roleHint")}
       </Text>
     </FormDrawer>
   );
@@ -305,39 +296,42 @@ function TokenValueDialog({ token, value, url, onClose }: {
   url: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [stored, setStored] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { copyButton.current?.focus(); }, []);
   return (
     <InfoDialog
-      title="New AI assistant token"
+      title={t("assistants.tokens.new")}
       subtitle={<bdi>{token.name}</bdi>}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
-      footer={<Button label="Done" variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      footer={<Button label={t("assistants.tokens.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
     >
       <Banner
         status="warning"
-        title="This token is shown only once"
-        description="It cannot be shown again. If it is lost, revoke it and create a new one."
+        title={t("assistants.tokens.once")}
+        description={t("assistants.tokens.onceHint")}
       />
       <SecretCard>
         <OneTimeValueField
           value={value}
-          label="AI assistant token"
-          copyLabel="Copy token"
-          copiedAnnouncement="Token copied"
-          copyFailedMessage="Could not copy the token. Select it and copy it manually."
+          label={t("assistants.tokens.secret")}
+          copyLabel={t("assistants.tokens.copy")}
+          copiedAnnouncement={t("assistants.tokens.copied")}
+          copyFailedMessage={t("assistants.tokens.copyFailed")}
           copyButtonRef={copyButton}
         />
       </SecretCard>
       <Text as="p" color="secondary">
-        It {token.allowsChanges ? "reads this workspace and makes changes" : "reads this workspace"} as you, with your
-        access, until the start of <DateText value={token.expiresAt} /> (UTC).
+        <Trans ns="workspace-admin"
+          i18nKey={token.allowsChanges ? "assistants.tokens.untilChange" : "assistants.tokens.untilRead"}
+          components={{ date: <DateText value={token.expiresAt} /> }}
+        />
       </Text>
       <SetupSteps url={url} token={value} />
-      <CheckboxInput label="I stored this token" value={stored} onChange={setStored} />
+      <CheckboxInput label={t("assistants.tokens.stored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }
@@ -358,6 +352,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
   search?: string;
   onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = aiAssistantKeys.access(access);
@@ -374,9 +369,9 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
     mutationFn: (enabled: boolean) => setAiAssistantAccess(access, enabled, withRequestTimeout()),
     onSuccess: (saved) => {
       queryClient.setQueryData(key, saved);
-      toast.done(saved.enabled ? "AI assistant access turned on" : "AI assistant access turned off");
+      toast.done(saved.enabled ? t("assistants.turnedOn") : t("assistants.turnedOff"));
     },
-    onError: () => toast.failed("Could not change AI assistant access. Try again."),
+    onError: () => toast.failed(t("assistants.failed")),
   });
   const create = useMutation({
     mutationFn: (input: NewAiAssistantToken) => {
@@ -390,7 +385,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         ...current,
         tokens: [created.token, ...current.tokens.filter((token) => token.id !== created.token.id)],
       });
-      toast.done("AI assistant token created");
+      toast.done(t("assistants.tokens.created"));
       setTask(created.value ? { kind: "value", token: created.token, value: created.value } : undefined);
     },
     onError: (error) => {
@@ -399,14 +394,14 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
       if (code === "ai_assistant_access_off") {
         void queryClient.invalidateQueries({ queryKey: key, exact: true });
         setTask(undefined);
-        toast.failed("An administrator turned AI assistant access off.");
+        toast.failed(t("assistants.adminOff"));
         return;
       }
       setTask({
         kind: "create",
         error: code === "ai_assistant_token_limit"
-          ? "You have 20 active tokens, the most one person may hold. Revoke one you no longer use, then create this one."
-          : "Could not create the token. Try again.",
+          ? "assistants.tokens.limit"
+          : "assistants.tokens.createFailed",
       });
     },
   });
@@ -417,10 +412,10 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         ...current,
         tokens: current.tokens.map((token) => (token.id === revoked.id ? revoked : token)),
       });
-      toast.done("AI assistant token revoked");
+      toast.done(t("assistants.tokens.revoked"));
       setTask(undefined);
     },
-    onError: (_, token) => setTask({ kind: "revoke", token, error: "Could not revoke the token. Try again." }),
+    onError: (_, token) => setTask({ kind: "revoke", token, error: "assistants.tokens.revokeFailed" }),
   });
 
   if (query.isPending) return <WorkspacePending view="ai-assistants" />;
@@ -430,7 +425,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load AI assistant access"
+          title={t("assistants.loadFailed")}
           isRetrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
@@ -441,7 +436,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
   const url = serverAddress(settings.serverPath);
   const switchButton = canTurn && (
     <Button
-      label={settings.enabled ? "Turn off" : "Turn on"}
+      label={settings.enabled ? t("assistants.turnOff") : t("assistants.turnOn")}
       variant={settings.enabled ? "secondary" : "primary"}
       isLoading={turn.isPending}
       onClick={() => turn.mutate(!settings.enabled)}
@@ -468,7 +463,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
           <CreateTokenDrawer
             settings={settings}
             busy={create.isPending}
-            error={active.error}
+            error={active.error ? t(active.error, { limit: formatInlineCount(20) }) : undefined}
             onClose={() => setTask(undefined)}
             onSubmit={(input) => create.mutate(input)}
           />
@@ -478,12 +473,12 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         {(active) => (
           <ConfirmDialog
             onClose={() => setTask(undefined)}
-            title={`Revoke ${active.token.name}?`}
+            title={t("assistants.tokens.revokeName", { name: active.token.name })}
             description={active.token.allowsChanges
-              ? "The assistant that uses it cannot read or change this workspace from now on. What it read and changed stays in Activity."
-              : "The assistant that uses it cannot read this workspace from now on. What it read stays in Activity."}
-            error={active.error}
-            actionLabel={active.error ? "Retry" : "Revoke token"}
+              ? t("assistants.tokens.revokeChanges")
+              : t("assistants.tokens.revokeRead")}
+            error={active.error ? t(active.error) : undefined}
+            actionLabel={active.error ? t("assistants.tokens.retry") : t("assistants.tokens.revokeToken")}
             isBusy={revoke.isPending}
             onConfirm={() => revoke.mutate(active.token)}
           />
@@ -497,25 +492,31 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
 
   return (
     <Page type="settings" overlays={overlays} isBusy={query.isFetching}>
-      <Region title="MCP server">
-        <SettingRows aria-label="MCP server">
+      <Region title={t("assistants.server")}>
+        <SettingRows aria-label={t("assistants.server")}>
           <SettingRow
-            label="Access for AI assistants"
+            label={t("assistants.access")}
             description={settings.changedBy && settings.changedAt
-              ? <>Turned {settings.enabled ? "on" : "off"} by <bdi>{personName(settings.changedBy)}</bdi>, <DateText value={settings.changedAt} /></>
-              : "Assistants see only what their member's role can see, and change nothing unless the member allows it."}
+              ? <Trans ns="workspace-admin"
+                i18nKey={settings.enabled ? "assistants.enabledBy" : "assistants.disabledBy"}
+                components={{
+                  member: <bdi>{personName(settings.changedBy)}</bdi>,
+                  date: <DateText value={settings.changedAt} />,
+                }}
+              />
+              : t("assistants.accessHint")}
             value={(
               <InlineRow justify="end">
-                <Text>{settings.enabled ? "On" : "Off"}</Text>
+                <Text>{settings.enabled ? t("assistants.on") : t("assistants.off")}</Text>
                 {switchButton}
               </InlineRow>
             )}
           />
           {settings.enabled && (
             <SettingRow
-              label="Server address"
-              description="Streamable HTTP. Every tool call is recorded in Activity."
-              value={<CopyInline value={url} label="server address"><MachineText>{url}</MachineText></CopyInline>}
+              label={t("assistants.address")}
+              description={t("assistants.addressHint")}
+              value={<CopyInline value={url} label={t("assistants.addressLabel")}><MachineText>{url}</MachineText></CopyInline>}
             />
           )}
         </SettingRows>
@@ -523,11 +524,13 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
       {settings.enabled ? (
         <>
           <Region
-            title="Your tokens"
-            description={`Each token acts as you, ${settings.requestsPerMinute} requests a minute at most.`}
+            title={t("assistants.tokens.title")}
+            description={t("assistants.tokens.rate", {
+              count: settings.requestsPerMinute, value: formatInlineCount(settings.requestsPerMinute),
+            })}
             actions={(
               <Button
-                label="Create token"
+                label={t("assistants.tokens.create")}
                 variant="primary"
                 onClick={() => { toast.clearFailures(); setTask({ kind: "create" }); }}
               />
@@ -539,13 +542,13 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint="Create one for each assistant you connect, so you can revoke one without the others."
+                hint={t("assistants.tokens.emptyHint")}
               >
-                No tokens yet
+                {t("assistants.tokens.empty")}
               </EmptyState>
             )}
           </Region>
-          <Region title="Connect an assistant">
+          <Region title={t("assistants.connect")}>
             <SetupSteps url={url} />
           </Region>
         </>
@@ -555,10 +558,10 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
           variant="first-use"
           placement="region"
           hint={canTurn
-            ? "Turn it on to let members connect Claude or Cursor to this workspace with their own access."
-            : "An administrator of this workspace can turn it on."}
+            ? t("assistants.turnHint")
+            : t("assistants.adminHint")}
         >
-          AI assistant access is off
+          {t("assistants.accessOff")}
         </EmptyState>
       )}
     </Page>

@@ -1,6 +1,8 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
-import { hasDisplayName, memberLabel } from "../people/personRecord";
+import { hasDisplayName } from "../people/personRecord";
+import { memberLabel } from "./memberText";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import PresetChoices from "./PresetChoices";
 import { presetLabels, type MemberPreset, type MemberRow } from "./transport";
@@ -12,6 +14,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
   onSubmit: (presets: MemberPreset[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const current = member.presets ?? [];
   const [presets, setPresets] = useState<MemberPreset[]>([...current]);
   const [validation, setValidation] = useState("");
@@ -19,11 +22,11 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
   function submit() {
     if (busy) return;
     if (!presets.length) {
-      setValidation("Choose at least one permission.");
+      setValidation(t("members.validation.permissions"));
       return;
     }
     if (presets.length === current.length && presets.every((preset) => current.includes(preset))) {
-      setValidation("Choose different permissions.");
+      setValidation(t("members.differentPermissions"));
       return;
     }
     onSubmit(presets);
@@ -31,16 +34,16 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
 
   return (
     <FormDialog
-      title={`Change permissions for ${memberLabel(member)}`}
-      subtitle={[!hasDisplayName(member) && member.memberId, current.length && `Current: ${presetLabels(current)}`]
+      title={t("members.changePermissionsFor", { name: memberLabel(member) })}
+      subtitle={[!hasDisplayName(member) && member.memberId, current.length && t("members.currentPermissions", { presets: presetLabels(current) })]
         .filter(Boolean).join(" · ") || undefined}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Change permissions"
+      submitLabel={t("members.changePermissions")}
       isSubmitting={busy}
       error={error || undefined}
     >
-      {member.customRoleName && <Text>Changing permissions removes the custom role “{member.customRoleName}”.</Text>}
+      {member.customRoleName && <Text>{t("members.removeCustomRole", { role: member.customRoleName })}</Text>}
       <PresetChoices
         value={presets}
         error={validation || undefined}
@@ -48,7 +51,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
         onChange={(next) => { setPresets(next); setValidation(""); }}
       />
       <Text as="p" color="secondary">
-        {hasDisplayName(member) ? memberLabel(member) : "This member"} is signed out and signs in again with the new permissions.
+        {t("members.newPermissions", { name: hasDisplayName(member) ? memberLabel(member) : t("members.memberFallback") })}
       </Text>
     </FormDialog>
   );

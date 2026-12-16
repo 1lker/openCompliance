@@ -1,8 +1,9 @@
+import { translate } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { readOnlyMessage } from "../example-roles/ExampleRoleNotice";
 import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -19,10 +20,10 @@ export function useSaveWebsite(access: WorkspaceAccess) {
 }
 
 export function websiteFailure(failure: unknown) {
-  if (isExampleReadOnlyError(failure)) return readOnlyMessage;
+  if (isExampleReadOnlyError(failure)) return translate("settings.readOnly");
   return failure instanceof ApiError && failure.status === 400
-    ? "Enter an address that starts with https://, such as https://example.com."
-    : "Could not save the website. Try again.";
+    ? translate("settings.invalidSite")
+    : translate("settings.siteFailed");
 }
 
 /** The workspace's website (DESIGN.md pattern 2: a form of one field opens in a dialog). An empty field removes it. */
@@ -33,6 +34,7 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
   isOpen: boolean;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const toast = useActionToast();
   const [draft, setDraft] = useState(website);
   const [problem, setProblem] = useState<string>();
@@ -58,7 +60,7 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
     setError("");
     save.mutate(draft, {
       onSuccess: (brand) => {
-        toast.done(brand.website ? "Website saved" : "Website removed");
+        toast.done(brand.website ? t("settings.siteSaved") : t("settings.siteRemoved"));
         onClose();
       },
       onError: (failure) => setError(websiteFailure(failure)),
@@ -68,8 +70,8 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
   return (
     <FormDialog
       isOpen={isOpen}
-      title="Website"
-      submitLabel="Save website"
+      title={t("settings.website")}
+      submitLabel={t("settings.saveSite")}
       isSubmitting={save.isPending}
       isDirty={draft.trim() !== website}
       error={error || undefined}
@@ -77,10 +79,10 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
       onSubmit={submit}
     >
       <TextInput
-        label="Website"
+        label={t("settings.website")}
         type="url"
         inputMode="url"
-        placeholder="https://example.com"
+        placeholder={t("settings.exampleSite")}
         value={draft}
         onChange={(value) => {
           setDraft(value ?? "");

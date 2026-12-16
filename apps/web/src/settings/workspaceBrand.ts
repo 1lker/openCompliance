@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
@@ -15,7 +16,6 @@ export type WorkspaceBrand = {
 export const LOGO_ACCEPT = ".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp";
 /** The largest logo the server keeps, in bytes (256 KiB). */
 export const LOGO_MAX_BYTES = 256 * 1024;
-export const LOGO_LIMIT_TEXT = "PNG, JPEG or WebP, up to 256 KB.";
 
 function decodeBrand(value: unknown): WorkspaceBrand {
   if (!isRecord(value)) throw new Error("Invalid workspace brand");
@@ -79,7 +79,7 @@ export function websiteProblem(website: string): string | null {
   const trimmed = website.trim();
   if (!trimmed) return null;
   if (!/^https:\/\/[^\s/?#@\\]+/i.test(trimmed) || /\s/.test(trimmed)) {
-    return "Enter an address that starts with https://, such as https://example.com.";
+    return translate("settings.invalidSite");
   }
   return null;
 }

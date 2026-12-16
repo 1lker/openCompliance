@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -87,6 +88,7 @@ function RestoreDrillsSectionInner({
   onNavigateSearch: (search: string, options?: { replace?: boolean; unwindPeek?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const {
     pageData,
     loadedAt,
@@ -152,10 +154,10 @@ function RestoreDrillsSectionInner({
     (drill: RestoreDrill) => {
       setRecordingDrill(false);
       if (page !== 1) goTo(1);
-      toast.done("Restore drill recorded");
+      toast.done(t("recovery.list.recorded"));
       openPeek(drill.id, activePeekId !== null);
     },
-    [activePeekId, goTo, openPeek, page, toast],
+    [activePeekId, goTo, openPeek, page, t, toast],
   );
 
   const handleAccessRefresh = useCallback(() => {
@@ -166,11 +168,11 @@ function RestoreDrillsSectionInner({
   const handleAttached = useCallback(
     (control: Control) => {
       setAttachingDrill(null);
-      toast.done("Restore drill attached", {
+      toast.done(t("recovery.list.attached"), {
         href: controlRecordHref(control.id, { tab: "evidence" }),
       });
     },
-    [toast],
+    [t, toast],
   );
 
   // A failed read is the Workspace page's one banner; the region says only that its list is not available.
@@ -211,7 +213,7 @@ function RestoreDrillsSectionInner({
   const columns: TableColumn<RestoreDrill>[] = [
     {
       key: "performed",
-      header: "Performed",
+      header: t("recovery.performed"),
       width: proportional(1.4),
       renderCell: (row) => (
         <ItemLines
@@ -237,7 +239,7 @@ function RestoreDrillsSectionInner({
     },
     {
       key: "verification",
-      header: "Verification",
+      header: t("recovery.verification"),
       width: proportional(0.9),
       renderCell: (row) => (
         <LifecycleText
@@ -248,12 +250,12 @@ function RestoreDrillsSectionInner({
     },
     {
       key: "performedBy",
-      header: "Performed by",
+      header: t("recovery.performedBy"),
       width: proportional(1.1),
       renderCell: (row) => (
         <Person
           person={row.performedBy}
-          markers={row.performedBy.id === access.memberId ? "You" : undefined}
+          markers={row.performedBy.id === access.memberId ? t("recovery.you") : undefined}
           size="supporting"
           inline
         />
@@ -261,7 +263,7 @@ function RestoreDrillsSectionInner({
     },
     {
       key: "duration",
-      header: "Time taken",
+      header: t("recovery.duration"),
       width: pixel(110),
       renderCell: (row) => (
         <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -274,7 +276,7 @@ function RestoreDrillsSectionInner({
   const narrowColumns: TableColumn<RestoreDrill>[] = [
     {
       key: "performed",
-      header: "Restore drill",
+      header: t("recovery.drill"),
       width: proportional(1),
       renderCell: (row) => (
         <ItemLines
@@ -306,7 +308,7 @@ function RestoreDrillsSectionInner({
                 <Person
                   key="by"
                   person={row.performedBy}
-                  markers={row.performedBy.id === access.memberId ? "You" : undefined}
+                  markers={row.performedBy.id === access.memberId ? t("recovery.you") : undefined}
                   size="supporting"
                   inline
                 />,
@@ -322,7 +324,7 @@ function RestoreDrillsSectionInner({
 
   const pagination = page > 1 || hasMore ? (
     <Pager
-      label="Restore drill pages"
+      label={t("recovery.list.pages")}
       page={page}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={drills.length}
@@ -335,23 +337,23 @@ function RestoreDrillsSectionInner({
   return (
     <>
       <Region
-        title="Restore drills"
+        title={t("recovery.drills")}
         actions={(
           <Button
-            label="Record restore drill"
+            label={t("recovery.record")}
             variant="secondary"
             onClick={() => setRecordingDrill(true)}
           />
         )}
       >
-        {loading && <RegionSkeleton label="Loading restore drills" rows={3} />}
-        {failure && !pageData && <Text color="secondary">Not available</Text>}
+        {loading && <RegionSkeleton label={t("recovery.list.loading")} rows={3} />}
+        {failure && !pageData && <Text color="secondary">{t("recovery.list.unavailable")}</Text>}
         {pageData && drills.length === 0 && page === 1 && (
           <EmptyState
             isCompact
             headingLevel={3}
-            title="No restore drills yet"
-            description="Recorded restore drills appear here and can be attached to controls as evidence."
+            title={t("recovery.list.empty")}
+            description={t("recovery.list.emptyHint")}
           />
         )}
         {pageData && (drills.length > 0 || page > 1) && (
@@ -359,7 +361,7 @@ function RestoreDrillsSectionInner({
             {drills.length > 0 ? (
               <RegisterTable
                 kind="log"
-                aria-label="Restore drills"
+                aria-label={t("recovery.drills")}
                 aria-busy={isFetching || undefined}
                 data={drills}
                 columns={columns}
@@ -372,8 +374,8 @@ function RestoreDrillsSectionInner({
                 <EmptyState
                   isCompact
                   headingLevel={3}
-                  title="No restore drills on this page"
-                  description="Go back to an earlier page to view recorded restore drills."
+                  title={t("recovery.list.emptyPage")}
+                  description={t("recovery.list.earlierPage")}
                 />
                 {pagination}
               </>

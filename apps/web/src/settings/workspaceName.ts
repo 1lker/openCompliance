@@ -1,3 +1,4 @@
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { TITLE_MAX } from "../shared/limits";
@@ -5,9 +6,9 @@ import { TITLE_MAX } from "../shared/limits";
 /** Why a name cannot be saved, or null when it can: one line of 1 to 160 characters, as the API checks. */
 export function workspaceNameProblem(name: string): string | null {
   const trimmed = name.trim();
-  if (!trimmed) return "Enter a name.";
+  if (!trimmed) return translate("settings.nameRequired");
   if ([...trimmed].length > TITLE_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(trimmed)) {
-    return `Enter a name of up to ${TITLE_MAX} characters on one line.`;
+    return translate("settings.invalidName", { limit: formatInlineCount(TITLE_MAX) });
   }
   return null;
 }

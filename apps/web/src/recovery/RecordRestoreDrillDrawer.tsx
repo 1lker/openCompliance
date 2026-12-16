@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/workspaceAdmin";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -17,10 +20,10 @@ import { FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import {
-  DATABASE_STATE_LABELS,
-  ENCRYPTION_SECRET_LABELS,
-  PRIVATE_EVIDENCE_LABELS,
-  TRANSIENT_SIGN_IN_LABELS,
+  DATABASE_STATE_KEYS,
+  ENCRYPTION_SECRET_KEYS,
+  PRIVATE_EVIDENCE_KEYS,
+  TRANSIENT_SIGN_IN_KEYS,
 } from "./format";
 import {
   isRecoveryScopeFailure,
@@ -45,7 +48,7 @@ type DrillDraft = {
 };
 
 type DrillFieldErrors = {
-  performedAt?: { part: "date" | "time"; message: string };
+  performedAt?: { part: "date" | "time"; messageKey: string };
   sourceBackupDigest?: string;
   durationSeconds?: string;
   notes?: string;
@@ -54,18 +57,9 @@ type DrillFieldErrors = {
 const MAX_DURATION_SECONDS = 2_147_483_647;
 const SHA256_DIGEST_PATTERN = /^(?:sha256:)?[0-9a-f]{64}$/i;
 
-const DATABASE_OPTIONS = (Object.entries(DATABASE_STATE_LABELS) as [RecoveryDatabaseState, string][]).map(
-  ([value, label]) => ({ value, label }),
-);
-const TRANSIENT_SIGN_IN_OPTIONS = (
-  Object.entries(TRANSIENT_SIGN_IN_LABELS) as [RecoveryTransientSignIn, string][]
-).map(([value, label]) => ({ value, label }));
-const PRIVATE_EVIDENCE_OPTIONS = (
-  Object.entries(PRIVATE_EVIDENCE_LABELS) as [RecoveryPrivateEvidence, string][]
-).map(([value, label]) => ({ value, label }));
-const ENCRYPTION_SECRET_OPTIONS = (
-  Object.entries(ENCRYPTION_SECRET_LABELS) as [RecoveryEncryptionSecret, string][]
-).map(([value, label]) => ({ value, label }));
+function verificationOptions(keys: Record<string, string>) {
+  return Object.entries(keys).map(([value, key]) => ({ value, label: translate(key) }));
+}
 
 function initialDraft(): DrillDraft {
   return {
@@ -80,40 +74,45 @@ function initialDraft(): DrillDraft {
   };
 }
 
-function fieldStatus(message: string | undefined) {
-  return message ? { type: "error" as const, message } : undefined;
+function fieldStatus(key: string | undefined) {
+  return key ? { type: "error" as const, message: translate(key, { limit: formatNumber(TEXT_MAX) }) } : undefined;
 }
 
 function validateDraft(draft: DrillDraft):
   | { input: RecordRestoreDrillInput; errors?: undefined }
   | { input?: undefined; errors: DrillFieldErrors } {
   const errors: DrillFieldErrors = {};
-  const performed = parseUtcDateTime(draft.performedAt, "Performed", true);
+  const performed = parseUtcDateTime(draft.performedAt, translate("recovery.performed"), true);
   if (performed.kind === "invalid") {
-    errors.performedAt = { part: performed.part, message: performed.message };
+    const messageKey = performed.part === "time"
+      ? "recovery.form.timeInvalid"
+      : draft.performedAt.date.trim() || draft.performedAt.time.trim()
+        ? "recovery.form.dateInvalid"
+        : "recovery.form.dateMissing";
+    errors.performedAt = { part: performed.part, messageKey };
   }
 
   const digest = draft.sourceBackupDigest.trim();
   if (!digest) {
-    errors.sourceBackupDigest = "Enter the SHA-256 backup digest.";
+    errors.sourceBackupDigest = "recovery.form.digestMissing";
   } else if (!SHA256_DIGEST_PATTERN.test(digest)) {
-    errors.sourceBackupDigest = "Enter a 64-character SHA-256 hex digest (with or without sha256:).";
+    errors.sourceBackupDigest = "recovery.form.digestInvalid";
   }
 
   const durationText = draft.durationSeconds.trim();
   let durationSeconds = 0;
   if (!durationText || !/^\d+$/.test(durationText)) {
-    errors.durationSeconds = "Enter the time taken in whole seconds.";
+    errors.durationSeconds = "recovery.form.durationMissing";
   } else {
     durationSeconds = Number(durationText);
     if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > MAX_DURATION_SECONDS) {
-      errors.durationSeconds = "Enter a whole number of seconds.";
+      errors.durationSeconds = "recovery.form.durationInvalid";
     }
   }
 
   const trimmedNotes = draft.notes.trim();
   if ([...trimmedNotes].length > TEXT_MAX) {
-    errors.notes = `Enter up to ${TEXT_MAX.toLocaleString("en-GB")} characters.`;
+    errors.notes = "recovery.form.notesLimit";
   }
 
   if (Object.keys(errors).length > 0 || performed.kind !== "valid") {
@@ -160,6 +159,7 @@ export function RecordRestoreDrillDrawer({
   onRecorded: (drill: RestoreDrill) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [baseline, setBaseline] = useState<DrillDraft>(initialDraft);
   const [draft, setDraft] = useState<DrillDraft>(baseline);
   const [errors, setErrors] = useState<DrillFieldErrors>({});
@@ -218,49 +218,54 @@ export function RecordRestoreDrillDrawer({
       if (isRecoveryScopeFailure(err)) {
         requestKeyRef.current = null;
         onAccessChange();
-        setSubmitError("Your workspace session changed. Refresh and try again.");
+        setSubmitError("recovery.form.stale");
         return;
       }
       if (err instanceof ApiError && err.code === "request_id_reused") {
         requestKeyRef.current = null;
-        setSubmitError("This submission conflicted with an earlier attempt. Try recording again.");
+        setSubmitError("recovery.form.conflict");
         return;
       }
       setSubmitError(err instanceof ApiError && err.status === 400
-        ? "Check the backup digest, timestamp, and duration, then try again."
-        : "Could not record the restore drill. Try again.");
+        ? "recovery.form.invalid"
+        : "recovery.form.failed");
     }
   }
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Record restore drill"
-      subtitle="Log a verified backup restore so it can be attached to controls as evidence."
+      title={t("recovery.record")}
+      subtitle={t("recovery.form.subtitle")}
       size="wide"
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Record restore drill"
+      submitLabel={t("recovery.record")}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={submitError || undefined}
+      error={submitError ? t(submitError) : undefined}
       onFormChange={() => { if (submitError) setSubmitError(""); }}
       formRef={formRef}
     >
       <DateTimeField
-        label="Performed"
+        label={t("recovery.performed")}
+        dateLabel={t("recovery.form.performedDate")}
+        timeLabel={t("recovery.form.performedTime")}
         value={draft.performedAt}
         onChange={(next) => {
           setDraft((current) => ({ ...current, performedAt: next }));
           setErrors((current) => ({ ...current, performedAt: undefined }));
         }}
         isDisabled={busy}
-        error={errors.performedAt ?? null}
+        error={errors.performedAt ? {
+          part: errors.performedAt.part,
+          message: t(errors.performedAt.messageKey),
+        } : null}
       />
       <FormRow>
         <TextInput
-          label="Source backup digest"
-          placeholder="sha256:..."
+          label={t("recovery.form.sourceDigest")}
+          placeholder={t("recovery.form.digestExample")}
           value={draft.sourceBackupDigest}
           onChange={(value) => {
             setDraft((current) => ({ ...current, sourceBackupDigest: value }));
@@ -273,8 +278,8 @@ export function RecordRestoreDrillDrawer({
           status={fieldStatus(errors.sourceBackupDigest)}
         />
         <TextInput
-          label="Time taken (seconds)"
-          placeholder="e.g. 240"
+          label={t("recovery.form.seconds")}
+          placeholder={t("recovery.form.secondsExample")}
           inputMode="numeric"
           value={draft.durationSeconds}
           onChange={(value) => {
@@ -288,8 +293,8 @@ export function RecordRestoreDrillDrawer({
       </FormRow>
       <FormRow>
         <Selector
-          label="Database check"
-          options={DATABASE_OPTIONS}
+          label={t("recovery.form.database")}
+          options={verificationOptions(DATABASE_STATE_KEYS)}
           value={draft.database}
           onChange={(value) => {
             if (value) setDraft((current) => ({ ...current, database: value as RecoveryDatabaseState }));
@@ -297,8 +302,8 @@ export function RecordRestoreDrillDrawer({
           isDisabled={busy}
         />
         <Selector
-          label="Transient sign-in data"
-          options={TRANSIENT_SIGN_IN_OPTIONS}
+          label={t("recovery.form.transient")}
+          options={verificationOptions(TRANSIENT_SIGN_IN_KEYS)}
           value={draft.transientSignIn}
           onChange={(value) => {
             if (value) setDraft((current) => ({ ...current, transientSignIn: value as RecoveryTransientSignIn }));
@@ -308,8 +313,8 @@ export function RecordRestoreDrillDrawer({
       </FormRow>
       <FormRow>
         <Selector
-          label="Private evidence check"
-          options={PRIVATE_EVIDENCE_OPTIONS}
+          label={t("recovery.form.privateEvidence")}
+          options={verificationOptions(PRIVATE_EVIDENCE_KEYS)}
           value={draft.privateEvidence}
           onChange={(value) => {
             if (value) setDraft((current) => ({ ...current, privateEvidence: value as RecoveryPrivateEvidence }));
@@ -317,8 +322,8 @@ export function RecordRestoreDrillDrawer({
           isDisabled={busy}
         />
         <Selector
-          label="Encryption secret check"
-          options={ENCRYPTION_SECRET_OPTIONS}
+          label={t("recovery.form.encryption")}
+          options={verificationOptions(ENCRYPTION_SECRET_KEYS)}
           value={draft.encryptionSecret}
           onChange={(value) => {
             if (value) setDraft((current) => ({ ...current, encryptionSecret: value as RecoveryEncryptionSecret }));
@@ -327,7 +332,7 @@ export function RecordRestoreDrillDrawer({
         />
       </FormRow>
       <TextArea
-        label="Notes"
+        label={t("recovery.notes")}
         value={draft.notes}
         onChange={(value) => {
           setDraft((current) => ({ ...current, notes: value }));
@@ -335,7 +340,7 @@ export function RecordRestoreDrillDrawer({
         }}
         isOptional
         isDisabled={busy}
-        description="Observations, environment details, or follow-up actions."
+        description={t("recovery.form.notesHint")}
         status={fieldStatus(errors.notes)}
       />
     </FormDrawer>

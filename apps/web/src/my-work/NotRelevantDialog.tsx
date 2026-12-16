@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/workspaceAdmin";
+import { formatCount } from "../ui/format";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useRef, useState } from "react";
 import { codePointLength } from "../shared/decoders";
@@ -6,8 +9,8 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 
 function validateJustification(value: string): string {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.includes("\0")) return "Enter why this task does not apply.";
-  if (codePointLength(trimmed) > TEXT_MAX) return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+  if (!trimmed || trimmed.includes("\0")) return translate("myWork.task.explain");
+  if (codePointLength(trimmed) > TEXT_MAX) return translate("myWork.task.limit", { limit: formatCount(TEXT_MAX) });
   return "";
 }
 
@@ -22,6 +25,7 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
   onSubmit: (justification: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [justification, setJustification] = useState("");
   const [touched, setTouched] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -40,19 +44,19 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
   return (
     <FormDialog
       isOpen
-      title="Mark not relevant"
+      title={t("myWork.task.notRelevant")}
       subtitle={taskTitle}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Mark not relevant"
+      submitLabel={t("myWork.task.notRelevant")}
       isSubmitting={busy}
       isSubmitDisabled={busy}
       error={error || undefined}
       formRef={formRef}
     >
       <TextArea
-        label="Reason"
-        description="It stays in the task's record."
+        label={t("myWork.reason")}
+        description={t("myWork.task.reasonHint")}
         value={justification}
         onChange={setJustification}
         maxLength={TEXT_MAX}

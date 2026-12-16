@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -18,13 +20,13 @@ import { invitationEmailFailure, sendInvitationEmail, useInvitationEmailAvailabl
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
-import { memberInSentence, memberLabel } from "../people/personRecord";
+import { memberInSentence, memberLabel } from "./memberText";
 import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./MemberPeek";
 import MemberTable, { memberGroups, type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { isPendingInvitation } from "./signInLinkText";
 import {
-  memberRoles, presetLabels, type MemberChangeAfterHandover, type MemberPreset, type MemberRole, type MemberRow,
+  presetLabels, type MemberChangeAfterHandover, type MemberPreset, type MemberRole, type MemberRow,
   type OneTimeCode, type OwnedWork, type OwnedWorkGroup, type RoleChange,
 } from "./transport";
 import { useHandover } from "./useHandover";
@@ -109,6 +111,7 @@ export default function MembersView({
   onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [localSearch, setLocalSearch] = useState<string | null>(null);
   const activeSearch = onNavigateSearch ? search : (localSearch ?? search);
   const urlSearch = useMemo(() => parseMemberSearch(activeSearch), [activeSearch]);
@@ -358,7 +361,9 @@ export default function MembersView({
     }
     vm.applyChange(result.member);
     const handedOver = result.handedOver.length;
-    const handed = handedOver === 1 ? " 1 item was handed over." : handedOver > 1 ? ` ${handedOver} items were handed over.` : "";
+    const handed = handedOver > 0
+      ? t("members.handedOver", { count: handedOver, value: formatInlineCount(handedOver) })
+      : "";
     if (active.purpose === "deactivate") {
       deactivated(active.member, active.fromPeek, handed);
     } else if (change) {
@@ -373,7 +378,7 @@ export default function MembersView({
       if (result.message) {
         const isRefusal = result.code !== undefined && REISSUE_REFUSALS.has(result.code);
         toast.failed(
-          isRefusal ? result.message : "Could not issue a new link. Try again.",
+          isRefusal ? result.message : t("members.issueFailed"),
           isRefusal ? undefined : { retry: () => void reissue(member, fromPeek) },
         );
       }
@@ -412,9 +417,10 @@ export default function MembersView({
   }
 
   function changed(member: MemberRow, change: RoleChange, fromPeek = false, handed = "") {
+    const name = memberInSentence(member);
     toast.done(change.presets.length > 0
-      ? `${memberInSentence(member)} now holds ${presetLabels(change.presets)}.${handed}`
-      : `${memberInSentence(member)} is now ${change.role === "operator" ? "an" : "a"} ${memberRoles[change.role].toLowerCase()}.${handed}`);
+      ? t("members.newPermissionsToast", { name, presets: presetLabels(change.presets), handed })
+      : t(`members.roleChanged.${change.role}`, { name, handed }));
     closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
@@ -430,9 +436,9 @@ export default function MembersView({
   }
 
   function deactivated(member: MemberRow, fromPeek = false, handed = "") {
-    toast.done(isPendingInvitation(member)
-      ? `The invitation for ${memberInSentence(member)} was revoked.${handed}`
-      : `${memberInSentence(member)} was deactivated.${handed}`);
+    toast.done(t(isPendingInvitation(member) ? "members.revoked" : "members.deactivatedToast", {
+      name: memberInSentence(member), handed,
+    }));
     closeTask(fromPeek ? { kind: "peek" } : nextMenuTarget(members ?? [], member.memberId));
   }
 
@@ -446,7 +452,7 @@ export default function MembersView({
     if ((vm.search || searchDraft.trim()) && !memberMatchesSearch(result.member, vm.search || searchDraft)) {
       clearSearch();
     }
-    toast.done(`${memberInSentence(result.member)} was added.`);
+    toast.done(t("members.added", { name: memberInSentence(result.member) }));
     if (result.accessCode) {
       setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "add" } });
     } else {
@@ -520,7 +526,7 @@ export default function MembersView({
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load members"
+          title={t("members.loadFailed")}
           isRetrying={vm.isFetching}
           onRetry={vm.retry}
         />
@@ -539,8 +545,7 @@ export default function MembersView({
     : undefined;
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
-  const noun = count === 1 ? "member" : "members";
-  const countText = hasSearch ? `${count} matching ${noun}` : `${count} ${noun}`;
+  const countText = t(hasSearch ? "members.matching" : "members.count", { count, value: formatInlineCount(count) });
   const isEmptyWorkspace = Boolean(vm.current) && count === 0 && vm.page === 1 && !hasSearch && vm.search.length === 0;
   const notice = vm.status === "error" ? (
     <PageFailure
@@ -549,14 +554,14 @@ export default function MembersView({
       announcement="alert"
       title={
         vm.current
-          ? "Could not refresh members"
+          ? t("members.refreshFailed")
           : vm.page > 1
-            ? "Could not load that page of members"
+            ? t("members.pageFailed")
             : vm.search.length > 0
-              ? "Could not load matching members"
-              : "Could not load members"
+              ? t("members.matchingFailed")
+              : t("members.loadFailed")
       }
-      description={vm.loadedAt ? undefined : "Showing the last loaded list."}
+      description={vm.loadedAt ? undefined : t("members.previousList")}
       loadedAt={vm.loadedAt || undefined}
       isRetrying={vm.isFetching}
       onRetry={vm.retry}
@@ -570,7 +575,7 @@ export default function MembersView({
       hasMore={vm.hasMore}
       onChange={handlePageChange}
       isDisabled={!vm.settled}
-      label="Member pages"
+      label={t("members.pages")}
     />
   ) : undefined;
   const roleTask = task?.kind === "role" ? task : null;
@@ -633,16 +638,16 @@ export default function MembersView({
         {(active) => (
           <ConfirmDialog
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
-            title={isPendingInvitation(active.member)
-              ? `Revoke the invitation for ${memberLabel(active.member)}?`
-              : `Deactivate ${memberLabel(active.member)}?`}
-            description={isPendingInvitation(active.member)
-              ? `Their invitation link stops working, and their assignments end. Add ${memberInSentence(active.member)} again to invite them later.`
-              : `${memberInSentence(active.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
+            title={t(isPendingInvitation(active.member) ? "members.confirmRevoke" : "members.confirmDeactivate", {
+              name: memberLabel(active.member),
+            })}
+            description={t(isPendingInvitation(active.member) ? "members.revokeHint" : "members.deactivateHint", {
+              name: memberInSentence(active.member),
+            })}
             error={active.error}
             actionLabel={isPendingInvitation(active.member)
-              ? active.error ? "Retry revoking" : "Revoke invitation"
-              : active.error ? "Retry deactivation" : "Deactivate member"}
+              ? active.error ? t("members.retryRevoke") : t("members.revokeInvitation")
+              : active.error ? t("members.retryDeactivate") : t("members.deactivateMember")}
             isBusy={vm.busy}
             onConfirm={() => void deactivate(active.member, active.fromPeek)}
           />
@@ -683,18 +688,18 @@ export default function MembersView({
     <Page type="register" notice={notice} overlays={overlays}>
       {isEmptyWorkspace ? (
         <EmptyState
-          title="No members yet"
+          title={t("members.empty")}
           headingLevel={2}
-          description="Use Add member to give operators, reviewers, testers and participants access to this workspace."
+          description={t("members.emptyHint")}
         />
       ) : (
-        <ContentStack as="section" aria-label="Workspace members">
-          <FilterBar label="Filter members" count={countText}>
+        <ContentStack as="section" aria-label={t("members.workspaceMembers")}>
+          <FilterBar label={t("members.filter")} count={countText}>
             <TextInput
               ref={searchInputRef}
-              label="Search members"
+              label={t("members.search")}
               isLabelHidden
-              placeholder="Search members"
+              placeholder={t("members.search")}
               type="search"
               enterKeyHint="search"
               startIcon="search"
@@ -727,19 +732,19 @@ export default function MembersView({
             <>
               <EmptyState
                 isCompact
-                title="No members on this page"
+                title={t("members.emptyPage")}
                 headingLevel={2}
-                description="The list changed since this page was read. Return to the previous page to see the current members."
+                description={t("members.emptyPageHint")}
               />
               {pagination}
             </>
           ) : (
             <EmptyState
               isCompact
-              title="No members match"
+              title={t("members.noMatches")}
               headingLevel={2}
-              description="Change or clear the search to see more members."
-              actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+              description={t("members.noMatchesHint")}
+              actions={<Button label={t("members.clearSearch")} variant="secondary" onClick={clearSearch} />}
             />
           )}
         </ContentStack>

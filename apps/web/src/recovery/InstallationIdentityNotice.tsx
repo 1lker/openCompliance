@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,6 +28,7 @@ export function AdminInstallationNotice({
   showLoadFailure?: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const { identity, loadFailed, retrying, retry, confirming, confirm } = useInstallationIdentity(access, onAccessChange);
   const [pendingMode, setPendingMode] = useState<ConfirmableInstallationMode | null>(null);
   const [confirmError, setConfirmError] = useState("");
@@ -40,16 +42,16 @@ export function AdminInstallationNotice({
     const description = collectionPause
       ? collectionPause.mode === "drill"
         ? knownBackupTime
-          ? <>Collection is paused because this copy is a restore drill from the backup taken {knownBackupTime}. Installation status could not be loaded.</>
-          : "Collection is paused because this copy is a restore drill. Installation status could not be loaded."
+          ? <Trans ns="workspace-admin" i18nKey="recovery.install.drillFailureTime" components={{ date: knownBackupTime }} />
+          : t("recovery.install.drillFailure")
         : knownBackupTime
-          ? <>Collection is paused after restoring the backup taken {knownBackupTime}. Confirmation controls could not be loaded.</>
-          : "Collection is paused after a database restore. Confirmation controls could not be loaded."
-      : "Could not check whether collection is paused after a restore.";
+          ? <Trans ns="workspace-admin" i18nKey="recovery.install.restoreFailureTime" components={{ date: knownBackupTime }} />
+          : t("recovery.install.restoreFailure")
+      : t("recovery.install.pauseUnknown");
     return (
       <PageFailure
         kind="load"
-        title={collectionPause ? "Collection is paused after a restore" : "Could not load installation status"}
+        title={collectionPause ? t("recovery.install.paused") : t("recovery.install.loadFailed")}
         description={description}
         isRetrying={retrying}
         onRetry={retry}
@@ -78,9 +80,9 @@ export function AdminInstallationNotice({
     if (result.ok) {
       setPendingMode(null);
       setConfirmError("");
-      toast.done(targetMode === "production" ? "Confirmed as production" : "Confirmed as restore drill");
-    } else if (result.error) {
-      setConfirmError(result.error);
+      toast.done(targetMode === "production" ? t("recovery.install.productionConfirmed") : t("recovery.install.drillConfirmed"));
+    } else if (result.errorKey) {
+      setConfirmError(result.errorKey);
     } else {
       setPendingMode(null);
     }
@@ -96,25 +98,23 @@ export function AdminInstallationNotice({
         status="warning"
         role="alert"
         collapsible={false}
-        title="Collection is permanently paused"
+        title={t("recovery.install.permanent")}
         description={backupTime ? (
-          <>
-            This copy is confirmed as a restore drill from the backup taken {backupTime}. Scheduled and manual collection stay off.
-          </>
+          <Trans ns="workspace-admin" i18nKey="recovery.install.drillCopyTime" components={{ date: backupTime }} />
         ) : (
-          "This copy is confirmed as a restore drill. Scheduled and manual collection stay off."
+          t("recovery.install.drillCopy")
         )}
       />
     );
   }
 
   const dialogTitle = pendingMode === "production"
-    ? "Confirm as production?"
-    : "Confirm as restore drill?";
+    ? t("recovery.install.productionQuestion")
+    : t("recovery.install.drillQuestion");
   const dialogDescription = pendingMode === "production"
-    ? "Scheduled and manual collection will resume. Make sure the previous production instance is stopped so only this copy collects."
-    : "Collection stays permanently paused on this copy. To run production from this backup later, restore the backup again and confirm it as production.";
-  const dialogActionLabel = pendingMode === "production" ? "Confirm production" : "Confirm drill";
+    ? t("recovery.install.productionWarning")
+    : t("recovery.install.drillWarning");
+  const dialogActionLabel = pendingMode === "production" ? t("recovery.install.confirmProduction") : t("recovery.install.confirmDrill");
 
   return (
     <>
@@ -122,23 +122,21 @@ export function AdminInstallationNotice({
         status="warning"
         role="alert"
         collapsible={false}
-        title="Collection is paused after a restore"
+        title={t("recovery.install.paused")}
         description={backupTime ? (
-          <>
-            This database was restored from a backup taken {backupTime}. Confirm whether this is the production instance or a restore drill.
-          </>
+          <Trans ns="workspace-admin" i18nKey="recovery.install.confirmCopyTime" components={{ date: backupTime }} />
         ) : (
-          "This database was restored from a backup. Confirm whether this is the production instance or a restore drill."
+          t("recovery.install.confirmCopy")
         )}
         endContent={(
           <Actions>
             <Button
-              label="Confirm production"
+              label={t("recovery.install.confirmProduction")}
               variant="secondary"
               onClick={() => openConfirm("production")}
             />
             <Button
-              label="Confirm drill"
+              label={t("recovery.install.confirmDrill")}
               variant="secondary"
               onClick={() => openConfirm("drill")}
             />
@@ -152,7 +150,7 @@ export function AdminInstallationNotice({
         actionLabel={dialogActionLabel}
         actionVariant="primary"
         isBusy={confirming}
-        error={confirmError || undefined}
+        error={confirmError ? t(confirmError) : undefined}
         onClose={closeConfirm}
         onConfirm={() => { void handleConfirm(); }}
       />
@@ -172,6 +170,7 @@ export function CollectionPausePlainText({
   access: WorkspaceAccess;
   collectionPause?: CollectionPauseNotice | null;
 }) {
+  const { t } = useTranslation("workspace-admin");
   if (access.workspaceId === "demo" || reachesSection(access, "installationIdentity") || !collectionPause) {
     return null;
   }
@@ -184,9 +183,9 @@ export function CollectionPausePlainText({
     return (
       <Text color="secondary">
         {backupTime ? (
-          <>Collection is paused. This copy is a restore drill from the backup taken {backupTime}.</>
+          <Trans ns="workspace-admin" i18nKey="recovery.install.memberDrillTime" components={{ date: backupTime }} />
         ) : (
-          "Collection is paused because this copy is a restore drill."
+          t("recovery.install.memberDrill")
         )}
       </Text>
     );
@@ -195,11 +194,9 @@ export function CollectionPausePlainText({
   return (
     <Text color="secondary">
       {backupTime ? (
-        <>
-          Collection is paused. This database was restored from a backup taken {backupTime}. An administrator must confirm whether this is production or a drill.
-        </>
+        <Trans ns="workspace-admin" i18nKey="recovery.install.memberRestoreTime" components={{ date: backupTime }} />
       ) : (
-        "Collection is paused after a database restore. An administrator must confirm whether this is production or a drill."
+        t("recovery.install.memberRestore")
       )}
     </Text>
   );

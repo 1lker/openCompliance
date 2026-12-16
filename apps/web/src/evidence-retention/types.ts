@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/workspaceAdmin";
+import english from "../i18n/en/workspace-admin.json";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { RETENTION_RECORD_ID_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -155,7 +158,9 @@ export const RETENTION_TITLE_MAX = TITLE_MAX;
 export const RETENTION_REASON_MAX = TEXT_MAX;
 export { RETENTION_RECORD_ID_MAX };
 export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
-export const SYSTEM_RETENTION_ACTOR_LABEL = "Retention scheduler";
+// Keep the string exports used by Activity and Documents until those callers migrate.
+export const SYSTEM_RETENTION_ACTOR_LABEL = english.retention.scheduler;
+export const KEPT_INDEFINITELY = english.retention.kept;
 
 export const EVIDENCE_RETENTION_CLASSES: readonly EvidenceRetentionClass[] = [
   "connector_receipts",
@@ -165,44 +170,11 @@ export const EVIDENCE_RETENTION_CLASSES: readonly EvidenceRetentionClass[] = [
 ];
 
 export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
-  connector_receipts: "Connector receipts",
-  uploaded_documents: "Uploaded documents",
-  people_records: "People records",
-  activity_log: "Activity log",
+  get connector_receipts() { return translate("retention.classes.connector_receipts"); },
+  get uploaded_documents() { return translate("retention.classes.uploaded_documents"); },
+  get people_records() { return translate("retention.classes.people_records"); },
+  get activity_log() { return translate("retention.classes.activity_log"); },
 };
-
-export const EVIDENCE_CLASS_DESCRIPTIONS: Record<EvidenceRetentionClass, string> = {
-  connector_receipts: "Automated check results, connector records, and review receipts.",
-  uploaded_documents: "Uploaded evidence documents and file versions.",
-  people_records: "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
-  activity_log: "Workspace activity events.",
-};
-
-export const BLOCKER_KIND_LABELS: Record<string, string> = {
-  control_pin: "Control pin",
-  open_engagement: "Open audit engagement",
-  open_remediation: "Open remediation task",
-  trust_center_publication: "Trust Center publication",
-  legal_hold: "Legal hold",
-  active_member: "Active workspace member",
-};
-
-export const DELETION_TRIGGER_LABELS: Record<DeletionTrigger, string> = {
-  schedule: "Scheduled job",
-  manual: "Manual run",
-  dsr_erasure: "Erasure request",
-};
-
-export const LEGAL_HOLD_STATUS_OPTIONS: ReadonlyArray<{ value: LegalHoldStatusFilter; label: string }> = [
-  { value: "active", label: "Active holds" },
-  { value: "released", label: "Released holds" },
-  { value: "all", label: "All holds" },
-];
-
-export const EVIDENCE_CLASS_FILTER_OPTIONS: ReadonlyArray<{ value: EvidenceRetentionClass | "all"; label: string }> = [
-  { value: "all", label: "All classes" },
-  ...EVIDENCE_RETENTION_CLASSES.map((value) => ({ value, label: EVIDENCE_CLASS_LABELS[value] })),
-];
 
 export function isEvidenceRetentionClass(value: unknown): value is EvidenceRetentionClass {
   return typeof value === "string" && Object.hasOwn(EVIDENCE_CLASS_LABELS, value);
@@ -215,18 +187,39 @@ export function evidenceClassLabel(value: string): string {
 }
 
 export function blockerKindLabel(kind: string): string {
-  return Object.hasOwn(BLOCKER_KIND_LABELS, kind) ? BLOCKER_KIND_LABELS[kind]! : kind;
+  return translate(`retention.blockerKind.${kind}`, { defaultValue: kind });
 }
 
-/** What a record or class with no retention period shows: it is kept until someone deletes it. */
-export const KEPT_INDEFINITELY = "Kept indefinitely";
+// The API supplies fixed explanations for system blockers. Hold reasons are workspace text.
+export function blockerReason({ kind, reason }: RetentionBlocker): string {
+  if (kind === "legal_hold") return reason;
+  const key = Object.entries(english.retention.blockerReasons).find(([, message]) => message === reason)?.[0];
+  return key ? translate(`retention.blockerReasons.${key}`) : reason;
+}
+
+export function blockerLabel({ kind, id, label }: RetentionBlocker): string {
+  if (kind === "active_member") {
+    if (label === english.retention.blockerKind.active_member) return blockerKindLabel(kind);
+    if (label === english.retention.preview.expectedAdmin) return translate("retention.preview.expectedAdmin");
+  }
+  if (kind === "open_remediation") {
+    const prefix = english.retention.preview.remediation.split("{{title}}")[0];
+    if (prefix && label.startsWith(prefix)) {
+      return translate("retention.preview.remediation", { title: label.slice(prefix.length) });
+    }
+    if (label === english.retention.preview.remediationId.replace("{{id}}", id)) {
+      return translate("retention.preview.remediationId", { id });
+    }
+  }
+  return label;
+}
 
 export function formatRetentionDays(days: number): string {
-  return days === 1 ? "1 day" : `${days.toLocaleString()} days`;
+  return translate("retention.days", { count: days, value: formatNumber(days) });
 }
 
 export function formatHolders(blockers: readonly { label: string; reason?: string | null }[]): string {
   return blockers
-    .map((blocker) => (blocker.reason ? `${blocker.label} (${blocker.reason})` : blocker.label))
+    .map(({ label, reason }) => reason ? translate("retention.holderReason", { label, reason }) : label)
     .join(", ");
 }

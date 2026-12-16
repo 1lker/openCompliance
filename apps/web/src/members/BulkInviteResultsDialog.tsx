@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -10,8 +12,6 @@ import { signInLink } from "../workspace-session/signInLink";
 import type { InvitedPerson } from "./bulkInvite";
 import type { OneTimeCode } from "./transport";
 
-const COPY_FAILED_MESSAGE = "Could not copy the link. Select it and copy it manually.";
-
 /** What happened to one person of a bulk invitation. */
 export type BulkInviteOutcome =
   | { person: InvitedPerson; kind: "emailed" }
@@ -20,15 +20,12 @@ export type BulkInviteOutcome =
   | { person: InvitedPerson; kind: "failed"; message: string }
   | { person: InvitedPerson; kind: "not_tried" };
 
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /**
  * The result of adding several people at once: who was emailed their invitation, whose link must be sent by hand
  * (shown here once), and who was not added, with why.
  */
 export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcomes: BulkInviteOutcome[]; onClose: () => void }) {
+  const { t } = useTranslation("workspace-admin");
   const [stored, setStored] = useState(false);
   const added = outcomes.filter((outcome) => outcome.kind !== "failed" && outcome.kind !== "not_tried");
   const emailed = outcomes.filter((outcome) => outcome.kind === "emailed");
@@ -38,26 +35,26 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
   const mustStore = links.length > 0;
   return (
     <InfoDialog
-      title={`${plural(added.length, "member", "members")} added`}
+      title={t("members.bulk.added", { count: added.length, value: formatInlineCount(added.length) })}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
-      footer={<Button label="Done" variant={!mustStore || stored ? "primary" : "secondary"} isDisabled={mustStore && !stored} onClick={onClose} />}
+      footer={<Button label={t("members.done")} variant={!mustStore || stored ? "primary" : "secondary"} isDisabled={mustStore && !stored} onClick={onClose} />}
     >
       {emailed.length > 0 && (
         <Text as="p" color="secondary">
-          {plural(emailed.length, "invitation was", "invitations were")} emailed.
+          {t("members.bulk.emailed", { count: emailed.length, value: formatInlineCount(emailed.length) })}
         </Text>
       )}
       {failed.length + notTried.length > 0 && (
         <TightStack>
-          <Text as="p" weight="medium">Not added</Text>
+          <Text as="p" weight="medium">{t("members.bulk.notAdded")}</Text>
           <ItemLines>
             {failed.map((outcome) => (
               <Text key={outcome.person.email} type="supporting"><bdi>{outcome.person.email}</bdi>: {outcome.message}</Text>
             ))}
             {notTried.map((outcome) => (
-              <Text key={outcome.person.email} type="supporting"><bdi>{outcome.person.email}</bdi>: Not tried. Add them again.</Text>
+              <Text key={outcome.person.email} type="supporting"><bdi>{outcome.person.email}</bdi>: {t("members.bulk.notTried")}</Text>
             ))}
           </ItemLines>
         </TightStack>
@@ -66,22 +63,22 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
         <>
           <Banner
             status="warning"
-            title={links.length === 1 ? "This link is shown only once" : "These links are shown only once"}
-            description="Send each person their link through a private channel. Each link works once, for 7 days."
+            title={t("members.bulk.linkOnce", { count: links.length })}
+            description={t("members.bulk.sendHint")}
           />
           {links.map((outcome) => (
             <SecretCard key={outcome.person.email}>
               <OneTimeValueField
                 value={signInLink(outcome.code.code)}
-                label={`Invitation link for ${outcome.person.name} (${outcome.person.email})`}
-                copyLabel="Copy link"
-                copiedAnnouncement="Link copied"
-                copyFailedMessage={COPY_FAILED_MESSAGE}
+                label={t("members.bulk.address", { name: outcome.person.name, email: outcome.person.email })}
+                copyLabel={t("members.copyLink")}
+                copiedAnnouncement={t("members.linkCopied")}
+                copyFailedMessage={t("members.copyFailure")}
               />
               {outcome.emailFailure && <Text type="supporting" color="secondary">{outcome.emailFailure}</Text>}
             </SecretCard>
           ))}
-          <CheckboxInput label={links.length === 1 ? "I copied this link" : "I copied these links"} value={stored} onChange={setStored} />
+          <CheckboxInput label={t("members.bulk.copied", { count: links.length })} value={stored} onChange={setStored} />
         </>
       )}
     </InfoDialog>

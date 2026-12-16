@@ -45,6 +45,8 @@ const evidenceConnectors = new Set([
   "collection-coverage/CollectionCoverageText.tsx",
 ]);
 const directories = new Set([
+  "my-work", "settings", "members", "responsibilities", "program-scope", "evidence-retention",
+  "recovery", "migrations", "ai-assistants", "first-setup", "unsubscribe", "connector-screen",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
@@ -56,7 +58,7 @@ function migrated(file) {
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
   return evidenceConnectors.has(file) || directories.has(area) || area.endsWith("-connection");
 }
-const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/"];
+const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/", "ui/MyWorkLayout.tsx"];
 
 // A review list, since names and product terms can intentionally stay in English.
 const attributes = new Set(["label", "title", "placeholder", "description", "aria-label", "alt", "emptyText"]);

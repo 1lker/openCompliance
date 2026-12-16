@@ -1,3 +1,5 @@
+import { grantLabel } from "./grants";
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -16,8 +18,6 @@ export type DataFailure = {
   retry: () => void;
 };
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
-
 /**
  * The one notice a connection page shows, the most pressing first: a refresh or catalogue load failure, a
  * disconnected connection, a run that read nothing, a refused permission, a degraded or revoked credential, then a
@@ -28,6 +28,8 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
   connection: C;
   dataFailure: DataFailure | null;
 }) {
+  const { t, i18n } = useTranslation("workspace-admin");
+  const listFormat = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   const label = providerDisplay[definition.provider].label;
 
   if (dataFailure) {
@@ -36,9 +38,9 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
       return (
         <PageFailure
           kind="refresh"
-          title={`${label} data could not be refreshed`}
+          title={t("connections.refreshFailed", { label })}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("connections.retry")}
           onRetry={dataFailure.retry}
         />
       );
@@ -47,9 +49,9 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("connections.refreshTests")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("connections.retry")}
           onRetry={dataFailure.retry}
         />
       );
@@ -58,8 +60,8 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description={`Check links and catalog results for ${label} tests could not be loaded. Try again.`}
+          title={t("connections.loadTests")}
+          description={t("connections.testHint", { label })}
           onRetry={dataFailure.retry}
         />
       );
@@ -71,12 +73,10 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
       <Banner
         status="warning"
         role="status"
-        title={`${label} is disconnected`}
+        title={t("connections.disconnected", { label })}
         description={(
-          <>
-            Scheduled runs are stopped and earlier results stay. Reconnect {label} here or on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run its tests again.
-          </>
+          <Trans ns="workspace-admin" i18nKey="connections.reconnectHint" values={{ label }}
+            components={{ linkTo: <TextLink href={views.connectors.href} /> }} />
         )}
       />
     );
@@ -90,26 +90,27 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     const unreadableSecret = run.failure === "secret_unreadable" || run.failure === "key_unreadable";
     const description: ReactNode = diagnostic
       ? unreadableSecret && !diagnostic.includes(definition.secretSetting)
-        ? <>{diagnostic} Check <SettingCode value={definition.secretSetting} /> and run again.</>
+        ? <Trans ns="workspace-admin" i18nKey="connections.secretRetry" values={{ diagnostic }}
+            components={{ setting: <SettingCode value={definition.secretSetting} /> }} />
         : diagnostic
-      : fallback?.description ?? "Nothing was read. Run again.";
+      : fallback?.description ?? t("connections.nothing");
     return (
       <Banner
         status="error"
         role="alert"
-        title={fallback?.title ?? `${label} could not be read`}
+        title={fallback?.title ?? t("connections.readFailed", { label })}
         description={description}
       />
     );
   }
 
-  const refused = definition.access.grants(connection).filter((item) => item.granted === false).map((item) => item.permission);
+  const refused = definition.access.grants(connection).filter((item) => item.granted === false).map((item) => grantLabel(item.permission));
   if (refused.length > 0) {
     return (
       <Banner
         status="warning"
         role="status"
-        title={`${label} did not grant ${listFormat.format(refused)}`}
+        title={t("connections.denied", { label, permissions: listFormat.format(refused) })}
         description={diagnostic ?? definition.access.refusedAdvice}
       />
     );
@@ -120,7 +121,7 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
       <Banner
         status="warning"
         role="status"
-        title={connection.health === "revoked" ? `${label} refused the credential` : `${label} needs attention`}
+        title={connection.health === "revoked" ? t("connections.refused", { label }) : t("connections.attention", { label })}
         description={diagnostic}
       />
     );
@@ -135,12 +136,11 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
         <Banner
           status="warning"
           role="status"
-          title={`${listFormat.format(names)} not set`}
+          title={t("connections.missingSettings", { names: listFormat.format(names) })}
           description={(
-            <>
-              {definition.unsetParameterAdvice} Set {names.length === 1 ? "it" : "them"} in the{" "}
-              <TextLink href={testRecordHref(test.ruleId, "settings")}>test's settings</TextLink>.
-            </>
+            <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
+              values={{ advice: definition.unsetParameterAdvice }}
+              components={{ linkTo: <TextLink href={testRecordHref(test.ruleId, "settings")} /> }} />
           )}
         />
       );

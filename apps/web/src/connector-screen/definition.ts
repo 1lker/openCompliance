@@ -61,8 +61,7 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   accountFacts: (connection: C) => readonly { label: string; value: ReactNode }[];
   access: {
     grants: (connection: C) => readonly AccessGrant[];
-    /** `["permission", "permissions"]` */
-    noun: readonly [string, string];
+    noun: "permission" | "grant" | "role";
     setupDescription: string;
     connectedDescription: string;
     /** What a refused permission costs, when the server recorded no more specific reason. */

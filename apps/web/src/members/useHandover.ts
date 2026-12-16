@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -18,14 +19,16 @@ import {
 } from "./transport";
 import { memberRefusals, type MutationFailure } from "./useMembers";
 
-const HANDOVER_FAILED = "Could not hand over the work. Try again.";
-const READ_FAILED = "Could not read the work this member owns. Try again.";
-const refusals: Record<string, string> = {
-  ...memberRefusals,
-  example_roster_member: "Members of the example roster keep the role and access the example gives them.",
-  request_id_reused: "This handover conflicts with one already saved. Review the new owners and try again.",
-  member_busy: "This member's work was being changed. Nothing was handed over. Try again.",
-};
+function refusal(code: string) {
+  switch (code) {
+    case "example_roster_member":
+    case "request_id_reused":
+    case "member_busy":
+      return translate(`members.handover.${code}`);
+    default:
+      return memberRefusals[code];
+  }
+}
 
 export type HandoverRequest = {
   reason: string;
@@ -93,7 +96,7 @@ export function useHandover(access: WorkspaceAccess) {
       });
     } catch (error) {
       if (lifetime.current?.signal.aborted || isAuthError(error)) return null;
-      return { message: READ_FAILED };
+      return { message: translate("members.handover.readFailed") };
     }
   }, [access, queryClient]);
 
@@ -113,7 +116,7 @@ export function useHandover(access: WorkspaceAccess) {
       if (signal.aborted || isAuthError(error)) return { message: "" };
       const code = apiErrorCode(error);
       if (code === "request_id_reused") pending.current = undefined;
-      return { code, message: (code && refusals[code]) || HANDOVER_FAILED };
+      return { code, message: (code && refusal(code)) || translate("members.handover.failed") };
     }
   }, [access, mutation, queryClient]);
 

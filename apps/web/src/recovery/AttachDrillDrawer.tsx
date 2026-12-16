@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
@@ -49,6 +50,7 @@ export function AttachDrillDrawer({
   onScopeFailure: (failure: unknown) => boolean;
   onAccessRefresh: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [controls, setControls] = useState<Control[]>();
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -101,7 +103,7 @@ export function AttachDrillDrawer({
       setRetrying(false);
       if (!isScopeFailure(failure) || !onScopeFailure(failure)) {
         setRetryCursor(cursor);
-        setLoadError(loadedAny ? "Could not load all controls." : "Could not load controls.");
+        setLoadError(loadedAny ? "recovery.picker.partial" : "recovery.picker.failed");
       }
     }
   }
@@ -139,12 +141,12 @@ export function AttachDrillDrawer({
     return {
       key: control.id,
       title: control.title,
-      kind: "Control",
+      kind: t("recovery.picker.control"),
       reference: controlReference(control),
-      result: <Text color="secondary">{control.applicability === "excluded" ? "Excluded" : "Applicable"}</Text>,
+      result: <Text color="secondary">{control.applicability === "excluded" ? t("recovery.picker.excluded") : t("recovery.picker.applicable")}</Text>,
       date: reviewDate
         ? <DateText value={reviewDate} />
-        : <Text color="secondary">No review date</Text>,
+        : <Text color="secondary">{t("recovery.picker.noReview")}</Text>,
     };
   });
 
@@ -161,10 +163,10 @@ export function AttachDrillDrawer({
     }]
     : [];
 
-  const missing = !selectedControl ? "Choose a control." : "";
+  const missing = !selectedControl ? t("recovery.picker.choose") : "";
   const emptyText = (controls?.length ?? 0) > 0 && attachableControls.length === 0
-    ? "No controls you own are available."
-    : "No controls yet. Create a control in Controls first.";
+    ? t("recovery.picker.noOwn")
+    : t("recovery.picker.empty");
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -188,7 +190,7 @@ export function AttachDrillDrawer({
             onAccessRefresh();
             return;
           }
-          setError("Only the control owner can attach evidence to this control.");
+          setError("recovery.picker.denied");
           return;
         } catch (sessionFailure) {
           if (signal.aborted) return;
@@ -196,14 +198,14 @@ export function AttachDrillDrawer({
             onScopeFailure(sessionFailure);
             return;
           }
-          setError("Could not attach the restore drill. Try again.");
+          setError("recovery.picker.attachFailed");
           return;
         }
       }
       if (isRecoveryScopeFailure(failure) && onScopeFailure(failure)) {
         return;
       }
-      setError("Could not attach the restore drill. Try again.");
+      setError("recovery.picker.attachFailed");
     } finally {
       setBusy(false);
     }
@@ -212,21 +214,21 @@ export function AttachDrillDrawer({
   return (
     <FormDrawer
       isOpen={isOpen && drill !== null}
-      title="Attach as evidence"
+      title={t("recovery.attach")}
       size="wide"
-      subtitle={drill ? `Restore drill · ${formatDateTime(drill.performedAt)}` : undefined}
+      subtitle={drill ? t("recovery.picker.subtitle", { date: formatDateTime(drill.performedAt) }) : undefined}
       onClose={onClose}
       onSubmit={() => { void submit(); }}
-      submitLabel="Attach as evidence"
+      submitLabel={t("recovery.attach")}
       isSubmitting={busy}
       isSubmitDisabled={(loading || retrying) && !selectedControl}
       disabledReason={missing || undefined}
       isDirty={Boolean(controlId)}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
     >
       <RecordPicker
-        label="Controls"
-        columns={{ record: "Control", result: "Applicability", date: "Next review" }}
+        label={t("recovery.picker.controls")}
+        columns={{ record: t("recovery.picker.control"), result: t("recovery.picker.applicability"), date: t("recovery.picker.review") }}
         records={controlRecords}
         selectedKeys={selectedKeys}
         count={selectedKeys.size}
@@ -241,17 +243,17 @@ export function AttachDrillDrawer({
         }}
         search={search}
         onSearch={setSearch}
-        searchLabel="Search controls"
-        searchDescription="Matches the control title, objective or scope. Press Enter to search."
+        searchLabel={t("recovery.picker.search")}
+        searchDescription={t("recovery.picker.searchHint")}
         loading={loading || (retrying && controlRecords.length === 0)}
-        error={loadError || undefined}
+        error={loadError ? t(loadError) : undefined}
         onRetry={() => { void loadFrom(retryCursor); }}
         hasMore={false}
         loadingMore={false}
         onLoadMore={() => undefined}
         isDisabled={busy}
         emptyText={emptyText}
-        noMatchText="No controls match this search."
+        noMatchText={t("recovery.picker.noMatch")}
       />
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectedKeys.size} limit={ATTACH_CONTROL_LIMIT} isDisabled={busy} />

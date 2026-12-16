@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -22,15 +23,13 @@ export const MEMBER_CHANGED = "member_changed";
 
 /** Why the server refused a member change, by error code. */
 export const memberRefusals: Readonly<Record<string, string>> = {
-  member_exists: "This person is already a member of this workspace, or has an invitation waiting.",
-  last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
-  role_unchanged: "This member already has that role.",
-  identity_linked: "This identity or member is already linked.",
-  sign_in_method_unavailable: "Sign-in links are not used in this workspace.",
-  request_id_reused: "This request conflicts with one already saved. Review the details and try again.",
+  get member_exists() { return translate("members.refusal.member_exists"); },
+  get last_operator() { return translate("members.refusal.last_operator"); },
+  get role_unchanged() { return translate("members.refusal.role_unchanged"); },
+  get identity_linked() { return translate("members.refusal.identity_linked"); },
+  get sign_in_method_unavailable() { return translate("members.refusal.sign_in_method_unavailable"); },
+  get request_id_reused() { return translate("members.refusal.request_id_reused"); },
 };
-const PERMISSIONS_UNCHANGED_MESSAGE = "This member already has those permissions.";
-const MEMBER_CHANGED_MESSAGE = "This member was changed by another operator. The list now shows the current state.";
 
 function merge(existing: MemberRow[], incoming: MemberRow[]) {
   const rows = new Map([...existing, ...incoming].map((row) => [row.memberId, row]));
@@ -173,12 +172,12 @@ export function useMembers(
           predicate: (entry) => entry.queryKey.at(-2) !== searchRef.current || entry.queryKey.at(-1) !== afterRef.current,
         });
         refetch();
-        return { code: MEMBER_CHANGED, message: MEMBER_CHANGED_MESSAGE };
+        return { code: MEMBER_CHANGED, message: translate("members.memberChanged") };
       }
       if (rejectScope(error)) return { message: "" };
       return {
         code,
-        message: (code && (refusalOverrides?.[code] ?? memberRefusals[code])) || "Could not save the change. Try again.",
+        message: (code && (refusalOverrides?.[code] ?? memberRefusals[code])) || translate("members.saveFailed"),
       };
     } finally {
       busyRef.current = false;
@@ -209,7 +208,7 @@ export function useMembers(
         "update",
         JSON.stringify(["role", memberId, role, presets]),
         (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal),
-        presets.length > 0 ? { role_unchanged: PERMISSIONS_UNCHANGED_MESSAGE } : undefined,
+        presets.length > 0 ? { role_unchanged: translate("members.permissionsUnchanged") } : undefined,
       ),
     deactivate: (memberId: string) => mutate("update", JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),

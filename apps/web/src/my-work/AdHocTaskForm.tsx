@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/workspaceAdmin";
+import { formatCount } from "../ui/format";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -18,7 +21,6 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   adHocRepeats,
   createAdHocTask,
-  repeatLabels,
   updateAdHocTask,
   type AdHocRepeat,
   type AdHocTask,
@@ -31,8 +33,8 @@ type DateValue = ComponentProps<typeof DateField>["value"];
 function textError(value: string, maximum: number, missing?: string): string {
   const trimmed = value.trim();
   if (!trimmed) return missing ?? "";
-  if (trimmed.includes("\0")) return "Remove the null character.";
-  if (codePointLength(trimmed) > maximum) return `Use ${maximum.toLocaleString("en")} characters or fewer.`;
+  if (trimmed.includes("\0")) return translate("myWork.task.null");
+  if (codePointLength(trimmed) > maximum) return translate("myWork.task.limit", { limit: formatCount(maximum) });
   return "";
 }
 
@@ -50,6 +52,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
   onSaved: (task: AdHocTask, message: string) => void;
   onAccessError: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(task?.title ?? "");
   const [details, setDetails] = useState(task?.details ?? "");
@@ -63,13 +66,13 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
   const requestId = useRef(createRequestId());
   const formRef = useRef<HTMLFormElement>(null);
 
-  const titleError = textError(title, TITLE_MAX, "Enter what needs to be done.");
+  const titleError = textError(title, TITLE_MAX, t("myWork.task.required"));
   const detailsError = textError(details, TEXT_MAX);
-  const ownerError = isValidMemberId(ownerMemberId) && returned.has(ownerMemberId) ? "" : "Select an owner.";
+  const ownerError = isValidMemberId(ownerMemberId) && returned.has(ownerMemberId) ? "" : t("myWork.task.selectOwner");
   const dueError = !isControlDate(dueOn)
-    ? "Enter a valid UTC due date."
+    ? t("myWork.date.invalid")
     : !task && today !== null && dueOn < today
-      ? "Choose today or a later UTC date."
+      ? t("myWork.date.tooEarly")
       : "";
   const isDirty = task
     ? title !== task.title || details !== (task.details ?? "") || ownerMemberId !== task.owner.id
@@ -88,22 +91,22 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
     onSuccess: (saved) => {
       queryClient.setQueryData(adHocTaskKey(access, saved.id), saved);
       void queryClient.invalidateQueries(myWorkQueuesListing(access, ["ad_hoc_task"]));
-      onSaved(saved, task ? "Task saved" : "Task created");
+      onSaved(saved, task ? t("myWork.task.saved") : t("myWork.task.created"));
     },
     onError: (failure: unknown) => {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAccessError(failure);
       } else if (failure instanceof ApiError && failure.code === "invalid_remediation_owner") {
-        setError("This member can no longer own tasks. Select someone else.");
+        setError("myWork.task.ineligible");
       } else if (failure instanceof ApiError && failure.code === "invalid_due_date") {
-        setError("Choose today or a later UTC date.");
+        setError("myWork.date.tooEarly");
       } else if (failure instanceof ApiError && failure.status === 409 && task) {
         void queryClient.invalidateQueries({ queryKey: adHocTaskKey(access, task.id), exact: true });
-        setError("Someone changed this task while you were editing. Close and open it again to see the change.");
+        setError("myWork.task.conflict");
       } else if (failure instanceof ApiError && failure.status === 404) {
-        setError("This task is no longer available.");
+        setError("myWork.task.unavailable");
       } else {
-        setError(task ? "Could not save the task. Try again." : "Could not create the task. Try again.");
+        setError(task ? "myWork.task.saveFailed" : "myWork.task.createFailed");
       }
     },
   });
@@ -125,18 +128,18 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
   const busy = save.isPending;
   return (
     <FormDrawer
-      title={task ? "Edit task" : "New task"}
+      title={task ? t("myWork.task.editTask") : t("myWork.task.new")}
       subtitle={task?.title}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={task ? "Save" : "Create task"}
+      submitLabel={task ? t("myWork.task.save") : t("myWork.task.create")}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
     >
       <TextInput
-        label="Task"
+        label={t("myWork.task.title")}
         value={title}
         onChange={(next) => { setTitle(next); requestId.current = createRequestId(); }}
         hasAutoFocus
@@ -145,8 +148,8 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         status={submitted && titleError ? { type: "error", message: titleError } : undefined}
       />
       <TextArea
-        label="Details"
-        description="What done looks like, and anything the owner needs."
+        label={t("myWork.task.details")}
+        description={t("myWork.task.detailsHint")}
         value={details}
         onChange={(next) => { setDetails(next); requestId.current = createRequestId(); }}
         maxLength={TEXT_MAX}
@@ -160,7 +163,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         role="operator"
         capability={ASSIGNABLE_OPERATOR_CAPABILITY}
         reach={ASSIGNABLE_OPERATOR_REACH}
-        label="Owner"
+        label={t("myWork.owner")}
         value={ownerMemberId}
         onChange={(next) => { setOwnerMemberId(next); requestId.current = createRequestId(); }}
         onReturnedIdsChange={(ids) => setReturned(new Set([...ids, ...(task ? [task.owner.id] : [])]))}
@@ -171,7 +174,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
       />
       <DateField
-        label="Due date (UTC)"
+        label={t("myWork.task.dueDate")}
         value={dueOn}
         onChange={(next) => { setDueOn(next); requestId.current = createRequestId(); }}
         isRequired
@@ -179,8 +182,8 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         status={submitted && dueError ? { type: "error", message: dueError } : undefined}
       />
       <Selector
-        label="Repeat"
-        description="A repeating task comes back after its owner completes it."
+        label={t("myWork.task.repeatLabel")}
+        description={t("myWork.task.repeatHint")}
         value={repeat}
         isDisabled={busy}
         onChange={(value) => {
@@ -189,7 +192,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
             requestId.current = createRequestId();
           }
         }}
-        options={adHocRepeats.map((value) => ({ value, label: repeatLabels[value] }))}
+        options={adHocRepeats.map((value) => ({ value, label: t(`myWork.task.repeat.${value}`) }))}
       />
     </FormDrawer>
   );

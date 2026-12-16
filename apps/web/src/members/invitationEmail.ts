@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, readApiError } from "../shared/apiError";
@@ -46,11 +47,11 @@ export function useSendInvitationEmail() {
 /** What the dialog says when the email could not be sent; the link stays there to copy. */
 export function invitationEmailFailure(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === "member_email_missing") return "This member has no email. Copy the link instead.";
-    if (error.code === "notifications_not_configured") return "Email is not set up on this server. Copy the link instead.";
-    if (error.code === "collection_paused") return "This copy of the server sends no email while it is paused. Copy the link instead.";
-    if (error.status === 404) return "This link no longer works. Issue a new one from the member's menu.";
-    if (error.status === 502) return "The mail server did not take the email. Try again, or copy the link instead.";
+    if (error.code === "member_email_missing") return translate("members.email.missing");
+    if (error.code === "notifications_not_configured") return translate("members.email.unavailable");
+    if (error.code === "collection_paused") return translate("members.email.paused");
+    if (error.status === 404) return translate("members.email.expired");
+    if (error.status === 502) return translate("members.email.refused");
   }
-  return "Could not send the email. Try again, or copy the link instead.";
+  return translate("members.email.failed");
 }

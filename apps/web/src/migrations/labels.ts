@@ -1,3 +1,6 @@
+import { formatNumber, i18n } from "../i18n";
+import english from "../i18n/en/workspace-admin.json";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { workspaceHref } from "../routes/paths";
 import { formatDate } from "../ui/format";
 import type {
@@ -22,18 +25,22 @@ const MB = KB * KB;
 
 /** Formats byte limits in plain KB/MB without binary MiB/KiB notation. */
 export function formatMegabytes(bytes: number): string {
-  if (bytes < KB) return `${bytes} B`;
-  if (bytes < MB) return `${Math.round(bytes / KB)} KB`;
+  if (bytes < KB) return translate("migrations.labels.size.bytes", { value: formatInlineCount(bytes) });
+  if (bytes < MB) return translate("migrations.labels.size.kb", { value: formatInlineCount(Math.round(bytes / KB)) });
   const mb = bytes / MB;
-  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+  const digits = Number.isInteger(mb) ? 0 : 1;
+  return translate("migrations.labels.size.mb", {
+    value: formatNumber(mb, {
+      useGrouping: i18n.language !== "en",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }),
+  });
 }
 
-export const PROVENANCE_BOUNDARY_NOTE =
-  "Source passed tests, compliant assessments, and ready flags are recorded as provenance only. They never create passing checks or linked check evidence.";
-
 export const sourcePlatformLabels: Record<SourcePlatform, string> = {
-  ciso_assistant: "CISO Assistant",
-  drata: "Drata",
+  get ciso_assistant() { return translate("migrations.labels.platform.ciso_assistant"); },
+  get drata() { return translate("migrations.labels.platform.drata"); },
 };
 
 export const sourcePlatformFileAccept: Record<SourcePlatform, string> = {
@@ -42,14 +49,12 @@ export const sourcePlatformFileAccept: Record<SourcePlatform, string> = {
 };
 
 export const sourcePlatformFileLabel: Record<SourcePlatform, string> = {
-  ciso_assistant: "Backup archive",
-  drata: "Drata snapshot",
+  get ciso_assistant() { return translate("migrations.labels.file.ciso_assistant"); },
+  get drata() { return translate("migrations.labels.file.drata"); },
 };
 
 export function sourcePlatformMissingFileMessage(sourcePlatform: SourcePlatform): string {
-  return sourcePlatform === "drata"
-    ? "Choose a Drata (.tar.gz or .json) snapshot."
-    : "Choose a CISO Assistant (.tar.gz) archive.";
+  return translate(`migrations.labels.missingFile.${sourcePlatform}`);
 }
 
 /** Builds plain-language file-input guidance from live server settings without hardcoding byte limits. */
@@ -57,192 +62,166 @@ export function fileInputDescription(
   sourcePlatform: SourcePlatform,
   settings?: MigrationLimitSettings,
 ): string {
-  const extensions = sourcePlatform === "drata" ? ".tar.gz or .json" : ".tar.gz";
-  if (!settings) {
-    return `Accepted: ${extensions}. Evidence files in PDF, PNG, JPEG, TXT, or CSV carry over.`;
-  }
-  const archiveLimit = settings.maxStagedArchiveBytes !== null
-    ? ` up to ${formatMegabytes(settings.maxStagedArchiveBytes)}`
-    : "";
-  return `Accepted: ${extensions}${archiveLimit}. Evidence files up to ${formatMegabytes(settings.maxEvidenceFileBytes)} in PDF, PNG, JPEG, TXT, or CSV carry over.`;
+  const extensions = translate(`migrations.labels.extension.${sourcePlatform}`);
+  if (!settings) return translate("migrations.labels.fileHint", { extensions });
+  const fileLimit = formatMegabytes(settings.maxEvidenceFileBytes);
+  return settings.maxStagedArchiveBytes === null
+    ? translate("migrations.labels.fileLimit", { extensions, fileLimit })
+    : translate("migrations.labels.archiveLimit", {
+      extensions, fileLimit, archiveLimit: formatMegabytes(settings.maxStagedArchiveBytes),
+    });
 }
 
-const entityTypeLabels: Record<string, string> = {
-  applied_control: "Control",
-  control: "Control",
-  program_control: "Control",
-  evidence: "Evidence",
-  evidence_artifact: "Evidence artifact",
-  evidence_document: "Evidence document",
-  evidence_revision: "Evidence file",
-  evidence_version: "Evidence file",
-  evidence_document_version: "Evidence file version",
-  control_document_pin: "Control evidence link",
-  control_evidence_link: "Control evidence link",
-  document_container: "Policy container",
-  managed_document: "Policy",
-  document_revision: "Policy revision",
-  policy: "Policy",
-  program_policy: "Policy",
-  policy_revision: "Policy revision",
-  policy_version: "Policy version",
-  policy_control_link: "Policy-control link",
-  program_policy_control_link: "Policy-control link",
-  requirement_mapping: "Requirement mapping",
-  framework_requirement_mapping: "Requirement mapping",
-  requirement_node: "Framework requirement",
-  requirement_assessment: "Requirement assessment",
-  compliance_assessment: "Compliance assessment",
-  framework: "Framework",
-  framework_readiness: "Framework readiness",
-  control_readiness: "Control readiness",
-  monitoring_test: "Monitoring test",
-  audit: "Audit",
-  audit_request: "Audit request",
-  access_review: "Access review",
-  task: "Task",
-  task_node: "Task",
-  task_template: "Task template",
-  vendor: "Vendor",
-  risk: "Risk",
-  asset: "Asset",
-  personnel: "Personnel",
-  device: "Device",
-  user: "User",
-  folder: "Folder",
-  "core.riskscenario": "Risk scenario",
-  "core.riskassessment": "Risk assessment",
-  "core.riskmatrix": "Risk matrix",
-  "core.riskacceptance": "Risk acceptance",
-  "core.asset": "Asset",
-  "core.threat": "Threat",
-  "core.perimeter": "Perimeter",
-  "core.project": "Project",
-  "core.incident": "Incident",
-  "core.securityexception": "Security exception",
-  "core.finding": "Finding",
-  "core.findingsassessment": "Findings assessment",
-  "core.referencecontrol": "Reference control",
-  "ebios_rm.ebiosrmstudy": "EBIOS RM study",
-  "privacy.processing": "Processing activity",
-  "tprm.entity": "Third-party entity",
-  "tprm.entityassessment": "Third-party assessment",
-  "tprm.solution": "Third-party solution",
+const entityTypeKeys: Record<string, string> = {
+  applied_control: "migrations.labels.entity.control",
+  control: "migrations.labels.entity.control",
+  program_control: "migrations.labels.entity.control",
+  evidence: "migrations.labels.entity.evidence",
+  evidence_artifact: "migrations.labels.entity.evidence_artifact",
+  evidence_document: "migrations.labels.entity.evidence_document",
+  evidence_revision: "migrations.labels.entity.evidence_file",
+  evidence_version: "migrations.labels.entity.evidence_file",
+  evidence_document_version: "migrations.labels.entity.evidence_file_version",
+  control_document_pin: "migrations.labels.entity.control_evidence_link",
+  control_evidence_link: "migrations.labels.entity.control_evidence_link",
+  document_container: "migrations.labels.entity.policy_container",
+  managed_document: "migrations.labels.entity.policy",
+  document_revision: "migrations.labels.entity.policy_revision",
+  policy: "migrations.labels.entity.policy",
+  program_policy: "migrations.labels.entity.policy",
+  policy_revision: "migrations.labels.entity.policy_revision",
+  policy_version: "migrations.labels.entity.policy_version",
+  policy_control_link: "migrations.labels.entity.policy_control_link",
+  program_policy_control_link: "migrations.labels.entity.policy_control_link",
+  requirement_mapping: "migrations.labels.entity.requirement_mapping",
+  framework_requirement_mapping: "migrations.labels.entity.requirement_mapping",
+  requirement_node: "migrations.labels.entity.framework_requirement",
+  requirement_assessment: "migrations.labels.entity.requirement_assessment",
+  compliance_assessment: "migrations.labels.entity.compliance_assessment",
+  framework: "migrations.labels.entity.framework",
+  framework_readiness: "migrations.labels.entity.framework_readiness",
+  control_readiness: "migrations.labels.entity.control_readiness",
+  monitoring_test: "migrations.labels.entity.monitoring_test",
+  audit: "migrations.labels.entity.audit",
+  audit_request: "migrations.labels.entity.audit_request",
+  access_review: "migrations.labels.entity.access_review",
+  task: "migrations.labels.entity.task",
+  task_node: "migrations.labels.entity.task",
+  task_template: "migrations.labels.entity.task_template",
+  vendor: "migrations.labels.entity.vendor",
+  risk: "migrations.labels.entity.risk",
+  asset: "migrations.labels.entity.asset",
+  personnel: "migrations.labels.entity.personnel",
+  device: "migrations.labels.entity.device",
+  user: "migrations.labels.entity.user",
+  folder: "migrations.labels.entity.folder",
+  control_test_link: "migrations.labels.entity.control_test_link",
+  "core.vulnerability": "migrations.labels.entity.vulnerability",
+  "core.entity": "migrations.labels.entity.entity",
+  "core.representative": "migrations.labels.entity.representative",
+  "core.solution": "migrations.labels.entity.solution",
+  "core.contract": "migrations.labels.entity.contract",
+  "core.stakeholder": "migrations.labels.entity.stakeholder",
+  "core.processing": "migrations.labels.entity.processing",
+  "core.personaldata": "migrations.labels.entity.personaldata",
+  "core.purpose": "migrations.labels.entity.purpose",
+  "core.datasubject": "migrations.labels.entity.datasubject",
+  "core.datarecipient": "migrations.labels.entity.datarecipient",
+  "core.datatransfer": "migrations.labels.entity.datatransfer",
+  "core.filteringlabel": "migrations.labels.entity.filteringlabel",
+  "core.organisationobjective": "migrations.labels.entity.organisationobjective",
+  "core.riskscenario": "migrations.labels.entity.risk_scenario",
+  "core.riskassessment": "migrations.labels.entity.risk_assessment",
+  "core.riskmatrix": "migrations.labels.entity.risk_matrix",
+  "core.riskacceptance": "migrations.labels.entity.risk_acceptance",
+  "core.asset": "migrations.labels.entity.asset",
+  "core.threat": "migrations.labels.entity.threat",
+  "core.perimeter": "migrations.labels.entity.perimeter",
+  "core.project": "migrations.labels.entity.project",
+  "core.incident": "migrations.labels.entity.incident",
+  "core.securityexception": "migrations.labels.entity.security_exception",
+  "core.finding": "migrations.labels.entity.finding",
+  "core.findingsassessment": "migrations.labels.entity.findings_assessment",
+  "core.referencecontrol": "migrations.labels.entity.reference_control",
+  "ebios_rm.ebiosrmstudy": "migrations.labels.entity.ebios_rm_study",
+  "privacy.processing": "migrations.labels.entity.processing_activity",
+  "tprm.entity": "migrations.labels.entity.third_party_entity",
+  "tprm.entityassessment": "migrations.labels.entity.third_party_assessment",
+  "tprm.solution": "migrations.labels.entity.third_party_solution",
 };
 
-const reasonCodeLabels: Record<string, string> = {
-  unmapped_framework: "Framework not matched to an active or shipped pack",
-  unmapped_requirement_code: "Requirement code not found in matched framework",
-  requirement_is_section: "Requirement is a section heading, not a mappable requirement",
-  dangling_source_reference: "Referenced source record is missing from the archive",
-  missing_attachment_file: "Attachment file referenced by revision is missing from the archive",
-  attachment_digest_mismatch: "Attachment file digest does not match the archive manifest",
-  attachment_size_mismatch: "Attachment file size does not match the archive manifest",
-  unresolved_owner_email: "Owner email does not match an active operator; assigned to importing operator",
-  multiple_owners_not_supported: "Additional control owners were not imported",
-  policy_not_imported_for_link: "Policy could not be imported, so its control link was skipped",
-  evidence_without_revision: "Evidence record has no file revision to import",
-  evidence_not_imported_for_link: "Evidence could not be imported, so its control link was skipped",
-  duplicate_source_record: "Duplicate source record in archive; first entry kept",
-  unsupported_file_type: "File type is outside the allowed evidence formats (PDF, PNG, JPEG, TXT, CSV)",
-  file_too_large: "File exceeds the evidence size limit",
-  empty_file: "File is empty (0 bytes)",
-  unsafe_file_name: "File name contains disallowed characters or an extension mismatch",
-  missing_collection_date: "Evidence revision has no valid collection date",
-  unsupported_evidence_link: "External URL evidence links are not imported as stored files",
-  empty_control_title: "Control has no title and could not be imported",
-  invalid_external_code: "External code does not meet Open Compliance validation rules",
-  field_truncated: "Field text exceeded the maximum length and was truncated",
-  policy_exceeds_char_limit: "Converted plain-text policy exceeds the 16,000-character limit",
-  binary_only_policy: "Policy has only a binary file attachment and no extractable text",
-  empty_policy_content: "Policy has no extractable plain text",
-  policy_disallowed_characters: "Policy text contains disallowed control characters",
-  policy_unsupported_markup: "Policy text contains unsupported Markdown formatting",
-  policy_embedded_images_stripped: "Embedded images were removed when converting HTML policy to plain text",
-  unsupported_field: "Source field has no equivalent field in Open Compliance",
-  unsupported_source_model: "Source entity type is outside the supported migration scope",
-  unsupported_source_entity: "Source entity type is outside the supported migration scope",
-  unsupported_artifact_type: "Evidence artifact is not a downloadable file",
-  external_policy_not_supported: "External policy link has no plain-text content to import",
-  discarded_policy_version: "Discarded policy version was skipped",
-  expand_truncation_detected: "Source subcollection hit the 10-item expansion cap without companion pagination",
-  missing_policy_control_expand: "Policy was exported without expanded control links",
-  unmigrated_monitoring_test_link: "Control references a source monitoring test; no live check link was created",
-  outside_observation_period: "Evidence date falls outside the selected observation period",
-  source_assessment_status_not_imported: "Source compliance assessment status kept as provenance only; never creates a passing check",
-  source_assessment_verdict_not_imported: "Source assessment verdict kept as provenance only; never creates a passing check",
-  source_task_result_not_imported: "Source task completion kept as provenance only; never creates a passing check",
-  source_monitoring_test_not_imported: "Source monitoring test verdict kept as provenance only; never creates a passing check",
-  source_readiness_flag_not_imported: "Source readiness flag kept as provenance only; never creates a passing check",
-  source_audit_status_not_imported: "Source audit status kept as provenance only; never creates a passing check",
-};
+// Some API details repeat the finding summary. Match those before localizing so they still collapse.
+const detailKeys = new Map<string, string>([
+  ...Object.entries(english.migrations.labels.reason).map(([code, text]) => [text, `migrations.labels.reason.${code}`] as const),
+  ...Object.entries(english.migrations.labels.detail).map(([code, text]) => [text, `migrations.labels.detail.${code}`] as const),
+]);
 
-const categoryLabels: Record<MigrationFindingCategory, string> = {
-  missing_link: "Missing link",
-  unsupported_field: "Unsupported",
-  unsupported_entity: "Unsupported item",
-  outside_period: "Outside observation period",
-  validation_rejected: "Validation rejected",
-  no_inferred_pass: "Provenance only",
+const categoryKeys: Record<MigrationFindingCategory, string> = {
+  missing_link: "migrations.labels.category.missing_link",
+  unsupported_field: "migrations.labels.category.unsupported_field",
+  unsupported_entity: "migrations.labels.category.unsupported_entity",
+  outside_period: "migrations.labels.category.outside_period",
+  validation_rejected: "migrations.labels.category.validation_rejected",
+  no_inferred_pass: "migrations.labels.category.no_inferred_pass",
 };
 
 const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
-  [/\baicpa-soc2-security\/2017\b/gi, "SOC 2 (2017)"],
-  [/\baicpa-soc2-availability\/2017\b/gi, "SOC 2 Availability (2017)"],
-  [/\baicpa-soc2-confidentiality\/2017\b/gi, "SOC 2 Confidentiality (2017)"],
-  [/\baicpa-soc2-processing-integrity\/2017\b/gi, "SOC 2 Processing Integrity (2017)"],
-  [/\baicpa-soc2-privacy\/2017\b/gi, "SOC 2 Privacy (2017)"],
-  [/\biso-iec-27001\/2022\b/gi, "ISO/IEC 27001 (2022)"],
-  [/\buk-gdpr\/2016-679-uk-2026-09-30\b/gi, "UK GDPR"],
-  [/\beu-gdpr\/2016-679\b/gi, "GDPR (2016/679)"],
-  [/\beu-nis2\/2022-2555-2024-2690\b/gi, "NIS2"],
-  [/\beu-dora\/2022-2554-l2-2024-2025\b/gi, "DORA"],
-  [/\beu-ai-act\/2024-1689-2026-07-27\b/gi, "EU AI Act"],
-  [/\beu-cra\/2024-2847\b/gi, "CRA"],
-  [/\buk-cyber-essentials\/v3\.3\b/gi, "Cyber Essentials"],
-  [/\btr-kvkk\/6698-2024\b/gi, "KVKK (6698)"],
-  [/\btr-big-rehberi\/1\.1-2026-03\b/gi, "BİG Rehberi (1.1)"],
-  [/\bau-essential-eight\/2023-11-ism-2026\.09\.4\b/gi, "Essential Eight (2023)"],
-  [/\bnist-csf\/2\.0\b/gi, "NIST CSF 2.0"],
-  [/\bnist-sp-800-53\/r5-5\.2\.0\b/gi, "NIST SP 800-53 Rev. 5"],
-  [/\bnist-sp-800-171\/r3\b/gi, "NIST SP 800-171 Rev. 3"],
-  [/\bcmmc\/2\.0-32cfr170\b/gi, "CMMC 2.0"],
-  [/\bfedramp\/cr26-v33\b/gi, "FedRAMP"],
-  [/\bnist-ai-rmf\/1\.0\b/gi, "NIST AI RMF 1.0"],
-  [/\bhipaa-security-rule\/45cfr164c-2020\b/gi, "HIPAA Security Rule"],
-  [/\bccpa-cpra\/2026\b/gi, "CCPA and CPRA"],
-  [/\bnydfs-500\/23nycrr500-2023\b/gi, "NYDFS Part 500"],
-  [/\bca-pipeda\/2025-03-04\b/gi, "PIPEDA"],
-  [/\bftc-safeguards\/16cfr314-2024\b/gi, "FTC Safeguards Rule"],
-  [/\bpci-dss\/4\.0\.1\b/gi, "PCI DSS 4.0.1"],
-  [/\baicpa-soc2-security\b/gi, "SOC 2"],
-  [/\baicpa-soc2-availability\b/gi, "SOC 2 Availability"],
-  [/\baicpa-soc2-confidentiality\b/gi, "SOC 2 Confidentiality"],
-  [/\baicpa-soc2-processing-integrity\b/gi, "SOC 2 Processing Integrity"],
-  [/\baicpa-soc2-privacy\b/gi, "SOC 2 Privacy"],
-  [/\biso-iec-27001\b/gi, "ISO/IEC 27001"],
-  [/\buk-gdpr\b/gi, "UK GDPR"],
-  [/\beu-gdpr\b/gi, "GDPR"],
-  [/\beu-nis2\b/gi, "NIS2"],
-  [/\beu-dora\b/gi, "DORA"],
-  [/\beu-ai-act\b/gi, "EU AI Act"],
-  [/\beu-cra\b/gi, "CRA"],
-  [/\buk-cyber-essentials\b/gi, "Cyber Essentials"],
-  [/\btr-kvkk\b/gi, "KVKK"],
-  [/\btr-big-rehberi\b/gi, "BİG Rehberi"],
-  [/\bau-essential-eight\b/gi, "Essential Eight"],
-  [/\bnist-csf\b/gi, "NIST CSF"],
-  [/\bnist-sp-800-53\b/gi, "NIST SP 800-53"],
-  [/\bnist-sp-800-171\b/gi, "NIST SP 800-171"],
-  [/\bcmmc\b/gi, "CMMC"],
-  [/\bfedramp\b/gi, "FedRAMP"],
-  [/\bnist-ai-rmf\b/gi, "NIST AI RMF"],
-  [/\bhipaa-security-rule\b/gi, "HIPAA Security Rule"],
-  [/\bccpa-cpra\b/gi, "CCPA and CPRA"],
-  [/\bnydfs-500\b/gi, "NYDFS Part 500"],
-  [/\bca-pipeda\b/gi, "PIPEDA"],
-  [/\bftc-safeguards\b/gi, "FTC Safeguards Rule"],
-  [/\bpci-dss\b/gi, "PCI DSS"],
+  [/\baicpa-soc2-security\/2017\b/gi, "migrations.labels.framework.soc_2_2017"],
+  [/\baicpa-soc2-availability\/2017\b/gi, "migrations.labels.framework.soc_2_availability_2017"],
+  [/\baicpa-soc2-confidentiality\/2017\b/gi, "migrations.labels.framework.soc_2_confidentiality_2017"],
+  [/\baicpa-soc2-processing-integrity\/2017\b/gi, "migrations.labels.framework.soc_2_processing_integrity_2017"],
+  [/\baicpa-soc2-privacy\/2017\b/gi, "migrations.labels.framework.soc_2_privacy_2017"],
+  [/\biso-iec-27001\/2022\b/gi, "migrations.labels.framework.iso_iec_27001_2022"],
+  [/\buk-gdpr\/2016-679-uk-2026-09-30\b/gi, "migrations.labels.framework.uk_gdpr"],
+  [/\beu-gdpr\/2016-679\b/gi, "migrations.labels.framework.gdpr_2016_679"],
+  [/\beu-nis2\/2022-2555-2024-2690\b/gi, "migrations.labels.framework.nis2"],
+  [/\beu-dora\/2022-2554-l2-2024-2025\b/gi, "migrations.labels.framework.dora"],
+  [/\beu-ai-act\/2024-1689-2026-07-27\b/gi, "migrations.labels.framework.eu_ai_act"],
+  [/\beu-cra\/2024-2847\b/gi, "migrations.labels.framework.cra"],
+  [/\buk-cyber-essentials\/v3\.3\b/gi, "migrations.labels.framework.cyber_essentials"],
+  [/\btr-kvkk\/6698-2024\b/gi, "migrations.labels.framework.kvkk_6698"],
+  [/\btr-big-rehberi\/1\.1-2026-03\b/gi, "migrations.labels.framework.big_rehberi_1_1"],
+  [/\bau-essential-eight\/2023-11-ism-2026\.09\.4\b/gi, "migrations.labels.framework.essential_eight_2023"],
+  [/\bnist-csf\/2\.0\b/gi, "migrations.labels.framework.nist_csf_2_0"],
+  [/\bnist-sp-800-53\/r5-5\.2\.0\b/gi, "migrations.labels.framework.nist_sp_800_53_rev_5"],
+  [/\bnist-sp-800-171\/r3\b/gi, "migrations.labels.framework.nist_sp_800_171_rev_3"],
+  [/\bcmmc\/2\.0-32cfr170\b/gi, "migrations.labels.framework.cmmc_2_0"],
+  [/\bfedramp\/cr26-v33\b/gi, "migrations.labels.framework.fedramp"],
+  [/\bnist-ai-rmf\/1\.0\b/gi, "migrations.labels.framework.nist_ai_rmf_1_0"],
+  [/\bhipaa-security-rule\/45cfr164c-2020\b/gi, "migrations.labels.framework.hipaa_security_rule"],
+  [/\bccpa-cpra\/2026\b/gi, "migrations.labels.framework.ccpa_and_cpra"],
+  [/\bnydfs-500\/23nycrr500-2023\b/gi, "migrations.labels.framework.nydfs_part_500"],
+  [/\bca-pipeda\/2025-03-04\b/gi, "migrations.labels.framework.pipeda"],
+  [/\bftc-safeguards\/16cfr314-2024\b/gi, "migrations.labels.framework.ftc_safeguards_rule"],
+  [/\bpci-dss\/4\.0\.1\b/gi, "migrations.labels.framework.pci_dss_4_0_1"],
+  [/\baicpa-soc2-security\b/gi, "migrations.labels.framework.soc_2"],
+  [/\baicpa-soc2-availability\b/gi, "migrations.labels.framework.soc_2_availability"],
+  [/\baicpa-soc2-confidentiality\b/gi, "migrations.labels.framework.soc_2_confidentiality"],
+  [/\baicpa-soc2-processing-integrity\b/gi, "migrations.labels.framework.soc_2_processing_integrity"],
+  [/\baicpa-soc2-privacy\b/gi, "migrations.labels.framework.soc_2_privacy"],
+  [/\biso-iec-27001\b/gi, "migrations.labels.framework.iso_iec_27001"],
+  [/\buk-gdpr\b/gi, "migrations.labels.framework.uk_gdpr"],
+  [/\beu-gdpr\b/gi, "migrations.labels.framework.gdpr"],
+  [/\beu-nis2\b/gi, "migrations.labels.framework.nis2"],
+  [/\beu-dora\b/gi, "migrations.labels.framework.dora"],
+  [/\beu-ai-act\b/gi, "migrations.labels.framework.eu_ai_act"],
+  [/\beu-cra\b/gi, "migrations.labels.framework.cra"],
+  [/\buk-cyber-essentials\b/gi, "migrations.labels.framework.cyber_essentials"],
+  [/\btr-kvkk\b/gi, "migrations.labels.framework.kvkk"],
+  [/\btr-big-rehberi\b/gi, "migrations.labels.framework.big_rehberi"],
+  [/\bau-essential-eight\b/gi, "migrations.labels.framework.essential_eight"],
+  [/\bnist-csf\b/gi, "migrations.labels.framework.nist_csf"],
+  [/\bnist-sp-800-53\b/gi, "migrations.labels.framework.nist_sp_800_53"],
+  [/\bnist-sp-800-171\b/gi, "migrations.labels.framework.nist_sp_800_171"],
+  [/\bcmmc\b/gi, "migrations.labels.framework.cmmc"],
+  [/\bfedramp\b/gi, "migrations.labels.framework.fedramp"],
+  [/\bnist-ai-rmf\b/gi, "migrations.labels.framework.nist_ai_rmf"],
+  [/\bhipaa-security-rule\b/gi, "migrations.labels.framework.hipaa_security_rule"],
+  [/\bccpa-cpra\b/gi, "migrations.labels.framework.ccpa_and_cpra"],
+  [/\bnydfs-500\b/gi, "migrations.labels.framework.nydfs_part_500"],
+  [/\bca-pipeda\b/gi, "migrations.labels.framework.pipeda"],
+  [/\bftc-safeguards\b/gi, "migrations.labels.framework.ftc_safeguards_rule"],
+  [/\bpci-dss\b/gi, "migrations.labels.framework.pci_dss"],
 ];
 
 const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([
@@ -284,38 +263,47 @@ export function isFileContentLink(targetEntityType: string, sourceEntityType: st
 /** Replaces raw Open Compliance framework pack slugs with readable names. */
 export function formatFrameworkText(text: string): string {
   let formatted = text;
-  for (const [pattern, name] of FRAMEWORK_SLUGS) {
-    formatted = formatted.replace(pattern, name);
+  for (const [pattern, key] of FRAMEWORK_SLUGS) {
+    formatted = formatted.replace(pattern, () => translate(key));
   }
   return formatted;
 }
 
 export function entityTypeLabel(kind: string): string {
-  if (Object.hasOwn(entityTypeLabels, kind)) return entityTypeLabels[kind]!;
+  if (Object.hasOwn(entityTypeKeys, kind)) return translate(entityTypeKeys[kind]!);
   const bare = kind.includes(".") ? kind.slice(kind.lastIndexOf(".") + 1) : kind;
   const spaced = bare.replaceAll("_", " ").trim();
   return spaced ? `${spaced[0]!.toUpperCase()}${spaced.slice(1)}` : kind;
 }
 
 export function reasonCodeLabel(code: string): string {
-  return reasonCodeLabels[code] ?? code.replaceAll("_", " ");
+  return Object.hasOwn(english.migrations.labels.reason, code)
+    ? translate(`migrations.labels.reason.${code}`)
+    : code.replaceAll("_", " ");
 }
 
 export function categoryLabel(category: MigrationFindingCategory): string {
-  return categoryLabels[category];
+  return translate(categoryKeys[category]);
 }
 
 export function formatObservationPeriod(period: ObservationPeriod | null): string {
-  if (!period) return "All dates";
-  if (period.kind === "as_of") return `On or before ${formatDate(period.asOfOn)}`;
-  return `${formatDate(period.periodFrom)} – ${formatDate(period.periodUntil)}`;
+  if (!period) return translate("migrations.labels.period.all");
+  if (period.kind === "as_of") {
+    return translate("migrations.labels.period.asOf", { date: formatDate(period.asOfOn) });
+  }
+  return translate("migrations.labels.period.range", {
+    start: formatDate(period.periodFrom), end: formatDate(period.periodUntil),
+  });
 }
 
 /** Formats an import record's display title from its archive filename or source workspace. */
 export function importDisplayTitle(summary: Pick<MigrationImportSummary, "archiveFileName" | "sourceWorkspaceName" | "sourcePlatform">): string {
   if (summary.archiveFileName?.trim()) return summary.archiveFileName.trim();
-  if (summary.sourceWorkspaceName?.trim()) return `${sourcePlatformLabels[summary.sourcePlatform]} · ${summary.sourceWorkspaceName.trim()}`;
-  return `${sourcePlatformLabels[summary.sourcePlatform]} import`;
+  const platform = sourcePlatformLabels[summary.sourcePlatform];
+  const workspace = summary.sourceWorkspaceName?.trim();
+  return workspace
+    ? translate("migrations.labels.title.workspace", { platform, workspace })
+    : translate("migrations.labels.title.fallback", { platform });
 }
 
 /** Counts every preserved record (created + reused) in a preview or completed import. */
@@ -342,10 +330,10 @@ export function preservedSummary(counts: MigrationCounts): string {
   const documents = counts.evidenceDocumentsCreated + counts.evidenceDocumentsReused;
   const policies = counts.policiesCreated + counts.policiesReused;
   const parts: string[] = [];
-  if (controls > 0) parts.push(`${controls} ${controls === 1 ? "control" : "controls"}`);
-  if (documents > 0) parts.push(`${documents} ${documents === 1 ? "evidence document" : "evidence documents"}`);
-  if (policies > 0) parts.push(`${policies} ${policies === 1 ? "policy" : "policies"}`);
-  return parts.length > 0 ? parts.join(", ") : "No records migrated";
+  if (controls > 0) parts.push(translate("migrations.labels.summary.controls", { count: controls, value: formatInlineCount(controls) }));
+  if (documents > 0) parts.push(translate("migrations.labels.summary.documents", { count: documents, value: formatInlineCount(documents) }));
+  if (policies > 0) parts.push(translate("migrations.labels.summary.policies", { count: policies, value: formatInlineCount(policies) }));
+  return parts.length > 0 ? parts.join(", ") : translate("migrations.labels.summary.empty");
 }
 
 /** Links a migrated Open Compliance target record to its native screen when one exists. */
@@ -366,6 +354,8 @@ const ISO_DATE_IN_TEXT = /\b\d{4}-\d{2}-\d{2}\b/g;
 
 /** Replaces standalone ISO dates and raw framework slugs in server detail sentences with readable formats. */
 export function formatDetailText(text: string): string {
+  const key = detailKeys.get(text);
+  if (key) return translate(key);
   return formatFrameworkText(text.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso)));
 }
 
@@ -377,30 +367,24 @@ export function migrationErrorMessage(
 ): string {
   switch (code) {
     case "archive_empty":
-      return sourcePlatform === "drata"
-        ? "The uploaded snapshot is empty. Choose a Drata (.tar.gz or .json) snapshot."
-        : "The uploaded archive is empty. Choose a CISO Assistant (.tar.gz) archive.";
+      return translate(`migrations.labels.error.empty.${sourcePlatform}`);
     case "archive_too_large":
-      return "The file exceeds the server size limit.";
+      return translate("migrations.labels.error.tooLarge");
     case "archive_invalid":
-      return sourcePlatform === "drata"
-        ? "The file could not be read as a valid Drata (.tar.gz or .json) snapshot."
-        : "The archive could not be read as a valid CISO Assistant (.tar.gz) export.";
+      return translate(`migrations.labels.error.invalid.${sourcePlatform}`);
     case "archive_digest_mismatch":
-      return "The file changed after the preview was generated. Preview again before confirming.";
+      return translate("migrations.labels.error.changed");
     case "upload_offset_mismatch":
-      return "The upload fell out of order. Try uploading the file again.";
+      return translate("migrations.labels.error.offset");
     case "not_found":
-      return "The upload session expired or could not be found. Try uploading the file again.";
+      return translate("migrations.labels.error.expired");
     case "document_storage_unavailable":
-      return "Private document storage is not set up on this server, so evidence files from this export cannot be stored yet.";
+      return translate("migrations.labels.error.storage");
     case "request_id_reused":
-      return "This import request conflicted with a previous request. Preview again and retry.";
+      return translate("migrations.labels.error.conflict");
     case "invalid_request":
-      return "Check the source platform, observation period, and default review date, then try again.";
+      return translate("migrations.labels.error.invalidRequest");
     default:
-      return action === "preview"
-        ? "Could not preview the export. Try again."
-        : "Could not run the migration. Try again.";
+      return translate(`migrations.labels.error.${action}`);
   }
 }

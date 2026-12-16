@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -25,7 +27,6 @@ import {
   completeAdHocTask,
   markAdHocTaskNotRelevant,
   readAdHocTask,
-  repeatLabels,
   type AdHocTask,
 } from "./adHocTasks";
 import { NotRelevantDialog } from "./NotRelevantDialog";
@@ -49,6 +50,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
   onChanged: (message: string) => void;
   onAccessError: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -71,13 +73,13 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
   const complete = useMutation({
     mutationFn: ({ text, signal }: { text: string; signal: AbortSignal }) =>
       completeAdHocTask(access, taskId, text, signal),
-    onSuccess: (saved) => settle(saved, saved.nextTaskId ? "Task completed. The next one is in your work." : "Task completed"),
+    onSuccess: (saved) => settle(saved, saved.nextTaskId ? t("myWork.task.completedNext") : t("myWork.task.completed")),
     onError: (failure: unknown) => {
       if (isAuthError(failure)) onAccessError(failure);
       else if (failure instanceof ApiError && failure.status === 409) {
         void loaded.refetch();
-        setError("This task changed. It is shown as it is now.");
-      } else setError("Could not complete the task. Try again.");
+        setError("myWork.task.changed");
+      } else setError("myWork.task.completeFailed");
     },
   });
 
@@ -86,18 +88,18 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
       markAdHocTaskNotRelevant(access, taskId, justification, signal),
     onSuccess: (saved) => {
       setNotRelevantOpen(false);
-      settle(saved, "Task marked not relevant");
+      settle(saved, t("myWork.task.marked"));
     },
     onError: (failure: unknown) => {
       if (isAuthError(failure)) {
         setNotRelevantOpen(false);
         onAccessError(failure);
       } else if (failure instanceof ApiError && failure.code === "remediation_self_verification") {
-        setNotRelevantError("This task is yours, so another member with program management decides this.");
+        setNotRelevantError("myWork.task.otherManager");
       } else if (failure instanceof ApiError && failure.status === 409) {
         setNotRelevantOpen(false);
         void loaded.refetch();
-      } else setNotRelevantError("Could not mark the task not relevant. Try again.");
+      } else setNotRelevantError("myWork.task.markFailed");
     },
   });
 
@@ -108,18 +110,18 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
 
   if (loaded.isPending) {
     return (
-      <PeekPanel title="Task" isOpen onClose={onClose}>
-        <PeekSkeleton label="Loading task" />
+      <PeekPanel title={t("myWork.task.title")} isOpen onClose={onClose}>
+        <PeekSkeleton label={t("myWork.task.loading")} />
       </PeekPanel>
     );
   }
   if (loaded.isError) {
     return (
-      <PeekPanel title="Task" isOpen onClose={onClose}>
+      <PeekPanel title={t("myWork.task.title")} isOpen onClose={onClose}>
         {isNotFoundError(loaded.error) ? (
-          <PageFailure kind="denied" title="This task is no longer available." />
+          <PageFailure kind="denied" title={t("myWork.task.unavailable")} />
         ) : (
-          <PageFailure kind="load" title="Could not load the task" onRetry={() => { void loaded.refetch(); }} />
+          <PageFailure kind="load" title={t("myWork.task.loadFailed")} onRetry={() => { void loaded.refetch(); }} />
         )}
       </PeekPanel>
     );
@@ -131,7 +133,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
   const manages = reachesSection(access, "verifyRemediation");
   const completes = open && isOwner;
   const busy = complete.isPending || notRelevant.isPending;
-  const noteError = codePointLength(note.trim()) > TEXT_MAX ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "";
+  const noteError = codePointLength(note.trim()) > TEXT_MAX ? t("myWork.task.limit", { limit: formatCount(TEXT_MAX) }) : "";
 
   function submitComplete() {
     if (busy) return;
@@ -148,34 +150,34 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
   }
 
   const managerActions = open && manages ? [
-    { id: "edit", label: "Edit", onClick: () => onEdit(task) },
-    { id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant },
+    { id: "edit", label: t("myWork.task.edit"), onClick: () => onEdit(task) },
+    { id: "not-relevant", label: t("myWork.task.notRelevant"), onClick: openNotRelevant },
   ] : [];
 
   const body = (
     <OriginScope origin={originLabel}>
       <ContentStack>
         <Facts placement="peek">
-          <MetadataListItem label="Status"><LifecycleText kind="task" state={taskState(task)} /></MetadataListItem>
-          <MetadataListItem label="Owner">
-            <Person person={task.ownerEligible || !open ? task.owner : null} />
+          <MetadataListItem label={t("myWork.status")}><LifecycleText kind="task" state={taskState(task)} /></MetadataListItem>
+          <MetadataListItem label={t("myWork.owner")}>
+            <Person person={task.ownerEligible || !open ? task.owner : null} emptyLabel={t("myWork.scope.no_owner")} />
           </MetadataListItem>
           {open && (
-            <MetadataListItem label="Due">
+            <MetadataListItem label={t("myWork.date.due")}>
               <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
             </MetadataListItem>
           )}
-          <MetadataListItem label="Repeat">{repeatLabels[task.repeat]}</MetadataListItem>
+          <MetadataListItem label={t("myWork.task.repeatLabel")}>{t(`myWork.task.repeat.${task.repeat}`)}</MetadataListItem>
           {task.createdBy.id !== task.owner.id && (
-            <MetadataListItem label="Created by"><TaskActor person={task.createdBy} at={task.createdAt} /></MetadataListItem>
+            <MetadataListItem label={t("myWork.task.createdBy")}><TaskActor person={task.createdBy} at={task.createdAt} /></MetadataListItem>
           )}
           {!open && (
-            <MetadataListItem label={task.outcome === "not_relevant" ? "Closed by" : "Completed by"}>
+            <MetadataListItem label={task.outcome === "not_relevant" ? t("myWork.task.closedBy") : t("myWork.task.completedBy")}>
               <TaskActor person={task.closedBy} at={task.closedAt} />
             </MetadataListItem>
           )}
           {task.closureNote && (
-            <MetadataListItem label={task.outcome === "not_relevant" ? "Reason" : "Completion note"}>
+            <MetadataListItem label={task.outcome === "not_relevant" ? t("myWork.reason") : t("myWork.task.completionNote")}>
               <WrittenText>{task.closureNote}</WrittenText>
             </MetadataListItem>
           )}
@@ -183,8 +185,8 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
         {task.details && <WrittenText>{task.details}</WrittenText>}
         {completes && (
           <TextArea
-            label="Completion note"
-            description="What was done. It stays with the task."
+            label={t("myWork.task.completionNote")}
+            description={t("myWork.task.noteHint")}
             value={note}
             onChange={setNote}
             maxLength={TEXT_MAX}
@@ -203,7 +205,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
       <NotRelevantDialog
         taskTitle={task.title}
         busy={notRelevant.isPending}
-        error={notRelevantError}
+        error={notRelevantError ? t(notRelevantError) : ""}
         onSubmit={(justification) => notRelevant.mutate({
           justification,
           signal: withRequestTimeout(new AbortController().signal),
@@ -218,15 +220,15 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
       <>
         <FormDrawer
           title={task.title}
-          subtitle="Task"
+          subtitle={t("myWork.task.title")}
           onClose={onClose}
           onSubmit={submitComplete}
-          submitLabel="Complete"
+          submitLabel={t("myWork.task.complete")}
           isSubmitting={busy}
           isDirty={note.trim() !== ""}
-          error={error || undefined}
+          error={error ? t(error) : undefined}
           secondaryActions={managerActions.length > 0 ? (
-            <MoreMenu label="More actions for this task" alignment="end" isDisabled={busy} items={managerActions} />
+            <MoreMenu label={t("myWork.task.more")} alignment="end" isDisabled={busy} items={managerActions} />
           ) : undefined}
         >
           {body}
@@ -240,16 +242,16 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
     <>
       <PeekPanel
         title={task.title}
-        subtitle="Task"
+        subtitle={t("myWork.task.title")}
         isOpen
         wholeTimes
         onClose={onClose}
         footer={managerActions.length > 0 ? (
           <OriginScope origin={originLabel}>
             <>
-              <Button label="Edit" variant="secondary" isDisabled={busy} onClick={() => onEdit(task)} />
+              <Button label={t("myWork.task.edit")} variant="secondary" isDisabled={busy} onClick={() => onEdit(task)} />
               <MoreMenu
-                label="More actions for this task"
+                label={t("myWork.task.more")}
                 alignment="end"
                 isDisabled={busy}
                 items={managerActions.filter((action) => action.id !== "edit")}

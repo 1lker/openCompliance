@@ -1,3 +1,4 @@
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { isValidId } from "../shared/decoders";
 import { EMAIL_MAX, OIDC_SUBJECT_MAX_BYTES, TITLE_MAX } from "../shared/limits";
 import {
@@ -41,21 +42,21 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
   const contactEmail = draft.contactEmail.trim();
   const subject = draft.oidcSubject.trim();
   if (draft.memberId !== undefined && (!memberId || !isValidId(memberId))) {
-    errors.memberId = "Use up to 64 lowercase letters, digits, hyphens or underscores.";
+    errors.memberId = translate("members.validation.memberId");
   }
   if (!displayName) {
-    errors.displayName = "Enter a display name.";
+    errors.displayName = translate("members.validation.name");
   } else if (hasControl(displayName) || [...displayName].length > TITLE_MAX) {
-    errors.displayName = `Enter a name of up to ${TITLE_MAX} characters.`;
+    errors.displayName = translate("members.validation.nameLimit", { limit: formatInlineCount(TITLE_MAX) });
   }
   if (contactEmail && (!/^[^\s@]+@[^\s@]+$/.test(contactEmail) || [...contactEmail].length > EMAIL_MAX)) {
-    errors.contactEmail = "Enter an email address such as name@example.com, or leave it empty.";
+    errors.contactEmail = translate("members.validation.email");
   }
-  if (!draft.role || !(draft.role in memberRoles)) errors.role = "Choose a role.";
-  if (draft.role === "operator" && !draft.presets.length) errors.presets = "Choose at least one permission.";
+  if (!draft.role || !(draft.role in memberRoles)) errors.role = translate("members.validation.role");
+  if (draft.role === "operator" && !draft.presets.length) errors.presets = translate("members.validation.permissions");
   if (method === "oidc" && subject && (new TextEncoder().encode(subject).length > OIDC_SUBJECT_MAX_BYTES
     || !/^[\x21-\x7e]+$/.test(subject))) {
-    errors.oidcSubject = "Enter the subject your identity provider sends for this person, or leave it empty.";
+    errors.oidcSubject = translate("members.validation.subject");
   }
   if (Object.keys(errors).length) return { errors };
   return {

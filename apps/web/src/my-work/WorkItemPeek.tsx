@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -36,7 +38,8 @@ import { AdHocTaskForm } from "./AdHocTaskForm";
 import { workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./transport";
 import {
   isPeekableWorkItem,
-  kindLabels,
+  workKindLabel,
+  rowTitle,
   opensFindingAssignment,
   opensTaskInPlace,
   Why,
@@ -45,7 +48,7 @@ import {
   type QueueRow,
 } from "./WorkTable";
 
-export { isPeekableWorkItem, kindLabels, opensTaskInPlace, Why, workItemPeekKey, type OpenItem, type OpenMode, type QueueRow };
+export { isPeekableWorkItem, workKindLabel, opensTaskInPlace, Why, workItemPeekKey, type OpenItem, type OpenMode, type QueueRow };
 
 /** Updates only the `?peek=` parameter on a canonical view search string. */
 export function workPeekSearch(currentSearch: string, nextPeek: string | null): string {
@@ -81,6 +84,7 @@ function EvidenceRequestPeek({
   onClose: () => void;
   onStartAction?: (item: WorkItem) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const query = useQuery({
     queryKey: ["evidence-request-peek", ...sessionScopeKey(access), controlId, item.id],
     queryFn: ({ signal }) => readEvidenceRequest(access, controlId, item.id, withRequestTimeout(signal)),
@@ -102,17 +106,18 @@ function EvidenceRequestPeek({
     && Boolean(request && awaitsSubmission(request));
 
   const subtitle = request
-    ? (request.controlTitle === item.title
-      ? `Evidence request · Revision ${request.controlRevision}`
-      : `${request.controlTitle} · Revision ${request.controlRevision}`)
-    : kindLabels.evidence_request;
+    ? t("myWork.peek.requestRevision", {
+      title: request.controlTitle === item.title ? t("myWork.kind.evidence_request") : request.controlTitle,
+      revision: formatInlineCount(request.controlRevision),
+    })
+    : t("myWork.kind.evidence_request");
 
   const footer = Boolean(request) && (canOpen || canUpload) ? (
     <>
       {canOpen && (
         <OriginScope origin={originLabel}>
           <Button
-            label="Open full record"
+            label={t("myWork.peek.full")}
             variant="secondary"
             href={openHref}
           />
@@ -120,7 +125,7 @@ function EvidenceRequestPeek({
       )}
       {canUpload && (
         <Button
-          label="Upload evidence"
+          label={t("myWork.step.upload_evidence")}
           variant="primary"
           onClick={() => onStartAction?.(item)}
         />
@@ -142,19 +147,19 @@ function EvidenceRequestPeek({
       footer={footer}
     >
       {loading ? (
-        <PeekSkeleton label="Loading evidence request" />
+        <PeekSkeleton label={t("myWork.peek.loading")} />
       ) : loadFailed ? (
         <PageFailure
           kind="load"
-          title="Could not load the evidence request."
+          title={t("myWork.peek.failed")}
           isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
       ) : unavailable || !request ? (
         <PageFailure
           kind="denied"
-          title="This evidence request is no longer available."
-          description="It may have been closed or removed from this workspace."
+          title={t("myWork.peek.unavailable")}
+          description={t("myWork.peek.closed")}
         />
       ) : (
         <>
@@ -162,33 +167,33 @@ function EvidenceRequestPeek({
             {refreshFailed && (
               <PageFailure
                 kind="refresh"
-                title="Could not refresh the evidence request."
-                description={query.dataUpdatedAt > 0 ? undefined : "Showing the last loaded evidence request."}
+                title={t("myWork.peek.refresh")}
+                description={query.dataUpdatedAt > 0 ? undefined : t("myWork.peek.lastLoaded")}
                 loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
                 isRetrying={query.isRefetching}
                 onRetry={() => void query.refetch()}
               />
             )}
             <Facts placement="peek">
-              <MetadataListItem label={request.status === "submitted" ? "Status" : "Due"}>
+              <MetadataListItem label={request.status === "submitted" ? t("myWork.status") : t("myWork.date.due")}>
                 <EvidenceRequestStatus request={request} />
               </MetadataListItem>
               {request.period && (
-                <MetadataListItem label="Period">
+                <MetadataListItem label={t("myWork.peek.period")}>
                   <Text>
                     <DateText value={request.period.start} /> – <DateText value={request.period.end} />
                   </Text>
                 </MetadataListItem>
               )}
               {request.assignee && (
-                <MetadataListItem label="Assignee">
+                <MetadataListItem label={t("myWork.peek.assignee")}>
                   <MemberPerson person={request.assignee} operator={request.assigneeActive} />
                 </MetadataListItem>
               )}
             </Facts>
           </ContentStack>
 
-          <PeekBlock title="Prompt">
+          <PeekBlock title={t("myWork.peek.prompt")}>
             <WrittenText>{request.prompt}</WrittenText>
           </PeekBlock>
         </>
@@ -235,6 +240,7 @@ export default function WorkItemPeek({
   onAccessError,
   onMutated,
 }: WorkItemPeekProps) {
+  const { t } = useTranslation("workspace-admin");
   const inMyWork = useWorkspaceRoute().view === "my-work";
   const [editingTask, setEditingTask] = useState<AdHocTask | null>(null);
   const steppableRows = useMemo(
@@ -313,7 +319,7 @@ export default function WorkItemPeek({
             onClose={onCloseAction}
             onAssigned={() => {
               onCloseAction();
-              onMutated("Remediation assigned.", false);
+              onMutated(t("myWork.peek.assigned"), false);
             }}
             onAccessChange={onAccessError}
           />
@@ -338,13 +344,13 @@ export default function WorkItemPeek({
         {(active) => {
           if (active.kind === "unavailable") {
             return (
-              <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
+              <PeekPanel title={t("myWork.peek.itemUnavailable")} isOpen onClose={onClosePeek}>
                 <PageFailure
                   kind="denied"
-                  title={active.hasItem ? "Open this item directly from your queue." : "This item is no longer in your queue."}
+                  title={active.hasItem ? t("myWork.peek.direct") : t("myWork.peek.gone")}
                   description={active.hasItem
-                    ? "This work item opens on its full record instead of a side peek."
-                    : "Refresh the queue to see the latest open items."}
+                    ? t("myWork.peek.directHint")
+                    : t("myWork.peek.refreshHint")}
                 />
               </PeekPanel>
             );
@@ -361,8 +367,8 @@ export default function WorkItemPeek({
               : peekItem.group === "dueToday" ? "due_today" : "none";
             return (
               <PeekPanel
-                title={peekItem.title}
-                subtitle={kindLabels[peekItem.kind]}
+                title={rowTitle(peekItem)}
+                subtitle={workKindLabel(peekItem.kind)}
                 size="default"
                 isOpen
                 focusKey={focusKey}
@@ -372,26 +378,26 @@ export default function WorkItemPeek({
                 onClose={onClosePeek}
                 footer={(
                   <OriginScope origin={originLabel}>
-                    <Button label="Open full record" variant="secondary" href={openHref} />
+                    <Button label={t("myWork.peek.full")} variant="secondary" href={openHref} />
                   </OriginScope>
                 )}
               >
                 <Facts placement="peek">
-                  <MetadataListItem label={request || scheduled ? "Deadline" : "Meeting date"}>
+                  <MetadataListItem label={request || scheduled ? t("myWork.peek.deadline") : t("myWork.peek.meeting")}>
                     <DueText state={state} date={peekItem.dueOn} />
                   </MetadataListItem>
                   {request && (
-                    <MetadataListItem label="Owner">
-                      <Person person={peekItem.owner ?? null} operator={peekItem.ownerActive ?? undefined} />
+                    <MetadataListItem label={t("myWork.owner")}>
+                      <Person person={peekItem.owner ?? null} operator={peekItem.ownerActive ?? undefined} emptyLabel={t("myWork.scope.no_owner")} />
                     </MetadataListItem>
                   )}
                   {peekItem.revision !== null && (
-                    <MetadataListItem label="Revision">{peekItem.revision}</MetadataListItem>
+                    <MetadataListItem label={t("myWork.peek.revision")}>{formatInlineCount(peekItem.revision)}</MetadataListItem>
                   )}
                 </Facts>
-                <PeekBlock title="Next step">
-                  <WrittenText>{peekItem.detail || (request ? "Review the request and record the response."
-                    : scheduled ? "Schedule the next management review." : "Complete the draft review and record decisions.")}</WrittenText>
+                <PeekBlock title={t("myWork.peek.next")}>
+                  <WrittenText>{peekItem.detail || (request ? t("myWork.peek.review")
+                    : scheduled ? t("myWork.peek.schedule") : t("myWork.peek.complete"))}</WrittenText>
                 </PeekBlock>
               </PeekPanel>
             );
@@ -515,11 +521,11 @@ export default function WorkItemPeek({
           }
 
           return (
-            <PeekPanel title="Item unavailable" isOpen onClose={onClosePeek}>
+            <PeekPanel title={t("myWork.peek.itemUnavailable")} isOpen onClose={onClosePeek}>
               <PageFailure
                 kind="denied"
-                title="Open this item directly from your queue."
-                description="This work item opens on its full record instead of a side peek."
+                title={t("myWork.peek.direct")}
+                description={t("myWork.peek.directHint")}
               />
             </PeekPanel>
           );

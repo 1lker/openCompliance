@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/workspaceAdmin";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -10,10 +13,8 @@ import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { focusFirstInvalid } from "./formFocus";
 import { useUpdateRetentionRuleMutation } from "./queries";
-import { isRetentionScopeFailure, retentionErrorMessage, RetentionScopeError } from "./transport";
+import { isRetentionScopeFailure, retentionErrorKey, RetentionScopeError } from "./transport";
 import {
-  EVIDENCE_CLASS_DESCRIPTIONS,
-  EVIDENCE_CLASS_LABELS,
   formatRetentionDays,
   MAX_RETENTION_DAYS,
   MIN_RETENTION_DAYS,
@@ -25,14 +26,14 @@ const WHOLE_NUMBER_RE = /^[0-9]+$/;
 
 function validateDays(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) return "Enter a retention period in days, or keep indefinitely.";
-  if (!WHOLE_NUMBER_RE.test(trimmed)) return "Enter a whole number of days.";
+  if (!trimmed) return translate("retention.configure.daysRequired");
+  if (!WHOLE_NUMBER_RE.test(trimmed)) return translate("retention.configure.wholeDays");
   const parsed = Number.parseInt(trimmed, 10);
   if (!Number.isSafeInteger(parsed) || parsed < MIN_RETENTION_DAYS) {
-    return "Enter a positive whole number of days.";
+    return translate("retention.configure.positiveDays");
   }
   if (parsed > MAX_RETENTION_DAYS) {
-    return `Enter at most ${MAX_RETENTION_DAYS.toLocaleString()} days.`;
+    return translate("retention.configure.limit", { limit: formatNumber(MAX_RETENTION_DAYS) });
   }
   return null;
 }
@@ -50,6 +51,7 @@ export function ConfigureRetentionDrawer({
   onClose: () => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const toast = useActionToast();
   const mutation = useUpdateRetentionRuleMutation(access);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -71,7 +73,7 @@ export function ConfigureRetentionDrawer({
     setError("");
   }, [open, rule]);
 
-  const classLabel = rule ? EVIDENCE_CLASS_LABELS[rule.evidenceClass] : "Evidence class";
+  const classLabel = rule ? t(`retention.classes.${rule.evidenceClass}`) : t("retention.evidenceClass");
   const initialKeep = rule ? rule.retentionDays === null : true;
   const initialDays = rule && rule.retentionDays !== null ? String(rule.retentionDays) : "";
   const isDirty = Boolean(
@@ -84,7 +86,7 @@ export function ConfigureRetentionDrawer({
 
   const daysError = keepIndefinitely ? null : validateDays(daysText);
   const reasonError = codePointLength(reason.trim()) > RETENTION_REASON_MAX
-    ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
+    ? t("retention.error.limit", { limit: formatNumber(RETENTION_REASON_MAX) })
     : null;
 
   function handleSubmit() {
@@ -106,8 +108,10 @@ export function ConfigureRetentionDrawer({
         onSuccess: (response) => {
           toast.done(
             response.rule.retentionDays === null
-              ? `${classLabel} retention rule cleared.`
-              : `${classLabel} retention set to ${formatRetentionDays(response.rule.retentionDays)}.`,
+              ? t("retention.configure.cleared", { name: classLabel })
+              : t("retention.configure.saved", {
+                name: classLabel, duration: formatRetentionDays(response.rule.retentionDays),
+              }),
           );
           onClose();
         },
@@ -119,7 +123,7 @@ export function ConfigureRetentionDrawer({
               onAccessChange?.(failure);
             }
           }
-          setError(retentionErrorMessage(failure, "Retention rule could not be saved. Try again."));
+          setError(retentionErrorKey(failure, "retention.configure.failed"));
         },
       },
     );
@@ -127,27 +131,26 @@ export function ConfigureRetentionDrawer({
 
   return (
     <FormDrawer
-      title={`Configure ${classLabel.toLowerCase()}`}
-      subtitle={rule ? EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass] : undefined}
+      title={t("retention.configure.title", { name: classLabel.toLowerCase() })}
+      subtitle={rule ? t(`retention.classesHint.${rule.evidenceClass}`) : undefined}
       size="default"
       isOpen={open && rule !== null}
       onClose={onClose}
       onSubmit={handleSubmit}
-      submitLabel="Save retention rule"
+      submitLabel={t("retention.configure.save")}
       isSubmitting={mutation.isPending}
       isSubmitDisabled={!isDirty}
       isDirty={isDirty}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
       <Text color="secondary">
-        Updates scheduled deletion dates for existing and future records in this class. Held records are skipped until
-        released.
+        {t("retention.configure.hint")}
       </Text>
 
       <RadioList
-        label="Retention schedule"
+        label={t("retention.configure.schedule")}
         value={keepIndefinitely ? "indefinite" : "days"}
         onChange={(value) => {
           setKeepIndefinitely(value !== "days");
@@ -155,14 +158,14 @@ export function ConfigureRetentionDrawer({
         }}
         isDisabled={mutation.isPending}
       >
-        <RadioListItem value="indefinite" label="Keep indefinitely" />
-        <RadioListItem value="days" label="Delete after a set number of days" />
+        <RadioListItem value="indefinite" label={t("retention.configure.keep")} />
+        <RadioListItem value="days" label={t("retention.configure.delete")} />
       </RadioList>
 
       {!keepIndefinitely && (
         <TextInput
-          label="Retention period (days)"
-          description="Positive whole number of days."
+          label={t("retention.configure.period")}
+          description={t("retention.configure.periodHint")}
           inputMode="numeric"
           value={daysText}
           onChange={(value) => {
@@ -176,9 +179,9 @@ export function ConfigureRetentionDrawer({
       )}
 
       <TextArea
-        label="Reason"
+        label={t("retention.reason")}
         isOptional
-        description="Recorded in Activity log alongside this retention schedule change."
+        description={t("retention.configure.reasonHint")}
         value={reason}
         onChange={(value) => {
           setReason(value);

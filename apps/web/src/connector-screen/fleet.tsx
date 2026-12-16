@@ -1,3 +1,5 @@
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { Trans, useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import type { components } from "../generated/schema";
 import { DateText } from "../ui/DateText";
@@ -14,7 +16,7 @@ const RULE_ID = "fleet.disk-encryption-enabled";
 const TOKEN_FILE = "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE";
 
 function hostName(host: Host): string {
-  return host.name?.trim() || host.serialNumber?.trim() || `Host ${host.hostId}`;
+  return host.name?.trim() || host.serialNumber?.trim() || translate("connections.hostId", { id: host.hostId });
 }
 
 const ORDER: Record<Host["standing"], number> = {
@@ -22,21 +24,22 @@ const ORDER: Record<Host["standing"], number> = {
 };
 
 function HostsTable({ hosts }: { hosts: readonly Host[] }) {
+  const { t } = useTranslation("workspace-admin");
   const system = (host: Host) => [host.platform, host.osVersion].filter(Boolean).join(" · ") || null;
-  const seen = (host: Host) => (host.lastSeen ? <DateText value={host.lastSeen} withTime /> : <Quiet>Never</Quiet>);
+  const seen = (host: Host) => (host.lastSeen ? <DateText value={host.lastSeen} withTime /> : <Quiet>{t("connections.never")}</Quiet>);
   const standing = (host: Host) => <LifecycleText kind="fleet_disk_encryption" state={host.standing} />;
   const columns: TableColumn<Host>[] = [
     {
-      key: "hostId", header: "Computer", width: proportional(1.5, { minWidth: 0 }),
+      key: "hostId", header: t("connections.computer"), width: proportional(1.5, { minWidth: 0 }),
       renderCell: (host) => <NamedCell name={hostName(host)} id={host.name ? host.serialNumber : null} />,
     },
-    { key: "teamName", header: "Team", width: proportional(0.9, { minWidth: 0 }), renderCell: (host) => host.teamName ?? <Quiet>No team</Quiet> },
-    { key: "osVersion", header: "System", width: proportional(1.1, { minWidth: 0 }), renderCell: (host) => system(host) ?? <Quiet>Not reported</Quiet> },
-    { key: "lastSeen", header: "Last seen", width: proportional(1.1, { minWidth: 0 }), renderCell: seen },
-    { key: "standing", header: "Disk encryption", width: proportional(1.2, { minWidth: 0 }), renderCell: standing },
+    { key: "teamName", header: t("connections.team"), width: proportional(0.9, { minWidth: 0 }), renderCell: (host) => host.teamName ?? <Quiet>{t("connections.noTeam")}</Quiet> },
+    { key: "osVersion", header: t("connections.system"), width: proportional(1.1, { minWidth: 0 }), renderCell: (host) => system(host) ?? <Quiet>{t("connections.notReported")}</Quiet> },
+    { key: "lastSeen", header: t("connections.lastSeen"), width: proportional(1.1, { minWidth: 0 }), renderCell: seen },
+    { key: "standing", header: t("connections.encryption"), width: proportional(1.2, { minWidth: 0 }), renderCell: standing },
   ];
   const narrowColumns: TableColumn<Host>[] = [{
-    key: "hostId", header: "Computer", width: proportional(1),
+    key: "hostId", header: t("connections.computer"), width: proportional(1),
     renderCell: (host) => (
       <TightStack>
         <Text weight="semibold">{hostName(host)}</Text>
@@ -45,7 +48,7 @@ function HostsTable({ hosts }: { hosts: readonly Host[] }) {
             host.name && host.serialNumber ? <MachineText type="supporting" color="secondary">{host.serialNumber}</MachineText> : null,
             host.teamName,
             system(host),
-            host.lastSeen ? <>Seen <DateText value={host.lastSeen} withTime /></> : "Never seen",
+            host.lastSeen ? <Trans ns="workspace-admin" i18nKey="connections.seenDate" components={{ date: <DateText value={host.lastSeen} withTime /> }} /> : t("connections.neverSeen"),
           ]}
         />
         {standing(host)}
@@ -53,11 +56,12 @@ function HostsTable({ hosts }: { hosts: readonly Host[] }) {
     ),
   }];
   return (
-    <RegisterTable kind="log" aria-label="Fleet computers" data={hosts} idKey="hostId" columns={columns} narrowColumns={narrowColumns} />
+    <RegisterTable kind="log" aria-label={t("connections.fleetComputers")} data={hosts} idKey="hostId" columns={columns} narrowColumns={narrowColumns} />
   );
 }
 
 function Details({ connection, run }: { connection: Connection; run: NonNullable<Connection["latestRun"]> | null }) {
+  const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
   const hosts = (assessment?.hosts ?? [])
     .filter((host) => host.standing !== "out_of_scope" && host.standing !== "superseded")
@@ -66,28 +70,28 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
   return (
     <RunRegion
       provider="fleet"
-      title="Computers"
+      title={t("connections.computers")}
       ruleId={RULE_ID}
       hasRun={assessment !== null}
       disconnected={connection.disconnected}
       parameters={[
-        { label: "Last seen window", value: daysText(connection.parameters.maxDaysSinceLastSeen) },
-        { label: "Excluded platforms", value: listText(connection.parameters.excludedPlatforms) },
+        { label: t("connections.window"), value: daysText(connection.parameters.maxDaysSinceLastSeen) },
+        { label: t("connections.excluded"), value: listText(connection.parameters.excludedPlatforms) },
       ]}
     >
       {assessment && (unread ? (
-        <Quiet>{assessment.reason.trim() || "Computers could not be read in the latest run."}</Quiet>
+        <Quiet>{assessment.reason.trim() || t("connections.computersFailed")}</Quiet>
       ) : (
         <>
           <RunFigures
-            label="Disk encryption in the latest run"
+            label={t("connections.encryptionLatest")}
             figures={[
-              { label: "Encrypted", value: assessment.encrypted, of: assessment.inScope, unit: "computers", bar: true, always: true },
-              { label: "Not encrypted", value: assessment.notEncrypted },
-              { label: "Undecided", value: assessment.undecided },
+              { label: t("connections.encrypted"), value: assessment.encrypted, of: assessment.inScope, unit: t("connections.computerUnit"), bar: true, always: true },
+              { label: t("connections.notEncrypted"), value: assessment.notEncrypted },
+              { label: t("connections.undecided"), value: assessment.undecided },
             ]}
           />
-          {hosts.length > 0 ? <HostsTable hosts={hosts} /> : <Quiet>No computers in scope in the latest run.</Quiet>}
+          {hosts.length > 0 ? <HostsTable hosts={hosts} /> : <Quiet>{t("connections.noComputers")}</Quiet>}
         </>
       ))}
     </RunRegion>
@@ -98,24 +102,20 @@ export const fleetScreen: ConnectorScreenDefinition<Connection> = {
   provider: "fleet",
   view: "fleet",
   path: "/api/connectors/fleet",
-  tests: [{ ruleId: RULE_ID, title: "Disk encryption enabled on computers in Fleet" }],
+  tests: [{ ruleId: RULE_ID, get title() { return translate("connections.fleetRule"); } }],
   targetId: (connection) => connection.apiHost,
   accountFacts: (connection) => [
-    { label: "Server", value: connection.apiHost ? <MachineText>{connection.apiHost}</MachineText> : "Not available" },
-    { label: "Team", value: connection.teamId === null ? "Every team" : `Team ${connection.teamId}` },
+    { label: translate("connections.server"), value: connection.apiHost ? <MachineText>{connection.apiHost}</MachineText> : translate("connections.unavailable") },
+    { label: translate("connections.team"), value: connection.teamId === null ? translate("connections.everyTeam") : translate("connections.teamId", { id: connection.teamId }) },
   ],
   access: {
     grants: (connection) => connection.permissions,
-    noun: ["permission", "permissions"],
-    setupDescription:
-      "Create a dedicated API-only user with the Observer role, globally or on the one team this connection reads. Its token only reads hosts; never grant a role that can write or read disk encryption keys.",
-    connectedDescription:
-      "What the API-only user's token must be allowed to read, and whether the latest run was allowed under each one.",
-    refusedAdvice:
-      "The disk encryption test records insufficient evidence until the API-only user holds the Observer role on the hosts this connection reads.",
+    noun: "permission",
+    get setupDescription() { return translate("connections.fleetSetup"); },
+    get connectedDescription() { return translate("connections.fleetAccess"); },
+    get refusedAdvice() { return translate("connections.fleetRefused"); },
   },
-  consequence:
-    "Disk encryption checks and the shared Fleet device roster cannot run until an administrator connects a Fleet server with a read-only API token.",
+  get consequence() { return translate("connections.fleetRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;
@@ -126,31 +126,31 @@ export const fleetScreen: ConnectorScreenDefinition<Connection> = {
       missingParameters: assessment.missingParameters,
       checkId: run.checkId,
       summary: assessment.coverage !== "unknown" && assessment.inScope > 0
-        ? `${assessment.encrypted} of ${assessment.inScope} encrypted`
+        ? translate("connections.encryptedSummary", { number: formatInlineCount(assessment.encrypted), total: formatInlineCount(assessment.inScope) })
         : null,
     };
   },
   failures: {
     secret_unreadable: {
-      title: "The API token file could not be read",
-      description: "Nothing was read. Check that the token file on the server is a readable regular file holding the API-only user's token, then run again.",
+      get title() { return translate("connections.tokenUnreadable"); },
+      get description() { return translate("connections.tokenHint"); },
     },
     token_refused: {
-      title: "Fleet refused the API token",
-      description: "Nothing was read. The API-only user may have been removed or its token reset: create a new token, update the token file, then run again.",
+      get title() { return translate("connections.fleetDenied"); },
+      get description() { return translate("connections.fleetDeniedHint"); },
     },
     unavailable: {
-      title: "Fleet could not be reached",
-      description: "Nothing was read. Confirm the Fleet server address is reachable from this server, then run again.",
+      get title() { return translate("connections.fleetOffline"); },
+      get description() { return translate("connections.fleetOfflineHint"); },
     },
   },
   secretSetting: TOKEN_FILE,
   parameterNames: {
-    maxDaysSinceLastSeen: "Last seen window",
-    max_days_since_last_seen: "Last seen window",
-    excludedPlatforms: "Excluded platforms",
-    excluded_platforms: "Excluded platforms",
+    get maxDaysSinceLastSeen() { return translate("connections.window"); },
+    get max_days_since_last_seen() { return translate("connections.window"); },
+    get excludedPlatforms() { return translate("connections.excluded"); },
+    get excluded_platforms() { return translate("connections.excluded"); },
   },
-  unsetParameterAdvice: "Computers stay undecided and the test records insufficient evidence until it is set.",
+  get unsetParameterAdvice() { return translate("connections.fleetUnset"); },
   Details,
 };

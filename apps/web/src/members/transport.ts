@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import type { WorkspaceAccess } from "../api";
 import { decodeMemberPage, type MemberPage } from "../assignment-members/transport";
 import { requestControlPayload } from "../controls/transport";
@@ -41,33 +42,34 @@ export type RoleChange = { role: MemberRole; presets: readonly MemberPreset[] };
 export type NewMember = Pick<AddMemberBody, "newMemberId" | "displayName" | "contactEmail" | "role" | "presets" | "oidcSubject">;
 
 export const memberRoles: Record<MemberRole, string> = {
-  operator: "Operator",
-  reviewer: "Reviewer",
-  tester: "Tester",
-  participant: "Participant",
+  get operator() { return translate("members.roles.operator"); },
+  get reviewer() { return translate("members.roles.reviewer"); },
+  get tester() { return translate("members.roles.tester"); },
+  get participant() { return translate("members.roles.participant"); },
 };
 
 /** The presets of the permission matrix an operator can hold, in the order the API lists them. */
 export const memberPresets: Record<MemberPreset, { label: string; description: string }> = {
-  administrator: { label: "Administrator", description: "Members, connectors, legal holds and workspace settings." },
-  compliance_manager: {
-    label: "Compliance manager",
-    description: "Frameworks, controls, risks, policies, vendors, audits and approvals.",
-  },
-  control_owner: { label: "Control owner", description: "Works on the controls they own and reads the others." },
-  contributor: { label: "Contributor", description: "Only the evidence requests and tasks assigned to them." },
-  approver: {
-    label: "Approver",
-    description: "Approves policies, vendors, check exceptions and risk acceptances.",
-  },
+  get administrator() { return preset("administrator"); },
+  get compliance_manager() { return preset("compliance_manager"); },
+  get control_owner() { return preset("control_owner"); },
+  get contributor() { return preset("contributor"); },
+  get approver() { return preset("approver"); },
 };
+
+function preset(value: MemberPreset) {
+  return {
+    label: translate(`members.presets.${value}.label`),
+    description: translate(`members.presets.${value}.description`),
+  };
+}
 
 /** Least-privilege permission checked by default when adding an operator on the web (no admin permissions). */
 export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["contributor"];
 
 export function presetLabels(presets: readonly MemberPreset[] | undefined, customRoleName?: string): string {
   const labels = (presets ?? []).map((preset) => memberPresets[preset].label);
-  if (customRoleName) labels.push(`Custom role · ${customRoleName}`);
+  if (customRoleName) labels.push(translate("members.customRole", { name: customRoleName }));
   return labels.join(", ");
 }
 

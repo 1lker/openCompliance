@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
@@ -5,20 +7,14 @@ import { ContentStack, InlineFacts, ListRow, Rows } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { canConfigureEvidenceClass } from "./classScope";
 import {
-  EVIDENCE_CLASS_DESCRIPTIONS,
-  EVIDENCE_CLASS_LABELS,
   formatRetentionDays,
-  KEPT_INDEFINITELY,
   type RetentionOverviewResponse,
   type RetentionRuleSummary,
 } from "./types";
 
-function recordCountText(count: number): string {
-  return `${count.toLocaleString()} ${count === 1 ? "record" : "records"}`;
-}
-
 function UpdatedBy({ person, access }: { person: NonNullable<RetentionRuleSummary["updatedBy"]>; access: WorkspaceAccess }) {
-  return <Person person={person} markers={person.id === access.memberId ? "You" : undefined} size="supporting" inline />;
+  const { t } = useTranslation("workspace-admin");
+  return <Person person={person} markers={person.id === access.memberId ? t("retention.you") : undefined} size="supporting" inline />;
 }
 
 export function RetentionRulesTab({
@@ -32,6 +28,7 @@ export function RetentionRulesTab({
   isFetching: boolean;
   onConfigure: (rule: RetentionRuleSummary) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const lastRun = overview.lastRun;
 
   return (
@@ -39,33 +36,35 @@ export function RetentionRulesTab({
       <InlineFacts
         items={lastRun
           ? [
-            <>Last retention run: <DateText value={lastRun.completedAt} withTime /></>,
-            `${lastRun.deletedCount.toLocaleString()} deleted`,
-            `${lastRun.heldCount.toLocaleString()} held`,
+            <Trans ns="workspace-admin" i18nKey="retention.rules.lastRun" components={{ date: <DateText value={lastRun.completedAt} withTime /> }} />,
+            t("retention.rules.deleted", { value: formatNumber(lastRun.deletedCount) }),
+            t("retention.rules.held", { value: formatNumber(lastRun.heldCount) }),
           ]
-          : ["Last retention run: Never"]}
+          : [t("retention.rules.never")]}
       />
-      <Rows aria-label="Retention rules by evidence class">
+      <Rows aria-label={t("retention.rules.classes")}>
         {overview.rules.map((rule) => {
-          const label = EVIDENCE_CLASS_LABELS[rule.evidenceClass];
+          const label = t(`retention.classes.${rule.evidenceClass}`);
           const canConfigure = canConfigureEvidenceClass(access, overview.canConfigureRetention, rule.evidenceClass);
           return (
             <ListRow
               key={rule.evidenceClass}
               title={label}
-              status={<Text>{rule.retentionDays === null ? KEPT_INDEFINITELY : formatRetentionDays(rule.retentionDays)}</Text>}
+              status={<Text>{rule.retentionDays === null ? t("retention.kept") : formatRetentionDays(rule.retentionDays)}</Text>}
               body={(
                 <>
-                  <Text color="secondary">{EVIDENCE_CLASS_DESCRIPTIONS[rule.evidenceClass]}</Text>
+                  <Text color="secondary">{t(`retention.classesHint.${rule.evidenceClass}`)}</Text>
                   <InlineFacts
                     items={[
-                      recordCountText(rule.recordCount),
-                      rule.nextDueAt ? <>Next due <DateText value={rule.nextDueAt} /></> : false,
+                      t("retention.rules.records", { count: rule.recordCount, value: formatNumber(rule.recordCount) }),
+                      rule.nextDueAt ? <Trans ns="workspace-admin" i18nKey="retention.rules.due" components={{ date: <DateText value={rule.nextDueAt} /> }} /> : false,
                       rule.updatedAt ? (
-                        <>
-                          Updated <DateText value={rule.updatedAt} withTime />
-                          {rule.updatedBy && <> by <UpdatedBy person={rule.updatedBy} access={access} /></>}
-                        </>
+                        <Trans ns="workspace-admin" i18nKey={rule.updatedBy ? "retention.rules.updatedBy" : "retention.rules.updated"}
+                          components={{
+                            date: <DateText value={rule.updatedAt} withTime />,
+                            person: rule.updatedBy ? <UpdatedBy person={rule.updatedBy} access={access} /> : <></>,
+                          }}
+                        />
                       ) : rule.updatedBy ? (
                         <UpdatedBy key="updatedBy" person={rule.updatedBy} access={access} />
                       ) : false,
@@ -74,7 +73,7 @@ export function RetentionRulesTab({
                 </>
               )}
               onActivate={canConfigure ? () => onConfigure(rule) : undefined}
-              activateLabel={canConfigure ? `Configure ${label}` : undefined}
+              activateLabel={canConfigure ? t("retention.configure.title", { name: label }) : undefined}
             />
           );
         })}

@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { formatCount } from "../ui/format";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { isControlDate } from "../controls/transport";
@@ -10,14 +13,10 @@ import { workItemKey, type WorkItem } from "./transport";
 
 type DateValue = ComponentProps<typeof DateField>["value"];
 
-function itemCount(count: number): string {
-  return `${count} ${count === 1 ? "item" : "items"}`;
-}
-
 function dueDateSkipReason(item: WorkItem): string {
   return item.kind === "control_review"
-    ? "Due date is set by a review schedule"
-    : "Due date cannot be moved in bulk";
+    ? translate("myWork.bulk.scheduled")
+    : translate("myWork.bulk.dateFixed");
 }
 
 /**
@@ -43,6 +42,7 @@ export default function BulkDueDateDialog({
   onCancel: () => void;
   onConfirm: (input: { dueOn: string; reason: string }) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const totalSelectedCount = items.length + skippedItems.length;
   const [dueOn, setDueOn] = useState<DateValue>();
   const [reason, setReason] = useState("");
@@ -56,19 +56,19 @@ export default function BulkDueDateDialog({
       : null;
   const trimmed = trimProgramText(reason);
   const dueError = !isControlDate(dueOn)
-    ? "Enter a valid UTC due date."
+    ? t("myWork.date.invalid")
     : serverToday !== null && dueOn < serverToday
-      ? "Choose today or a later UTC date."
+      ? t("myWork.date.tooEarly")
       : "";
   const reasonError = !trimmed || trimmed.includes("\0")
-    ? "Enter the reason for the new due date."
+    ? t("myWork.bulk.dateReason")
     : codePointLength(trimmed) > TEXT_MAX
-      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      ? t("myWork.bulk.limit", { limit: formatCount(TEXT_MAX) })
       : "";
 
   const tooMany = items.length > REGISTER_PAGE_SIZE;
   const disabledReason = tooMany
-    ? `Select up to ${REGISTER_PAGE_SIZE} items at a time.`
+    ? t("myWork.bulk.maxItems", { limit: formatInlineCount(REGISTER_PAGE_SIZE) })
     : undefined;
 
   useEffect(() => {
@@ -87,10 +87,10 @@ export default function BulkDueDateDialog({
   }
 
   const subtitle = items.length < totalSelectedCount
-    ? `${items.length} of ${totalSelectedCount} selected items allow moving due dates`
+    ? t("myWork.bulk.eligibleDate", { eligible: formatInlineCount(items.length), total: formatInlineCount(totalSelectedCount) })
     : items.length === 1
       ? items[0]!.title
-      : `${itemCount(items.length)} selected`;
+      : t("myWork.bulk.selected", { count: items.length, value: formatInlineCount(items.length) });
 
   const skippedEntries: BulkSkippedEntry[] = skippedItems.map((item) => ({
     key: workItemKey(item),
@@ -101,11 +101,11 @@ export default function BulkDueDateDialog({
   return (
     <FormDialog
       isOpen
-      title="Move due date"
+      title={t("myWork.bulk.moveDueDate")}
       subtitle={subtitle}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel={items.length > 1 ? `Move ${items.length} due dates` : "Move due date"}
+      submitLabel={t("myWork.bulk.move", { count: items.length, value: formatInlineCount(items.length) })}
       isSubmitting={busy}
       isSubmitDisabled={items.length === 0 || tooMany}
       disabledReason={disabledReason}
@@ -115,15 +115,15 @@ export default function BulkDueDateDialog({
     >
       <BulkSkippedList items={skippedEntries} />
       <DateField
-        label="New due date (UTC)"
-        description="Today or later."
+        label={t("myWork.bulk.newDate")}
+        description={t("myWork.bulk.dateHint")}
         value={dueOn}
         onChange={setDueOn}
         isDisabled={busy}
         status={submitted && dueError ? { type: "error", message: dueError } : undefined}
       />
       <TextArea
-        label="Reason"
+        label={t("myWork.reason")}
         value={reason}
         onChange={setReason}
         isDisabled={busy}

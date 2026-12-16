@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { formatCount } from "../ui/format";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -12,19 +15,10 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { BulkSkippedList, type BulkSkippedEntry } from "./BulkSkippedList";
 import { workItemKey, type WorkItem } from "./transport";
 
-const ROLE_LABELS: Record<AssignableRole, string> = {
-  operator: "An operator",
-  participant: "A participant",
-};
-
-function itemCount(count: number): string {
-  return `${count} ${count === 1 ? "item" : "items"}`;
-}
-
 function assignSkipReason(item: WorkItem): string {
   return item.kind === "remediation_task" && item.primaryAction === "verify_fix"
-    ? "Waiting for fix verification"
-    : "Owner cannot be changed in bulk";
+    ? translate("myWork.bulk.verifyFix")
+    : translate("myWork.bulk.ownerFixed");
 }
 
 /**
@@ -53,6 +47,7 @@ export default function BulkAssignOwnerDialog({
   onConfirm: (input: { ownerMemberId: string; reason?: string }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const totalSelectedCount = items.length + skippedItems.length;
   const allEvidenceRequests = items.length > 0 && items.every((item) => item.kind === "evidence_request");
   const hasEvidenceRequest = items.some((item) => item.kind === "evidence_request");
@@ -75,25 +70,21 @@ export default function BulkAssignOwnerDialog({
   const allAlreadyOwnedByChosen =
     items.length > 0 && items.every((item) => item.ownerActive === true && item.owner?.id === ownerMemberId);
   const ownerError = !isValidMemberId(ownerMemberId) || !returned.has(ownerMemberId)
-    ? `Select an active ${pickerRole}.`
+    ? t(`myWork.bulk.select.${pickerRole}`)
     : allAlreadyOwnedByChosen
-      ? items.length > 1
-        ? "Select someone other than the member who already owns them all."
-        : "Select someone other than the current owner."
+      ? t("myWork.bulk.differentOwner", { count: items.length })
       : "";
   const reasonError = hasEvidenceRequest
     ? !trimmedReason || trimmedReason.includes("\0")
-      ? items.length > 1
-        ? "Enter the reason for reassigning these items."
-        : "Enter the reason for reassigning this item."
+      ? t("myWork.bulk.reassignReason", { count: items.length })
       : codePointLength(trimmedReason) > TEXT_MAX
-        ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+        ? t("myWork.bulk.limit", { limit: formatCount(TEXT_MAX) })
         : ""
     : "";
 
   const tooMany = items.length > REGISTER_PAGE_SIZE;
   const disabledReason = tooMany
-    ? `Select up to ${REGISTER_PAGE_SIZE} items at a time.`
+    ? t("myWork.bulk.maxItems", { limit: formatInlineCount(REGISTER_PAGE_SIZE) })
     : undefined;
 
   useEffect(() => {
@@ -115,10 +106,10 @@ export default function BulkAssignOwnerDialog({
   }
 
   const subtitle = items.length < totalSelectedCount
-    ? `${items.length} of ${totalSelectedCount} selected items allow assigning an owner`
+    ? t("myWork.bulk.eligibleOwner", { eligible: formatInlineCount(items.length), total: formatInlineCount(totalSelectedCount) })
     : items.length === 1
       ? items[0]!.title
-      : `${itemCount(items.length)} selected`;
+      : t("myWork.bulk.selected", { count: items.length, value: formatInlineCount(items.length) });
 
   const alreadyOwnedByChosen =
     ownerMemberId && !allAlreadyOwnedByChosen
@@ -134,18 +125,18 @@ export default function BulkAssignOwnerDialog({
     ...alreadyOwnedByChosen.map((item) => ({
       key: `unchanged:${workItemKey(item)}`,
       title: item.title,
-      reason: "Already assigned to this owner",
+      reason: t("myWork.bulk.alreadyAssigned"),
     })),
   ];
 
   return (
     <FormDialog
       isOpen
-      title="Assign owner"
+      title={t("myWork.bulk.assignOwner")}
       subtitle={subtitle}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel={`Assign ${itemCount(assignCount)}`}
+      submitLabel={t("myWork.bulk.assign", { count: assignCount, value: formatInlineCount(assignCount) })}
       isSubmitting={busy}
       isSubmitDisabled={items.length === 0 || tooMany}
       disabledReason={disabledReason}
@@ -156,7 +147,7 @@ export default function BulkAssignOwnerDialog({
       <BulkSkippedList items={skippedEntries} />
       {allEvidenceRequests && (
         <RadioList
-          label="Assign to"
+          label={t("myWork.bulk.assignTo")}
           value={role}
           isDisabled={busy}
           orientation="horizontal"
@@ -167,7 +158,7 @@ export default function BulkAssignOwnerDialog({
           }}
         >
           {ASSIGNABLE_ROLES.map((option) => (
-            <RadioListItem key={option} value={option} label={ROLE_LABELS[option]} />
+            <RadioListItem key={option} value={option} label={t(`myWork.bulk.role.${option}`)} />
           ))}
         </RadioList>
       )}
@@ -175,14 +166,14 @@ export default function BulkAssignOwnerDialog({
         key={pickerRole}
         access={access}
         role={pickerRole}
-        label="New owner"
+        label={t("myWork.bulk.newOwner")}
         value={ownerMemberId}
         onChange={setOwnerMemberId}
         onReturnedIdsChange={setReturned}
         disabledMemberReason={sharedActiveOwnerId
           ? (memberId) => (
             memberId === sharedActiveOwnerId
-              ? (items.length > 1 ? "Already owns all selected items" : "Current owner")
+              ? t("myWork.bulk.currentOwner", { count: items.length })
               : undefined
           )
           : undefined}
@@ -193,7 +184,7 @@ export default function BulkAssignOwnerDialog({
       />
       {hasEvidenceRequest && (
         <TextArea
-          label="Reason"
+          label={t("myWork.reason")}
           value={reason}
           onChange={setReason}
           isDisabled={busy}

@@ -1,3 +1,6 @@
+import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { grantLabel, grantPurpose } from "./grants";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -102,9 +105,8 @@ function buildTestRows<C extends BaseConnection>(
   const run = connection.latestRun as NonNullable<C["latestRun"]> | null;
   const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
-  const toRow = (ruleId: string, fallbackTitle: string): TestRow => {
+  const toRow = (ruleId: string, title: string): TestRow => {
     const entry = byId.get(ruleId);
-    const title = entry?.title ?? fallbackTitle;
     const scope = latestScope(entry, definition.targetId(connection));
     const fromRun = run && !run.failure ? definition.runResult(run, ruleId) : null;
 
@@ -168,9 +170,10 @@ function buildTestRows<C extends BaseConnection>(
 }
 
 function TestsTable({ label, rows, running }: { label: string; rows: readonly TestRow[]; running: boolean }) {
+  const { t } = useTranslation("workspace-admin");
   const resultCell = (row: TestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("connections.unavailable")}</Text>;
     return (
       <TightStack>
         <CheckResultBadge result={row.result} />
@@ -196,18 +199,18 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
 
   const checkedCell = (row: TestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{t("connections.unavailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("connections.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("connections.notRun")}</Text>;
   };
 
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("connections.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -217,7 +220,7 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("connections.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -227,7 +230,7 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("connections.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -236,14 +239,14 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("connections.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("connections.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={`${label} tests`}
+      aria-label={t("connections.testList", { label })}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -255,17 +258,18 @@ function TestsTable({ label, rows, running }: { label: string; rows: readonly Te
 function AccessRegion({ label, grants, noun, description }: {
   label: string;
   grants: readonly AccessGrant[];
-  noun: readonly [string, string];
+  noun: ConnectorScreenDefinition<BaseConnection>["access"]["noun"];
   description: string;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const narrow = useIsNarrow();
   return (
     <Region
-      title="Access"
-      meta={`${grants.length} ${grants.length === 1 ? noun[0] : noun[1]}`}
+      title={t("connections.access")}
+      meta={t(`connections.accessCount.${noun}`, { count: grants.length, number: formatInlineCount(grants.length) })}
       description={description}
     >
-      <Rows aria-label={`${label} ${noun[1]}`}>
+      <Rows aria-label={t(`connections.accessList.${noun}`, { label })}>
         {grants.map((item) => {
           const status = (
             <LifecycleText
@@ -276,10 +280,10 @@ function AccessRegion({ label, grants, noun, description }: {
           return (
             <ListItem
               key={item.permission}
-              label={<MachineText>{item.permission}</MachineText>}
+              label={<MachineText>{grantLabel(item.permission)}</MachineText>}
               description={(
                 <TightStack>
-                  <Text color="secondary">{item.purpose}</Text>
+                  <Text color="secondary">{grantPurpose(item)}</Text>
                   {narrow && status}
                 </TightStack>
               )}
@@ -302,6 +306,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   access: WorkspaceAccess;
   definition: ConnectorScreenDefinition<C>;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const { provider, view, path } = definition;
   const label = providerDisplay[provider].label;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
@@ -374,27 +379,27 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("connections.started")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
-          if (error.code?.endsWith("run_in_progress")) toast.failed("A run is already in progress");
-          else if (error.code === "connector_disconnected") toast.failed(`${label} is disconnected`);
+          if (error.code?.endsWith("run_in_progress")) toast.failed(t("connections.running"));
+          else if (error.code === "connector_disconnected") toast.failed(t("connections.disconnected", { label }));
           else if (error.code === "collection_paused") {
-            toast.failed("Collection is paused until an administrator confirms this restored installation.");
-          } else toast.failed(`The ${label} run could not start.`);
+            toast.failed(t("connections.paused"));
+          } else toast.failed(t("connections.startFailed", { label }));
           refresh();
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
-          toast.failed(`${label} is not connected to this workspace.`);
+          toast.failed(t("connections.notConnected", { label }));
           refresh();
           return;
         }
-        toast.failed(`The ${label} run could not start.`, { retry: runNow });
+        toast.failed(t("connections.startFailed", { label }), { retry: runNow });
       },
     });
-  }, [startRun, refresh, toast, label]);
+  }, [startRun, refresh, toast, label, t]);
 
   const openSchedule = useCallback(() => {
     toast.clearFailures();
@@ -407,52 +412,51 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("connections.saved") : t("connections.disabled"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? `${label} is disconnected.`
+          ? t("connections.disconnectedMessage", { label })
           : error instanceof ApiError && error.code === "invalid_schedule_interval"
-            ? "Enter a whole number from 1 to 168 hours."
+            ? t("connections.interval")
             : error instanceof ApiError && error.status === 404
-              ? `${label} is not connected to this workspace.`
-              : "The schedule could not be saved. Try again.";
+              ? t("connections.notConnected", { label })
+              : t("connections.failed");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
       },
     });
-  }, [saveSchedule, toast, refresh, label]);
+  }, [saveSchedule, toast, refresh, label, t]);
 
   const confirmDisconnect = useCallback(() => {
     setDisconnectError("");
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done(`${label} is disconnected.`);
+        toast.done(t("connections.disconnectedMessage", { label }));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError(`${label} could not be disconnected. Try again.`);
+        setDisconnectError(t("connections.disconnectFailed", { label }));
       },
     });
-  }, [mutateConnection, toast, label]);
+  }, [mutateConnection, toast, label, t]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done(`${label} is connected again.`),
+      onSuccess: () => toast.done(t("connections.reconnected", { label })),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed(`${label} could not be reconnected. Try again.`);
+        toast.failed(t("connections.reconnectFailed", { label }));
       },
     });
-  }, [mutateConnection, toast, label]);
+  }, [mutateConnection, toast, label, t]);
 
-  const testRows = useMemo(
-    () => (connection?.configured ? buildTestRows(definition, connection, testsQuery.data?.entries, catalogState) : []),
-    [definition, connection, testsQuery.data, catalogState],
-  );
+  const testRows = connection?.configured
+    ? buildTestRows(definition, connection, testsQuery.data?.entries, catalogState)
+    : [];
 
   if (!connection) {
     if (!failed || (query.error instanceof ApiError && query.error.status === 401)) return <WorkspacePending view={view} />;
@@ -464,8 +468,8 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           <PageFailure
             kind="load"
             headingLevel={2}
-            title={`Could not load the ${label} connection`}
-            description="The connection and the latest result could not be read. Try again."
+            title={t("connections.connectionFailed", { label })}
+            description={t("connections.loadFailed")}
             onRetry={() => refresh()}
           />
         )}
@@ -503,22 +507,22 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("connections.enable")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button
-        label={run ? "Run again" : "Run now"}
+        label={run ? t("connections.runAgain") : t("connections.runNow")}
         variant="secondary"
         isLoading={starting || running}
         isDisabled={starting || running || disconnected}
         onClick={runNow}
       />
       <PageHeaderMenu
-        label={`${label} connection actions`}
+        label={t("connections.actions", { label })}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("connections.edit"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("connections.disable"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -527,9 +531,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("connections.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("connections.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -557,19 +561,19 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("connections.connection")}>
       <Facts placement="page">
         {definition.accountFacts(connection).map((fact) => (
           <MetadataListItem key={fact.label} label={fact.label}>{fact.value}</MetadataListItem>
         ))}
-        <MetadataListItem label="Schedule">{scheduleOn ? intervalText(intervalHours) : "Off"}</MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("connections.schedule")}>{scheduleOn ? intervalText(intervalHours) : t("connections.off")}</MetadataListItem>
+        <MetadataListItem label={t("connections.latest")}>
           {running ? <LifecycleText kind="connector_run" state="running" />
-            : run ? <DateText value={run.finishedAt} withTime /> : "No run yet"}
+            : run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("connections.next")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("connections.stopped") : t("connections.unscheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -583,7 +587,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={`Scheduled runs read ${label} at this interval, in UTC, until you turn the schedule off.`}
+          subtitle={t("connections.scheduleHint", { label })}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -591,9 +595,9 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={`Disconnect ${label}?`}
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("connections.confirmDisconnect", { label })}
+          description={t("connections.disconnectHint")}
+          actionLabel={t("connections.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -613,7 +617,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       facts={facts}
       overlays={overlays}
     >
-      <Region title="Tests" meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}>
+      <Region title={t("connections.tests")} meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}>
         <TestsTable label={label} rows={testRows} running={running} />
       </Region>
       <Details connection={connection} run={run && !run.failure ? run : null} />

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -16,47 +18,6 @@ import {
   type WorkKind,
   type WorkScope,
 } from "./transport";
-
-/** Distinct option labels for the Kind filter dropdown (differentiating failed vs insufficient checks). */
-export const kindFilterLabels: Record<WorkKind, string> = {
-  control_review: "Control review",
-  evidence_request: "Evidence request",
-  remediation_task: "Remediation",
-  exception_decision: "Exception decision",
-  expired_exception: "Expired exception",
-  policy_acknowledgement: "Policy acknowledgement",
-  finding: "External finding",
-  engagement: "Audit engagement",
-  vendor_review: "Vendor review",
-  vendor_certificate: "Vendor certificate",
-  failed_check: "Failed check",
-  insufficient_evidence: "Insufficient evidence",
-  policy_approval: "Policy approval",
-  control_owner: "Control",
-  risk_owner: "Risk",
-  connector_attention: "Connection",
-  risk_acceptance_decision: "Risk acceptance",
-  risk_acceptance_review: "Risk acceptance review",
-  risk_owner_acceptance: "Residual risk acceptance",
-  management_review: "Management review",
-  internal_audit: "Internal audit",
-  corrective_action: "Corrective action",
-  review_follow_up: "Auditor follow-up",
-  setup_evidence: "Required evidence",
-  setup_policy: "Required policy",
-  setup_step: "Setup step",
-  processing_activity: "Processing activity",
-  data_subject_request: "Data subject request",
-  vulnerability: "Vulnerability",
-  change_record: "Change record",
-  security_incident: "Security incident",
-  incident_follow_up: "Incident follow-up",
-  policy_acknowledgements_overdue: "Overdue acknowledgements",
-  policy_acknowledgement_renewal: "Acknowledgement renewal",
-  training: "Training",
-  mention: "Mention",
-  ad_hoc_task: "Task",
-};
 
 /** Kinds with an owner/assignee slot that can appear in the "no owner" scope. */
 const NO_OWNER_KINDS: readonly WorkKind[] = [
@@ -83,20 +44,9 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
 
 /** Heading for each urgency group, adjusting "Waiting for you" in team scopes. */
 export function groupTitle(key: WorkGroupKey, scope: WorkScope): string {
-  switch (key) {
-    case "overdue":
-      return "Overdue";
-    case "waiting":
-      return scope === "mine" ? "Waiting for you" : "Waiting";
-    case "dueToday":
-      return "Due today";
-    case "dueSoon":
-      return "Due soon";
-    case "upcoming":
-      return "Upcoming";
-    case "noDate":
-      return "No due date";
-  }
+  return key === "waiting" && scope === "mine"
+    ? translate("myWork.group.waitingForYou")
+    : translate(`myWork.group.${key}`);
 }
 
 /** Ordered list of kinds to offer in the Kind filter for the current scope. */
@@ -124,15 +74,11 @@ export function availableKindOptions(
   }
   for (const kind of presentKinds) add(kind);
   for (const kind of selectedKinds) add(kind);
-  return ordered.map((kind) => ({ value: kind, label: kindFilterLabels[kind] }));
+  return ordered.map((kind) => ({ value: kind, label: translate(`myWork.kind.${kind}`) }));
 }
 
 /** The queue's views for a member who manages the team's work, in tab order. */
-const SCOPE_TABS: readonly { id: WorkScope; label: string }[] = [
-  { id: "mine", label: "Mine" },
-  { id: "everyone", label: "Everyone" },
-  { id: "no_owner", label: "No owner" },
-];
+const SCOPE_TABS: readonly WorkScope[] = ["mine", "everyone", "no_owner"];
 
 export function MyWorkFilterBar({
   search,
@@ -173,6 +119,7 @@ export function MyWorkFilterBar({
   isLoaded: boolean;
   hasFilters: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const narrow = useIsNarrow();
   const urgencyOptions = workGroupKeys
     .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
@@ -186,20 +133,22 @@ export function MyWorkFilterBar({
     || (canManageTeam && urgencyOptions.length > 0);
   const showCount = total > 0 || scope !== "mine" || hasFilters;
   const weekDetail = dueSoonDays == null
-    ? "Due today only"
-    : `Due today or within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`;
+    ? t("myWork.filters.today")
+    : t("myWork.filters.within", { count: dueSoonDays, value: formatInlineCount(dueSoonDays) });
   const chips: { label: string; keys: WorkGroupKey[]; detail?: string }[] = [
-    { label: "Overdue", keys: ["overdue"] },
-    { label: "This week", keys: ["dueToday", "dueSoon"], detail: weekDetail },
-    { label: "Waiting", keys: ["waiting"] },
-    { label: "Later", keys: ["upcoming", "noDate"], detail: "Upcoming or no due date" },
+    { label: t("myWork.group.overdue"), keys: ["overdue"] },
+    { label: t("myWork.filters.week"), keys: ["dueToday", "dueSoon"], detail: weekDetail },
+    { label: t("myWork.group.waiting"), keys: ["waiting"] },
+    { label: t("myWork.filters.later"), keys: ["upcoming", "noDate"], detail: t("myWork.filters.laterDetail") },
   ];
   const countNode = groups && asOf && showCount ? chips.map(({ label, keys, detail }) => {
     const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
     const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
     return {
       label, count, active,
-      tooltip: `${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`,
+      tooltip: detail
+        ? t("myWork.filters.asOfWithDetail", { detail, date: formatDateTime(asOf) })
+        : t("myWork.filters.asOf", { date: formatDateTime(asOf) }),
       toggle: () => onUrgenciesChange(active ? [] : keys),
     };
   }) : undefined;
@@ -210,9 +159,9 @@ export function MyWorkFilterBar({
     <>
       {showKindFilter && (
         <MultiSelector
-          label="Kind"
+          label={t("myWork.filters.kind")}
           isLabelHidden
-          placeholder="Kind"
+          placeholder={t("myWork.filters.kind")}
           hasClear
           value={[...selectedKinds]}
           options={[...kindOptions]}
@@ -221,9 +170,9 @@ export function MyWorkFilterBar({
       )}
       {showUrgencyFilter && (
         <MultiSelector
-          label="Urgency"
+          label={t("myWork.filters.urgency")}
           isLabelHidden
-          placeholder="Urgency"
+          placeholder={t("myWork.filters.urgency")}
           hasClear
           value={[...selectedUrgencies]}
           options={urgencyOptions}
@@ -237,19 +186,19 @@ export function MyWorkFilterBar({
     <WorkToolbar>
       {canManageTeam && (
         <ViewTabs
-          label="Queue scope"
-          tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
+          label={t("myWork.filters.scope")}
+          tabs={SCOPE_TABS.map((id) => ({ id, label: t(`myWork.scope.${id}`), href: scopeHref(id) }))}
           currentId={scope}
           onSelect={(id) => onScopeChange(id as WorkScope)}
           end={countNode && <WorkSegments items={countNode} />}
         />
       )}
       {!canManageTeam && countNode && <WorkSegments items={countNode} />}
-      <FilterBar label="Filter work queue">
+      <FilterBar label={t("myWork.filters.queue")}>
         <TextInput
-          label="Search work"
+          label={t("myWork.filters.search")}
           isLabelHidden
-          placeholder="Search work"
+          placeholder={t("myWork.filters.search")}
           type="search"
           startIcon="search"
           hasClear
@@ -261,7 +210,7 @@ export function MyWorkFilterBar({
           <NarrowFilters activeCount={secondaryCount}>{secondaryControls}</NarrowFilters>
         ) : secondaryControls)}
         {hasFilters && !narrow && (
-          <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />
+          <Button label={t("myWork.filters.clear")} variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />
         )}
       </FilterBar>
     </WorkToolbar>

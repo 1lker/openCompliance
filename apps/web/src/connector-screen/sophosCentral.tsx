@@ -1,3 +1,6 @@
+import { formatCount } from "../ui/format";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { Trans, useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { components } from "../generated/schema";
@@ -5,7 +8,7 @@ import { DateText } from "../ui/DateText";
 import { FoldedRows, InlineFacts, MachineText, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ConnectorScreenDefinition } from "./definition";
-import { daysText, listText, NamedCell, plural, Quiet, RunFigures, RunRegion } from "./parts";
+import { daysText, listText, NamedCell, Quiet, RunFigures, RunRegion } from "./parts";
 
 type Connection = components["schemas"]["SophosCentralConnection"];
 type Computer = components["schemas"]["SophosCentralComputerResult"];
@@ -15,8 +18,14 @@ const RULE_ID = "sophos-central-sensor-coverage";
 const SECRET_FILE = "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE";
 
 const PLATFORMS: Record<Computer["platform"], string> = {
-  macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS", ipados: "iPadOS", android: "Android",
-  chromeos: "ChromeOS", other: "Other",
+  get macos() { return translate("connections.mac"); },
+  get windows() { return translate("connections.windows"); },
+  get linux() { return translate("connections.linux"); },
+  get ios() { return translate("connections.ios"); },
+  get ipados() { return translate("connections.ipad"); },
+  get android() { return translate("connections.android"); },
+  get chromeos() { return translate("connections.chrome"); },
+  get other() { return translate("connections.other"); },
 };
 
 const ORDER: Record<Computer["standing"], number> = {
@@ -29,23 +38,24 @@ function computerName(computer: Computer): string {
 }
 
 function ComputersTable({ computers }: { computers: readonly Computer[] }) {
+  const { t } = useTranslation("workspace-admin");
   const matched = (computer: Computer) => (
-    computer.matchedBy === "serial" ? "Serial number" : computer.matchedBy === "hostname" ? "Hostname" : null
+    computer.matchedBy === "serial" ? t("connections.serial") : computer.matchedBy === "hostname" ? t("connections.hostname") : null
   );
   const seen = (computer: Computer) => (computer.lastSeenAt ? <DateText value={computer.lastSeenAt} withTime /> : null);
   const standing = (computer: Computer) => <LifecycleText kind="sophos_central_computer" state={computer.standing} />;
   const columns: TableColumn<Computer>[] = [
     {
-      key: "deviceId", header: "Computer", width: proportional(1.5, { minWidth: 0 }),
+      key: "deviceId", header: t("connections.computer"), width: proportional(1.5, { minWidth: 0 }),
       renderCell: (computer) => <NamedCell name={computerName(computer)} id={computer.hostname ? computer.serialNumber : null} />,
     },
-    { key: "platform", header: "Platform", width: proportional(0.8, { minWidth: 0 }), renderCell: (computer) => PLATFORMS[computer.platform] },
-    { key: "matchedBy", header: "Matched by", width: proportional(0.9, { minWidth: 0 }), renderCell: (computer) => matched(computer) ?? <Quiet>No match</Quiet> },
-    { key: "lastSeenAt", header: "Sensor last seen", width: proportional(1.1, { minWidth: 0 }), renderCell: (computer) => seen(computer) ?? <Quiet>Not reported</Quiet> },
-    { key: "standing", header: "Protection", width: proportional(1.2, { minWidth: 0 }), renderCell: standing },
+    { key: "platform", header: t("connections.platform"), width: proportional(0.8, { minWidth: 0 }), renderCell: (computer) => PLATFORMS[computer.platform] },
+    { key: "matchedBy", header: t("connections.matched"), width: proportional(0.9, { minWidth: 0 }), renderCell: (computer) => matched(computer) ?? <Quiet>{t("connections.noMatch")}</Quiet> },
+    { key: "lastSeenAt", header: t("connections.sensorLast"), width: proportional(1.1, { minWidth: 0 }), renderCell: (computer) => seen(computer) ?? <Quiet>{t("connections.notReported")}</Quiet> },
+    { key: "standing", header: t("connections.protection"), width: proportional(1.2, { minWidth: 0 }), renderCell: standing },
   ];
   const narrowColumns: TableColumn<Computer>[] = [{
-    key: "deviceId", header: "Computer", width: proportional(1),
+    key: "deviceId", header: t("connections.computer"), width: proportional(1),
     renderCell: (computer) => (
       <TightStack>
         <Text weight="semibold">{computerName(computer)}</Text>
@@ -54,7 +64,7 @@ function ComputersTable({ computers }: { computers: readonly Computer[] }) {
             computer.hostname && computer.serialNumber
               ? <MachineText type="supporting" color="secondary">{computer.serialNumber}</MachineText> : null,
             PLATFORMS[computer.platform],
-            computer.lastSeenAt ? <>Sensor seen <DateText value={computer.lastSeenAt} withTime /></> : null,
+            computer.lastSeenAt ? <Trans ns="workspace-admin" i18nKey="connections.sensorDate" components={{ date: <DateText value={computer.lastSeenAt} withTime /> }} /> : null,
           ]}
         />
         {standing(computer)}
@@ -62,42 +72,44 @@ function ComputersTable({ computers }: { computers: readonly Computer[] }) {
     ),
   }];
   return (
-    <RegisterTable kind="log" aria-label="Managed computers in Sophos Central" data={computers} idKey="deviceId" columns={columns} narrowColumns={narrowColumns} />
+    <RegisterTable kind="log" aria-label={t("connections.sophosComputers")} data={computers} idKey="deviceId" columns={columns} narrowColumns={narrowColumns} />
   );
 }
 
 function EndpointsTable({ endpoints }: { endpoints: readonly Endpoint[] }) {
+  const { t } = useTranslation("workspace-admin");
   const columns: TableColumn<Endpoint>[] = [
     {
-      key: "id", header: "Endpoint", width: proportional(1.5, { minWidth: 0 }),
+      key: "id", header: t("connections.endpoint"), width: proportional(1.5, { minWidth: 0 }),
       renderCell: (endpoint) => <NamedCell name={endpoint.hostname?.trim() || endpoint.id} id={endpoint.serialNumber} />,
     },
-    { key: "osPlatform", header: "Platform", width: proportional(0.8, { minWidth: 0 }), renderCell: (endpoint) => endpoint.osPlatform ?? <Quiet>Not reported</Quiet> },
+    { key: "osPlatform", header: t("connections.platform"), width: proportional(0.8, { minWidth: 0 }), renderCell: (endpoint) => endpoint.osPlatform ?? <Quiet>{t("connections.notReported")}</Quiet> },
     {
-      key: "lastSeenAt", header: "Last seen", width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (endpoint) => (endpoint.lastSeenAt ? <DateText value={endpoint.lastSeenAt} withTime /> : <Quiet>Not reported</Quiet>),
+      key: "lastSeenAt", header: t("connections.lastSeen"), width: proportional(1.1, { minWidth: 0 }),
+      renderCell: (endpoint) => (endpoint.lastSeenAt ? <DateText value={endpoint.lastSeenAt} withTime /> : <Quiet>{t("connections.notReported")}</Quiet>),
     },
   ];
   const narrowColumns: TableColumn<Endpoint>[] = [{
-    key: "id", header: "Endpoint", width: proportional(1),
+    key: "id", header: t("connections.endpoint"), width: proportional(1),
     renderCell: (endpoint) => (
       <TightStack>
         <Text weight="semibold">{endpoint.hostname?.trim() || endpoint.id}</Text>
         <InlineFacts
           items={[
             endpoint.osPlatform,
-            endpoint.lastSeenAt ? <>Seen <DateText value={endpoint.lastSeenAt} withTime /></> : null,
+            endpoint.lastSeenAt ? <Trans ns="workspace-admin" i18nKey="connections.seenDate" components={{ date: <DateText value={endpoint.lastSeenAt} withTime /> }} /> : null,
           ]}
         />
       </TightStack>
     ),
   }];
   return (
-    <RegisterTable kind="log" aria-label="Sophos Central endpoints on no managed computer" data={endpoints} idKey="id" columns={columns} narrowColumns={narrowColumns} />
+    <RegisterTable kind="log" aria-label={t("connections.unmatchedEndpoints")} data={endpoints} idKey="id" columns={columns} narrowColumns={narrowColumns} />
   );
 }
 
 function Details({ connection, run }: { connection: Connection; run: NonNullable<Connection["latestRun"]> | null }) {
+  const { t } = useTranslation("workspace-admin");
   const assessment = run?.assessment ?? null;
   const computers = (assessment?.computers ?? [])
     .filter((computer) => computer.standing !== "out_of_scope")
@@ -106,39 +118,41 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
   return (
     <RunRegion
       provider="sophos_central"
-      title="Managed computers"
+      title={t("connections.managed")}
       ruleId={RULE_ID}
       hasRun={assessment !== null}
       disconnected={connection.disconnected}
       parameters={[
-        { label: "Last-seen window", value: daysText(parameters.maxDaysSinceLastSeen) },
+        { label: t("connections.lastSeenWindow"), value: daysText(parameters.maxDaysSinceLastSeen) },
         {
-          label: "Computers without a serial number allowed",
-          value: parameters.maxComputersWithoutSerial === null ? "Not set" : String(parameters.maxComputersWithoutSerial),
+          label: t("connections.noSerialAllowed"),
+          value: parameters.maxComputersWithoutSerial === null ? t("connections.notSet") : formatInlineCount(parameters.maxComputersWithoutSerial),
         },
-        { label: "Excluded serial numbers", value: listText(parameters.excludedSerialNumbers) },
+        { label: t("connections.excludedSerial"), value: listText(parameters.excludedSerialNumbers) },
       ]}
     >
       {assessment && (assessment.coverage === "unknown" ? (
         <Quiet>
           {assessment.rosterComplete
-            ? "Sophos Central endpoints could not be read in the latest run."
-            : "The managed device roster is incomplete, so no computer could be matched. Connect a device connector and run it first."}
+            ? t("connections.endpointsFailed")
+            : t("connections.incomplete")}
         </Quiet>
       ) : (
         <>
           <RunFigures
-            label="Endpoint protection in the latest run"
+            label={t("connections.protectionLatest")}
             figures={[
-              { label: "Covered", value: assessment.covered, of: assessment.inScope, unit: "computers", bar: true, always: true },
-              { label: "No endpoint", value: assessment.unmatched },
-              { label: "Unhealthy", value: assessment.unhealthy },
-              { label: "Sensor stale", value: assessment.stale },
+              { label: t("connections.covered"), value: assessment.covered, of: assessment.inScope, unit: t("connections.computerUnit"), bar: true, always: true },
+              { label: t("connections.noEndpoint"), value: assessment.unmatched },
+              { label: t("connections.unhealthy"), value: assessment.unhealthy },
+              { label: t("connections.sensorStale"), value: assessment.stale },
             ]}
           />
-          {computers.length > 0 ? <ComputersTable computers={computers} /> : <Quiet>No managed computers in scope in the latest run.</Quiet>}
+          {computers.length > 0 ? <ComputersTable computers={computers} /> : <Quiet>{t("connections.noManaged")}</Quiet>}
           {assessment.unmatchedEndpoints.length > 0 && (
-            <FoldedRows label={`${plural(assessment.unmatchedEndpoints.length, "Sophos Central endpoint", "Sophos Central endpoints")} on no managed computer`}>
+            <FoldedRows label={t("connections.unmatched", {
+              count: assessment.unmatchedEndpoints.length, number: formatCount(assessment.unmatchedEndpoints.length),
+            })}>
               <EndpointsTable endpoints={assessment.unmatchedEndpoints} />
             </FoldedRows>
           )}
@@ -152,24 +166,20 @@ export const sophosCentralScreen: ConnectorScreenDefinition<Connection> = {
   provider: "sophos_central",
   view: "sophos-central",
   path: "/api/connectors/sophos-central",
-  tests: [{ ruleId: RULE_ID, title: "Sophos Central endpoint protection coverage of managed computers" }],
+  tests: [{ ruleId: RULE_ID, get title() { return translate("connections.sophosRule"); } }],
   targetId: (connection) => connection.tenantId,
   accountFacts: (connection) => [
-    { label: "Tenant", value: connection.tenantId ? <MachineText>{connection.tenantId}</MachineText> : "Read on the first run" },
-    ...(connection.dataRegion ? [{ label: "Data region", value: <MachineText>{connection.dataRegion}</MachineText> }] : []),
+    { label: translate("connections.tenant"), value: connection.tenantId ? <MachineText>{connection.tenantId}</MachineText> : translate("connections.firstRun") },
+    ...(connection.dataRegion ? [{ label: translate("connections.region"), value: <MachineText>{connection.dataRegion}</MachineText> }] : []),
   ],
   access: {
     grants: (connection) => connection.roles.map((item) => ({ permission: item.role, purpose: item.purpose, granted: item.granted })),
-    noun: ["role", "roles"],
-    setupDescription:
-      "Create API credentials with the Service Principal Read-Only role. Never grant Service Principal Admin or Super Admin. Sophos Central removes expired credentials without notice, so rotate them before they expire.",
-    connectedDescription:
-      "The role the API credentials need, and whether the latest run was allowed under it. Sophos Central removes expired credentials without notice, so rotate them before they expire.",
-    refusedAdvice:
-      "The coverage test records insufficient evidence until the API credentials hold the Service Principal Read-Only role.",
+    noun: "role",
+    get setupDescription() { return translate("connections.sophosSetup"); },
+    get connectedDescription() { return translate("connections.sophosAccess"); },
+    get refusedAdvice() { return translate("connections.sophosRefused"); },
   },
-  consequence:
-    "Endpoint protection coverage of managed computers cannot be checked until an administrator connects a Sophos Central tenant with read-only API credentials.",
+  get consequence() { return translate("connections.sophosRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;
@@ -180,37 +190,37 @@ export const sophosCentralScreen: ConnectorScreenDefinition<Connection> = {
       missingParameters: assessment.missingParameters,
       checkId: run.checkId,
       summary: assessment.coverage !== "unknown" && assessment.inScope > 0
-        ? `${assessment.covered} of ${assessment.inScope} covered`
+        ? translate("connections.coveredSummary", { number: formatInlineCount(assessment.covered), total: formatInlineCount(assessment.inScope) })
         : null,
     };
   },
   failures: {
     secret_unreadable: {
-      title: "The client secret file could not be read",
-      description: "Nothing was read. Check that the client secret file on the server is a readable regular file, then run again.",
+      get title() { return translate("connections.secretFile"); },
+      get description() { return translate("connections.secretHint"); },
     },
     token_refused: {
-      title: "Sophos Central refused the API credentials",
-      description: "Nothing was read. The credentials may have expired or been removed: create new read-only credentials, update the client ID and secret, then run again.",
+      get title() { return translate("connections.sophosDenied"); },
+      get description() { return translate("connections.sophosDeniedHint"); },
     },
     rate_limited: {
-      title: "Sophos Central limited the requests",
-      description: "The run stopped before every endpoint was read. Run again later.",
+      get title() { return translate("connections.sophosLimited"); },
+      get description() { return translate("connections.endpointsIncomplete"); },
     },
     token_unavailable: {
-      title: "Sophos Central could not be reached",
-      description: "Nothing was read. Confirm this server can reach id.sophos.com and api.central.sophos.com, then run again.",
+      get title() { return translate("connections.sophosOffline"); },
+      get description() { return translate("connections.sophosOfflineHint"); },
     },
   },
   secretSetting: SECRET_FILE,
   parameterNames: {
-    maxDaysSinceLastSeen: "Last-seen window",
-    max_days_since_last_seen: "Last-seen window",
-    maxComputersWithoutSerial: "Computers without a serial number allowed",
-    max_computers_without_serial: "Computers without a serial number allowed",
-    excludedSerialNumbers: "Excluded serial numbers",
-    excluded_serial_numbers: "Excluded serial numbers",
+    get maxDaysSinceLastSeen() { return translate("connections.lastSeenWindow"); },
+    get max_days_since_last_seen() { return translate("connections.lastSeenWindow"); },
+    get maxComputersWithoutSerial() { return translate("connections.noSerialAllowed"); },
+    get max_computers_without_serial() { return translate("connections.noSerialAllowed"); },
+    get excludedSerialNumbers() { return translate("connections.excludedSerial"); },
+    get excluded_serial_numbers() { return translate("connections.excludedSerial"); },
   },
-  unsetParameterAdvice: "Managed computers stay undecided and the test records insufficient evidence until it is set.",
+  get unsetParameterAdvice() { return translate("connections.sophosUnset"); },
   Details,
 };

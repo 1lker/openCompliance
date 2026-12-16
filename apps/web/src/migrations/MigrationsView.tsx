@@ -1,3 +1,5 @@
+import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -19,7 +21,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
-import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { Person, personName } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -50,12 +52,13 @@ function ImportHistoryTable({
   pagination?: ReactNode;
   onOpen: (importId: string) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const wide = !useIsCompact();
 
   const narrowColumns: TableColumn<MigrationImportSummary>[] = [
     {
       key: "import",
-      header: "Import",
+      header: t("migrations.import"),
       width: proportional(1),
       renderCell: (item) => {
         const unresolved = totalUnresolved(item.counts);
@@ -73,14 +76,14 @@ function ImportHistoryTable({
             <InlineFacts
               items={[
                 sourcePlatformLabels[item.sourcePlatform],
-                <bdi key="importer">{item.importedBy ? personName(item.importedBy) : UNKNOWN_MEMBER_LABEL}</bdi>,
+                <bdi key="importer">{item.importedBy ? personName(item.importedBy) : t("migrations.unknown")}</bdi>,
                 <DateText key="date" value={item.importedAt} withTime />,
               ]}
             />
             <LifecycleText
               kind="migration"
               state={item.status}
-              detail={`${preservedSummary(item.counts)} · ${unresolved} unresolved`}
+              detail={t("migrations.compact", { summary: preservedSummary(item.counts), number: formatInlineCount(unresolved) })}
             />
           </ItemLines>
         );
@@ -91,7 +94,7 @@ function ImportHistoryTable({
   const columns: TableColumn<MigrationImportSummary>[] = [
     {
       key: "import",
-      header: "Import",
+      header: t("migrations.import"),
       width: proportional(3),
       renderCell: (item) => (
         <ItemLines>
@@ -116,7 +119,7 @@ function ImportHistoryTable({
     },
     {
       key: "summary",
-      header: "Results",
+      header: t("migrations.results"),
       width: wide ? proportional(3) : proportional(2),
       renderCell: (item) => {
         const unresolved = totalUnresolved(item.counts);
@@ -124,7 +127,7 @@ function ImportHistoryTable({
           <TightStack>
             <Text>{preservedSummary(item.counts)}</Text>
             <Text type="supporting" color="secondary">
-              {unresolved === 1 ? "1 unresolved item" : `${unresolved} unresolved items`}
+              {t("migrations.unresolvedCount", { count: unresolved, number: formatInlineCount(unresolved) })}
             </Text>
           </TightStack>
         );
@@ -132,19 +135,19 @@ function ImportHistoryTable({
     },
     ...(wide ? [{
       key: "period",
-      header: "Observation period",
+      header: t("migrations.period"),
       width: pixel(176),
       renderCell: (item: MigrationImportSummary) => <Text>{formatObservationPeriod(item.observationPeriod)}</Text>,
     }] : []),
     {
       key: "importedBy",
-      header: "Imported by",
+      header: t("migrations.importedBy"),
       width: wide ? proportional(3) : pixel(260),
       renderCell: (item) => <Person person={item.importedBy} secondary={<DateText value={item.importedAt} withTime />} inline />,
     },
     {
       key: "status",
-      header: "Status",
+      header: t("migrations.status"),
       width: pixel(112),
       renderCell: (item) => <LifecycleText kind="migration" state={item.status} />,
     },
@@ -153,7 +156,7 @@ function ImportHistoryTable({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Past imports"
+      aria-label={t("migrations.past")}
       aria-busy={isBusy || undefined}
       data={imports}
       idKey="id"
@@ -180,6 +183,7 @@ export default function MigrationsView({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const route = useMemo(() => parseMigrationsRoute(search), [search]);
   const list = useMigrationList(access, onAccessChange);
 
@@ -223,7 +227,7 @@ export default function MigrationsView({
 
   if (list.status === "unavailable") {
     return (
-      <Page type="settings" title="Import">
+      <Page type="settings" title={t("migrations.import")}>
         <PageUnavailable />
       </Page>
     );
@@ -231,19 +235,19 @@ export default function MigrationsView({
 
   if (!list.imports && list.status === "loading") {
     return (
-      <Page type="settings" title="Import">
-        <RegionSkeleton label="Loading imports" rows={5} />
+      <Page type="settings" title={t("migrations.import")}>
+        <RegionSkeleton label={t("migrations.loading")} rows={5} />
       </Page>
     );
   }
 
   if (!list.imports) {
     return (
-      <Page type="settings" title="Import">
+      <Page type="settings" title={t("migrations.import")}>
         <PageFailure
           kind="load"
-          title="Could not load imports"
-          description="Try loading the workspace import history again."
+          title={t("migrations.listFailed")}
+          description={t("migrations.retryList")}
           onRetry={list.retry}
         />
       </Page>
@@ -256,7 +260,7 @@ export default function MigrationsView({
   const notice = list.status === "error" && !list.pagingError ? (
     <PageFailure
       kind="refresh"
-      title="Could not refresh imports. Showing the last loaded list."
+      title={t("migrations.refreshFailed")}
       onRetry={list.retry}
     />
   ) : undefined;
@@ -264,7 +268,7 @@ export default function MigrationsView({
   const isPaged = list.page > 1 || list.hasMore;
   const pagination = isPaged ? (
     <Pager
-      label="Import pages"
+      label={t("migrations.pages")}
       page={list.page}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={count}
@@ -277,15 +281,15 @@ export default function MigrationsView({
   return (
     <Page
       type="settings"
-      title="Import"
-      primaryAction={<Button label="New import" variant="primary" onClick={openNew} />}
+      title={t("migrations.import")}
+      primaryAction={<Button label={t("migrations.newImport")} variant="primary" onClick={openNew} />}
       notice={notice}
     >
       {storageNotSetUp && (
-        <ContentStack as="section" aria-label="Document storage">
+        <ContentStack as="section" aria-label={t("migrations.storage")}>
           <ServerCapabilityNotSetUp
             capability="document-storage"
-            consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview exports and import controls and policies."
+            consequence={t("migrations.unavailableStorage")}
             access={access}
             headingLevel={2}
           />
@@ -294,8 +298,8 @@ export default function MigrationsView({
 
       {count > 0 || list.page > 1 ? (
         <Region
-          title="Past imports"
-          meta={`${count === 1 ? "1 import" : `${count} imports`}${isPaged ? " shown" : ""} · newest first`}
+          title={t("migrations.past")}
+          meta={t(isPaged ? "migrations.importsShown" : "migrations.imports", { count, number: formatInlineCount(count) })}
         >
           {count > 0 ? (
             <ImportHistoryTable
@@ -309,8 +313,8 @@ export default function MigrationsView({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No imports on this page"
-                description="Return to the previous page to see past imports."
+                title={t("migrations.emptyPage")}
+                description={t("migrations.previousPage")}
               />
               {pagination}
             </>
@@ -318,17 +322,17 @@ export default function MigrationsView({
           {list.pagingError && (
             <PageFailure
               kind="load"
-              title="Could not load older imports."
+              title={t("migrations.olderFailed")}
               onRetry={list.retry}
             />
           )}
         </Region>
       ) : !storageNotSetUp ? (
-        <Region title="Past imports">
+        <Region title={t("migrations.past")}>
           <EmptyState
             headingLevel={3}
-            title="No imports yet"
-            description="Past imports and their reports appear here."
+            title={t("migrations.empty")}
+            description={t("migrations.emptyHint")}
           />
         </Region>
       ) : null}

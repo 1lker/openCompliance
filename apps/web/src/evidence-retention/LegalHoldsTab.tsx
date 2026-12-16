@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -29,9 +31,8 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
 import { retentionKeys, retentionScope, useReleaseLegalHoldMutation, useRetentionScopeGuard } from "./queries";
-import { isRetentionScopeFailure, readLegalHolds, retentionErrorMessage } from "./transport";
+import { isRetentionScopeFailure, readLegalHolds, retentionErrorKey } from "./transport";
 import {
-  EVIDENCE_CLASS_LABELS,
   RETENTION_REASON_MAX,
   type EvidenceRetentionClass,
   type LegalHold,
@@ -74,6 +75,7 @@ export function LegalHoldsTab({
   onCountChange?: (count: string | undefined) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const toast = useActionToast();
   const { unavailable: scopeUnavailable, rejectScope } = useRetentionScopeGuard(access, onAccessChange);
   const filterScope = `${retentionScope(access)}:${status}:${evidenceClass}`;
@@ -152,9 +154,9 @@ export function LegalHoldsTab({
 
   const trimmedReason = releaseReason.trim();
   const reasonValidationError = !trimmedReason
-    ? "Enter the reason for releasing this legal hold."
+    ? t("retention.holds.reasonRequired")
     : codePointLength(trimmedReason) > RETENTION_REASON_MAX
-      ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
+      ? t("retention.error.limit", { limit: formatNumber(RETENTION_REASON_MAX) })
       : undefined;
 
   function submitRelease() {
@@ -168,7 +170,7 @@ export function LegalHoldsTab({
         onSuccess: (response) => {
           rotateReleaseRequestId();
           if (status === "all") onHoldUpdated?.(response.hold.id);
-          toast.done(`Legal hold "${response.hold.title}" released.`);
+          toast.done(t("retention.holds.released", { title: response.hold.title }));
           setReleasingHold(null);
           setReleaseReason("");
           setReleaseSubmitted(false);
@@ -185,7 +187,7 @@ export function LegalHoldsTab({
           if (apiErrorCode(failure) === "request_id_reused") {
             rotateReleaseRequestId();
           }
-          setReleaseError(retentionErrorMessage(failure, "Legal hold could not be released. Try again."));
+          setReleaseError(retentionErrorKey(failure, "retention.holds.releaseFailed"));
         },
       },
     );
@@ -194,7 +196,7 @@ export function LegalHoldsTab({
   const columns: TableColumn<LegalHold>[] = [
     {
       key: "title",
-      header: "Hold",
+      header: t("retention.holds.hold"),
       width: proportional(1.9),
       renderCell: (hold) => (
         <ItemLines
@@ -205,26 +207,26 @@ export function LegalHoldsTab({
     },
     {
       key: "scope",
-      header: "Scope & target",
+      header: t("retention.holds.scope"),
       width: proportional(1.6),
       renderCell: (hold) => (
         <ItemLines
-          lead={<Text>{EVIDENCE_CLASS_LABELS[hold.evidenceClass]}</Text>}
+          lead={<Text>{t(`retention.classes.${hold.evidenceClass}`)}</Text>}
           supporting={hold.recordId
             ? <TruncatedMachineValue value={hold.recordId} />
-            : "Entire evidence class"}
+            : t("retention.entireClass")}
         />
       ),
     },
     {
       key: "placed",
-      header: "Placed",
+      header: t("retention.holds.placed"),
       width: proportional(1.3),
       renderCell: (hold) => (
         <TightStack>
           <Person
             person={hold.placedBy}
-            markers={hold.placedBy.id === access.memberId ? "You" : undefined}
+            markers={hold.placedBy.id === access.memberId ? t("retention.you") : undefined}
             size="supporting"
             inline
           />
@@ -236,14 +238,14 @@ export function LegalHoldsTab({
     },
     {
       key: "status",
-      header: "Status",
+      header: t("retention.holds.status"),
       width: proportional(1.3),
       renderCell: (hold) => <HoldStatusCell hold={hold} />,
     },
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        header: <VisuallyHidden>{t("retention.holds.actions")}</VisuallyHidden>,
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
@@ -251,11 +253,11 @@ export function LegalHoldsTab({
               if (el) holdMenuRefs.current.set(hold.id, el);
               else holdMenuRefs.current.delete(hold.id);
             }}
-            label={`More actions for ${hold.title}`}
+            label={t("retention.holds.moreActions", { title: hold.title })}
             alignment="end"
             items={[
               {
-                label: "Release hold",
+                label: t("retention.holds.release"),
                 variant: "destructive",
                 onClick: () => openRelease(hold),
               },
@@ -269,7 +271,7 @@ export function LegalHoldsTab({
   const narrowColumns: TableColumn<LegalHold>[] = [
     {
       key: "hold",
-      header: "Legal hold",
+      header: t("retention.blockerKind.legal_hold"),
       width: proportional(1),
       renderCell: (hold) => (
         <ItemLines
@@ -280,17 +282,17 @@ export function LegalHoldsTab({
                 hold.releasedAt
                   ? <LifecycleText key="status" kind="retention" state="released" date={hold.releasedAt} size="supporting" />
                   : <LifecycleText key="status" kind="retention" state="active_hold" size="supporting" />,
-                EVIDENCE_CLASS_LABELS[hold.evidenceClass],
+                t(`retention.classes.${hold.evidenceClass}`),
                 hold.recordId
                   ? <TruncatedMachineValue key="rec" value={hold.recordId} as="span" />
-                  : "Entire class",
-                <>Placed <DateText value={hold.placedAt} /></>,
+                  : t("retention.holds.whole"),
+                <Trans ns="workspace-admin" i18nKey="retention.holds.placedDate" components={{ date: <DateText value={hold.placedAt} /> }} />,
               ]}
             />
           )}
           body={(
             <Text color="secondary">
-              {hold.releasedAt && hold.releaseReason ? `Released: ${hold.releaseReason}` : hold.reason}
+              {hold.releasedAt && hold.releaseReason ? t("retention.holds.releasedReason", { reason: hold.releaseReason }) : hold.reason}
             </Text>
           )}
         />
@@ -299,7 +301,7 @@ export function LegalHoldsTab({
     ...(effectiveCanManage
       ? [{
         key: "actions",
-        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        header: <VisuallyHidden>{t("retention.holds.actions")}</VisuallyHidden>,
         width: pixel(64),
         renderCell: (hold: LegalHold) => !hold.releasedAt ? (
           <MoreMenu
@@ -307,11 +309,11 @@ export function LegalHoldsTab({
               if (el) holdMenuRefs.current.set(hold.id, el);
               else holdMenuRefs.current.delete(hold.id);
             }}
-            label={`More actions for ${hold.title}`}
+            label={t("retention.holds.moreActions", { title: hold.title })}
             alignment="end"
             items={[
               {
-                label: "Release hold",
+                label: t("retention.holds.release"),
                 variant: "destructive",
                 onClick: () => openRelease(hold),
               },
@@ -324,7 +326,7 @@ export function LegalHoldsTab({
 
   const showPagination = pageNumber > 1 || hasMore;
   const countText = !unavailable && holdsQuery.data
-    ? `${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
+    ? t("retention.holds.count", { count: holds.length, value: formatNumber(holds.length) })
     : undefined;
 
   useEffect(() => {
@@ -337,10 +339,10 @@ export function LegalHoldsTab({
       <PageFailure
         kind="denied"
         headingLevel={2}
-        title="Legal holds unavailable"
-        description="Could not confirm access to legal holds in this workspace."
+        title={t("retention.holds.unavailable")}
+        description={t("retention.holds.access")}
         action={onAccessChange
-          ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
+          ? <Button label={t("retention.recheck")} variant="secondary" onClick={() => onAccessChange()} />
           : undefined}
       />
     );
@@ -348,7 +350,7 @@ export function LegalHoldsTab({
 
   const pagination = showPagination ? (
     <Pager
-      label="Legal hold pages"
+      label={t("retention.holds.pages")}
       page={pageNumber}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={holds.length}
@@ -359,41 +361,41 @@ export function LegalHoldsTab({
   ) : undefined;
 
   return (
-    <ContentStack as="section" aria-label="Legal holds">
+    <ContentStack as="section" aria-label={t("retention.legalHolds")}>
       {holdsQuery.isError && (
         <PageFailure
           kind={holds.length > 0 ? "refresh" : "load"}
           announcement="alert"
           headingLevel={2}
-          title="Could not load legal holds"
-          description={holds.length > 0 ? "Showing the last loaded holds." : "Try loading legal holds again."}
+          title={t("retention.holds.loadFailed")}
+          description={holds.length > 0 ? t("retention.holds.last") : t("retention.holds.retry")}
           onRetry={() => void holdsQuery.refetch()}
         />
       )}
 
       {holdsQuery.isPending && holds.length === 0 ? (
-        <RegionSkeleton label="Loading legal holds" rows={3} />
+        <RegionSkeleton label={t("retention.holds.loading")} rows={3} />
       ) : holdsQuery.isError && holds.length === 0 ? null : holds.length === 0 && pageNumber > 1 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No legal holds on this page"
-          description="Return to the first page to see recorded legal holds."
-          actions={<Button label="Go to first page" variant="secondary" onClick={() => handlePageChange(1)} />}
+          title={t("retention.holds.emptyPage")}
+          description={t("retention.holds.return")}
+          actions={<Button label={t("retention.firstPage")} variant="secondary" onClick={() => handlePageChange(1)} />}
         />
       ) : holds.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title={status === "released" ? "No released legal holds" : "No legal holds"}
+          title={status === "released" ? t("retention.holds.noReleased") : t("retention.holds.empty")}
           description={status === "released"
-            ? "Released legal holds and their recorded reasons appear here."
-            : "Active legal holds preserve covered records across scheduled deletions and erasure requests."}
+            ? t("retention.holds.releasedHint")
+            : t("retention.holds.emptyHint")}
         />
       ) : (
         <RegisterTable
           kind="records"
-          aria-label="Legal holds"
+          aria-label={t("retention.legalHolds")}
           aria-busy={holdsQuery.isFetching}
           data={holds}
           idKey="id"
@@ -409,20 +411,20 @@ export function LegalHoldsTab({
       <ReasonDialog
         isOpen={releasingHold !== null}
         onClose={closeRelease}
-        title={releasingHold ? `Release legal hold "${releasingHold.title}"?` : "Release legal hold"}
-        consequence="Releasing this hold allows covered records to follow their retention schedule and erasure rules once no other hold applies. The release timestamp, actor, and reason stay recorded."
-        reasonLabel="Release reason"
-        reasonPlaceholder="Explain why this legal hold is no longer required"
+        title={releasingHold ? t("retention.holds.releaseQuestion", { title: releasingHold.title }) : t("retention.holds.releaseTitle")}
+        consequence={t("retention.holds.consequence")}
+        reasonLabel={t("retention.holds.reason")}
+        reasonPlaceholder={t("retention.holds.reasonPlaceholder")}
         reasonValue={releaseReason}
           onReasonChange={(value) => {
             setReleaseReason(value);
             if (releaseError) setReleaseError("");
           }}
           reasonError={releaseSubmitted ? reasonValidationError : undefined}
-          actionLabel="Release hold"
+          actionLabel={t("retention.holds.release")}
           actionVariant="destructive"
           isSubmitting={releaseMutation.isPending}
-          error={releaseError || undefined}
+          error={releaseError ? t(releaseError) : undefined}
         onSubmit={submitRelease}
       />
     </ContentStack>
