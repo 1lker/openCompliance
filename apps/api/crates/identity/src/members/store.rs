@@ -789,8 +789,9 @@ pub(crate) struct ListedMember {
 /// One page of members: those who need an action first, then the active ones, then the
 /// deactivated ones, each in member ID order. `after` is the standing rank and member ID of the
 /// last member of the previous page, as that page listed it, so a member whose standing changed
-/// since then neither hides the rest of a group nor shows twice. `settled` names members who
-/// never need an action, the example roster.
+/// since then does not hide the rest of a group. A member whose standing moved to a later group
+/// can be listed again on a later page; the members screen reads from the first page after a
+/// change of standing. `settled` names members who never need an action, the example roster.
 pub(crate) async fn page(
     connection: &mut PgConnection,
     workspace: &str,
