@@ -2,7 +2,6 @@ import { ScenarioEditor } from "./Scenarios";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
-import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -11,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
-import { ContentStack } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import RiskScopePicker from "./RiskScopePicker";
@@ -157,6 +156,7 @@ export default function RiskForm({
           description={error || "Load the latest revision before reassessing this risk."}
           endContent={<Button type="button" label="Load latest revision" variant="secondary" isLoading={busy} onClick={reload} />} />
       )}
+      <FormSection title="Basics">
       <TextInput
         label="Title"
         value={title}
@@ -187,6 +187,8 @@ export default function RiskForm({
       />
       <ScenarioEditor scenarios={scenarios} locked={locked} error={problems.scenarios}
         onChange={(next) => { setScenarios(next); clearProblem("scenarios"); }} />
+      </FormSection>
+      <FormSection title="Ownership and scope">
       <PersonPicker
         access={access}
         role="operator"
@@ -207,8 +209,9 @@ export default function RiskForm({
         disabled={locked}
       />
       {problems.scope && <FieldStatus type="error" variant="detached" message={problems.scope} />}
-      <ContentStack as="section" aria-labelledby="risk-assessment-heading">
-        <Heading id="risk-assessment-heading" level={3} accessibilityLevel={2}>Assessment</Heading>
+      </FormSection>
+      <FormSection title="Assessment">
+        <FieldPair>
         <Selector
           label="Likelihood"
           placeholder="Not set"
@@ -231,6 +234,8 @@ export default function RiskForm({
           isDisabled={locked}
           status={fieldStatus(problems, "impact")}
         />
+        </FieldPair>
+        <FieldPair>
         <Selector
           label="Residual likelihood"
           description="Likelihood after planned treatment controls take effect."
@@ -255,6 +260,7 @@ export default function RiskForm({
           isDisabled={locked}
           status={fieldStatus(problems, "residualImpact")}
         />
+        </FieldPair>
         {asksAnnexA && <MultiSelector
           triggerDisplay="labels"
           label="ISO 27001 Annex A codes"
@@ -267,9 +273,8 @@ export default function RiskForm({
           isDisabled={locked}
           status={fieldStatus(problems, "annexACodes")}
         />}
-      </ContentStack>
-      <ContentStack as="section" aria-labelledby="risk-treatment-heading">
-        <Heading id="risk-treatment-heading" level={3} accessibilityLevel={2}>Treatment plan</Heading>
+      </FormSection>
+      <FormSection title="Treatment plan">
         <Selector
           label="Treatment strategy"
           placeholder="Not set"
@@ -302,7 +307,7 @@ export default function RiskForm({
             status={fieldStatus(problems, "rationale")}
           />
         )}
-      </ContentStack>
+      </FormSection>
     </FormDrawer>
   );
 }
