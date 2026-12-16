@@ -2246,12 +2246,22 @@ a:has(.oc-break-at-separators) {
   block-size: 100%;
 }
 
+/*
+ * Below 640 px a TileGrid of stat tiles puts them two to a row (a wide tile still takes the row), so a page of six
+ * counts is three rows and not six screen-wide cards; a grid of other cards (connectors, frameworks) keeps one column. A tile there is 12 px inside and its figure is one step smaller (20 px), so
+ * a figure and its unit still share a line in a 150 px tile.
+ */
 @media (width < 40rem) {
+  .oc-tile-grid:not(:has(> :not(.oc-stat-tile, .oc-wide-tile))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-3);
+  }
+
   .oc-stat-tile {
-    --container-padding-inline-start: var(--spacing-4);
-    --container-padding-inline-end: var(--spacing-4);
-    --container-padding-block-start: var(--spacing-4);
-    --container-padding-block-end: var(--spacing-4);
+    --container-padding-inline-start: var(--spacing-3);
+    --container-padding-inline-end: var(--spacing-3);
+    --container-padding-block-start: var(--spacing-3);
+    --container-padding-block-end: var(--spacing-3);
   }
 }
 
@@ -2315,6 +2325,18 @@ a:has(.oc-break-at-separators) {
   letter-spacing: -0.015em;
   color: var(--color-text-primary);
   font-variant-numeric: normal;
+}
+
+@media (width < 40rem) {
+  .oc-stat-tile-figure {
+    min-block-size: var(--spacing-7);
+  }
+
+  .oc-stat-tile-value,
+  .oc-stat-tile-value .astryx-text {
+    font-size: var(--font-size-xl);
+    line-height: var(--spacing-7);
+  }
 }
 
 /* A state with nothing to count ("Nothing recorded", "Setup needed") is said, not shouted. */

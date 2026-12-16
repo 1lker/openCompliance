@@ -11,7 +11,8 @@ import "../ui.css";
 /**
  * Reflowing count tiles (LAYOUT-SPEC §1 and §3, [responsive] "Reflowing stat row"):
  * `Grid columns={{ minWidth: 240, max: 4 }} gap={4}`. Every tile in one row is as tall as the tallest, so the figures
- * of a row sit on one line. It holds tiles only (`StatTile`, `WideTile`, `Tile`); two panels side by side are a `Grid`.
+ * of a row sit on one line. Below 640 px stat tiles go two to a row (`ui.css`, `.oc-tile-grid`), as a phone dashboard
+ * does, instead of one tall column of cards. It holds tiles only (`StatTile`, `WideTile`, `Tile`); two panels side by side are a `Grid`.
  */
 export function TileGrid({
   maxColumns = 4,
@@ -23,7 +24,13 @@ export function TileGrid({
   children?: ReactNode;
 }) {
   return (
-    <Grid columns={{ minWidth: 240, max: maxColumns }} gap={4} role={ariaLabel ? "group" : undefined} aria-label={ariaLabel}>
+    <Grid
+      columns={{ minWidth: 240, max: maxColumns }}
+      gap={4}
+      className="oc-tile-grid"
+      role={ariaLabel ? "group" : undefined}
+      aria-label={ariaLabel}
+    >
       {children}
     </Grid>
   );
