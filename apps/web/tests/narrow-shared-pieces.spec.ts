@@ -475,7 +475,14 @@ async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[],
   const heading = region.getByRole("heading").first();
   const lineHeight = await heading.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   const titleBox = (await heading.boundingBox())!;
-  const regionInlineEnd = await region.evaluate((node) => node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight) - parseFloat(getComputedStyle(node).borderRightWidth));
+  const buttonHandle = await buttons[buttons.length - 1].elementHandle();
+  const regionInlineEnd = await heading.evaluate((node, button) => {
+    let row: HTMLElement | null = node.parentElement;
+    while (row && button && !row.contains(button)) row = row.parentElement;
+    const target = row ?? node;
+    const style = getComputedStyle(target);
+    return target.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+  }, buttonHandle);
   expect(titleBox.height, `${label} title stays on one line`).toBeLessThanOrEqual(lineHeight + 1);
 
   const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
