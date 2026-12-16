@@ -10,6 +10,19 @@ pub mod oauth;
 mod tools;
 mod write_tools;
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
+    use open_compliance_core::route_guard::Admits;
+
+    /// Each tool that changes the workspace: its name, the route under `/api` it sends POST to,
+    /// and whom it says that route admits, for the check that the route is registered so.
+    pub fn write_tool_routes() -> impl Iterator<Item = (&'static str, &'static str, Admits)> {
+        super::write_tools::TOOLS
+            .iter()
+            .map(|tool| (tool.name, tool.path, *tool.admits))
+    }
+}
+
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},

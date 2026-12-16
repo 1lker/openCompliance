@@ -15,14 +15,36 @@ use super::{
     token, turn,
 };
 use crate::{
-    access::{self, Role, assistant::Assistant},
+    access::{self, AccessPolicy, Role, assistant::Assistant},
     api_tokens::tests::{Credentials, app, database, send},
     capabilities::Preset,
+    route_guard::{Requirement, with_parameters},
 };
 use open_compliance_core::api_tokens::{ApiToken, Scope};
 
 /// A test every workspace has, so a comment needs no record made first.
 const RULE: &str = "github.change-approval";
+
+/// A tool that changes the workspace is listed only to a member its route admits, so whom it says
+/// the route admits is whom the route is registered to admit.
+#[test]
+fn each_change_tool_admits_whom_its_route_admits() {
+    let access = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
+    let routes = crate::api_routes(&access);
+    let unnamed = |path: &str| with_parameters(path, "{}");
+    let tools: Vec<_> =
+        open_compliance_identity::ai_assistant::test_support::write_tool_routes().collect();
+    assert!(!tools.is_empty());
+    for (name, path, admits) in tools {
+        let registered: Vec<Requirement> = routes
+            .declared()
+            .iter()
+            .filter(|route| route.method == Method::POST && unnamed(&route.path) == unnamed(path))
+            .map(|route| route.requirement)
+            .collect();
+        assert_eq!(registered, [Requirement::Members(admits)], "{name}");
+    }
+}
 
 /// A token whose member allowed changes: its ID and its value.
 async fn changing_token(app: &Router, cookie: &str, request_id: &str) -> (String, String) {
@@ -631,4 +653,128 @@ async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
     .await;
     assert!(failed && foreign.contains("Not found"), "{foreign}");
     assert_eq!(foreign, missing);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (_, writer) = changing_token(&app, &manager, "writer").await;
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "add_comment",
+        json!({"record_kind": "control", "record_id": control, "body": "Checked the runs."}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let thread = serde_json::from_str::<Value>(&text).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let other = access::random_token().unwrap();
+    let other_manager = sign_in(&pool, &app, &other, "manager", Role::Operator, &presets).await;
+    assert_eq!(
+        turn(&app, &other_manager, true).await.status,
+        StatusCode::OK
+    );
+    let (others_id, others) = changing_token(&app, &other_manager, "writer").await;
+    let comment = |record_id: &str| json!({"record_kind": "control", "record_id": record_id, "body": "From elsewhere"});
+
+    // Through the MCP server, a comment on the other workspace's control and the resolution of its
+    // thread answer exactly as for a control and a comment that do not exist.
+    for (tool, foreign, missing) in [
+        (
+            "add_comment",
+            comment(control.as_str()),
+            comment("999999999"),
+        ),
+        (
+            "resolve_comment_thread",
+            json!({"comment_id": thread}),
+            json!({"comment_id": "999999999"}),
+        ),
+    ] {
+        let (failed, foreign) = call(&app, &others, tool, foreign).await;
+        let (_, missing) = call(&app, &others, tool, missing).await;
+        assert!(failed && foreign.contains("Not found"), "{tool}: {foreign}");
+        assert_eq!(foreign, missing, "{tool}");
+    }
+
+    // The routes the tools send to answer 404 with the same body for both.
+    let assistant = Assistant::for_token(&ApiToken {
+        workspace_id: other.clone(),
+        id: others_id.parse().unwrap(),
+        name: "writer".to_owned(),
+        created_by_member_id: "manager".to_owned(),
+        creator: access::Member::new(&other, "manager", Role::Operator, &presets),
+        scopes: vec![Scope::AiAssistant, Scope::AiAssistantWrite],
+    })
+    .unwrap();
+    let routed = |path: String, body: Value| {
+        let (app, assistant) = (app.clone(), assistant.clone());
+        async move {
+            let request = Request::post(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = assistant.changing(app.oneshot(request)).await.unwrap();
+            let status = response.status();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (status, body)
+        }
+    };
+    let new_comment = |record_id: &str, request_id: &str| {
+        json!({
+            "workspaceId": other, "memberId": "manager", "requestId": request_id,
+            "recordKind": "control", "recordId": record_id, "body": "From elsewhere",
+        })
+    };
+    let binding = json!({"workspaceId": other, "memberId": "manager"});
+    for (foreign, missing) in [
+        (
+            routed(
+                "/api/comments".to_owned(),
+                new_comment(control.as_str(), "foreign"),
+            )
+            .await,
+            routed(
+                "/api/comments".to_owned(),
+                new_comment("999999999", "missing"),
+            )
+            .await,
+        ),
+        (
+            routed(format!("/api/comments/{thread}/resolve"), binding.clone()).await,
+            routed(
+                "/api/comments/999999999/resolve".to_owned(),
+                binding.clone(),
+            )
+            .await,
+        ),
+    ] {
+        assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+        assert_eq!(foreign, missing);
+    }
+
+    // Nothing changed in either workspace.
+    let comments: Vec<(String, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        "SELECT workspace_id, resolved_at FROM record_comments
+         WHERE workspace_id = $1 OR workspace_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&other)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(comments, [(workspace, None)]);
 }
