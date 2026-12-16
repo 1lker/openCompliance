@@ -5,7 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import { createContext, useContext, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -48,17 +48,19 @@ type SectionLink = PanelSection & {
   onSelect?: () => void;
 };
 
+type RecordPage = {
+  access: Parameters<typeof sameMemberScope>[0];
+  records: { id: string; label: string }[];
+  next?: string | null;
+};
+
 type RecordSource = {
   access: WorkspaceAccess;
   kind: string;
   id: string;
   switchLabel: string;
   onAccessChange: (error?: ApiError) => void;
-  read: (search: string, cursor: string | null, signal: AbortSignal) => Promise<{
-    access: Parameters<typeof sameMemberScope>[0];
-    records: { id: string; label: string }[];
-    next?: string | null;
-  }>;
+  read: (search: string, cursor: string | null, signal: AbortSignal) => Promise<RecordPage>;
   href: (id: string) => string;
 };
 
@@ -67,9 +69,10 @@ function RecordSwitcher({ source, close }: { source: RecordSource; close: () => 
   const [search, setSearch] = useState("");
   const box = useDebouncedSearch(search, setSearch);
   const { access, kind, read, onAccessChange } = source;
-  const query = useInfiniteQuery({
-    queryKey: ["record-switcher", ...sessionScopeKey(access), kind, search],
-    initialPageParam: null as string | null,
+  const queryKey = ["record-switcher", ...sessionScopeKey(access), kind, search] as const;
+  const query = useInfiniteQuery<RecordPage, Error, InfiniteData<RecordPage, string | null>, typeof queryKey, string | null>({
+    queryKey,
+    initialPageParam: null,
     getNextPageParam: (page) => page.next,
     gcTime: 0,
     retry: false,
