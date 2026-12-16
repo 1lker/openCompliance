@@ -1777,6 +1777,21 @@ a:has(.oc-break-at-separators) {
   border-radius: var(--radius-none);
 }
 
+/*
+ * While the sticky toolbar is held at the bottom edge over rows that scroll under it, it floats, so it takes the low
+ * elevation of a popover (DESIGN.md "Foundations", elevation); resting after its table it is part of the page and
+ * casts none. Browsers without scroll-state queries keep the hairline alone.
+ */
+.oc-selection-toolbar-sticky {
+  container-type: scroll-state;
+}
+
+@container scroll-state(stuck: bottom) {
+  .oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
+    box-shadow: var(--shadow-low);
+  }
+}
+
 @media (width < 40rem) {
   .oc-sign-in-content .oc-actions,
   .oc-sign-in-content .oc-actions > button[type="submit"] {

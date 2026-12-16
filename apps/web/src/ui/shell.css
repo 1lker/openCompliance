@@ -235,7 +235,9 @@ dialog.oc-command-menu {
 /*
  * Inset page panel (DESIGN.md 4.1 "Frames"): from 1024 px wide and 640 px tall the rail colour is the app's canvas and
  * the page sits on it as one panel with a hairline edge and the theme's container corner, so the rail and the page read
- * as two surfaces without a rule between them. Narrower or shorter windows keep the full-bleed page.
+ * as two surfaces without a rule between them. Narrower or shorter windows keep the full-bleed page. The panel sits in
+ * the app, it does not float over it, so it casts no shadow: the hairline and the step from canvas to surface are its
+ * edge (DESIGN.md "Foundations", elevation).
  */
 @media (width >= 64rem) and (height >= 40rem) {
   .signed-workspace .astryx-app-shell-sidenav {
@@ -249,7 +251,6 @@ dialog.oc-command-menu {
     margin-inline: 0 var(--spacing-2);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-container);
-    box-shadow: var(--shadow-low);
   }
 }
 
@@ -459,11 +460,14 @@ dialog.oc-command-menu {
   color: var(--color-text-primary);
 }
 
-/* The current section (or the current page, for Inbox and Settings): a white tile with a hairline. */
+/*
+ * The current section (or the current page, for Inbox and Settings): a tile of the page's surface with a hairline, the
+ * page panel in small, and like it no shadow.
+ */
 .oc-rail-btn[data-active="true"] {
   background-color: var(--color-background-surface);
   color: var(--color-text-primary);
-  box-shadow: 0 0 0 var(--border-width) var(--color-border), var(--shadow-low);
+  box-shadow: 0 0 0 var(--border-width) var(--color-border);
 }
 
 .oc-rail-count {
