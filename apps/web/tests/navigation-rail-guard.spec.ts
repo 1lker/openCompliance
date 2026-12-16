@@ -12,6 +12,7 @@ import {
 } from "../src/workspace-nav";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
+import { activeFramework, availableFrameworks, openCatalogueSection, previewFramework } from "./support/frameworkCatalogue";
 import { rail, railFrames, railItem, recordRailFrames, routeRailWorkspace } from "./support/railLoad";
 import { mockReadiness } from "./support/readiness";
 
@@ -342,8 +343,8 @@ test("live operator rail renders 18 items with Settings pinned above the account
   await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
-  const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
-  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  const gdprCard = activeFramework(page, "GDPR");
+  await previewFramework(page, "Privacy", "GDPR");
   await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const activateDialog = page.getByRole("alertdialog");
   await expect(activateDialog).toBeVisible();
@@ -355,13 +356,14 @@ test("live operator rail renders 18 items with Settings pinned above the account
   expect(activeLabels).toHaveLength(19);
 
   // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 18 items) without reload.
-  await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
+  await gdprCard.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
   await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
   const deactivateDialog = page.getByRole("alertdialog");
   await expect(deactivateDialog).toBeVisible();
   await deactivateDialog.getByRole("button", { name: /^Deactivate/ }).click();
 
-  await expect(page.getByRole("button", { name: "View GDPR", exact: true })).toBeVisible();
+  await openCatalogueSection(page, "Privacy");
+  await expect(availableFrameworks(page).getByRole("list", { name: "Privacy frameworks" }).getByRole("button", { name: "View GDPR", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
   expect(await readRailLinkLabels(page)).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
 
