@@ -150,7 +150,6 @@ mod tests {
         let file = render(&document).unwrap();
         assert!(file.starts_with(b"PK\x03\x04"));
         let mut archive = zip::ZipArchive::new(Cursor::new(file)).unwrap();
-        let names: Vec<String> = archive.file_names().map(str::to_owned).collect();
         for name in [
             "[Content_Types].xml",
             "_rels/.rels",
@@ -158,7 +157,7 @@ mod tests {
             "word/styles.xml",
             "word/document.xml",
         ] {
-            assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
+            assert!(archive.by_name(name).is_ok(), "{name}");
         }
         let mut xml = String::new();
         archive
