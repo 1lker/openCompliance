@@ -248,11 +248,13 @@ export function isRouteRestricted(
   evidenceSessionRoute: boolean,
   evidenceRequestsRoute = false,
   evidenceDocumentsRoute = false,
+  evidenceExceptionsRoute = false,
 ): boolean {
   return isRoleRestricted(access, view)
     || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"))
     || (evidenceRequestsRoute && access !== undefined && !reachesSection(access, "evidenceRegister"))
-    || (evidenceDocumentsRoute && access !== undefined && !reachesSection(access, "evidenceDocuments"));
+    || (evidenceDocumentsRoute && access !== undefined && !reachesSection(access, "evidenceDocuments"))
+    || (evidenceExceptionsRoute && access !== undefined && !reachesSection(access, "exceptionReadiness"));
 }
 
 export function accessFailure(error: unknown): WorkspaceState {

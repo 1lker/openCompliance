@@ -186,6 +186,7 @@ export const sectionRequirements = {
   evidenceDocuments: { route: "GET /api/documents", requires: "contribution:own_controls" },
   exportCheck: { route: "POST /api/checks/{id}/export", requires: "contribution:own_controls | reviewer | tester" },
   controlEvidence: { route: "GET /api/controls/{id}/manual-evidence", requires: "contribution:own_controls" },
+  exceptionReadiness: { route: "GET /api/workspace/readiness/exceptions", requires: "program_management:workspace" },
   proposeException: { route: "POST /api/checks/{id}/exceptions", requires: "program_management:workspace" },
   decideException: { route: "POST /api/checks/{id}/exceptions/{exception_id}/decision", requires: "approval:workspace" },
   proposeRiskAcceptance: { route: "POST /api/program/risks/{id}/acceptances", requires: "program_management:workspace" },

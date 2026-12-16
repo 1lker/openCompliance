@@ -6,14 +6,15 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { Actions, AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
 import { views } from "../workspace-nav";
 import { EvidenceFormAction } from "../evidence-forms/EvidenceFormAction";
+import { exceptionsSearch } from "../check-exceptions/readinessRoute";
 import { requestsSearch } from "../evidence-register/route";
 import { reachesSection } from "../workspace-session/capabilities";
 import { documentsSearch } from "./route";
 import { requestDocumentUpload, useDocumentUploadAvailable } from "./uploadRequests";
 
 /**
- * Area links between check results, private documents and the evidence requests inside Evidence.
- * The Requests link shows only to a member whose capabilities reach the register's read. With `end`, the row is the
+ * Area links between check results, private documents, the evidence requests and the check exceptions inside
+ * Evidence. The Requests and Exceptions links show only to a member whose capabilities reach their reads. With `end`, the row is the
  * list's tabs row: the section's quiet filters sit at its right end, and without `showSections` they stand alone.
  */
 export function EvidenceSections({
@@ -22,7 +23,7 @@ export function EvidenceSections({
   end,
   showSections = true,
 }: {
-  current: "checks" | "documents" | "requests";
+  current: "checks" | "documents" | "requests" | "exceptions";
   hasDivider?: boolean;
   /** The current section's filters, at the right end of the same row. */
   end?: ReactNode;
@@ -37,6 +38,9 @@ export function EvidenceSections({
   ];
   if (access && reachesSection(access, "evidenceRegister")) {
     items.push({ id: "requests", label: t("evidence.requests"), href: hrefForViewSearch(requestsSearch) });
+  }
+  if (access && reachesSection(access, "exceptionReadiness")) {
+    items.push({ id: "exceptions", label: t("evidence.exceptions"), href: hrefForViewSearch(exceptionsSearch) });
   }
   if (end !== undefined) {
     return (
