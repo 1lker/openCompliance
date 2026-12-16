@@ -101,7 +101,7 @@ export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
 
 /** Sets a picked order and the page of a register route on search params: the cursor in newest order, a page number otherwise. */
 function setPaging(params: URLSearchParams, route: Pick<ChangeRegisterRoute, "sort" | "after" | "page">) {
-  if (route.sort !== DEFAULT_CHANGE_SORT) params.set("sort", route.sort);
+  if (route.sort !== DEFAULT_CHANGE_SORT && !(route.sort === "newest" && route.after)) params.set("sort", route.sort);
   if (route.sort !== "newest") {
     if (route.page >= 2) params.set("page", String(route.page));
   } else if (route.after) {
