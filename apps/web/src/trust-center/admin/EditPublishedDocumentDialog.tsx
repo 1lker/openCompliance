@@ -1,3 +1,6 @@
+import { formatCount } from "../../ui/format";
+import { i18n } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -10,6 +13,8 @@ import {
   type TrustCenterDocument,
   type TrustCenterDocumentAccess,
 } from "../types";
+
+const translate = i18n.getFixedT(null, "trust-center");
 
 type Field = "publicTitle" | "publicSummary";
 
@@ -27,10 +32,10 @@ export interface EditPublishedDocumentInput {
 
 function validatePublicTitle(value: string): string | undefined {
   const trimmed = value.trim();
-  if (!trimmed) return "Enter a public title.";
-  if (/\p{Cc}/u.test(trimmed)) return "Remove control characters from the public title.";
+  if (!trimmed) return translate("validation.title");
+  if (/\p{Cc}/u.test(trimmed)) return translate("validation.titleCharacters");
   if ([...trimmed].length > TRUST_CENTER_TITLE_MAX_CHARS) {
-    return `Enter a public title of up to ${TRUST_CENTER_TITLE_MAX_CHARS} characters.`;
+    return translate("validation.titleMax", { max: formatCount(TRUST_CENTER_TITLE_MAX_CHARS) });
   }
   return undefined;
 }
@@ -38,9 +43,9 @@ function validatePublicTitle(value: string): string | undefined {
 function validatePublicSummary(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  if (trimmed.includes("\0")) return "Remove control characters from the public summary.";
+  if (trimmed.includes("\0")) return translate("validation.summaryCharacters");
   if ([...trimmed].length > TRUST_CENTER_SUMMARY_MAX_CHARS) {
-    return `Enter a public summary of up to ${TRUST_CENTER_SUMMARY_MAX_CHARS.toLocaleString("en")} characters.`;
+    return translate("validation.summaryMax", { max: formatCount(TRUST_CENTER_SUMMARY_MAX_CHARS) });
   }
   return undefined;
 }
@@ -74,6 +79,7 @@ export default function EditPublishedDocumentDialog({
   onClose: () => void;
   onSubmit: (input: EditPublishedDocumentInput) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [publicTitle, setPublicTitle] = useState(publishedDoc.publicTitle);
   const [publicSummary, setPublicSummary] = useState(publishedDoc.publicSummary ?? "");
   const [documentAccess, setDocumentAccess] = useState<TrustCenterDocumentAccess>(publishedDoc.access ?? "public");
@@ -144,9 +150,9 @@ export default function EditPublishedDocumentDialog({
   return (
     <FormDialog
       isOpen
-      title="Edit published document"
-      subtitle={`${publishedDoc.documentTitle} · Version ${publishedDoc.documentVersion}`}
-      submitLabel="Save changes"
+      title={t("document.edit")}
+      subtitle={t("document.subtitle", { title: publishedDoc.documentTitle, version: formatCount(publishedDoc.documentVersion) })}
+      submitLabel={t("save")}
       isSubmitting={busy}
       error={serverError.shown || undefined}
       formRef={formRef}
@@ -155,7 +161,7 @@ export default function EditPublishedDocumentDialog({
       onSubmit={submit}
     >
       <TextInput
-        label="Public title"
+        label={t("document.title")}
         value={publicTitle}
         hasAutoFocus
         isDisabled={busy}
@@ -173,7 +179,7 @@ export default function EditPublishedDocumentDialog({
         status={errors.publicTitle ? { type: "error", message: errors.publicTitle } : undefined}
       />
       <TextArea
-        label="Public summary"
+        label={t("document.summary")}
         value={publicSummary}
         rows={4}
         maxLength={TRUST_CENTER_SUMMARY_MAX_CHARS}
@@ -193,16 +199,16 @@ export default function EditPublishedDocumentDialog({
         status={errors.publicSummary ? { type: "error", message: errors.publicSummary } : undefined}
       />
       <RadioList
-        label="Who can download it"
+        label={t("document.who")}
         value={documentAccess}
         isDisabled={busy}
         onChange={(value) => setDocumentAccess(value as TrustCenterDocumentAccess)}
       >
-        <RadioListItem value="public" label="Anyone" description="Visitors download it straight from the page." />
+        <RadioListItem value="public" label={t("document.anyone")} description={t("document.direct")} />
         <RadioListItem
           value="on_request"
-          label="On request"
-          description="Visitors ask for it. Links you already sent keep working until they end."
+          label={t("document.request")}
+          description={t("document.existing")}
         />
       </RadioList>
     </FormDialog>

@@ -1,3 +1,5 @@
+import { formatCount } from "../../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, InlineRow, ItemLines, RowWithAction } from "../../ui/layout";
@@ -8,10 +10,10 @@ import type { TrustCenterOverview } from "../types";
 export type ReadyStep = "summary" | "document" | "contact" | "privacy";
 
 const steps: { key: ReadyStep; title: string; action?: string }[] = [
-  { key: "summary", title: "A summary under the heading", action: "Add summary" },
-  { key: "document", title: "A published document", action: "View documents" },
-  { key: "contact", title: "A contact email", action: "Add contact email" },
-  { key: "privacy", title: "A link to the privacy notice", action: "Add privacy notice" },
+  { key: "summary", title: "ready.summary", action: "ready.addSummary" },
+  { key: "document", title: "ready.document", action: "ready.viewDocuments" },
+  { key: "contact", title: "ready.email", action: "ready.addEmail" },
+  { key: "privacy", title: "ready.privacy", action: "ready.addPrivacy" },
 ];
 
 /** Which of the steps a visitor needs before the page is worth sharing are done. */
@@ -37,11 +39,12 @@ export default function ReadyToPublishSection({
   busy: boolean;
   onOpen: (step: ReadyStep) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const done = readySteps(overview);
   const remaining = steps.filter((step) => !done[step.key]).length;
   return (
-    <Region title="Ready to share" meta={`${steps.length - remaining} of ${steps.length} done`}>
-      <DividerRows as="ul" aria-label="Ready to share">
+    <Region title={t("ready.title")} meta={t("ready.progress", { done: formatCount(steps.length - remaining), total: formatCount(steps.length) })}>
+      <DividerRows as="ul" aria-label={t("ready.title")}>
         {steps.map((step) => (
           <RowWithAction
             key={step.key}
@@ -49,14 +52,14 @@ export default function ReadyToPublishSection({
               <ItemLines
                 lead={(
                   <InlineRow>
-                    <Text as="span">{step.title}</Text>
+                    <Text as="span">{t(step.title)}</Text>
                     <SetupStageText state={done[step.key] ? "done" : "not_started"} />
                   </InlineRow>
                 )}
               />
             )}
             action={!done[step.key] && step.action ? (
-              <Button label={step.action} variant="secondary" isDisabled={busy} onClick={() => onOpen(step.key)} />
+              <Button label={t(step.action)} variant="secondary" isDisabled={busy} onClick={() => onOpen(step.key)} />
             ) : undefined}
           />
         ))}

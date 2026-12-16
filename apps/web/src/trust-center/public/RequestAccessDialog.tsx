@@ -1,3 +1,6 @@
+import { formatCount } from "../../ui/format";
+import { i18n } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -10,6 +13,8 @@ import { FormDialog } from "../../ui/overlay/Dialogs";
 import { requestTrustCenterAccess } from "./transport";
 import type { PublicTrustCenterDocument } from "./types";
 
+const translate = i18n.getFixedT(null, "trust-center");
+
 type Field = "name" | "email" | "organisation" | "purpose" | "documents";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+$/u;
@@ -21,27 +26,27 @@ function problemFor(input: {
   purpose: string;
   selected: ReadonlySet<string>;
 }): FieldProblem<Field> | null {
-  if (!input.name.trim()) return { field: "name", message: "Enter your name." };
-  if ([...input.name.trim()].length > TITLE_MAX) return { field: "name", message: `Enter up to ${TITLE_MAX} characters.` };
-  if (!EMAIL_PATTERN.test(input.email.trim())) return { field: "email", message: "Enter your work email, such as name@company.com." };
-  if (!input.organisation.trim()) return { field: "organisation", message: "Enter your company or organization." };
+  if (!input.name.trim()) return { field: "name", message: translate("visitor.name") };
+  if ([...input.name.trim()].length > TITLE_MAX) return { field: "name", message: translate("validation.max", { max: formatCount(TITLE_MAX) }) };
+  if (!EMAIL_PATTERN.test(input.email.trim())) return { field: "email", message: translate("visitor.emailHint") };
+  if (!input.organisation.trim()) return { field: "organisation", message: translate("visitor.companyHint") };
   if ([...input.organisation.trim()].length > TITLE_MAX) {
-    return { field: "organisation", message: `Enter up to ${TITLE_MAX} characters.` };
+    return { field: "organisation", message: translate("validation.max", { max: formatCount(TITLE_MAX) }) };
   }
   if ([...input.purpose.trim()].length > TEXT_MAX) {
-    return { field: "purpose", message: `Enter up to ${TEXT_MAX.toLocaleString("en")} characters.` };
+    return { field: "purpose", message: translate("validation.max", { max: formatCount(TEXT_MAX) }) };
   }
-  if (input.selected.size === 0) return { field: "documents", message: "Choose at least one document." };
+  if (input.selected.size === 0) return { field: "documents", message: translate("visitor.choose") };
   return null;
 }
 
 function failureMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return "Too many requests are waiting right now. Try again later.";
-    if (error.status === 400) return "A chosen document is no longer shared on request. Reload the page and try again.";
-    if (error.status === 404) return "This Trust Center is no longer available.";
+    if (error.status === 429) return translate("visitor.busy");
+    if (error.status === 400) return translate("visitor.unavailable");
+    if (error.status === 404) return translate("visitor.closed");
   }
-  return "Could not send your request. Try again.";
+  return translate("visitor.failed");
 }
 
 /**
@@ -65,6 +70,7 @@ export function RequestAccessDialog({
   onClose: () => void;
   onSent: () => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [organisation, setOrganisation] = useState("");
@@ -109,9 +115,9 @@ export function RequestAccessDialog({
   return (
     <FormDialog
       isOpen
-      title="Request access"
-      subtitle={`${organizationTitle} reviews each request and sends you a private link.`}
-      submitLabel="Send request"
+      title={t("visitor.request")}
+      subtitle={t("visitor.review", { title: organizationTitle })}
+      submitLabel={t("visitor.send")}
       isSubmitting={busy}
       error={error || undefined}
       formRef={form}
@@ -119,7 +125,7 @@ export function RequestAccessDialog({
       onSubmit={() => void submit()}
     >
       <TextInput
-        label="Full name"
+        label={t("fullName")}
         value={name}
         hasAutoFocus
         autoComplete="name"
@@ -128,7 +134,7 @@ export function RequestAccessDialog({
         status={fieldStatus(problem, "name")}
       />
       <TextInput
-        label="Work email"
+        label={t("visitor.email")}
         type="email"
         value={email}
         autoComplete="email"
@@ -137,7 +143,7 @@ export function RequestAccessDialog({
         status={fieldStatus(problem, "email")}
       />
       <TextInput
-        label="Company"
+        label={t("visitor.company")}
         value={organisation}
         autoComplete="organization"
         isDisabled={busy}
@@ -145,7 +151,7 @@ export function RequestAccessDialog({
         status={fieldStatus(problem, "organisation")}
       />
       <TextArea
-        label="Why you need them"
+        label={t("visitor.purpose")}
         value={purpose}
         rows={3}
         maxLength={TEXT_MAX}
@@ -155,7 +161,7 @@ export function RequestAccessDialog({
         status={fieldStatus(problem, "purpose")}
       />
       <CheckboxList
-        label="Documents"
+        label={t("tabs.documents")}
         value={documents.filter((doc) => selected.has(doc.id)).map((doc) => doc.id)}
         isDisabled={busy}
         status={fieldStatus(problem, "documents")}
@@ -169,7 +175,7 @@ export function RequestAccessDialog({
         ))}
       </CheckboxList>
       {ndaRequired && (
-        <Text color="secondary">You will be asked to accept a confidentiality agreement before downloading.</Text>
+        <Text color="secondary">{t("visitor.nda")}</Text>
       )}
     </FormDialog>
   );

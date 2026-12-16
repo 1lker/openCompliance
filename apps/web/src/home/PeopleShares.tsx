@@ -84,12 +84,17 @@ function ShareLine({ share }: { share: PeopleShare }) {
   );
 }
 
-/** The people figures `usePeopleShares` read, as one card, a line each, in its order; nothing when none is assigned. */
-export function PeopleShares({ shares }: { shares: readonly PeopleShare[] }) {
+/**
+ * The people figures `usePeopleShares` read, a line each, in its order, under the name `People`: a part of the
+ * Frameworks card, or with `isAlone` a card of its own where that card is not shown. Nothing when none is assigned.
+ */
+export function PeopleShares({ shares, isAlone = false }: { shares: readonly PeopleShare[]; isAlone?: boolean }) {
   if (shares.length === 0) return null;
+  const lines = shares.map((share) => <ShareLine key={share.key} share={share} />);
+  if (!isAlone) return <MeterList label={t("nav.people")} heading={t("nav.people")}>{lines}</MeterList>;
   return (
     <HomeCard title={t("nav.people")} level={3}>
-      <MeterList label={t("nav.people")}>{shares.map((share) => <ShareLine key={share.key} share={share} />)}</MeterList>
+      <MeterList label={t("nav.people")}>{lines}</MeterList>
     </HomeCard>
   );
 }

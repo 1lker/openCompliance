@@ -721,6 +721,24 @@ mod tests {
         let long_title = "A".repeat(400);
         let sanitized = sanitize_email_header(&long_title);
         assert_eq!(sanitized.chars().count(), EMAIL_SUBJECT_MAX);
+
+        // Under a logo the same text goes out as HTML: what a member typed stays text, and only
+        // an address the server wrote becomes a link.
+        let page = super::super::email_html::html(
+            "<img src=x onerror=alert(1)> \"quoted\" & javascript:alert(1)\n\nhttps://app.example/a?b=1&c=\"2\".",
+            "Acme\"><script>",
+            400,
+            100,
+        );
+        assert!(!page.contains("<img src=x"));
+        assert!(!page.contains("<script>"));
+        assert!(page.contains(
+            "&lt;img src=x onerror=alert(1)&gt; &quot;quoted&quot; &amp; javascript:alert(1)"
+        ));
+        assert!(page.contains("alt=\"Acme&quot;&gt;&lt;script&gt;\" width=\"192\" height=\"48\""));
+        assert!(page.contains("<a href=\"https://app.example/a?b=1&amp;c=&quot;2&quot;\""));
+        assert_eq!(page.matches("<a href").count(), 1);
+        assert_eq!(page.matches("<img").count(), 1);
     }
 
     #[test]
