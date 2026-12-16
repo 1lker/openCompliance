@@ -4,7 +4,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorCatalogue } from "../connector-coverage/ConnectorCatalogue";
 import ConnectorPeek from "../connector-coverage/ConnectorPeek";
@@ -39,6 +39,7 @@ import { connectorsViewTabs } from "./ConnectorsShell";
 import { ConnectorConnect } from "./ConnectorConnect";
 import type { ScreenlessConnectorProvider } from "./sections";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
+import { movedRowFocusTarget } from "./rowFocus";
 import ConnectorTable, {
   hasSecretReference, NextRun, SecretReference, type ConnectorAction, type ConnectorSection,
 } from "./ConnectorTable";
@@ -109,10 +110,8 @@ const BUCKET_RANK: Record<RowBucket, number> = {
 
 function rowBucket(row: ConnectorRow): RowBucket {
   if (row.kind === "not_enabled") return "not_enabled";
+  if (needsAttention(row)) return "attention";
   const health = connectorRowHealth(row);
-  if (health === "failing" || health === "degraded" || health === "revoked" || health === "failed") {
-    return "attention";
-  }
   if (health === "verified" || health === "configured") return "connected";
   return "ready";
 }
@@ -287,6 +286,16 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     })),
     [groups, foldChoices, setGroupOpen],
   );
+  // A change can move a row to another group, which draws it again and drops the control that opened its dialog; the
+  // dialog then returns focus to the row, or to its group when the group is folded.
+  const actedProvider = useRef<ConnectorProvider | null>(null);
+  const latestSections = useRef(sections);
+  latestSections.current = sections;
+  const returnFocus = useMemo<RefObject<HTMLElement | null>>(() => ({
+    get current() {
+      return actedProvider.current ? movedRowFocusTarget(actedProvider.current, latestSections.current) : null;
+    },
+  }), []);
   // Every row the list shows, in its order; the peek steps through the rows of the open groups only.
   const listedRows = useMemo(() => sections?.flatMap((section) => section.rows) ?? filteredRows, [sections, filteredRows]);
   const shownRows = useMemo(
@@ -345,6 +354,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
 
   function act(connector: Connector, action: ConnectorAction) {
     setError("");
+    actedProvider.current = connector.provider;
     if (action === "validate") void validate(connector);
     else if (action === "reconnect") void reconnect(connector);
     else setTask({ kind: action, connector, error: "" });
@@ -488,6 +498,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             actionLabel="Disconnect"
             isBusy={vm.busy}
             error={activeTask.error || undefined}
+            returnFocusFallbackRef={returnFocus}
             onConfirm={() => void save(() => vm.setConnected(activeTask.connector.provider, false),
               `${providerDisplay[activeTask.connector.provider].label} is disconnected.`)}
           />

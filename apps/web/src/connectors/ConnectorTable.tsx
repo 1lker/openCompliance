@@ -20,8 +20,9 @@ import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/Co
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
-import { connectionState, connectorRowHealth } from "./connectionState";
+import { connectionState, connectorRowHealth, LAST_RUN_INCOMPLETE, lastRunIncomplete } from "./connectionState";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
+import { rowActionsLabel } from "./rowFocus";
 import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
@@ -184,21 +185,26 @@ function RowStatus({ row }: { row: ConnectorRow }) {
 /**
  * The most pressing thing the inventory knows about a connector's state, or nothing when its last complete run says it
  * all. A verified connection with a complete run leaves the word out: the run's time says so. `attention` marks a
- * fact the badge does not carry: the connection is healthy and its last run still did not read everything.
+ * fact the badge does not carry: the connection is healthy and its last run still did not read everything. `note` is a
+ * second fact the row keeps beside it.
  */
-function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; attention?: boolean } | undefined {
+function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; attention?: boolean; note?: string } | undefined {
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
   const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
   if (connector.secretProblem) return plain(connectionState(connector).detail);
   if (connector.disconnected) return { fact: <DisconnectedBy connector={connector} />, title: "Disconnected" };
-  if (connector.collectedResource?.selected === false) {
-    return plain(`${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`);
+  const notSelected = connector.collectedResource?.selected === false
+    ? `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`
+    : undefined;
+  // The reason that lists a row under Needs attention comes first, whatever else the row says.
+  if (lastRunIncomplete(connector)) {
+    return { fact: LAST_RUN_INCOMPLETE, title: LAST_RUN_INCOMPLETE, attention: true, note: notSelected };
   }
+  if (notSelected) return plain(notSelected);
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
   if (state !== "verified") return plain(detail);
-  if (connector.lastRunCoverage === "incomplete") return detail ? { fact: detail, title: detail, attention: true } : undefined;
   return connector.lastCompleteRunAt !== null ? undefined : plain(detail);
 }
 
@@ -435,7 +441,7 @@ export default function ConnectorTable({
       const detail = statusDetail(row);
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
-      const detailTitle = detail ? detail.title
+      const detailTitle = detail ? [detail.title, detail.note].filter(Boolean).join(" · ")
         : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
       const effort = connectionEffort[row.provider];
       const summary = supportingText(row);
@@ -471,6 +477,7 @@ export default function ConnectorTable({
               items={[
                 summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
                 detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
+                detail?.note,
                 tests,
                 requirements,
                 summaryTone ? undefined : summary,
@@ -479,7 +486,7 @@ export default function ConnectorTable({
             />
           )}
           menu={items.length > 0 ? (
-            <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
+            <MoreMenu label={rowActionsLabel(row.provider)} alignment="end" items={items} />
           ) : undefined}
           keepsMenuSlot={anyMenu}
         />

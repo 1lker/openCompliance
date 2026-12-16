@@ -24,6 +24,9 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   overlapping_settings: { failing: "Test settings overlap", degraded: "Test settings overlap" },
 };
 
+/** What a verified connection says when its last run read only part of its source. */
+export const LAST_RUN_INCOMPLETE = "Last run incomplete";
+
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
 const secretProblemTexts: Record<SecretProblem, string> = {
   unreadable: "The secret file cannot be read.",
@@ -61,7 +64,7 @@ export function connectionState({
         case "unchecked":
           return { state: "configured", detail: "Not checked yet" };
         case "healthy":
-          return { state: "verified", detail: lastRunCoverage === "incomplete" ? "Last run incomplete" : "Verified" };
+          return { state: "verified", detail: lastRunCoverage === "incomplete" ? LAST_RUN_INCOMPLETE : "Verified" };
         case "degraded":
           return { state: "degraded", detail: healthReason ? reasonDetails[healthReason].degraded : "Partial read" };
         case "failing":
@@ -85,11 +88,11 @@ export function connectorRowHealth(row: ConnectorRow): ConnectorRowHealth {
 
 /**
  * A connection that reached its source and whose last run read only part of it: still connected, with a run that left
- * evidence out, so it is listed with the connections that need attention.
+ * evidence out, so it is listed with the connections that need attention. The row names this as its reason, so the
+ * list and the row read the same rule.
  */
-function lastRunIncomplete(row: ConnectorRow): boolean {
-  return row.kind === "inventory" && connectionState(row.connector).state === "verified"
-    && row.connector.lastRunCoverage === "incomplete";
+export function lastRunIncomplete(connector: Connector): boolean {
+  return connectionState(connector).state === "verified" && connector.lastRunCoverage === "incomplete";
 }
 
 /**
@@ -99,5 +102,5 @@ function lastRunIncomplete(row: ConnectorRow): boolean {
 export function needsAttention(row: ConnectorRow): boolean {
   const health = connectorRowHealth(row);
   return health === "failing" || health === "degraded" || health === "revoked" || health === "failed"
-    || lastRunIncomplete(row);
+    || (row.kind === "inventory" && lastRunIncomplete(row.connector));
 }

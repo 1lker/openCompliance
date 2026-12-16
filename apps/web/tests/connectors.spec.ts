@@ -537,6 +537,15 @@ test("focus stays on the row when a disconnect moves it into an open group", asy
   await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeFocused();
 });
 
+test("focus stays on the page when a disconnect takes its row out of a filtered list", async ({ page }) => {
+  await openInventory(page, [github, google], {}, { keepFolded: true });
+  await chooseStatus(page, "Connected");
+  await expect(connectorRow(page, "GitHub")).toBeVisible();
+  await disconnectGitHub(page);
+  await expect(connectorRow(page, "GitHub")).toHaveCount(0);
+  await expect(page.locator("body")).not.toBeFocused();
+});
+
 test("at 360 px, a broken connection's row names its reason under its name, and no line begins or ends with a separator", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openInventory(page, [{ ...github, health: "failing", healthReason: "missing_permission" }, google]);
