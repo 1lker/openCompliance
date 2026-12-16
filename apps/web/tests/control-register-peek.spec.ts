@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
 import { waitForFiniteAnimations } from "./support/animations";
+import { controlHealth } from "./support/controlHealth";
 import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { widePanelCap } from "./support/widePanelCap";
@@ -26,6 +27,7 @@ const baseControl: Control = {
   reviewDueOn: "2026-11-20",
   reviewState: "overdue",
   freshness: { state: "current", date: "2026-12-01" },
+  health: controlHealth("current", { evidenceDate: "2026-12-01" }),
   evidenceCadence: "continuous_automated",
   createdByMemberId: priya.id,
   createdAt: "2026-06-01T09:00:00Z",
@@ -47,6 +49,7 @@ const dueSoonControl: Control = {
   reviewDueOn: "2026-12-12",
   reviewState: "due_soon",
   freshness: { state: "stale", date: "2026-06-30" },
+  health: controlHealth("stale", { evidenceDate: "2026-06-30" }),
   evidenceCadence: "periodic_manual",
 };
 
@@ -64,6 +67,7 @@ const excludedControl: Control = {
   reviewDueOn: null,
   reviewState: null,
   freshness: { state: "never_provided", date: null },
+  health: controlHealth("excluded"),
   evidenceCadence: "one_time_design",
 };
 
@@ -123,13 +127,7 @@ for (const [evidenceItems, expectedHealth] of [
     const control: Control = {
       ...baseControl,
       freshness: { state: "never_provided", date: null },
-      health: {
-        state: "never_provided", evidenceDate: null, latestCheckResult: null, latestCheckAt: null,
-        failedChecks: 0, insufficientChecks: 0, notReportedChecks: 0, passedChecks: 0,
-        missingRequiredItems: 0, totalRequiredItems: 0, sourceProvider: null,
-        sourceDisconnected: false, sourceExplicitlyDisconnected: false,
-        openRemediationCount: 0, openRemediationDueOn: null,
-      },
+      health: controlHealth("never_provided"),
       sectionCounts: {
         evidenceItems, openEvidenceRequests: 0, frameworkRequirements: 0,
         policies: 0, scopeEntries: 0, reviews: 0, activityEvents: 0,

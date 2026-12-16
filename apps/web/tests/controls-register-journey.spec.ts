@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { controlHealth } from "./support/controlHealth";
 import { memberPage } from "./support/personPicker";
 import { person } from "./support/people";
 
@@ -35,12 +36,8 @@ const overdueControl: ControlFixture = {
   reviewDueOn: "2026-11-15",
   reviewState: "overdue",
   freshness: { state: "stale", date: "2026-08-01" },
-  latestCheck: {
-    checkId: "chk-mfa-1",
-    checkTitle: "MFA enforced for administrators",
-    result: "failed",
-    checkedAt: "2026-12-01T10:00:00Z",
-  },
+  health: controlHealth("stale", { evidenceDate: "2026-08-01" }),
+  latestCheck: null,
   frameworks: [soc2, iso27001],
   sectionCounts: {
     evidenceItems: 3,
@@ -76,6 +73,7 @@ function makeFillerControl(index: number, frameworks: FrameworkRef[]): ControlFi
     reviewDueOn: "2027-06-01",
     reviewState: "upcoming",
     freshness: { state: "current", date: "2026-12-01" },
+    health: controlHealth("current", { evidenceDate: "2026-12-01" }),
     latestCheck: null,
     frameworks,
     sectionCounts: {
@@ -208,7 +206,6 @@ test("filters the controls register by framework, shows the total, and opens an 
   await expect(peek).toBeVisible();
   await expect(peek).toContainText(`${soc2.name}, ${iso27001.name}`);
   await expect(peek).toContainText("Stale");
-  await expect(peek).toContainText("Failed");
   await expect(peek.locator('time[datetime="2026-08-01"]')).toBeVisible();
   await expect(peek.getByRole("heading", { name: "Record sections" })).toBeVisible();
   await peek.getByRole("button", { name: `Actions for ${overdueControl.title}`, exact: true }).click();

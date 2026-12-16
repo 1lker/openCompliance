@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control, ControlHealthState } from "../src/controls/transport";
+import { controlHealth } from "./support/controlHealth";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 
@@ -36,23 +37,7 @@ function control(id: string, title: string, state: ControlHealthState, overrides
     reviewDueOn: "2027-03-01",
     reviewState: "upcoming",
     freshness: { state: "current", date: "2026-12-01" },
-    health: {
-      state,
-      evidenceDate: null,
-      latestCheckResult: null,
-      latestCheckAt: null,
-      failedChecks: state === "check_failed" ? 1 : 0,
-      insufficientChecks: 0,
-      notReportedChecks: 0,
-      passedChecks: 0,
-      missingRequiredItems: state === "required_items_missing" ? 1 : 0,
-      totalRequiredItems: state === "required_items_missing" ? 1 : 0,
-      sourceProvider: null,
-      sourceDisconnected: false,
-      sourceExplicitlyDisconnected: false,
-      openRemediationCount: 0,
-      openRemediationDueOn: null,
-    },
+    health: controlHealth(state),
     retirement: null,
     createdByMemberId: priya.id,
     createdAt: "2026-06-01T09:00:00Z",
@@ -156,6 +141,18 @@ test("the register groups controls by health, the groups that need work first an
   await expect(attention.getByRole("link")).toHaveCount(8);
   await expect(attention.getByRole("link", { name: needsAttention[6]!.title })).toBeFocused();
   await expect(page.getByRole("button", { name: "Show all 8", exact: true })).toHaveCount(0);
+});
+
+test("a control whose health is not sent is never counted as current, whatever its evidence freshness says", async ({ page }) => {
+  const unread = control("160", "Control from an older release", "current", { health: null });
+  await mockWorkspace(page, () => [unread, ...current]);
+  await page.goto("/controls");
+
+  await expect(group(page, "No evidence")).toHaveText(/^No evidence\s*1$/);
+  await expect(groupTable(page, "No evidence").getByRole("link", { name: unread.title })).toBeVisible();
+  await expect(group(page, "Current")).toHaveText(/^Current\s*3$/);
+  await group(page, "Current").click();
+  await expect(groupTable(page, "Current").getByRole("link", { name: unread.title })).toHaveCount(0);
 });
 
 test("the groups hold every page of the register, with one count and no pages", async ({ page }) => {
