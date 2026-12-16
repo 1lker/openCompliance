@@ -8,9 +8,10 @@ import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import { viewPaths } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
-import { DateText } from "../ui/DateText";
+import { RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, EmptyState, ListRow, Page, PageFailure, Rows } from "../ui/layout";
+import { parseInstant } from "../ui/format";
+import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
@@ -22,6 +23,17 @@ function categoryLabel(category: string): string {
     ? categoryText[category as NotificationCategory].label
     : "Notification";
 }
+
+type InboxSection = "new" | "today" | "yesterday" | "older";
+
+const SECTION_ORDER: readonly InboxSection[] = ["new", "today", "yesterday", "older"];
+
+const SECTION_LABELS: Record<InboxSection, string> = {
+  new: "New",
+  today: "Earlier today",
+  yesterday: "Yesterday",
+  older: "Older",
+};
 
 /** The event one collection run records once per check it found failed. */
 const RUN_EVENT = "check_failed";
@@ -60,6 +72,23 @@ function failedChecks(item: InboxItem): number {
 /** Where a run of failed checks opens: the failed results, as the count on Home and the email for the run do. */
 const FAILED_CHECKS_PATH = "/evidence?result=failed";
 
+/** The midnight that starts the viewer's own day, `daysBack` days before `now`. */
+function startOfLocalDay(now: number, daysBack: number): number {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - daysBack);
+  return day.getTime();
+}
+
+/** An entry with an unread event is New, a failed run included; the rest go by the day of their newest event in the viewer's time zone. */
+function inboxSection(entry: InboxEntry, now: number): InboxSection {
+  if (entry.items.some((item) => item.readAt === null)) return "new";
+  const at = parseInstant(entry.newest.createdAt)?.getTime();
+  if (at === undefined) return "older";
+  if (at >= startOfLocalDay(now, 0)) return "today";
+  return at >= startOfLocalDay(now, 1) ? "yesterday" : "older";
+}
+
 export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -85,6 +114,14 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const refreshFailed = inbox.isRefetchError;
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
+  const now = Date.now();
+  const entries = groupRuns(items);
+  const sections = SECTION_ORDER.map((section) => ({
+    section,
+    rows: entries.filter((entry) => inboxSection(entry, now) === section),
+  })).filter(({ rows }) => rows.length > 0);
+  // How many times `Show older` brought rows into each section; a section it brought rows into opens again.
+  const [reopened, setReopened] = useState<Partial<Record<InboxSection, number>>>({});
 
   function open(opened: InboxItem[], linkPath: string) {
     const ids = opened.filter((item) => item.readAt === null).map((item) => item.id);
@@ -111,12 +148,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         title={item.readAt === null ? <strong>{item.title}</strong> : item.title}
         status={item.readAt === null ? <StatusMark form="badge" tone="info" label="New" /> : undefined}
         meta={categoryLabel(item.category)}
-        date={<DateText value={item.createdAt} withTime />}
-        body={(
-          <Actions>
-            <Button label="Open" aria-label={`Open: ${item.title}`} variant="ghost" onClick={() => open([item], item.linkPath)} />
-          </Actions>
-        )}
+        date={<RelativeTime value={item.createdAt} now={now} />}
       />
     );
   }
@@ -134,10 +166,9 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         title={isUnread ? <strong>{title}</strong> : title}
         status={isUnread ? <StatusMark form="badge" tone="info" label="New" /> : undefined}
         meta={categoryLabel(newest.category)}
-        date={<DateText value={newest.createdAt} withTime />}
+        date={<RelativeTime value={newest.createdAt} now={now} />}
         body={(
           <Actions>
-            <Button label="Open" aria-label={`Open: ${title}`} variant="ghost" onClick={() => open(entry.items, FAILED_CHECKS_PATH)} />
             <Button
               label={isShown ? "Hide checks" : "Show checks"}
               aria-expanded={isShown}
@@ -149,6 +180,24 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
       />,
       ...(isShown ? entry.items.map(itemRow) : []),
     ];
+  }
+
+  function showOlder() {
+    const loaded = inbox.data?.pages.length ?? 0;
+    void inbox.fetchNextPage().then(({ data }) => {
+      if (!data || data.pages.length <= loaded) return;
+      const arrived = new Set(data.pages.slice(loaded).flatMap((page) => page.items).map((item) => item.id));
+      const landed = new Set(
+        groupRuns(data.pages.flatMap((page) => page.items))
+          .filter((entry) => entry.items.some((item) => arrived.has(item.id)))
+          .map((entry) => inboxSection(entry, Date.now())),
+      );
+      setReopened((current) => {
+        const next = { ...current };
+        for (const section of landed) next[section] = (next[section] ?? 0) + 1;
+        return next;
+      });
+    });
   }
 
   const markAll = unread > 0 ? (
@@ -191,9 +240,24 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
           Nothing here yet. Events you chose to see in the app will show here.
         </EmptyState>
       ) : (
-        <Rows aria-label="Inbox">
-          {groupRuns(items).flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
-        </Rows>
+        <ContentStack>
+          {sections.map(({ section, rows }, index) => {
+            // New opens, or the newest day when nothing is unread; the key folds or opens a section again when that changes.
+            const isOpen = index === 0 || reopened[section] !== undefined;
+            return (
+              <RowSection
+                key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
+                label={SECTION_LABELS[section]}
+                count={section === "new" ? Math.max(unread, rows.length) : rows.length}
+                defaultIsOpen={isOpen}
+              >
+                <Rows aria-label={SECTION_LABELS[section]}>
+                  {rows.flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
+                </Rows>
+              </RowSection>
+            );
+          })}
+        </ContentStack>
       )}
       {inbox.hasNextPage && (
         <Actions>
@@ -201,7 +265,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
             label="Show older"
             variant="secondary"
             isLoading={inbox.isFetchingNextPage}
-            onClick={() => { void inbox.fetchNextPage(); }}
+            onClick={showOlder}
           />
         </Actions>
       )}
