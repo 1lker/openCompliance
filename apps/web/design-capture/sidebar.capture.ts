@@ -38,7 +38,7 @@ async function mockRichWorkspace(page: Page) {
 const label = process.env.LABEL ?? "after";
 const out = process.env.OUT ?? "/tmp/sidebar";
 const pages = [
-  ["home", "/home"],
+  ["home", "/"],
   ["controls", "/controls"],
   ["my-work", "/my-work"],
 ] as const;
@@ -68,3 +68,13 @@ for (const [name, path] of pages) {
     });
   }
 }
+test("controls collapsed rail 1728", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1728, height: 1080 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  await page.addInitScript(() => window.localStorage.setItem("open-compliance.rail-collapsed", "true"));
+  await mockRichWorkspace(page);
+  await page.goto("/controls");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/${label}-collapsed-controls-1728.png` });
+  await context.close();
+});
