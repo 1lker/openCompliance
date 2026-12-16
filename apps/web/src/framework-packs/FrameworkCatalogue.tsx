@@ -1,17 +1,14 @@
 import { Button } from "@astryxdesign/core/Button";
-import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { ReactNode } from "react";
-import { CatalogueCard, EmptyState, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, ListRow, Region, RowSection, Rows } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { formatPackEdition, OriginLabel } from "./pack-display";
 import { packKey, type PackSummary } from "./transport";
 
 const categories = ["Security", "Privacy", "AI", "Sector", "Regional"] as const;
 type Category = typeof categories[number];
-
-export function parseCategory(value: string | null) {
-  return categories.find((name) => name.toLowerCase() === value);
-}
+/** The last section: the frameworks no category lists, such as a workspace's own. */
+const OTHER = "Other";
 
 type Listing = { description: string; categories: Category[] };
 
@@ -49,58 +46,89 @@ function listing(pack: PackSummary) {
   return pack.origin === "shipped" ? listings.get(pack.framework) : undefined;
 }
 
-export function matchesCatalogue(pack: PackSummary, category: Category | undefined, needle: string) {
-  const entry = listing(pack);
-  if (category && !entry?.categories.includes(category)) return false;
-  return !needle || [pack.name, pack.edition, formatPackEdition(pack), entry?.description]
+export function matchesCatalogue(pack: PackSummary, needle: string) {
+  return !needle || [pack.name, pack.edition, formatPackEdition(pack), listing(pack)?.description]
     .some((value) => value?.toLowerCase().includes(needle));
+}
+
+/**
+ * The available frameworks in one section per category, in the categories' order, then the ones no category lists. A
+ * framework in several categories is listed under each; a category with no framework has no section.
+ */
+function catalogueSections(packs: PackSummary[]) {
+  return [...categories, OTHER]
+    .map((name) => ({
+      name,
+      packs: packs.filter((pack) => {
+        const entry = listing(pack);
+        return entry ? entry.categories.some((category) => category === name) : name === OTHER;
+      }),
+    }))
+    .filter((section) => section.packs.length > 0);
+}
+
+function CatalogueRow({ pack, isCurrent, onPreview }: { pack: PackSummary; isCurrent: boolean; onPreview: (pack: PackSummary) => void }) {
+  return (
+    <ListRow
+      title={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>}
+      meta={(
+        <InlineFacts items={[
+          formatPackEdition(pack),
+          listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
+          pack.mappedRequirementCount > 0
+            ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
+            : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
+          (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
+        ]} />
+      )}
+      activateLabel={`View ${pack.name}`}
+      isCurrent={isCurrent}
+      onActivate={() => onPreview(pack)}
+    />
+  );
 }
 
 type Props = {
   packs: PackSummary[];
   search: ReactNode;
-  category?: Category;
-  onCategory: (category?: Category) => void;
   onClear: () => void;
-  filtered: boolean;
+  /** A search term is set: only the sections with a match are drawn, and each of them opens. */
+  isSearching: boolean;
+  /** No framework is active yet: the first section opens, so the list starts with frameworks to choose from. */
+  opensFirst: boolean;
+  /** The framework whose preview is open. */
+  previewed?: PackSummary;
   onPreview: (pack: PackSummary) => void;
 };
 
-export function FrameworkCatalogue({
-  packs, search, category, onCategory, onClear, filtered, onPreview,
-}: Props) {
+export function FrameworkCatalogue({ packs, search, onClear, isSearching, opensFirst, previewed, onPreview }: Props) {
+  const sections = catalogueSections(packs);
   return (
     <Region title="Available" actions={search}>
-      <InlineRow role="group" aria-label="Framework categories">
-        {categories.map((name) => (
-          <ToggleButton key={name} label={name} isPressed={category === name}
-            onPressedChange={(pressed) => onCategory(pressed ? name : undefined)} />
-        ))}
-      </InlineRow>
-      {packs.length ? (
-        <TileGrid maxColumns={2} aria-label="Available frameworks">
-          {packs.map((pack) => (
-            <CatalogueCard
-              key={packKey(pack)}
-              mark={<Mark kind="framework" id={pack.framework}>{null}</Mark>}
-              name={pack.name}
-              meta={formatPackEdition(pack)}
-              description={(
-                <InlineFacts items={[
-                  listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
-                  pack.mappedRequirementCount > 0
-                    ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
-                    : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
-                  (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
-                ]} />
-              )}
-              action={(
-                <Button label={`View ${pack.name}`} variant="secondary" onClick={() => onPreview(pack)}>View</Button>
-              )}
-            />
+      {sections.length ? (
+        <ContentStack role="group" aria-label="Available frameworks">
+          {sections.map((section, index) => (
+            <RowSection
+              // A search opens every section it draws, and clearing it folds them again.
+              key={`${section.name}:${isSearching ? "search" : "browse"}`}
+              label={section.name}
+              count={section.packs.length}
+              defaultIsOpen={isSearching || (opensFirst && index === 0)}
+            >
+              <Rows aria-label={`${section.name} frameworks`}>
+                {section.packs.map((pack) => (
+                  <CatalogueRow
+                    key={packKey(pack)}
+                    pack={pack}
+                    isCurrent={previewed !== undefined && packKey(previewed) === packKey(pack)}
+                    onPreview={onPreview}
+                  />
+                ))}
+              </Rows>
+            </RowSection>
           ))}
-        </TileGrid>
-      ) : filtered ? (
+        </ContentStack>
+      ) : isSearching ? (
         <EmptyState
           variant="no-results"
           placement="region"

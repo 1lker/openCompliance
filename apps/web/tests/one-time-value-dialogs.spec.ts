@@ -20,6 +20,7 @@ const ownerMember: MemberRow = {
   codeExpiresAt: null,
   lastSignedInAt: "2026-12-02T09:15:00Z",
   exampleRoster: false,
+  standing: "active",
 };
 const testerMember: MemberRow = {
   ...ownerMember,
@@ -29,6 +30,7 @@ const testerMember: MemberRow = {
   role: "tester",
   presets: [],
   lastSignedInAt: null,
+  standing: "needsAction",
 };
 const expiry = { defaultExpiresOn: "2027-01-05", earliestExpiresOn: "2026-12-07", latestExpiresOn: "2027-12-07" };
 const signInCode = "a".repeat(64);
@@ -68,7 +70,10 @@ async function mockRejectingClipboard(page: Page) {
 async function openOneTimeCodeDialog(page: Page): Promise<Locator> {
   await mockSession(page);
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, signInMethod: "accessCode", members: [ownerMember, testerMember], nextAfter: null },
+    json: {
+      access: operator, signInMethod: "accessCode", members: [ownerMember, testerMember], nextAfter: null,
+      totals: { needsAction: 1, active: 1, deactivated: 0 },
+    },
   }));
   await page.route(/\/api\/members\/tess\/access-code$/, (route) => route.fulfill({
     json: {
@@ -80,7 +85,7 @@ async function openOneTimeCodeDialog(page: Page): Promise<Locator> {
 
   await page.goto("/members");
   await page.getByRole("button", { name: "Actions for Tess Tester" }).click();
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -96,6 +101,7 @@ async function openApiTokenValueDialog(page: Page): Promise<Locator> {
         id: "8",
         name: body.name,
         scopes: body.scopes,
+        allowsChanges: false,
         customRules: [],
         controls: [],
         evidenceRequests: [],

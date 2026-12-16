@@ -12,23 +12,34 @@ import {
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { InlineFacts, RegisterTable, RowSummary, TightStack } from "../ui/layout";
+import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
-import { connectionState, connectorRowHealth } from "./connectionState";
+import { connectionState, connectorRowHealth, LAST_RUN_INCOMPLETE, lastRunIncomplete } from "./connectionState";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
+import { rowActionsLabel } from "./rowFocus";
 import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
-import type { ConnectorRow, OwnRead } from "./useConnectorRows";
+import type { ConnectorRow, OwnRead, SummaryTone } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
+
+/** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
+export type ConnectorSection = {
+  id: string;
+  label: string;
+  rows: ConnectorRow[];
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
 
 /**
  * One repository's own health, drawn as connection health: the kit decides the form, and the
@@ -147,6 +158,15 @@ function Pending() {
   return <CellPendingSkeleton />;
 }
 
+/**
+ * A fact of the meta line that asks someone to act (an incomplete run, results that are not passes): `attention` for
+ * incomplete evidence and insufficient results, `failure` where a result failed. The row's badge is connection health
+ * only, and these must not read as quiet facts beside it.
+ */
+function AttentionFact({ form, children }: { form: SummaryTone; children: string }) {
+  return <StatusMark form={form} appearance="plain" size="supporting" label={children} />;
+}
+
 const NOT_AVAILABLE = "Not available";
 const NO_SECRET_REFERENCE = "No secret reference";
 
@@ -164,20 +184,28 @@ function RowStatus({ row }: { row: ConnectorRow }) {
 
 /**
  * The most pressing thing the inventory knows about a connector's state, or nothing when its last complete run says it
- * all. A verified connection with a complete run leaves the word out: the run's time says so.
+ * all. A verified connection with a complete run leaves the word out: the run's time says so. `attention` marks a
+ * fact the badge does not carry: the connection is healthy and its last run still did not read everything. `note` is a
+ * second fact the row keeps beside it.
  */
-function statusDetail(row: ConnectorRow): ReactNode {
+function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; attention?: boolean; note?: string } | undefined {
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
-  if (connector.secretProblem) return connectionState(connector).detail;
-  if (connector.disconnected) return <DisconnectedBy connector={connector} />;
-  if (connector.collectedResource?.selected === false) {
-    return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
+  const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
+  if (connector.secretProblem) return plain(connectionState(connector).detail);
+  if (connector.disconnected) return { fact: <DisconnectedBy connector={connector} />, title: "Disconnected" };
+  const notSelected = connector.collectedResource?.selected === false
+    ? `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`
+    : undefined;
+  // The reason that lists a row under Needs attention comes first, whatever else the row says.
+  if (lastRunIncomplete(connector)) {
+    return { fact: LAST_RUN_INCOMPLETE, title: LAST_RUN_INCOMPLETE, attention: true, note: notSelected };
   }
+  if (notSelected) return plain(notSelected);
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
-  const timed = state === "verified" && connector.lastRunCoverage !== "incomplete" && connector.lastCompleteRunAt !== null;
-  return timed ? undefined : detail;
+  if (state !== "verified") return plain(detail);
+  return connector.lastCompleteRunAt !== null ? undefined : plain(detail);
 }
 
 /** When the connector last ran completely, or last ran where its own screen does not say whether it was complete. */
@@ -352,10 +380,12 @@ function canTurnOff(provider: ConnectorProvider): boolean {
 /**
  * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
  * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
- * or the state that needs attention; enabled rows carry their actions in the row's "⋯".
+ * or the state that needs attention; enabled rows carry their actions in the row's "⋯". Given `sections`, the rows are
+ * drawn in their groups, each a section that folds; a row reads the same in every group.
  */
 export default function ConnectorTable({
   rows,
+  sections,
   coverageByProvider,
   coveragePending,
   coverageFailed,
@@ -367,7 +397,10 @@ export default function ConnectorTable({
   onConnect,
   emptyState,
 }: {
+  /** Every row the list shows, in order. */
   rows: ConnectorRow[];
+  /** The same rows grouped by connection state; when given, each group is a section that folds, in place of one list. */
+  sections?: readonly ConnectorSection[];
   coveragePending: boolean;
   coverageFailed: boolean;
   coverageByProvider?: ReadonlyMap<ConnectorProvider, ConnectorCoverageSummary>;
@@ -408,10 +441,11 @@ export default function ConnectorTable({
       const detail = statusDetail(row);
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
-      const detailTitle = typeof detail === "string" ? detail : detail ? "Disconnected"
+      const detailTitle = detail ? [detail.title, detail.note].filter(Boolean).join(" · ")
         : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
       const effort = connectionEffort[row.provider];
       const summary = supportingText(row);
+      const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
       const requirements = coverage && hasFrameworks
         ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
         : undefined;
@@ -429,17 +463,61 @@ export default function ConnectorTable({
         <RowSummary
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
-          metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, summary, effort]
-            .filter(Boolean).join(" · ")}
-          meta={<InlineFacts items={[detail ?? lastRunFact(row), tests, requirements, summary, effort]} />}
+          metaTitle={[
+            summaryTone ? summary : undefined,
+            detailTitle,
+            coverage ? testCountLabel(coverage.testCount) : unavailable,
+            requirements,
+            summaryTone ? undefined : summary,
+            effort,
+          ].filter(Boolean).join(" · ")}
+          meta={(
+            <InlineFacts
+              // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
+              items={[
+                summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
+                detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
+                detail?.note,
+                tests,
+                requirements,
+                summaryTone ? undefined : summary,
+                effort,
+              ]}
+            />
+          )}
           menu={items.length > 0 ? (
-            <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
+            <MoreMenu label={rowActionsLabel(row.provider)} alignment="end" items={items} />
           ) : undefined}
           keepsMenuSlot={anyMenu}
         />
       );
     },
   };
+  if (sections && sections.length > 0) {
+    return (
+      <RowSections>
+        {sections.map((section) => (
+          <RowSection
+            key={section.id}
+            label={section.label}
+            count={section.rows.length}
+            isOpen={section.isOpen}
+            onOpenChange={section.onOpenChange}
+          >
+            <RegisterTable
+              kind="records"
+              aria-label={section.label}
+              data={section.rows}
+              idKey="provider"
+              verticalAlign="top"
+              columns={[column]}
+              isOneColumnList
+            />
+          </RowSection>
+        ))}
+      </RowSections>
+    );
+  }
   return (
     <RegisterTable
       kind="records"

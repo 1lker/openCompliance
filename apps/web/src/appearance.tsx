@@ -370,6 +370,7 @@ const themes = new Map(
 let appearanceSnapshot: Appearance | null = null;
 let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);
 let publicModeSnapshot: Mode | null = null;
+let publicAccent: Accent = "monochrome";
 const appearanceListeners = new Set<() => void>();
 let storageSubscribed = false;
 
@@ -435,7 +436,7 @@ function getAppearanceSnapshot(): Appearance {
 
 function getEffectiveAppearanceSnapshot(): Appearance {
   if (publicRouteActive) {
-    return { mode: getPublicModeSnapshot(), accent: "monochrome" };
+    return { mode: getPublicModeSnapshot(), accent: publicAccent };
   }
   return getAppearanceSnapshot();
 }
@@ -536,6 +537,23 @@ export function useAppearanceCommands(): readonly ShellCommand[] {
     })),
     [appearance.mode, setAppearance],
   );
+}
+
+/**
+ * The accent a public page takes from its organisation's branding (one of the app's accent
+ * palettes), or the neutral one for `null` or a value that is not an accent. It applies only while
+ * a public route is active, and never changes the reader's own workspace appearance.
+ */
+export function setPublicAccent(value: string | null) {
+  const next: Accent = isAccent(value) ? value : "monochrome";
+  if (publicAccent === next) return;
+  publicAccent = next;
+  if (publicRouteActive) notifyAppearanceListeners();
+}
+
+/** The colour of each accent a public page can take, for a swatch beside its name. */
+export function publicAccentSwatch(value: string): string | undefined {
+  return isAccent(value) ? accentColors(value)[0] : undefined;
 }
 
 export function usePublicTheme() {

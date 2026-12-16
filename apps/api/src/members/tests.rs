@@ -118,7 +118,7 @@ fn add_body(workspace: &str, actor: &str, member: &str, role: &str) -> Value {
 fn add_body_as(workspace: &str, actor: &str, member: &str, role: &str, request: &str) -> Value {
     json!({
         "workspaceId": workspace, "memberId": actor, "newMemberId": member,
-        "displayName": format!("Person {member}"), "contactEmail": "person@example.test", "role": role,
+        "displayName": format!("Person {member}"), "contactEmail": format!("{member}@example.test"), "role": role,
         "requestId": request,
     })
 }
@@ -285,7 +285,7 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
     .unwrap();
     assert_eq!(attributed, 1);
 
-    // The directory lists both active and deactivated members; no code is ever listed.
+    // The directory lists the active members before the deactivated ones; no code is ever listed.
     let (status, directory) = call(&app, "GET", "/api/members", &operator, None).await;
     assert_eq!(status, StatusCode::OK);
     let ids: Vec<&str> = directory["members"]
@@ -294,7 +294,7 @@ async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
         .iter()
         .map(|m| m["memberId"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["ana", "owner", "rex", "tess"]);
+    assert_eq!(ids, ["ana", "owner", "tess", "rex"]);
     assert!(!directory.to_string().contains(&code));
     let stored: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind IN ('member_added', 'access_issued', 'member_role_changed', 'access_revoked') AND actor_member_id = 'owner'",
@@ -1052,7 +1052,30 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
     assert_eq!(status, StatusCode::OK, "{first_ada}");
     assert_eq!(first_ada["member"]["memberId"], "ada-lovelace-ops");
 
-    // 2. A second add with the same email local part gets the next free numeric suffix.
+    // 2. The same address again, in any letter case, is refused: that person is already a member
+    //    and has an invitation waiting.
+    let again = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Ada Again",
+            "contactEmail": "ada.lovelace+OPS@example.test",
+            "role": "tester",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(
+        again,
+        (StatusCode::CONFLICT, json!({ "error": "member_exists" }))
+    );
+
+    //    A second add with the same email local part at another domain gets the next free
+    //    numeric suffix.
     let (status, second_ada) = call(
         &app,
         "POST",
@@ -1062,7 +1085,7 @@ async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_re
             "workspaceId": workspace,
             "memberId": "owner",
             "displayName": "Ada Two",
-            "contactEmail": "Ada.Lovelace+ops@example.test",
+            "contactEmail": "Ada.Lovelace+ops@other.example",
             "role": "tester",
             "requestId": fresh_request_id(),
         })),
@@ -1394,7 +1417,7 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         .map(|row| row["memberId"].as_str().unwrap())
         .collect();
     assert_eq!(first_ids.len(), 30);
-    assert_eq!(first_page["nextAfter"], "a-30");
+    assert_eq!(first_page["nextAfter"], "0:a-30");
     assert!(!first_ids.contains(&"z-zoe"));
     assert!(!first_ids.contains(&"z-mail"));
 
@@ -1403,7 +1426,7 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         call(&app, "GET", "/api/members?search=%20%20", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{blank_search}");
     assert_eq!(blank_search["members"].as_array().unwrap().len(), 30);
-    assert_eq!(blank_search["nextAfter"], "a-30");
+    assert_eq!(blank_search["nextAfter"], "0:a-30");
 
     // Trimmed, case-insensitive display-name search finds a member past page 1.
     let (status, by_name) = call(
@@ -1448,12 +1471,12 @@ async fn listing_members_searches_display_name_and_email_across_pages_ignoring_c
         call(&app, "GET", "/api/members?search=ALPHA", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{alpha_page_1}");
     assert_eq!(alpha_page_1["members"].as_array().unwrap().len(), 30);
-    assert_eq!(alpha_page_1["nextAfter"], "a-30");
+    assert_eq!(alpha_page_1["nextAfter"], "0:a-30");
 
     let (status, alpha_page_2) = call(
         &app,
         "GET",
-        "/api/members?search=ALPHA&after=a-30",
+        "/api/members?search=ALPHA&after=0:a-30",
         &operator,
         None,
     )

@@ -67,6 +67,7 @@ export async function prepareCheckPicker(
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
       access: operator, signInMethod: "accessCode", nextAfter: null,
+      totals: { needsAction: 0, active: 1, deactivated: 0 },
       members: [memberRow("daniel-okafor", "Daniel Okafor", "daniel.okafor@halden.example")],
     },
   }));

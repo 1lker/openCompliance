@@ -22,7 +22,7 @@ export const MEMBER_CHANGED = "member_changed";
 
 /** Why the server refused a member change, by error code. */
 export const memberRefusals: Readonly<Record<string, string>> = {
-  member_exists: "This member ID is already in use in this workspace.",
+  member_exists: "This person is already a member of this workspace, or has an invitation waiting.",
   last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
   role_unchanged: "This member already has that role.",
   identity_linked: "This identity or member is already linked.",
@@ -35,10 +35,6 @@ const MEMBER_CHANGED_MESSAGE = "This member was changed by another operator. The
 function merge(existing: MemberRow[], incoming: MemberRow[]) {
   const rows = new Map([...existing, ...incoming].map((row) => [row.memberId, row]));
   return [...rows.values()].sort((left, right) => (left.memberId < right.memberId ? -1 : 1));
-}
-
-function belongsOnPage1(existing: MemberDirectory, memberId: string) {
-  return existing.nextAfter === null || memberId <= existing.nextAfter;
 }
 
 /** Matches the server's case-insensitive substring check on display name or contact email. */
@@ -99,8 +95,6 @@ export function useMembers(
   afterRef.current = searchChanged ? null : paged.cursor;
   const shownAfterRef = useRef(paged.shownCursor);
   shownAfterRef.current = paged.shownCursor;
-  const currentRef = useRef(paged.current);
-  currentRef.current = paged.current;
 
   useLayoutEffect(() => {
     const controller = new AbortController();
@@ -118,47 +112,26 @@ export function useMembers(
 
   const applyMutation = useCallback((member: MemberRow, kind: "add" | "update") => {
     const currentSearch = searchRef.current;
-    if (kind === "add") {
-      const openAfter = afterRef.current;
-      const openData = currentRef.current;
-      if (!memberMatchesSearch(member, currentSearch)) {
-        queryClient.removeQueries({
-          queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== openAfter,
-        });
-        return;
-      }
-      if (openAfter === null) {
-        const page1Key = memberKeys.page(access, currentSearch, null);
-        queryClient.setQueryData<MemberDirectory>(page1Key, (existing) =>
-          existing && belongsOnPage1(existing, member.memberId)
-            ? { ...existing, members: merge(existing.members, [member]) }
-            : existing);
-        queryClient.removeQueries({
-          queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== null,
-        });
-        updateKept(null, (existing) =>
-          belongsOnPage1(existing, member.memberId)
-            ? { ...existing, members: merge(existing.members, [member]) }
-            : existing);
-      } else if (openData && member.memberId > openAfter && (!openData.nextAfter || member.memberId <= openData.nextAfter)) {
-        const openKey = memberKeys.page(access, currentSearch, openAfter);
-        queryClient.setQueryData<MemberDirectory>(openKey, (existing) =>
-          existing && { ...existing, members: merge(existing.members, [member]) });
-        queryClient.removeQueries({
-          queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== openAfter,
-        });
-        updateKept(openAfter, (existing) => ({ ...existing, members: merge(existing.members, [member]) }));
-      } else {
-        queryClient.removeQueries({
-          queryKey: familyRef.current,
-          predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== null,
-        });
-        void queryClient.invalidateQueries({ queryKey: memberKeys.page(access, currentSearch, null), exact: true });
-        resetToFirstPage();
-      }
+    if (kind === "add" && !memberMatchesSearch(member, currentSearch)) {
+      queryClient.removeQueries({
+        queryKey: familyRef.current,
+        predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== afterRef.current,
+      });
+      return;
+    }
+    const listedAs = queryClient.getQueriesData<MemberDirectory>({ queryKey: familyRef.current })
+      .flatMap(([, page]) => page?.members ?? [])
+      .find((row) => row.memberId === member.memberId);
+    // The list is ordered and counted by standing: a new member, or one whose standing changed (deactivated, an
+    // invitation revoked, a first sign-in), moves to another group and changes its totals, so the list reads again
+    // from page 1.
+    if (kind === "add" || (listedAs && listedAs.standing !== member.standing)) {
+      queryClient.removeQueries({
+        queryKey: familyRef.current,
+        predicate: (entry) => entry.queryKey.at(-2) !== currentSearch || entry.queryKey.at(-1) !== null,
+      });
+      void queryClient.invalidateQueries({ queryKey: memberKeys.page(access, currentSearch, null), exact: true });
+      resetToFirstPage();
       return;
     }
     const targetAfter = shownAfterRef.current;

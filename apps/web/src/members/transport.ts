@@ -7,6 +7,7 @@ import { isNullableString, isNullableTimestamp, isRecord, isTimestamp, isValidId
 
 export type MemberRow = components["schemas"]["MemberRow"];
 export type MemberRole = components["schemas"]["Role"];
+export type MemberStanding = components["schemas"]["MemberStanding"];
 export type MemberPreset = components["schemas"]["Preset"];
 export type SignInMethod = components["schemas"]["SignInMethod"];
 export type OneTimeCode = components["schemas"]["OneTimeCode"];
@@ -22,9 +23,12 @@ export type SkippedHandoverItem = components["schemas"]["SkippedHandoverItem"];
 /** The deactivation or role change a handover makes in its own transaction once every chosen item was handed over. */
 export type MemberChangeAfterHandover = components["schemas"]["MemberChangeAfterHandover"];
 
+export type MemberStandingTotals = components["schemas"]["MemberStandingTotals"];
 export type MemberDirectory = {
   signInMethod: SignInMethod;
   members: MemberRow[];
+  /** The members of each group across every page; null when the page holds no member. */
+  totals: MemberStandingTotals | null;
   nextAfter: string | null;
 };
 export type MemberChange = { member: MemberRow; accessCode: OneTimeCode | null };
@@ -69,6 +73,27 @@ export function presetLabels(presets: readonly MemberPreset[] | undefined, custo
 
 const membersPath = "/api/members";
 
+/** The groups of the member list, in the order the API lists their members. */
+export const memberStandings: readonly MemberStanding[] = ["needsAction", "active", "deactivated"];
+
+function isStanding(value: unknown): value is MemberStanding {
+  return memberStandings.some((standing) => standing === value);
+}
+
+function isCount(value: unknown) {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+function isStandingTotals(value: unknown): value is MemberStandingTotals {
+  return isRecord(value) && isCount(value.needsAction) && isCount(value.active) && isCount(value.deactivated);
+}
+
+/** The member list's cursor, `<standing rank>:<member id>`, which the next page's request sends back as it came. */
+function isMemberCursor(value: string) {
+  const [rank, memberId, ...rest] = value.split(":");
+  return rest.length === 0 && (rank === "0" || rank === "1" || rank === "2") && isValidId(memberId);
+}
+
 function isRole(value: unknown): value is MemberRole {
   return typeof value === "string" && value in memberRoles;
 }
@@ -89,7 +114,9 @@ function isMemberRow(value: unknown): value is MemberRow {
     && isNullableTimestamp(value.codeExpiresAt) && isNullableTimestamp(value.lastSignedInAt)
     && (value.retentionDueAt === undefined || isNullableTimestamp(value.retentionDueAt))
     && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
-    && typeof value.exampleRoster === "boolean";
+    && typeof value.exampleRoster === "boolean"
+    && isStanding(value.standing)
+    && (value.secondFactor === undefined || value.secondFactor === null || typeof value.secondFactor === "boolean");
 }
 
 function decodeChange(payload: Record<string, unknown>, memberId?: string | null): MemberChange {
@@ -116,12 +143,13 @@ export async function listMembers(
   const query = params.toString();
   const path = query ? `${membersPath}?${query}` : membersPath;
   const payload = await requestControlPayload(path, access, { signal });
-  const { signInMethod, members, nextAfter } = payload;
+  const { signInMethod, members, totals, nextAfter } = payload;
   if ((signInMethod !== "accessCode" && signInMethod !== "oidc") || !Array.isArray(members) || !members.every(isMemberRow)
-    || (nextAfter !== null && !isValidId(nextAfter))) {
+    || (totals !== null && !isStandingTotals(totals))
+    || (nextAfter !== null && (typeof nextAfter !== "string" || !isMemberCursor(nextAfter)))) {
     throw new Error("Invalid member directory");
   }
-  return { signInMethod, members, nextAfter };
+  return { signInMethod, members, totals, nextAfter };
 }
 
 function post(access: WorkspaceAccess, path: string, body: object, signal: AbortSignal) {

@@ -6,22 +6,36 @@ import {
   type ChatComposerToken,
   type ChatComposerTrigger,
 } from "@astryxdesign/core/Chat";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource } from "@astryxdesign/core/Typeahead";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
 import { MemberPerson, SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, IndentedRow, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, IndentedRow, InlineFacts, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { useAddComment, useChangeThreadResolution, useCommentThread, useMarkMentionDone } from "./queries";
+import {
+  useAddComment,
+  useAttachCommentFiles,
+  useChangeThreadResolution,
+  useCommentThread,
+  useDeleteComment,
+  useEditComment,
+  useMarkMentionDone,
+} from "./queries";
 import {
   COMMENT_MAX,
+  commentFileHref,
   CommentsScopeError,
   commentParts,
   draftParts,
@@ -33,6 +47,16 @@ import {
   type RecordComment,
   type RecordKind,
 } from "./transport";
+
+/** Why some files did not attach to a comment that was added; the comment stays either way. */
+function attachFailure(names: readonly string[], failure: unknown): string {
+  const which = names.length === 1 ? names[0] : `${names.length} files`;
+  const code = apiErrorCode(failure);
+  if (code === "document_type_not_allowed") return `Your comment was added, but ${which} could not be attached: this type of file is not accepted.`;
+  if (code === "document_too_large") return `Your comment was added, but ${which} could not be attached: it is larger than the upload limit.`;
+  if (code === "document_storage_unavailable") return `Your comment was added, but ${which} could not be attached: this server has no file storage.`;
+  return `Your comment was added, but ${which} could not be attached. Delete the comment and add it again to retry.`;
+}
 
 /** A comment that was not sent: the composer it goes back into (`reply`, the thread replied to, or null for a new thread) and its draft. */
 type Unsent = { reply: string | null; value: string };
@@ -70,11 +94,20 @@ function CommentText({ comment, isMuted }: { comment: RecordComment; isMuted: bo
   );
 }
 
+/** What the author can do to their own comment: edit it while its thread is open, and delete it. */
+type OwnCommentActions = {
+  /** Null while the comment cannot be edited: its thread is resolved. */
+  onEdit: ((comment: RecordComment) => void) | null;
+  onDelete: (comment: RecordComment) => void;
+};
+
 function CommentEntry({
   access,
   comment,
   isMuted = false,
   busy,
+  editor,
+  own,
   onDone,
 }: {
   access: WorkspaceAccess;
@@ -82,26 +115,48 @@ function CommentEntry({
   /** A comment in a resolved thread reads in secondary ink. */
   isMuted?: boolean;
   busy: boolean;
+  /** The box the author edits the comment in, in place of its text, while they edit it. */
+  editor: ReactNode;
+  /** Edit and delete, for a member who takes part and wrote the comment. */
+  own: OwnCommentActions | null;
   onDone: (comment: RecordComment) => void;
 }) {
   const isOwn = comment.author.id === access.memberId;
+  if (comment.deleted) {
+    return <Text as="p" color="secondary">This comment was deleted.</Text>;
+  }
+  const menu = own && !editor && [
+    ...(own.onEdit ? [{ label: "Edit", onClick: () => own.onEdit?.(comment) }, { type: "divider" as const }] : []),
+    { label: "Delete", variant: "destructive" as const, onClick: () => own.onDelete(comment) },
+  ];
   return (
     <TightStack>
       <InlineRow justify="between">
         <MemberPerson
           person={comment.author}
           markers={isOwn ? SIGNED_IN_PERSON_LABEL : undefined}
-          secondary={<DateText value={comment.createdAt} withTime />}
+          secondary={comment.editedAt
+            ? <InlineFacts items={[<DateText key="at" value={comment.createdAt} withTime />, "Edited"]} />
+            : <DateText value={comment.createdAt} withTime />}
           inline
         />
-        {comment.mentionOpen && (
-          <InlineRow>
-            <Text type="supporting" color="secondary">Mentions you</Text>
-            <Button label="Mark done" variant="ghost" isDisabled={busy} onClick={() => onDone(comment)} />
-          </InlineRow>
-        )}
+        <InlineRow>
+          {comment.mentionOpen && (
+            <>
+              <Text type="supporting" color="secondary">Mentions you</Text>
+              <Button label="Mark done" variant="ghost" isDisabled={busy} onClick={() => onDone(comment)} />
+            </>
+          )}
+          {menu && <MoreMenu alignment="end" label="Actions for your comment" isDisabled={busy} items={menu} />}
+        </InlineRow>
       </InlineRow>
-      <CommentText comment={comment} isMuted={isMuted} />
+      {editor ?? <CommentText comment={comment} isMuted={isMuted} />}
+      {comment.files.map((file) => (
+        <Text key={file.id} type="supporting" color="secondary">
+          <Link href={commentFileHref(comment.id, file.id)} download={file.fileName}><bdi>{file.fileName}</bdi></Link>
+          {` ${formatBytes(file.sizeBytes)}`}
+        </Text>
+      ))}
     </TightStack>
   );
 }
@@ -117,6 +172,8 @@ function ThreadEntry({
   canComment,
   busy,
   replyComposer,
+  editorFor,
+  own,
   onDone,
   onReply,
   onResolution,
@@ -127,18 +184,32 @@ function ThreadEntry({
   busy: boolean;
   /** The reply composer, while the member writes a reply in this thread. */
   replyComposer: ReactNode;
+  /** The edit box of a comment in this thread, while the member edits it. */
+  editorFor: (comment: RecordComment) => ReactNode;
+  own: OwnCommentActions | null;
   onDone: (comment: RecordComment) => void;
   onReply: () => void;
   onResolution: (change: "resolve" | "reopen") => void;
 }) {
   const { resolution } = thread;
   const resolved = resolution !== null;
+  const ownActions = (comment: RecordComment) => (own && comment.author.id === access.memberId
+    ? { ...own, onEdit: resolved ? null : own.onEdit }
+    : null);
   const replies = thread.replies.length > 0 && (
     <IndentedRow>
       <DividerRows as="ol" aria-label={`Replies to ${personName(thread.comment.author)}`}>
         {thread.replies.map((reply) => (
           <DividerRow key={reply.id} aria-label={`Reply by ${personName(reply.author)}`}>
-            <CommentEntry access={access} comment={reply} isMuted={resolved} busy={busy} onDone={onDone} />
+            <CommentEntry
+              access={access}
+              comment={reply}
+              isMuted={resolved}
+              busy={busy}
+              editor={editorFor(reply)}
+              own={ownActions(reply)}
+              onDone={onDone}
+            />
           </DividerRow>
         ))}
       </DividerRows>
@@ -146,7 +217,15 @@ function ThreadEntry({
   );
   return (
     <TightStack>
-      <CommentEntry access={access} comment={thread.comment} isMuted={resolved} busy={busy} onDone={onDone} />
+      <CommentEntry
+        access={access}
+        comment={thread.comment}
+        isMuted={resolved}
+        busy={busy}
+        editor={editorFor(thread.comment)}
+        own={ownActions(thread.comment)}
+        onDone={onDone}
+      />
       {replies && resolved
         ? <FoldedRows label={thread.replies.length === 1 ? "1 reply" : `${thread.replies.length.toLocaleString("en")} replies`}>{replies}</FoldedRows>
         : replies}
@@ -194,9 +273,19 @@ export default function RecordComments({
 }) {
   const thread = useCommentThread(access, kind, recordId);
   const add = useAddComment(access, kind, recordId);
+  const attach = useAttachCommentFiles(access, kind, recordId);
+  const [attachments, setAttachments] = useState<File[]>([]);
   const done = useMarkMentionDone(access, kind, recordId);
   const resolution = useChangeThreadResolution(access, kind, recordId);
+  const edit = useEditComment(access, kind, recordId);
+  const remove = useDeleteComment(access, kind, recordId);
   const toast = useActionToast();
+  // The comment being edited and the box's text; `fill` holds text that still has to be put into the box, which takes
+  // text only through its input: when the box opens, and after a save that failed emptied it.
+  const [editing, setEditing] = useState<{ id: string; value: string; error: string; fill: string | null } | null>(null);
+  const editInput = useRef<ChatComposerInputHandle>(null);
+  const [deleting, setDeleting] = useState<RecordComment | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const composer = useRef<ChatComposerInputHandle>(null);
   const replyInput = useRef<ChatComposerInputHandle>(null);
   const [draft, setDraft] = useState("");
@@ -212,8 +301,20 @@ export default function RecordComments({
   }, []);
   const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
+  // The files of a comment that was just added upload on their own signal, so a reply or an edit sent meanwhile never
+  // stops them; the composer they were picked in waits for them and gets the focus back when they are done.
+  const upload = useRef<AbortController | null>(null);
+  const refocusAfterUpload = useRef(false);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => () => {
+    controller.current?.abort();
+    upload.current?.abort();
+  }, []);
+  useEffect(() => {
+    if (attach.isPending || !refocusAfterUpload.current) return;
+    refocusAfterUpload.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) composer.current?.focus();
+  }, [attach.isPending]);
   useEffect(() => {
     if (replyTo !== null) replyInput.current?.focus();
   }, [replyTo]);
@@ -228,11 +329,12 @@ export default function RecordComments({
   const mentionable: CommentPerson[] = useMemo(() => first?.mentionable ?? [], [first]);
   const openThreads = first?.openThreads;
   const canComment = first?.canComment ?? false;
+  const fileLimits = first?.fileLimits ?? null;
   // Pages arrive newest first; the conversation reads oldest first.
   const threads = useMemo(() => pages.flatMap((page) => page.threads).reverse(), [pages]);
   const replyOpen = replyTo !== null && threads.some((entry) => entry.comment.id === replyTo && entry.resolution === null);
   const noun = recordNouns[kind];
-  const busy = done.isPending || resolution.isPending || add.isPending;
+  const busy = done.isPending || resolution.isPending || add.isPending || attach.isPending || edit.isPending || remove.isPending;
 
   // A reply box that left the screen holding text (its thread was resolved by someone else) hands the text back as
   // unsent: a box takes text only through its input, where a mention is a chip, never as the stored `<@member-id>`.
@@ -267,6 +369,15 @@ export default function RecordComments({
       if (text) input.insertText(text);
     }
   }, [unsent, add.isPending, mentionable, replyOpen, replyTo]);
+
+  useEffect(() => {
+    if (editing?.fill == null || edit.isPending || !editInput.current) return;
+    const input = editInput.current;
+    const text = editing.fill;
+    setEditing((current) => (current ? { ...current, fill: null } : current));
+    input.focus();
+    input.insertText(text);
+  }, [editing, edit.isPending]);
 
   const triggers: ChatComposerTrigger[] = useMemo(() => [{
     character: "@",
@@ -316,24 +427,16 @@ export default function RecordComments({
     controller.current = new AbortController();
     showError("");
     toast.clearFailures();
+    const files = reply === null && fileLimits !== null ? attachments : [];
+    let saved: RecordComment;
     try {
-      await add.mutateAsync({
+      saved = await add.mutateAsync({
         body,
         mentionMemberIds,
         requestId: requestId.current.id,
         replyToId: reply,
         signal: controller.current.signal,
       });
-      requestId.current = null;
-      if (reply === null) {
-        setDraft("");
-        composer.current?.focus();
-      } else {
-        setReplyDraft("");
-        setReplyTo(null);
-      }
-      const added = reply === null ? "Comment added." : "Reply added.";
-      toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
       keep();
@@ -347,6 +450,32 @@ export default function RecordComments({
       } else {
         toast.failed("Could not add your comment. Your text is kept; try again.");
       }
+      return;
+    }
+    requestId.current = null;
+    if (reply === null) {
+      setDraft("");
+      setAttachments([]);
+      composer.current?.focus();
+    } else {
+      setReplyDraft("");
+      setReplyTo(null);
+    }
+    const added = reply === null ? "Comment added." : "Reply added.";
+    toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
+    if (files.length > 0) await attachFiles(saved, files);
+  }
+
+  async function attachFiles(comment: RecordComment, files: readonly File[]) {
+    upload.current = new AbortController();
+    const { signal } = upload.current;
+    refocusAfterUpload.current = true;
+    try {
+      const result = await attach.mutateAsync({ comment, files, signal });
+      if (result.failed.length > 0 && !refused(result.failure)) toast.failed(attachFailure(result.failed, result.failure));
+    } catch (failure: unknown) {
+      if (signal.aborted || refused(failure)) return;
+      toast.failed(attachFailure(files.map((file) => file.name), failure));
     }
   }
 
@@ -374,6 +503,89 @@ export default function RecordComments({
     }
   }
 
+  async function saveEdit(comment: RecordComment, value: string) {
+    if (edit.isPending) return;
+    const body = value.trim();
+    // The edit box empties itself as it submits, so a change that is not saved puts its text back.
+    const keep = (error: string) => setEditing({ id: comment.id, value: "", error, fill: value });
+    if (!body) {
+      keep("A comment needs some text. To remove it, delete it instead.");
+      return;
+    }
+    if (codePointLength(body) > COMMENT_MAX) {
+      keep(`A comment can be at most ${COMMENT_MAX.toLocaleString("en")} characters.`);
+      return;
+    }
+    controller.current?.abort();
+    controller.current = new AbortController();
+    toast.clearFailures();
+    try {
+      await edit.mutateAsync({ commentId: comment.id, body, signal: controller.current.signal });
+      setEditing(null);
+      toast.done("Comment saved.");
+    } catch (failure: unknown) {
+      if (controller.current.signal.aborted || refused(failure)) return;
+      if (apiErrorCode(failure) === "comment_thread_resolved") {
+        setEditing(null);
+        void thread.refetch();
+        toast.failed("This thread was resolved. Reopen it to edit your comment.");
+        return;
+      }
+      keep("");
+      toast.failed("Could not save your comment. Your text is kept; try again.");
+    }
+  }
+
+  async function confirmDelete(comment: RecordComment) {
+    controller.current?.abort();
+    controller.current = new AbortController();
+    setDeleteError("");
+    try {
+      await remove.mutateAsync({ commentId: comment.id, signal: controller.current.signal });
+      setDeleting(null);
+      if (editing?.id === comment.id) setEditing(null);
+      toast.done("Comment deleted.");
+    } catch (failure: unknown) {
+      if (controller.current.signal.aborted || refused(failure)) return;
+      setDeleteError("Could not delete the comment. Try again.");
+    }
+  }
+
+  const own: OwnCommentActions | null = canComment
+    ? {
+        onEdit: (comment) => setEditing({ id: comment.id, value: "", error: "", fill: comment.body }),
+        onDelete: (comment) => {
+          setDeleteError("");
+          setDeleting(comment);
+        },
+      }
+    : null;
+
+  const editorFor = (comment: RecordComment): ReactNode => (editing?.id === comment.id ? (
+    <TightStack>
+      <ChatComposer
+        onSubmit={(value) => void saveEdit(comment, value)}
+        value={editing.value}
+        onChange={(value) => setEditing((current) => (current ? { ...current, value } : current))}
+        isDisabled={edit.isPending}
+        elevation="none"
+        input={(
+          <ChatComposerInput
+            handleRef={editInput}
+            label="Edit your comment"
+            hasHistory={false}
+            pasteAsToken={false}
+            maxRows={10}
+          />
+        )}
+        status={editing.error ? { type: "error", message: editing.error } : undefined}
+      />
+      <Actions isFlush>
+        <Button label="Cancel editing" variant="ghost" isDisabled={edit.isPending} onClick={() => setEditing(null)} />
+      </Actions>
+    </TightStack>
+  ) : null);
+
   function openReply(target: CommentThread) {
     // Another thread's reply box closes, so text it held back is dropped; the new-thread box keeps its own.
     setUnsent((held) => held.filter((entry) => entry.reply === null || entry.reply === target.comment.id));
@@ -387,8 +599,21 @@ export default function RecordComments({
       onSubmit={(value) => void submit(value, null)}
       value={draft}
       onChange={setDraft}
-      isDisabled={add.isPending}
+      isDisabled={add.isPending || attach.isPending}
       elevation="none"
+      footerActions={fileLimits && (
+        <FileInput
+          label="Attach files"
+          isLabelHidden
+          placeholder="Attach files"
+          isMultiple
+          accept={acceptedFiles(fileLimits)}
+          maxSize={fileLimits.maxBytes}
+          value={attachments}
+          isDisabled={add.isPending || attach.isPending}
+          onChange={(next) => setAttachments(next === null ? [] : Array.isArray(next) ? next : [next])}
+        />
+      )}
       input={(
         <ChatComposerInput
           handleRef={composer}
@@ -495,6 +720,8 @@ export default function RecordComments({
                     canComment={canComment}
                     busy={busy}
                     replyComposer={replyTo === entry.comment.id && entry.resolution === null ? replyBlock(entry) : null}
+                    editorFor={editorFor}
+                    own={own}
                     onDone={(comment) => void markDone(comment)}
                     onReply={() => openReply(entry)}
                     onResolution={(change) => void changeResolution(entry, change)}
@@ -506,6 +733,18 @@ export default function RecordComments({
           {canComment && composerBlock}
         </>
       )}
+      <ConfirmDialog
+        isOpen={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title="Delete your comment?"
+        description={deleting?.replyToId === null
+          ? "Its text and files are removed for everyone. Replies under it stay. Anyone it mentions is no longer asked."
+          : "Its text and files are removed for everyone. Anyone it mentions is no longer asked."}
+        actionLabel="Delete comment"
+        isBusy={remove.isPending}
+        error={deleteError || undefined}
+        onConfirm={() => { if (deleting) void confirmDelete(deleting); }}
+      />
     </Region>
   );
 }

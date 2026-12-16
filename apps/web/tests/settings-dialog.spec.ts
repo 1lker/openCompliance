@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { components } from "../src/generated/schema";
 import { evidenceChecks, mockOperatorWorkspace, operator, routeOpenedCheck } from "./support/headerViews";
+import { memberDirectory, memberList, type MemberFixture } from "./support/memberList";
 
-type MemberRow = components["schemas"]["MemberRow"];
+type MemberRow = MemberFixture;
 
 const priya: MemberRow = {
   memberId: operator.memberId, displayName: "Priya Shah", contactEmail: "priya@example.test", role: "operator",
@@ -27,10 +27,10 @@ function pageBehind(page: Page) {
 async function openMembers(page: Page) {
   await mockOperatorWorkspace(page);
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, signInMethod: "accessCode", members: [priya, marcus], nextAfter: null },
+    json: memberDirectory(operator, [priya, marcus]),
   }));
   await page.goto("/settings/members");
-  await expect(settingsDialog(page).getByRole("table", { name: "Workspace members" })).toBeVisible();
+  await expect(memberList(settingsDialog(page)).first()).toBeVisible();
 }
 
 async function openControls(page: Page) {
@@ -123,7 +123,7 @@ test.describe("Settings dialog on a wide screen", () => {
   test("a section's record opens inside the pane with a back row, leaving the list and the × uncovered", async ({ page }) => {
     await openMembers(page);
     const dialog = settingsDialog(page);
-    await dialog.getByRole("table", { name: "Workspace members" }).getByRole("link", { name: /Marcus Lee/ }).click();
+    await memberList(dialog).getByRole("link", { name: /Marcus Lee/ }).click();
     await expect(page).toHaveURL(/peek=member%3Amarcus/);
     const back = page.getByRole("button", { name: "Back to Members", exact: true });
     await expect(back).toBeVisible();
@@ -189,7 +189,7 @@ test("on a phone Settings is a sheet: the list first, then the section with a ba
   test.skip((page.viewportSize()?.width ?? 0) >= 640, "The sheet applies below 640 px.");
   await openControls(page);
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, signInMethod: "accessCode", members: [priya, marcus], nextAfter: null },
+    json: memberDirectory(operator, [priya, marcus]),
   }));
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("link", { name: "Settings", exact: true }).last().click();
@@ -205,7 +205,7 @@ test("on a phone Settings is a sheet: the list first, then the section with a ba
 
   // A member's record pushes in the sheet with one back row, to Members; the sheet's own back row waits behind it.
   const toList = dialog.getByRole("button", { name: "Settings", exact: true });
-  await dialog.getByRole("table", { name: "Workspace members" }).getByRole("link", { name: /Marcus Lee/ }).click();
+  await memberList(dialog).getByRole("link", { name: /Marcus Lee/ }).click();
   const toMembers = page.getByRole("button", { name: "Back to Members", exact: true });
   await expect(toMembers).toBeVisible();
   await expect(toList).toHaveCount(0);

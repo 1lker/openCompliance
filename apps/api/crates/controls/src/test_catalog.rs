@@ -666,8 +666,15 @@ pub const SHIPPED: &[CatalogRule] = &[
 ];
 
 /// Rules whose recorded checks can be replayed offline.
+///
+/// Each connector's rules are added to one vector instead of chained into one iterator. The chain
+/// is a single value that grows with every connector, and an unoptimized build gives each step of
+/// building it, and each copy a caller makes of it, its own stack slot: building it alone took
+/// over a megabyte of stack, and a test that replays several exports overflowed its thread's
+/// stack. A vector's iterator is as small to move however many connectors ship.
 pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
-    [
+    let mut rules: Vec<RuleIdentity> = Vec::new();
+    rules.extend([
         github::RULE,
         google::RULE,
         google::ADMIN_RULE,
@@ -681,36 +688,35 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         google_directory::LEAVERS_SUSPENDED_V1,
         google_directory::alert_center::ALERT_CENTER_ALERTS_TRIAGED,
         google_directory::SYSTEM_ALERT_NOTIFICATIONS,
-    ]
-    .into_iter()
-    .chain(google_directory::essential_eight::RULES)
-    .chain(google_directory::essential_eight::HISTORICAL_RULES)
-    .chain(crate::email_domain::CATALOG.iter().map(|entry| entry.rule))
-    .chain(crate::azure::rules::RULES)
-    .chain(azure::V1_RULES)
-    .chain(azure::V2_RULES)
-    .chain(gcp::RULES.iter().copied())
-    .chain(gcp::V1_RULES)
-    .chain(aws::ALL)
-    .chain(aws::ESSENTIAL_EIGHT_V1)
-    .chain(crate::entra::rules::RULES)
-    .chain(entra::HISTORICAL_RULES)
-    .chain([
+    ]);
+    rules.extend(google_directory::essential_eight::RULES);
+    rules.extend(google_directory::essential_eight::HISTORICAL_RULES);
+    rules.extend(crate::email_domain::CATALOG.iter().map(|entry| entry.rule));
+    rules.extend(crate::azure::rules::RULES);
+    rules.extend(azure::V1_RULES);
+    rules.extend(azure::V2_RULES);
+    rules.extend(gcp::RULES.iter().copied());
+    rules.extend(gcp::V1_RULES);
+    rules.extend(aws::ALL);
+    rules.extend(aws::ESSENTIAL_EIGHT_V1);
+    rules.extend(crate::entra::rules::RULES);
+    rules.extend(entra::HISTORICAL_RULES);
+    rules.extend([
         crate::okta_connector::rules::RULE,
         crate::okta_connector::log_streams::RULE,
-    ])
-    .chain([
+    ]);
+    rules.extend([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,
-    ])
-    .chain([crate::rippling::leavers::END_DATE_RULE])
-    .chain(intune::rules::RULES)
-    .chain(intune::rules::V1_RULES)
-    .chain(jamf_pro::rules::RULES)
-    .chain(kandji::rules::RULES)
-    .chain(fleet::rules::RULES)
-    .chain(crate::crowdstrike_falcon::RULES)
-    .chain([
+    ]);
+    rules.extend([crate::rippling::leavers::END_DATE_RULE]);
+    rules.extend(intune::rules::RULES);
+    rules.extend(intune::rules::V1_RULES);
+    rules.extend(jamf_pro::rules::RULES);
+    rules.extend(kandji::rules::RULES);
+    rules.extend(fleet::rules::RULES);
+    rules.extend(crate::crowdstrike_falcon::RULES);
+    rules.extend([
         crate::datadog::RULE,
         crate::knowbe4::RULE,
         crate::bamboohr::RULE,
@@ -721,48 +727,49 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::linear::RULE,
         crate::linear::RULE_V1,
         crate::linear::ACCESS_RULE,
-    ])
-    .chain(crate::microsoft_defender_endpoint::ALL_RULES)
-    .chain(pagerduty_connector::RULES)
-    .chain(crate::onepassword::RULES)
-    .chain(crate::onepassword::V1_RULES)
-    .chain([
+    ]);
+    rules.extend(crate::microsoft_defender_endpoint::ALL_RULES);
+    rules.extend(pagerduty_connector::RULES);
+    rules.extend(crate::onepassword::RULES);
+    rules.extend(crate::onepassword::V1_RULES);
+    rules.extend([
         slack::ADMINS_TWO_FACTOR,
         slack::MEMBERS_TWO_FACTOR,
         slack::OWNER_ADMIN_COUNT,
         slack::LEAVERS_DEACTIVATED,
-    ])
-    .chain(crate::jumpcloud_connector::rules::RULES)
-    .chain(crate::jumpcloud_connector::rules::V1_RULES)
-    .chain(github_tests::rules::REPOSITORY_RULES)
-    .chain(github_tests::rules::JUDGED_RULES)
-    .chain(github_tests::rules::ORGANIZATION_RULES)
-    .chain(supabase::ALL)
-    .chain(supabase::V1_RULES)
-    .chain(vercel::ALL)
-    .chain(vercel::V1_RULES)
-    .chain(cloudflare::RULES)
-    .chain(cloudflare::V1_RULES)
-    .chain(netlify::ALL)
-    .chain(heroku_connector::rules::RULES.iter().copied())
-    .chain(heroku_connector::rules::V1_RULES.iter().copied())
-    .chain(render_connector::rules::RULES.iter().copied())
-    .chain(render_connector::rules::V1_RULES.iter().copied())
-    .chain(digitalocean_connector::rules::RULES.iter().copied())
-    .chain(digitalocean_connector::rules::V1_RULES.iter().copied())
-    .chain(mongodb_atlas_connector::rules::RULES.iter().copied())
-    .chain(mongodb_atlas_connector::rules::V1_RULES.iter().copied())
-    .chain(ado::RULES)
-    .chain(ado::LEGACY_PERMISSION_RULES)
-    .chain(bitbucket::RULES)
-    .chain(gitlab::RULES)
-    .chain(gitlab::V1_RULES)
-    .chain(snyk::rules::RULES)
-    .chain([sophos_central::RULE])
-    .chain(people_joins::RULES)
-    .chain(snowflake::RULES)
-    .chain(tenable_vm::rules::RULES)
-    .chain(qualys_vmdr::rules::RULES)
+    ]);
+    rules.extend(crate::jumpcloud_connector::rules::RULES);
+    rules.extend(crate::jumpcloud_connector::rules::V1_RULES);
+    rules.extend(github_tests::rules::REPOSITORY_RULES);
+    rules.extend(github_tests::rules::JUDGED_RULES);
+    rules.extend(github_tests::rules::ORGANIZATION_RULES);
+    rules.extend(supabase::ALL);
+    rules.extend(supabase::V1_RULES);
+    rules.extend(vercel::ALL);
+    rules.extend(vercel::V1_RULES);
+    rules.extend(cloudflare::RULES);
+    rules.extend(cloudflare::V1_RULES);
+    rules.extend(netlify::ALL);
+    rules.extend(heroku_connector::rules::RULES.iter().copied());
+    rules.extend(heroku_connector::rules::V1_RULES.iter().copied());
+    rules.extend(render_connector::rules::RULES.iter().copied());
+    rules.extend(render_connector::rules::V1_RULES.iter().copied());
+    rules.extend(digitalocean_connector::rules::RULES.iter().copied());
+    rules.extend(digitalocean_connector::rules::V1_RULES.iter().copied());
+    rules.extend(mongodb_atlas_connector::rules::RULES.iter().copied());
+    rules.extend(mongodb_atlas_connector::rules::V1_RULES.iter().copied());
+    rules.extend(ado::RULES);
+    rules.extend(ado::LEGACY_PERMISSION_RULES);
+    rules.extend(bitbucket::RULES);
+    rules.extend(gitlab::RULES);
+    rules.extend(gitlab::V1_RULES);
+    rules.extend(snyk::rules::RULES);
+    rules.extend([sophos_central::RULE]);
+    rules.extend(people_joins::RULES);
+    rules.extend(snowflake::RULES);
+    rules.extend(tenable_vm::rules::RULES);
+    rules.extend(qualys_vmdr::rules::RULES);
+    rules.into_iter()
 }
 
 /// The settings each rule judges with, by rule. A rule with none has no Settings section.

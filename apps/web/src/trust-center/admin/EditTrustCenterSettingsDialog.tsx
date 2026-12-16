@@ -1,9 +1,17 @@
+import { Button } from "@astryxdesign/core/Button";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useServerError, type FieldProblem } from "../../ui/feedback";
+import { FaviconPreview, InlineRow } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
+import { readFavicon } from "./faviconFile";
 import {
+  brandAccentLabels,
+  type BrandAccent,
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
   type TrustCenterSettings,
@@ -19,6 +27,19 @@ interface FieldErrors {
 export interface EditTrustCenterSettingsInput {
   title: string;
   summary: string | null;
+  brandAccent: BrandAccent | null;
+  /** Omitted keeps the favicon; null removes it; a string is a new file, base64-encoded. */
+  favicon?: string | null;
+}
+
+const NEUTRAL = "neutral";
+const ACCENT_OPTIONS = [
+  { value: NEUTRAL, label: "Neutral" },
+  ...(Object.entries(brandAccentLabels) as [BrandAccent, string][]).map(([value, label]) => ({ value, label })),
+];
+
+function isBrandAccent(value: string): value is BrandAccent {
+  return Object.hasOwn(brandAccentLabels, value);
 }
 
 function validateTitle(value: string): string | undefined {
@@ -52,8 +73,8 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 /**
- * DESIGN.md §1.6 / §4.9: two-field FormDialog invoked from the Public heading and summary section
- * on Trust Center to edit the custom public heading and optional summary saved through
+ * DESIGN.md §1.6 / §4.9: FormDialog invoked from the Public page section on Trust Center to edit the
+ * public heading, the optional summary, the accent and the favicon, saved through
  * `PUT /api/trust-center/settings`.
  */
 export default function EditTrustCenterSettingsDialog({
@@ -73,6 +94,11 @@ export default function EditTrustCenterSettingsDialog({
 }) {
   const [title, setTitle] = useState(settings.title);
   const [summary, setSummary] = useState(settings.summary ?? "");
+  const [accent, setAccent] = useState<string>(settings.brandAccent ?? NEUTRAL);
+  const [file, setFile] = useState<File | null>(null);
+  const [removeFavicon, setRemoveFavicon] = useState(false);
+  const [fileProblem, setFileProblem] = useState<string>();
+  const [reading, setReading] = useState(false);
   const [touchedTitle, setTouchedTitle] = useState(false);
   const [touchedSummary, setTouchedSummary] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -117,8 +143,8 @@ export default function EditTrustCenterSettingsDialog({
     if (focusInvalid) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
-  function submit() {
-    if (busy) return;
+  async function submit() {
+    if (busy || reading) return;
     const nextTitleError = validateTitle(title);
     const nextSummaryError = validateSummary(summary);
     if (nextTitleError || nextSummaryError) {
@@ -130,24 +156,38 @@ export default function EditTrustCenterSettingsDialog({
     serverError.submitted();
     const trimmedTitle = title.trim();
     const trimmedSummary = summary.trim();
+    const brandAccent = isBrandAccent(accent) ? accent : null;
+    let favicon: string | null | undefined = removeFavicon ? null : undefined;
+    if (file) {
+      setReading(true);
+      const read = await readFavicon(file);
+      setReading(false);
+      if ("problem" in read) {
+        setFileProblem(read.problem);
+        return;
+      }
+      favicon = read.favicon;
+    }
     onSubmit({
       title: trimmedTitle,
       summary: trimmedSummary || null,
+      brandAccent,
+      ...(favicon !== undefined ? { favicon } : {}),
     });
   }
 
   return (
     <FormDialog
       isOpen
-      title="Edit heading and summary"
-      subtitle="Shown at the top of the public Trust Center page."
+      title="Edit public page"
+      subtitle="How the public Trust Center introduces you and looks."
       submitLabel="Save changes"
-      isSubmitting={busy}
+      isSubmitting={busy || reading}
       error={serverError.shown || undefined}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={() => void submit()}
     >
       <TextInput
         label="Public heading"
@@ -187,6 +227,42 @@ export default function EditTrustCenterSettingsDialog({
         }}
         status={errors.summary ? { type: "error", message: errors.summary } : undefined}
       />
+      <Selector
+        label="Accent"
+        description="Buttons, links and focus rings on the public page take this colour."
+        options={ACCENT_OPTIONS}
+        value={accent}
+        onChange={(value) => setAccent(value ?? NEUTRAL)}
+        isDisabled={busy}
+      />
+      <FileInput
+        label="Favicon"
+        description="A square PNG or ICO file up to 32 KB, shown in the browser tab."
+        accept=".png,.ico,image/png,image/x-icon,image/vnd.microsoft.icon"
+        mode="input"
+        value={file}
+        isOptional
+        isDisabled={busy}
+        onChange={(files) => {
+          setFile(Array.isArray(files) ? files[0] ?? null : files);
+          setRemoveFavicon(false);
+          setFileProblem(undefined);
+        }}
+        status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+      />
+      {settings.faviconUrl && !file && (
+        <InlineRow>
+          {removeFavicon
+            ? <Text color="secondary">The favicon is removed when you save.</Text>
+            : <><FaviconPreview src={settings.faviconUrl} alt="Current favicon" /><Text color="secondary">Current favicon</Text></>}
+          <Button
+            label={removeFavicon ? "Keep it" : "Remove"}
+            variant="ghost"
+            isDisabled={busy}
+            onClick={() => setRemoveFavicon((current) => !current)}
+          />
+        </InlineRow>
+      )}
     </FormDialog>
   );
 }

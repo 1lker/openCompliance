@@ -459,3 +459,464 @@ async fn a_resolved_thread_stays_readable_names_who_resolved_it_and_leaves_the_o
         "{activity}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_author_edits_and_deletes_a_comment_and_a_deleted_one_keeps_its_replies() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let owner = sign_in_with(&pool, &app, &workspace, "owner", &[Preset::ControlOwner]).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let path = thread_path(GITHUB);
+    let say = |cookie: &str, member: &str, request: &str, body: &str, extra: Value| {
+        let app = app.clone();
+        let cookie = cookie.to_owned();
+        let body = comment(&workspace, member, request, body, extra);
+        async move { post(&app, COMMENTS, &cookie, body).await }
+    };
+    let edit = |id: &str, member: &str, body: &str| {
+        (
+            format!("{COMMENTS}/{id}/edit"),
+            json!({"workspaceId":workspace,"memberId":member,"body":body}),
+        )
+    };
+    let delete = |id: &str, member: &str| {
+        (
+            format!("{COMMENTS}/{id}/delete"),
+            json!({"workspaceId":workspace,"memberId":member}),
+        )
+    };
+    let not_found = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+
+    let (status, first) = say(
+        &operator,
+        "operator",
+        "e-1",
+        "@owner Why did this fail?",
+        json!({"mentionMemberIds":["owner"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["editedAt"], Value::Null);
+    assert_eq!(first["deleted"], false);
+    let first_id = first["id"].as_str().unwrap().to_owned();
+    let (status, reply) = say(
+        &owner,
+        "owner",
+        "e-2",
+        "A merge skipped review.",
+        json!({"replyToId":first_id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    let reply_id = reply["id"].as_str().unwrap().to_owned();
+    let (status, lone) = say(&owner, "owner", "e-3", "Looking now.", json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{lone}");
+    let lone_id = lone["id"].as_str().unwrap().to_owned();
+
+    // Another member, and a member of another workspace, read the comment as missing.
+    let (to, body) = edit(&first_id, "owner", "Rewritten");
+    assert_eq!(post(&app, &to, &owner, body).await, not_found);
+    let (to, body) = delete(&first_id, "owner");
+    assert_eq!(post(&app, &to, &owner, body).await, not_found);
+    let (to, _) = edit(&first_id, "operator", "Rewritten");
+    let foreign_body = json!({"workspaceId":foreign_workspace,"memberId":"operator","body":"x"});
+    assert_eq!(post(&app, &to, &foreign, foreign_body).await, not_found);
+    let (to, body) = edit(&first_id, "operator", " ");
+    assert_eq!(
+        post(&app, &to, &operator, body).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // The author edits: the text and when it was edited change, its mentions stay.
+    let (to, body) = edit(
+        &first_id,
+        "operator",
+        "@owner Why did the review check fail?",
+    );
+    let (status, edited) = post(&app, &to, &operator, body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["body"], "@owner Why did the review check fail?");
+    assert!(edited["editedAt"].is_string(), "{edited}");
+    assert_eq!(ids(&edited["mentions"]), ["owner"]);
+    let (status, again) = post(&app, &to, &operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["editedAt"], edited["editedAt"]);
+
+    // Deleting the comment that opens a thread with a reply keeps the thread, without the text,
+    // and its mention no longer asks anyone.
+    let (to, body) = delete(&first_id, "operator");
+    let (status, deleted) = post(&app, &to, &operator, body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["deleted"], true);
+    assert_eq!(deleted["body"], "");
+    assert_eq!(deleted["mentionOpen"], false);
+    assert_eq!(post(&app, &to, &operator, body).await.0, StatusCode::OK);
+    let (to, body) = edit(&first_id, "operator", "Back again");
+    assert_eq!(post(&app, &to, &operator, body).await, not_found);
+    let (_, work) = get(&app, "/api/my-work", &owner).await;
+    assert!(mention_parents(&work).is_empty(), "{work}");
+
+    // A thread with no comment left disappears; the totals count what still shows.
+    let (to, body) = delete(&lone_id, "owner");
+    assert_eq!(post(&app, &to, &owner, body).await.0, StatusCode::OK);
+    let (status, thread) = get(&app, &path, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    assert_eq!(thread["total"], 1);
+    assert_eq!(thread["openThreads"], 1);
+    let threads = thread["threads"].as_array().unwrap();
+    assert_eq!(threads.len(), 1, "{thread}");
+    assert_eq!(threads[0]["comment"]["id"], first_id.as_str());
+    assert_eq!(threads[0]["comment"]["deleted"], true);
+    assert_eq!(threads[0]["replies"][0]["id"], reply_id.as_str());
+
+    // Once its last reply is deleted too, the thread is gone and takes no reply.
+    let (to, body) = delete(&reply_id, "owner");
+    assert_eq!(post(&app, &to, &owner, body).await.0, StatusCode::OK);
+    let (_, thread) = get(&app, &path, &operator).await;
+    assert_eq!(thread["total"], 0);
+    assert_eq!(thread["openThreads"], 0);
+    assert_eq!(thread["threads"], json!([]));
+    assert_eq!(open_thread_counts(&app, &operator).await, json!([]));
+    assert_eq!(
+        say(
+            &owner,
+            "owner",
+            "e-4",
+            "Late reply",
+            json!({"replyToId":first_id})
+        )
+        .await,
+        not_found
+    );
+
+    // Editing and deleting are workspace activity, without the text.
+    let (status, activity) = get(
+        &app,
+        &format!("/api/workspace/activity?recordType=test&recordId={GITHUB}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let kinds: Vec<&str> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "record_comment_deleted",
+            "record_comment_deleted",
+            "record_comment_deleted",
+            "record_comment_edited",
+            "record_comment_added",
+            "record_comment_added",
+            "record_comment_added",
+        ]
+    );
+    assert!(!activity.to_string().contains("review check"), "{activity}");
+}
+
+/// A server like [`app`] that keeps files in `store`.
+fn app_with_storage(
+    pool: &PgPool,
+    workspace: &str,
+    store: crate::evidence_store::EvidenceStore,
+) -> Router {
+    crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: Some(github_connection(workspace) as Arc<dyn std::any::Any + Send + Sync>),
+        },
+        Path::new("/nonexistent"),
+    )
+}
+
+async fn attach(
+    app: &Router,
+    cookie: &str,
+    path: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::COOKIE, cookie)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, content_type)
+                .body(Body::from(bytes.to_vec()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+async fn download(app: &Router, cookie: &str, path: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    (
+        status,
+        to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_comment_file_is_read_by_whoever_reads_the_comment_kept_by_cleanup_and_goes_with_the_comment()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let dir = tempfile::TempDir::new().unwrap();
+    let store = crate::evidence_store::EvidenceStore::create(dir.path().join("evidence")).unwrap();
+    let app = app_with_storage(&pool, &workspace, store.clone());
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let owner = sign_in_with(&pool, &app, &workspace, "owner", &[Preset::ControlOwner]).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+
+    let (status, posted) = post(
+        &app,
+        COMMENTS,
+        &operator,
+        comment(
+            &workspace,
+            "operator",
+            "f-1",
+            "The failing run, attached.",
+            json!({}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{posted}");
+    let id = posted["id"].as_str().unwrap().to_owned();
+    let upload = |member: &str, request: &str, name: &str| {
+        format!(
+            "{COMMENTS}/{id}/files?workspaceId={workspace}&memberId={member}&requestId={request}&fileName={name}"
+        )
+    };
+    // Bytes unique to this run, so no other row in a shared database names them.
+    let bytes = format!("%PDF-1.7 comment file {workspace}").into_bytes();
+
+    // Only the author attaches a file.
+    let (status, refused) = attach(
+        &app,
+        &owner,
+        &upload("owner", "f-owner", "run.pdf"),
+        "application/pdf",
+        &bytes,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    let (status, file) = attach(
+        &app,
+        &operator,
+        &upload("operator", "f-2", "run.pdf"),
+        "application/pdf",
+        &bytes,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    assert_eq!(file["fileName"], "run.pdf");
+    assert_eq!(file["contentType"], "application/pdf");
+    let (status, again) = attach(
+        &app,
+        &operator,
+        &upload("operator", "f-2", "run.pdf"),
+        "application/pdf",
+        &bytes,
+    )
+    .await;
+    assert_eq!((status, &again), (StatusCode::OK, &file));
+    let file_id = file["id"].as_str().unwrap().to_owned();
+
+    // The thread lists it, and every member who reads the comment downloads it.
+    let (status, thread) = get(&app, &thread_path(GITHUB), &owner).await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    let listed = thread["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["comment"]["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(listed["comment"]["files"], json!([file]));
+    let file_path = format!("{COMMENTS}/{id}/files/{file_id}");
+    assert_eq!(
+        download(&app, &owner, &file_path).await,
+        (StatusCode::OK, bytes.clone())
+    );
+    // Another workspace's comment and file answer exactly like ones that do not exist.
+    let missing = download(
+        &app,
+        &foreign,
+        &format!("{COMMENTS}/{id}/files/999999999999"),
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(download(&app, &foreign, &file_path).await, missing);
+    assert_eq!(
+        download(&app, &owner, &format!("{COMMENTS}/{id}/files/999999999999")).await,
+        missing
+    );
+    let foreign_upload = format!(
+        "{COMMENTS}/{id}/files?workspaceId={foreign_workspace}&memberId=operator&requestId=f-3&fileName=run.pdf"
+    );
+    let (status, refused) =
+        attach(&app, &foreign, &foreign_upload, "application/pdf", &bytes).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    let (status, absent) = attach(
+        &app,
+        &foreign,
+        &foreign_upload.replace(&format!("/{id}/"), "/999999999999/"),
+        "application/pdf",
+        &bytes,
+    )
+    .await;
+    assert_eq!((status, &absent), (StatusCode::NOT_FOUND, &refused));
+
+    // Storage clean-up keeps a file only a comment names.
+    let digest = crate::evidence_store::sha256(&bytes);
+    open_compliance_controls::evidence_documents::discard_unreferenced_object(
+        &pool, &store, &digest,
+    )
+    .await;
+    crate::evidence_retention::cleanup_unreferenced_blobs(
+        &pool,
+        Some(&store),
+        std::slice::from_ref(&digest),
+    )
+    .await;
+    assert_eq!(store.read(&digest).await.unwrap(), bytes);
+    assert_eq!(
+        download(&app, &owner, &file_path).await,
+        (StatusCode::OK, bytes.clone())
+    );
+
+    // Deleting the comment takes its file with it.
+    let (status, deleted) = post(
+        &app,
+        &format!("{COMMENTS}/{id}/delete"),
+        &operator,
+        json!({"workspaceId":workspace,"memberId":"operator"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["files"], json!([]));
+    let (status, _) = download(&app, &owner, &file_path).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(store.read(&digest).await.is_err());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_reviewer_reads_no_control_comment_file_and_a_resolved_thread_takes_no_file() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let dir = tempfile::TempDir::new().unwrap();
+    let store = crate::evidence_store::EvidenceStore::create(dir.path().join("evidence")).unwrap();
+    let app = app_with_storage(&pool, &workspace, store);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+
+    let (status, control) = post(
+        &app,
+        "/api/controls",
+        &operator,
+        json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"file-control",
+            "title":"Change approval","objective":"Require independent approval before release.",
+            "scope":"Production releases","ownerMemberId":"operator","applicability":"applicable",
+            "nextReviewOn":"2027-03-01"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+    let (status, posted) = post(
+        &app,
+        COMMENTS,
+        &operator,
+        comment(
+            &workspace,
+            "operator",
+            "cf-1",
+            "The approval record.",
+            json!({"recordKind":"control","recordId":control_id}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{posted}");
+    let id = posted["id"].as_str().unwrap().to_owned();
+    let (status, thread) = get(
+        &app,
+        &format!("{COMMENTS}?recordKind=control&recordId={control_id}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    assert!(thread["fileLimits"]["maxBytes"].is_u64(), "{thread}");
+    let upload = |request: &str| {
+        format!(
+            "{COMMENTS}/{id}/files?workspaceId={workspace}&memberId=operator&requestId={request}&fileName=approval.pdf"
+        )
+    };
+    let bytes = format!("%PDF-1.7 control comment file {workspace}").into_bytes();
+    let (status, file) = attach(&app, &operator, &upload("cf-2"), "application/pdf", &bytes).await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    let file_path = format!("{COMMENTS}/{id}/files/{}", file["id"].as_str().unwrap());
+    assert_eq!(
+        download(&app, &operator, &file_path).await,
+        (StatusCode::OK, bytes.clone())
+    );
+
+    // A reviewer reads no control's comments, so no file on one: it answers like a missing file.
+    let missing = download(
+        &app,
+        &reviewer,
+        &format!("{COMMENTS}/{id}/files/999999999999"),
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(download(&app, &reviewer, &file_path).await, missing);
+
+    // A resolved thread takes no new file.
+    let (status, resolved) = post(
+        &app,
+        &format!("{COMMENTS}/{id}/resolve"),
+        &operator,
+        json!({"workspaceId":workspace,"memberId":"operator"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{resolved}");
+    assert_eq!(
+        attach(&app, &operator, &upload("cf-3"), "application/pdf", &bytes).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"comment_thread_resolved"})
+        )
+    );
+}

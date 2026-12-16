@@ -54,8 +54,8 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
 }
 
 /**
- * The readiness figure as words, never a percentage without its count: `77% · 24 of 31` where a bar does not fit (a
- * stacked framework row, the audit's peek), and `77% ready · 24 of 31 requirements met · 5 due soon` as the accessible
+ * The readiness figure as words, never a percentage without its count: `77% · 24 of 31` where a bar does not fit (the
+ * audit's peek), and `77% ready · 24 of 31 requirements met · 5 due soon` as the accessible
  * name of a tile that draws the bar (Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
@@ -66,8 +66,9 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 }
 
 /**
- * An active framework's readiness as one bar with its percentage and count ("0% · 0 of 33"): Home's framework tile, the
- * framework list's rows and the framework peek all draw it through this, so the figure reads alike everywhere.
+ * An active framework's readiness as one labelled bar with its percentage and count ("0% · 0 of 33"): Home's framework
+ * tile, the framework list's cards and the framework peek all draw it through this, so the figure reads alike everywhere.
+ * `isLabelHidden` keeps the label for screen readers only, for a figure under the framework's own name (Home's lines).
  */
 export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFigure; isLabelHidden?: boolean }) {
   return (

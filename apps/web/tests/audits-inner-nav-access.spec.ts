@@ -210,7 +210,7 @@ test(
   },
 );
 
-test("AreaNav renders Tab-reachable links with aria-current=page and Program / Privacy breadcrumbs", async ({ page }) => {
+test("AreaNav renders Tab-reachable links with aria-current=page and no breadcrumb on the top-level Privacy page", async ({ page }) => {
   await mockOperatorWorkspace(page);
 
   await page.goto("/privacy/requests");
@@ -219,9 +219,8 @@ test("AreaNav renders Tab-reachable links with aria-current=page and Program / P
   const ropaLink = privacyNav.getByRole("link", { name: "Processing activities", exact: true });
   await expect(dsrLink).toHaveAttribute("aria-current", "page");
   await expect(ropaLink).not.toHaveAttribute("tabindex", "-1");
-  const trail = page.getByRole("navigation", { name: "Page location", exact: true });
-  await expect(trail.getByRole("listitem")).toContainText(["Program", "Privacy"]);
-  await expect(trail.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
+  await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
 
   await dsrLink.focus();
   await page.keyboard.press("Tab");

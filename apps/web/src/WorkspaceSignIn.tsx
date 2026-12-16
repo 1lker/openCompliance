@@ -48,6 +48,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   activity: "Sign in to view the activity log",
   frameworks: "Sign in to view frameworks",
   "iso27001-isms": "Sign in to view ISO 27001 ISMS",
+  "hipaa-risk-assessment": "Sign in to view HIPAA risk assessments",
   tests: "Sign in to view tests",
   "prowler-scans": "Sign in to view Prowler scans",
   "google-workspace": "Sign in to view Google Workspace",

@@ -225,6 +225,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(status, StatusCode::OK, "{due}");
     assert_eq!(names(&due), vec!["Payroll spreadsheet"]);
     assert_eq!(due["counts"]["reviewDue"], 1);
+    assert_eq!(due["assets"][0]["reviewOverdue"], true);
 
     // A retired asset stays retired when a sync lists it again.
     let web = list["assets"][1]["id"].as_str().unwrap().to_owned();
@@ -237,6 +238,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     .await;
     assert_eq!(status, StatusCode::OK, "{retired}");
     assert_eq!(retired["asset"]["state"], "retired");
+    assert_eq!(retired["asset"]["reviewOverdue"], false);
     sync(
         &pool,
         &workspace,

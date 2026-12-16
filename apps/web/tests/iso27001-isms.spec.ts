@@ -1526,9 +1526,9 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await page.getByRole("button", { name: "Reassess risk", exact: true }).click();
   const riskDrawer = page.getByRole("dialog", { name: "Reassess risk" });
   await riskDrawer.getByRole("combobox", { name: /^Residual likelihood/ }).click();
-  await page.getByRole("option", { name: "Low", exact: true }).click();
+  await page.getByRole("option", { name: "1 Rare", exact: true }).click();
   await riskDrawer.getByRole("combobox", { name: /^Residual impact/ }).click();
-  await page.getByRole("option", { name: "Low", exact: true }).click();
+  await page.getByRole("option", { name: "1 Negligible", exact: true }).click();
   await riskDrawer.getByRole("combobox", { name: /^ISO 27001 Annex A codes/ }).click();
   await page.getByRole("option", { name: "A.5.1", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -1819,7 +1819,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
       },
     }));
   await page.route("**/api/members*", (route) =>
-    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], totals: null, nextAfter: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({
       json: memberPage(operator, [

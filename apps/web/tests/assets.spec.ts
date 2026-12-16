@@ -26,6 +26,7 @@ const repository: Asset = {
   details: { archived: false } as unknown as Asset["details"],
   description: null,
   reviewDueOn: null,
+  reviewOverdue: false,
   firstSeenAt: "2026-11-01T09:00:00Z",
   lastSeenAt: "2026-12-15T06:00:00Z",
   changedAt: "2026-12-15T06:00:00Z",
@@ -109,6 +110,34 @@ test("an operator narrows the inventory by kind and opens an asset from its row"
   await expect(page.getByRole("heading", { level: 1, name: "Priya's MacBook" })).toBeVisible();
   await page.getByRole("link", { name: "Assets", exact: true }).last().click();
   await expect(page).toHaveURL(/\/connectors\/assets\?kind=device$/);
+});
+
+test("the list marks an overdue review and an active asset with no owner", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const overdue: Asset = {
+    ...repository,
+    id: "20",
+    kind: "system",
+    provider: null,
+    providerId: null,
+    name: "Office badge readers",
+    details: {} as Asset["details"],
+    classification: [],
+    scopeEntry: null,
+    reviewDueOn: "2026-12-01",
+    reviewOverdue: true,
+  };
+  const upcoming: Asset = { ...overdue, id: "21", name: "Visitor log", reviewDueOn: "2027-06-30", reviewOverdue: false };
+  const unowned: Asset = { ...repository, id: "13", name: "northwind/billing-api", owner: null };
+  await page.route(/\/api\/assets(?:\?|$)/, (route) => route.fulfill({ json: listOf(operator, [overdue, upcoming, unowned]) }));
+
+  await page.goto("/connectors/assets");
+  const rows = page.getByRole("table", { name: "Assets" }).getByRole("row");
+  await expect(rows.filter({ hasText: "Office badge readers" }).getByText("Overdue")).toBeVisible();
+  await expect(rows.filter({ hasText: "northwind/billing-api" }).getByText("No owner")).toBeVisible();
+  const notDue = rows.filter({ hasText: "Visitor log" });
+  await expect(notDue).toContainText("Review");
+  await expect(notDue.getByText("Overdue")).toHaveCount(0);
 });
 
 test("changing one decision sends the asset's other decisions as they stand, and a retired asset offers no changes", async ({ page }) => {
@@ -215,4 +244,60 @@ test("a reviewer cannot open the inventory", async ({ page }) => {
   await page.goto("/connectors/assets");
   await expect(page.getByRole("table", { name: "Assets" })).toHaveCount(0);
   expect(reads).toBe(0);
+});
+
+test("a repository's scope follows its GitHub decision: no scope change here, the reason when out of scope, a way to decide when undecided", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const excluded: Asset = {
+    ...repository, id: "21", name: "northwind/old-site", scopeEntry: null,
+    connectorScope: { decision: "out_of_scope", reason: "Archived marketing site" },
+  };
+  const undecided: Asset = { ...repository, id: "22", name: "northwind/sandbox", scopeEntry: null, connectorScope: null };
+  let excludedReads = 0;
+  await page.route(/\/api\/assets\/21$/, (route) => {
+    if (route.request().method() === "PUT") {
+      return route.fulfill({ status: 409, json: { error: "connector_scope_set_by_repository_selection" } });
+    }
+    excludedReads += 1;
+    return route.fulfill({ json: detailOf(operator, excluded) });
+  });
+  await page.route(/\/api\/assets\/22$/, (route) => route.fulfill({ json: detailOf(operator, undecided) }));
+
+  await page.goto("/connectors/assets/21");
+  await expect(page.getByRole("heading", { level: 1, name: "northwind/old-site" })).toBeVisible();
+  await expect(page.getByText("Archived marketing site")).toBeVisible();
+  await page.getByRole("button", { name: "More actions for northwind/old-site" }).click();
+  await expect(page.getByRole("menuitem", { name: "Change classification" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Change scope entry" })).toHaveCount(0);
+
+  // A save refused because the GitHub decision moved reads the record again.
+  await page.getByRole("menuitem", { name: "Change classification" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change classification" });
+  await dialog.getByRole("button", { name: /^Classification/ }).first().click();
+  await page.getByRole("option", { name: "customer data" }).click();
+  await page.keyboard.press("Escape");
+  const readsBefore = excludedReads;
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => excludedReads).toBeGreaterThan(readsBefore);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto("/connectors/assets/22");
+  await expect(page.getByRole("heading", { level: 1, name: "northwind/sandbox" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Decide on GitHub" })).toHaveAttribute("href", "/github");
+});
+
+test("a compliance manager who cannot open the GitHub screen sees an undecided repository without a link there", async ({ page }) => {
+  const manager = {
+    ...operator,
+    capabilities: [{ capability: "program_management", reach: "workspace" }],
+  } satisfies WorkspaceAccess;
+  await routeWorkspace(page, manager);
+  const undecided: Asset = { ...repository, id: "22", name: "northwind/sandbox", scopeEntry: null, connectorScope: null };
+  await page.route(/\/api\/assets\/22$/, (route) => route.fulfill({ json: detailOf(manager, undecided) }));
+
+  await page.goto("/connectors/assets/22");
+  await expect(page.getByRole("heading", { level: 1, name: "northwind/sandbox" })).toBeVisible();
+  await expect(page.getByText("Not decided")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Decide on GitHub" })).toHaveCount(0);
 });

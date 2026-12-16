@@ -57,6 +57,16 @@ pub fn find(member_id: &str) -> Option<RosterMember> {
         .find(|member| member.member_id == member_id)
 }
 
+/// The members of the workspace's example roster, which never wait on an invitation; none outside
+/// the example workspace.
+pub fn roster_member_ids(policy: &AccessPolicy, workspace: &str) -> Vec<&'static str> {
+    if policy.approval_example && workspace == WORKSPACE {
+        ROSTER.iter().map(|member| member.member_id).collect()
+    } else {
+        Vec::new()
+    }
+}
+
 /// Roster members are part of the example itself, so member management may not change
 /// their role, sign-in code or membership.
 pub fn is_roster_member(policy: &AccessPolicy, workspace: &str, member_id: &str) -> bool {

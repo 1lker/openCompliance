@@ -99,7 +99,8 @@ const mockControls = (page: Page, answer: (after: string | null, read: number) =
 
 function token(id: string, name: string, over: Partial<Row>): Row {
   return {
-    id, name, scopes: ["upload_evidence"], hint: value.slice(0, 20), state: "active", customRules: [], controls: [],
+    id, name, scopes: ["upload_evidence"], allowsChanges: false, hint: value.slice(0, 20), state: "active", customRules: [],
+    controls: [],
     evidenceRequests: [], createdBy: olivia, createdAt: "2026-12-06T10:00:00Z", expiresAt: "2027-01-05T00:00:00Z",
     lastUsedAt: null, revokedAt: null, revokedBy: null, ...over,
   };

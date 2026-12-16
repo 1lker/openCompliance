@@ -56,11 +56,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
+    ("workspace_website_changed", "Workspace website changed"),
+    ("workspace_logo_changed", "Workspace logo changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_assistant_write", "Changed by an AI assistant"),
+    ("ai_assistant_write_refused", "AI assistant change refused"),
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (
@@ -269,6 +273,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_closed", "Risk closed"),
     ("risk_reopened", "Risk reopened"),
     ("record_comment_added", "Comment added"),
+    ("record_comment_edited", "Comment edited"),
+    ("record_comment_deleted", "Comment deleted"),
     ("record_comment_thread_resolved", "Comment thread resolved"),
     ("record_comment_thread_reopened", "Comment thread reopened"),
     (
@@ -582,6 +588,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("asset_recorded", "Asset recorded"),
     ("asset_updated", "Asset updated"),
     ("asset_retired", "Asset retired"),
+    ("ad_hoc_task_recorded", "Task recorded"),
+    ("work_marked_not_relevant", "Marked not relevant"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -713,6 +721,23 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
     ("isms_register_recorded", "ISMS register recorded"),
+    (
+        "hipaa_sra_assessment_created",
+        "HIPAA security risk assessment created",
+    ),
+    (
+        "hipaa_sra_version_completed",
+        "HIPAA security risk assessment version completed",
+    ),
+    (
+        "hipaa_sra_version_started",
+        "HIPAA security risk assessment version started",
+    ),
+    ("hipaa_sra_risk_linked", "HIPAA threat linked to a risk"),
+    (
+        "hipaa_sra_exported",
+        "HIPAA security risk assessment exported",
+    ),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
@@ -923,14 +948,21 @@ mod tests {
         }
     }
 
-    const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0309_custom_framework_editor.sql");
+    /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
+    const DYNAMIC_CHECKS: &[&str] = &[
+        include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
+        include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
+        include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
+        include_str!("../../../../migrations/0331_hipaa_security_risk_assessment.sql"),
+        include_str!("../../../../migrations/0332_ai_assistant_changes.sql"),
+        include_str!("../../../../migrations/0335_workspace_brand.sql"),
+    ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        // 0309 and 0310 extend the live constraint. Cover the inherited list and their new kinds.
+        // Later migrations extend the live constraint. Cover the inherited list and their arguments.
         let migration = LAST_LITERAL_CHECK;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
@@ -938,18 +970,22 @@ mod tests {
         let body = &migration[start..];
         let open = body.find("IN (").expect("IN clause") + 4;
         let close = body[open..].find("));").expect("closing parens");
-        let additions = LATEST_ACCESS_EVENTS_MIGRATION
-            .split_once("previous_check,")
-            .expect("dynamic check arguments")
-            .1
-            .split_once(");")
-            .expect("end of format call")
-            .0;
+        let mut list = body[open..open + close].to_owned();
+        for dynamic in DYNAMIC_CHECKS {
+            let additions = dynamic
+                .split_once("previous_check,")
+                .expect("dynamic check arguments")
+                .1
+                .split_once(");")
+                .expect("end of format call")
+                .0;
+            list = format!("{list},{additions}");
+        }
         let (_, roles) = CUSTOM_ROLES_CHECK
             .split_once("kind IN (")
             .expect("kind check in custom roles migration");
         let (roles, _) = roles.split_once("))").expect("closing parens");
-        let list = format!("{},{},{}", &body[open..open + close], additions, roles);
+        list = format!("{list},{roles}");
         let mut db_kinds = BTreeSet::new();
         let mut rest = list.as_str();
         while let Some(first) = rest.find('\'') {
@@ -958,7 +994,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 387);
+        assert_eq!(db_kinds.len(), 400);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

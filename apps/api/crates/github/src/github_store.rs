@@ -614,6 +614,7 @@ async fn discard_unreferenced_capture_object(
              SELECT 1 FROM training_material_files
              WHERE content_digest = $1
          )
+         OR EXISTS (SELECT 1 FROM record_comment_files WHERE content_digest = $1)
          OR EXISTS (
              SELECT 1 FROM github_change_captures
              WHERE artifact_digest = $1 AND tombstoned_at IS NULL

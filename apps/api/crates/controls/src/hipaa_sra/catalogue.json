@@ -1,0 +1,1087 @@
+{
+  "safeguards": [
+    {
+      "id": "164.308(a)(1)(i)",
+      "family": "administrative",
+      "standard": "Security management process",
+      "specification": null,
+      "required": true,
+      "summary": "Put in place policies and procedures to prevent, detect, contain and correct security violations."
+    },
+    {
+      "id": "164.308(a)(1)(ii)(A)",
+      "family": "administrative",
+      "standard": "Security management process",
+      "specification": "Risk analysis",
+      "required": true,
+      "summary": "Find and assess the likely threats and weaknesses that could expose ePHI."
+    },
+    {
+      "id": "164.308(a)(1)(ii)(B)",
+      "family": "administrative",
+      "standard": "Security management process",
+      "specification": "Risk management",
+      "required": true,
+      "summary": "Apply enough security measures to bring identified risks down to a reasonable level."
+    },
+    {
+      "id": "164.308(a)(1)(ii)(C)",
+      "family": "administrative",
+      "standard": "Security management process",
+      "specification": "Sanction policy",
+      "required": true,
+      "summary": "Define and apply consequences for staff who break security policies."
+    },
+    {
+      "id": "164.308(a)(1)(ii)(D)",
+      "family": "administrative",
+      "standard": "Security management process",
+      "specification": "Information system activity review",
+      "required": true,
+      "summary": "Regularly review audit logs, access reports and security incident tracking records."
+    },
+    {
+      "id": "164.308(a)(2)",
+      "family": "administrative",
+      "standard": "Assigned security responsibility",
+      "specification": null,
+      "required": true,
+      "summary": "Name one person who is responsible for the security policies and procedures."
+    },
+    {
+      "id": "164.308(a)(3)(i)",
+      "family": "administrative",
+      "standard": "Workforce security",
+      "specification": null,
+      "required": true,
+      "summary": "Make sure only appropriate workforce members have access to ePHI and block everyone else."
+    },
+    {
+      "id": "164.308(a)(3)(ii)(A)",
+      "family": "administrative",
+      "standard": "Workforce security",
+      "specification": "Authorization and/or supervision",
+      "required": false,
+      "summary": "Have a process to authorize or supervise people who work with ePHI or in places where it can be reached."
+    },
+    {
+      "id": "164.308(a)(3)(ii)(B)",
+      "family": "administrative",
+      "standard": "Workforce security",
+      "specification": "Workforce clearance procedure",
+      "required": false,
+      "summary": "Decide how to check that a person's access to ePHI is appropriate for their role."
+    },
+    {
+      "id": "164.308(a)(3)(ii)(C)",
+      "family": "administrative",
+      "standard": "Workforce security",
+      "specification": "Termination procedures",
+      "required": false,
+      "summary": "End access to ePHI when employment or an arrangement ends or when a role no longer needs it."
+    },
+    {
+      "id": "164.308(a)(4)(i)",
+      "family": "administrative",
+      "standard": "Information access management",
+      "specification": null,
+      "required": true,
+      "summary": "Write policies for authorizing access to ePHI that fit the role and the minimum need."
+    },
+    {
+      "id": "164.308(a)(4)(ii)(A)",
+      "family": "administrative",
+      "standard": "Information access management",
+      "specification": "Isolating health care clearinghouse functions",
+      "required": true,
+      "summary": "If a clearinghouse is part of a larger organization, keep its ePHI separate from the rest; usually not applicable to a SaaS vendor."
+    },
+    {
+      "id": "164.308(a)(4)(ii)(B)",
+      "family": "administrative",
+      "standard": "Information access management",
+      "specification": "Access authorization",
+      "required": false,
+      "summary": "Define how access to ePHI is granted, for example through a workstation, program or process."
+    },
+    {
+      "id": "164.308(a)(4)(ii)(C)",
+      "family": "administrative",
+      "standard": "Information access management",
+      "specification": "Access establishment and modification",
+      "required": false,
+      "summary": "Define how a user's access is set up, reviewed and changed over time."
+    },
+    {
+      "id": "164.308(a)(5)(i)",
+      "family": "administrative",
+      "standard": "Security awareness and training",
+      "specification": null,
+      "required": true,
+      "summary": "Train every workforce member, including management, on the security policies."
+    },
+    {
+      "id": "164.308(a)(5)(ii)(A)",
+      "family": "administrative",
+      "standard": "Security awareness and training",
+      "specification": "Security reminders",
+      "required": false,
+      "summary": "Send periodic security updates and reminders to staff."
+    },
+    {
+      "id": "164.308(a)(5)(ii)(B)",
+      "family": "administrative",
+      "standard": "Security awareness and training",
+      "specification": "Protection from malicious software",
+      "required": false,
+      "summary": "Have procedures to guard against, detect and report malicious software."
+    },
+    {
+      "id": "164.308(a)(5)(ii)(C)",
+      "family": "administrative",
+      "standard": "Security awareness and training",
+      "specification": "Log-in monitoring",
+      "required": false,
+      "summary": "Watch for log-in attempts and report discrepancies."
+    },
+    {
+      "id": "164.308(a)(5)(ii)(D)",
+      "family": "administrative",
+      "standard": "Security awareness and training",
+      "specification": "Password management",
+      "required": false,
+      "summary": "Have procedures for creating, changing and protecting passwords."
+    },
+    {
+      "id": "164.308(a)(6)(i)",
+      "family": "administrative",
+      "standard": "Security incident procedures",
+      "specification": null,
+      "required": true,
+      "summary": "Have policies to address security incidents."
+    },
+    {
+      "id": "164.308(a)(6)(ii)",
+      "family": "administrative",
+      "standard": "Security incident procedures",
+      "specification": "Response and reporting",
+      "required": true,
+      "summary": "Identify and respond to suspected incidents, limit harm, and document the incidents and outcomes."
+    },
+    {
+      "id": "164.308(a)(7)(i)",
+      "family": "administrative",
+      "standard": "Contingency plan",
+      "specification": null,
+      "required": true,
+      "summary": "Have a plan for responding to emergencies such as fire, system failure or vandalism that damage systems holding ePHI."
+    },
+    {
+      "id": "164.308(a)(7)(ii)(A)",
+      "family": "administrative",
+      "standard": "Contingency plan",
+      "specification": "Data backup plan",
+      "required": true,
+      "summary": "Create and keep retrievable exact copies of ePHI."
+    },
+    {
+      "id": "164.308(a)(7)(ii)(B)",
+      "family": "administrative",
+      "standard": "Contingency plan",
+      "specification": "Disaster recovery plan",
+      "required": true,
+      "summary": "Plan how to restore lost data after a disaster."
+    },
+    {
+      "id": "164.308(a)(7)(ii)(C)",
+      "family": "administrative",
+      "standard": "Contingency plan",
+      "specification": "Emergency mode operation plan",
+      "required": true,
+      "summary": "Plan how to keep critical processes running and protect ePHI during an emergency."
+    },
+    {
+      "id": "164.308(a)(7)(ii)(D)",
+      "family": "administrative",
+      "standard": "Contingency plan",
+      "specification": "Testing and revision procedures",
+      "required": false,
+      "summary": "Test the contingency plans regularly and update them."
+    },
+    {
+      "id": "164.308(a)(7)(ii)(E)",
+      "family": "administrative",
+      "standard": "Contingency plan",
+      "specification": "Applications and data criticality analysis",
+      "required": false,
+      "summary": "Rank which applications and data matter most for the other contingency plans."
+    },
+    {
+      "id": "164.308(a)(8)",
+      "family": "administrative",
+      "standard": "Evaluation",
+      "specification": null,
+      "required": true,
+      "summary": "Evaluate the security policies periodically, and again when the environment or operations change."
+    },
+    {
+      "id": "164.308(b)(1)",
+      "family": "administrative",
+      "standard": "Business associate contracts and other arrangements",
+      "specification": null,
+      "required": true,
+      "summary": "Only let a business associate handle ePHI after getting satisfactory assurances that it will protect it."
+    },
+    {
+      "id": "164.308(b)(3)",
+      "family": "administrative",
+      "standard": "Business associate contracts and other arrangements",
+      "specification": "Written contract or other arrangement",
+      "required": true,
+      "summary": "Document those assurances in a written contract or other arrangement that meets the Rule."
+    },
+    {
+      "id": "164.310(a)(1)",
+      "family": "physical",
+      "standard": "Facility access controls",
+      "specification": null,
+      "required": true,
+      "summary": "Limit physical access to systems holding ePHI and the buildings that house them, while allowing authorized access."
+    },
+    {
+      "id": "164.310(a)(2)(i)",
+      "family": "physical",
+      "standard": "Facility access controls",
+      "specification": "Contingency operations",
+      "required": false,
+      "summary": "Allow facility access so lost data can be restored under the emergency plan."
+    },
+    {
+      "id": "164.310(a)(2)(ii)",
+      "family": "physical",
+      "standard": "Facility access controls",
+      "specification": "Facility security plan",
+      "required": false,
+      "summary": "Protect facilities and equipment from unauthorized access, tampering and theft."
+    },
+    {
+      "id": "164.310(a)(2)(iii)",
+      "family": "physical",
+      "standard": "Facility access controls",
+      "specification": "Access control and validation procedures",
+      "required": false,
+      "summary": "Control and validate who enters a facility based on role, including visitors."
+    },
+    {
+      "id": "164.310(a)(2)(iv)",
+      "family": "physical",
+      "standard": "Facility access controls",
+      "specification": "Maintenance records",
+      "required": false,
+      "summary": "Record repairs and changes to doors, locks, walls and hardware that affect security."
+    },
+    {
+      "id": "164.310(b)",
+      "family": "physical",
+      "standard": "Workstation use",
+      "specification": null,
+      "required": true,
+      "summary": "State how workstations that touch ePHI may be used, what they may do and where they may be."
+    },
+    {
+      "id": "164.310(c)",
+      "family": "physical",
+      "standard": "Workstation security",
+      "specification": null,
+      "required": true,
+      "summary": "Physically protect workstations that can reach ePHI from unauthorized users."
+    },
+    {
+      "id": "164.310(d)(1)",
+      "family": "physical",
+      "standard": "Device and media controls",
+      "specification": null,
+      "required": true,
+      "summary": "Control the movement of hardware and media that hold ePHI into, out of and within the facility."
+    },
+    {
+      "id": "164.310(d)(2)(i)",
+      "family": "physical",
+      "standard": "Device and media controls",
+      "specification": "Disposal",
+      "required": true,
+      "summary": "Define how ePHI and the hardware or media that held it are finally disposed of."
+    },
+    {
+      "id": "164.310(d)(2)(ii)",
+      "family": "physical",
+      "standard": "Device and media controls",
+      "specification": "Media re-use",
+      "required": true,
+      "summary": "Remove ePHI from media before it is used again."
+    },
+    {
+      "id": "164.310(d)(2)(iii)",
+      "family": "physical",
+      "standard": "Device and media controls",
+      "specification": "Accountability",
+      "required": false,
+      "summary": "Keep a record of who moved hardware and media, and where."
+    },
+    {
+      "id": "164.310(d)(2)(iv)",
+      "family": "physical",
+      "standard": "Device and media controls",
+      "specification": "Data backup and storage",
+      "required": false,
+      "summary": "Make a retrievable copy of ePHI before moving equipment."
+    },
+    {
+      "id": "164.312(a)(1)",
+      "family": "technical",
+      "standard": "Access control",
+      "specification": null,
+      "required": true,
+      "summary": "Allow only authorized people and software to access systems that hold ePHI."
+    },
+    {
+      "id": "164.312(a)(2)(i)",
+      "family": "technical",
+      "standard": "Access control",
+      "specification": "Unique user identification",
+      "required": true,
+      "summary": "Give every user a unique name or number so activity can be traced."
+    },
+    {
+      "id": "164.312(a)(2)(ii)",
+      "family": "technical",
+      "standard": "Access control",
+      "specification": "Emergency access procedure",
+      "required": true,
+      "summary": "Have a way to get to ePHI during an emergency."
+    },
+    {
+      "id": "164.312(a)(2)(iii)",
+      "family": "technical",
+      "standard": "Access control",
+      "specification": "Automatic logoff",
+      "required": false,
+      "summary": "End electronic sessions after a period of inactivity."
+    },
+    {
+      "id": "164.312(a)(2)(iv)",
+      "family": "technical",
+      "standard": "Access control",
+      "specification": "Encryption and decryption",
+      "required": false,
+      "summary": "Use a mechanism to encrypt and decrypt ePHI stored on systems."
+    },
+    {
+      "id": "164.312(b)",
+      "family": "technical",
+      "standard": "Audit controls",
+      "specification": null,
+      "required": true,
+      "summary": "Record and examine activity in systems that contain or use ePHI."
+    },
+    {
+      "id": "164.312(c)(1)",
+      "family": "technical",
+      "standard": "Integrity",
+      "specification": null,
+      "required": true,
+      "summary": "Protect ePHI from improper alteration or destruction."
+    },
+    {
+      "id": "164.312(c)(2)",
+      "family": "technical",
+      "standard": "Integrity",
+      "specification": "Mechanism to authenticate electronic protected health information",
+      "required": false,
+      "summary": "Use a way to confirm that ePHI has not been changed or destroyed improperly."
+    },
+    {
+      "id": "164.312(d)",
+      "family": "technical",
+      "standard": "Person or entity authentication",
+      "specification": null,
+      "required": true,
+      "summary": "Verify that a person or entity seeking access is the one claimed."
+    },
+    {
+      "id": "164.312(e)(1)",
+      "family": "technical",
+      "standard": "Transmission security",
+      "specification": null,
+      "required": true,
+      "summary": "Guard ePHI against unauthorized access while it travels over a network."
+    },
+    {
+      "id": "164.312(e)(2)(i)",
+      "family": "technical",
+      "standard": "Transmission security",
+      "specification": "Integrity controls",
+      "required": false,
+      "summary": "Make sure ePHI sent over a network is not changed without detection."
+    },
+    {
+      "id": "164.312(e)(2)(ii)",
+      "family": "technical",
+      "standard": "Transmission security",
+      "specification": "Encryption",
+      "required": false,
+      "summary": "Encrypt ePHI in transit when appropriate."
+    },
+    {
+      "id": "164.314(a)(1)",
+      "family": "organizational",
+      "standard": "Business associate contracts or other arrangements",
+      "specification": null,
+      "required": true,
+      "summary": "A contract with a business associate must meet the content requirements of the Rule."
+    },
+    {
+      "id": "164.314(a)(2)(i)",
+      "family": "organizational",
+      "standard": "Business associate contracts or other arrangements",
+      "specification": "Business associate contracts",
+      "required": true,
+      "summary": "The contract must require the associate to apply safeguards, report incidents and breaches, and bind its subcontractors."
+    },
+    {
+      "id": "164.314(a)(2)(ii)",
+      "family": "organizational",
+      "standard": "Business associate contracts or other arrangements",
+      "specification": "Other arrangements",
+      "required": true,
+      "summary": "Between government entities, a memorandum of understanding or law may take the place of a contract if it meets the same content."
+    },
+    {
+      "id": "164.314(a)(2)(iii)",
+      "family": "organizational",
+      "standard": "Business associate contracts or other arrangements",
+      "specification": "Business associate contracts with subcontractors",
+      "required": true,
+      "summary": "A business associate must obtain the same terms from subcontractors that handle ePHI."
+    },
+    {
+      "id": "164.314(b)(1)",
+      "family": "organizational",
+      "standard": "Requirements for group health plans",
+      "specification": null,
+      "required": true,
+      "summary": "A group health plan must make sure its plan documents restrict how the plan sponsor uses ePHI; not applicable to a SaaS vendor."
+    },
+    {
+      "id": "164.314(b)(2)",
+      "family": "organizational",
+      "standard": "Requirements for group health plans",
+      "specification": "Implementation specifications",
+      "required": true,
+      "summary": "Plan documents must require the sponsor to protect ePHI, separate it, bind agents and report incidents."
+    },
+    {
+      "id": "164.316(a)",
+      "family": "documentation",
+      "standard": "Policies and procedures",
+      "specification": null,
+      "required": true,
+      "summary": "Write and maintain security policies and procedures that fit the Rule, adjusting to size and complexity."
+    },
+    {
+      "id": "164.316(b)(1)",
+      "family": "documentation",
+      "standard": "Documentation",
+      "specification": null,
+      "required": true,
+      "summary": "Keep the policies and procedures, and a record of required actions, activities and assessments, in written form."
+    },
+    {
+      "id": "164.316(b)(2)(i)",
+      "family": "documentation",
+      "standard": "Documentation",
+      "specification": "Time limit",
+      "required": true,
+      "summary": "Keep the documentation for six years from creation or from last effective date, whichever is later."
+    },
+    {
+      "id": "164.316(b)(2)(ii)",
+      "family": "documentation",
+      "standard": "Documentation",
+      "specification": "Availability",
+      "required": true,
+      "summary": "Make the documentation available to the people who carry out the procedures."
+    },
+    {
+      "id": "164.316(b)(2)(iii)",
+      "family": "documentation",
+      "standard": "Documentation",
+      "specification": "Updates",
+      "required": true,
+      "summary": "Review the documentation periodically and update it when the environment changes."
+    }
+  ],
+  "threats": [
+    {
+      "key": "lost-or-stolen-laptop",
+      "title": "Lost or stolen laptop",
+      "description": "A company laptop or phone with cached ePHI or live sessions is lost or taken, so a stranger may read it.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.310(d)(1)",
+        "164.310(c)",
+        "164.312(a)(2)(iv)",
+        "164.312(a)(2)(iii)",
+        "164.310(d)(2)(iii)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Lost or stolen device exposes ePHI",
+        "treatment": "Enforce full-disk encryption, screen lock and remote wipe on every device, and keep a device inventory."
+      }
+    },
+    {
+      "key": "phishing-credential-theft",
+      "title": "Phishing and credential theft",
+      "description": "A staff member is tricked into giving a password or approving a login, and an attacker signs in as them.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.308(a)(5)(i)",
+        "164.308(a)(5)(ii)(A)",
+        "164.308(a)(5)(ii)(D)",
+        "164.312(d)",
+        "164.308(a)(5)(ii)(C)"
+      ],
+      "suggestedLikelihood": 5,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Phishing leads to stolen credentials",
+        "treatment": "Require multi-factor authentication, run regular phishing training, and alert on unusual sign-ins."
+      }
+    },
+    {
+      "key": "ransomware",
+      "title": "Ransomware",
+      "description": "Malware encrypts production systems or staff devices and the attacker demands payment to restore access.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.308(a)(5)(ii)(B)",
+        "164.308(a)(7)(ii)(A)",
+        "164.308(a)(7)(ii)(B)",
+        "164.308(a)(6)(ii)",
+        "164.312(c)(1)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 5,
+      "riskTemplate": {
+        "title": "Ransomware locks production data",
+        "treatment": "Keep offline or immutable backups, patch quickly, run endpoint protection and rehearse recovery."
+      }
+    },
+    {
+      "key": "unrevoked-access-after-offboarding",
+      "title": "Access not removed after offboarding",
+      "description": "A leaver or contractor keeps working accounts, keys or shared passwords after their role ends.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(a)(3)(ii)(C)",
+        "164.308(a)(3)(i)",
+        "164.308(a)(4)(ii)(C)",
+        "164.312(a)(2)(i)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Former staff retain access to ePHI",
+        "treatment": "Run an offboarding checklist that removes all accounts and rotates shared secrets on the last day."
+      }
+    },
+    {
+      "key": "misconfigured-cloud-storage",
+      "title": "Misconfigured cloud storage",
+      "description": "A storage bucket, database or snapshot is made public or open to the wrong accounts by mistake.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.312(a)(1)",
+        "164.308(a)(4)(ii)(B)",
+        "164.312(a)(2)(iv)",
+        "164.308(a)(8)",
+        "164.312(b)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 5,
+      "riskTemplate": {
+        "title": "Cloud storage exposed to the internet",
+        "treatment": "Block public access by default, scan configuration continuously and review it on each change."
+      }
+    },
+    {
+      "key": "missing-audit-logs",
+      "title": "Missing or unreviewed audit logs",
+      "description": "ePHI access is not logged, or logs are kept but nobody reads them, so misuse goes unseen.",
+      "source": "technical",
+      "safeguards": [
+        "164.312(b)",
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(5)(ii)(C)",
+        "164.316(b)(2)(i)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Access to ePHI cannot be traced",
+        "treatment": "Log reads and changes of ePHI centrally, protect the logs and review them on a schedule."
+      }
+    },
+    {
+      "key": "unencrypted-backups",
+      "title": "Unencrypted backups",
+      "description": "Backup copies of the database or files are stored without encryption or with broad read access.",
+      "source": "technical",
+      "safeguards": [
+        "164.312(a)(2)(iv)",
+        "164.308(a)(7)(ii)(A)",
+        "164.310(d)(2)(iv)",
+        "164.310(d)(2)(iii)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Backups readable by anyone with storage access",
+        "treatment": "Encrypt backups with managed keys, limit who can read them and test restores."
+      }
+    },
+    {
+      "key": "vendor-without-baa",
+      "title": "Vendor handling ePHI without a BAA",
+      "description": "A subprocessor or tool receives ePHI before a business associate agreement is in place.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(b)(1)",
+        "164.308(b)(3)",
+        "164.314(a)(1)",
+        "164.314(a)(2)(i)",
+        "164.314(a)(2)(iii)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Vendor handles ePHI with no agreement",
+        "treatment": "Keep a vendor register, require a signed BAA before any ePHI flows, and review vendors yearly."
+      }
+    },
+    {
+      "key": "fire-or-flood",
+      "title": "Fire or flood at a facility",
+      "description": "A fire, flood or similar event destroys office or datacentre equipment holding ePHI.",
+      "source": "environmental",
+      "safeguards": [
+        "164.308(a)(7)(i)",
+        "164.308(a)(7)(ii)(B)",
+        "164.308(a)(7)(ii)(C)",
+        "164.310(a)(2)(i)",
+        "164.310(a)(2)(ii)"
+      ],
+      "suggestedLikelihood": 1,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Physical disaster destroys systems",
+        "treatment": "Host in redundant regions, keep off-site backups and document the recovery steps."
+      }
+    },
+    {
+      "key": "power-loss",
+      "title": "Power or utility outage",
+      "description": "A power or network outage takes systems offline or corrupts data being written.",
+      "source": "environmental",
+      "safeguards": [
+        "164.308(a)(7)(ii)(C)",
+        "164.308(a)(7)(ii)(E)",
+        "164.308(a)(7)(ii)(D)",
+        "164.310(a)(2)(ii)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Outage makes ePHI unavailable",
+        "treatment": "Use redundant hosting zones, define recovery targets and test failover."
+      }
+    },
+    {
+      "key": "insider-snooping",
+      "title": "Insider snooping",
+      "description": "A staff member looks at records they have no work reason to open.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.308(a)(1)(ii)(C)",
+        "164.308(a)(4)(ii)(B)",
+        "164.312(b)",
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(3)(ii)(A)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Staff view ePHI without need",
+        "treatment": "Limit access to the minimum needed, log record access and apply the sanction policy."
+      }
+    },
+    {
+      "key": "excessive-permissions",
+      "title": "Excessive or stale permissions",
+      "description": "Accounts keep more rights than the job needs, or rights pile up as people change roles.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(a)(4)(ii)(C)",
+        "164.308(a)(4)(ii)(B)",
+        "164.308(a)(3)(ii)(B)",
+        "164.312(a)(1)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Users hold more access than needed",
+        "treatment": "Use role-based access, review access every quarter and remove unused rights."
+      }
+    },
+    {
+      "key": "shared-or-weak-passwords",
+      "title": "Shared or weak passwords",
+      "description": "Several people share one login or use guessable passwords, so actions cannot be traced and guessing is easy.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.312(a)(2)(i)",
+        "164.308(a)(5)(ii)(D)",
+        "164.312(d)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Weak or shared credentials",
+        "treatment": "Issue one account per person, use a password manager and require multi-factor authentication."
+      }
+    },
+    {
+      "key": "unpatched-software",
+      "title": "Unpatched software and dependencies",
+      "description": "A known flaw in an operating system, library or service stays open and is exploited.",
+      "source": "technical",
+      "safeguards": [
+        "164.308(a)(5)(ii)(B)",
+        "164.308(a)(1)(ii)(B)",
+        "164.308(a)(8)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Known vulnerability exploited",
+        "treatment": "Track dependencies, apply patches within set time frames and scan for vulnerabilities."
+      }
+    },
+    {
+      "key": "web-application-attack",
+      "title": "Attack on the web application",
+      "description": "An attacker abuses an application flaw such as injection or broken access checks to read other customers' ePHI.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.312(a)(1)",
+        "164.312(d)",
+        "164.312(c)(1)",
+        "164.308(a)(8)",
+        "164.308(a)(1)(ii)(A)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 5,
+      "riskTemplate": {
+        "title": "Application flaw exposes tenant data",
+        "treatment": "Check access on every request, test regularly with code review and penetration tests, and fix findings promptly."
+      }
+    },
+    {
+      "key": "unencrypted-transmission",
+      "title": "ePHI sent without encryption",
+      "description": "Data travels between users, services or vendors over an unprotected channel and can be read or altered.",
+      "source": "technical",
+      "safeguards": [
+        "164.312(e)(1)",
+        "164.312(e)(2)(i)",
+        "164.312(e)(2)(ii)"
+      ],
+      "suggestedLikelihood": 2,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "ePHI intercepted in transit",
+        "treatment": "Require current TLS everywhere, including internal links, and reject plain connections."
+      }
+    },
+    {
+      "key": "no-automatic-logoff",
+      "title": "Unattended session left open",
+      "description": "A logged-in screen is left unattended and someone else uses it.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.312(a)(2)(iii)",
+        "164.310(b)",
+        "164.310(c)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Open sessions used by others",
+        "treatment": "Lock screens after short inactivity and expire application sessions."
+      }
+    },
+    {
+      "key": "improper-disposal",
+      "title": "Improper disposal or re-use of hardware",
+      "description": "Old drives, laptops or backup media are thrown away or passed on with data still on them.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.310(d)(2)(i)",
+        "164.310(d)(2)(ii)",
+        "164.310(d)(2)(iii)",
+        "164.310(d)(1)"
+      ],
+      "suggestedLikelihood": 2,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Retired media still holds ePHI",
+        "treatment": "Wipe or destroy media to a documented standard and keep disposal records."
+      }
+    },
+    {
+      "key": "data-corruption-or-loss",
+      "title": "Accidental deletion or corruption",
+      "description": "A mistaken command, bad deploy or faulty job deletes or alters ePHI.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.312(c)(1)",
+        "164.312(c)(2)",
+        "164.308(a)(7)(ii)(A)",
+        "164.308(a)(7)(ii)(B)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "ePHI altered or deleted by mistake",
+        "treatment": "Use point-in-time recovery, review changes before release and restrict production write access."
+      }
+    },
+    {
+      "key": "no-incident-response",
+      "title": "No tested incident response",
+      "description": "A security event occurs and nobody knows who decides, what to preserve or whom to notify.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(a)(6)(i)",
+        "164.308(a)(6)(ii)",
+        "164.308(a)(2)",
+        "164.316(b)(1)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Incident handled slowly or not at all",
+        "treatment": "Write an incident plan with named roles and notification steps, and run a tabletop exercise each year."
+      }
+    },
+    {
+      "key": "untrained-workforce",
+      "title": "Untrained workforce",
+      "description": "Staff do not know the policies and make avoidable mistakes with ePHI.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(a)(5)(i)",
+        "164.308(a)(5)(ii)(A)",
+        "164.308(a)(1)(ii)(C)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Staff unaware of security duties",
+        "treatment": "Train at hire and yearly, record completion and send periodic reminders."
+      }
+    },
+    {
+      "key": "no-risk-analysis",
+      "title": "No current risk analysis",
+      "description": "The company has not assessed its risks for ePHI, or the assessment is out of date.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(a)(1)(ii)(A)",
+        "164.308(a)(1)(ii)(B)",
+        "164.308(a)(8)",
+        "164.316(b)(2)(iii)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Risk analysis missing or stale",
+        "treatment": "Perform and document a risk analysis at least yearly and after major changes."
+      }
+    },
+    {
+      "key": "no-security-owner",
+      "title": "No named security owner",
+      "description": "Nobody is accountable for security, so tasks fall between people.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.308(a)(2)",
+        "164.308(a)(1)(i)",
+        "164.316(a)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Security duties unassigned",
+        "treatment": "Appoint a security official in writing and record their duties."
+      }
+    },
+    {
+      "key": "outdated-documentation",
+      "title": "Missing or outdated policies",
+      "description": "Policies do not exist, do not match practice or are not available to the people who need them.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.316(a)",
+        "164.316(b)(1)",
+        "164.316(b)(2)(i)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Policies missing or out of date",
+        "treatment": "Keep a policy set with owners and review dates, and retain versions for six years."
+      }
+    },
+    {
+      "key": "physical-intrusion",
+      "title": "Unauthorized physical entry",
+      "description": "A visitor or intruder reaches an office, server room or unattended workstation.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.310(a)(1)",
+        "164.310(a)(2)(ii)",
+        "164.310(a)(2)(iii)",
+        "164.310(a)(2)(iv)",
+        "164.310(c)"
+      ],
+      "suggestedLikelihood": 2,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Unauthorized person enters premises",
+        "treatment": "Use locks and visitor logs, keep records of repairs to doors and locks, and run a clean-desk rule."
+      }
+    },
+    {
+      "key": "remote-work-exposure",
+      "title": "Unsafe home or public workplace",
+      "description": "Staff work on shared networks or where others can see screens and devices.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.310(b)",
+        "164.310(c)",
+        "164.312(e)(1)",
+        "164.308(a)(5)(i)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "ePHI exposed in remote settings",
+        "treatment": "Set a remote work policy, require a VPN or zero-trust access, and use privacy screens in public."
+      }
+    },
+    {
+      "key": "emergency-access-failure",
+      "title": "No way in during an emergency",
+      "description": "A key administrator is unavailable and nobody can reach ePHI or restore service.",
+      "source": "human-unintentional",
+      "safeguards": [
+        "164.312(a)(2)(ii)",
+        "164.308(a)(7)(ii)(C)",
+        "164.308(a)(7)(ii)(E)"
+      ],
+      "suggestedLikelihood": 2,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Emergency access not possible",
+        "treatment": "Define break-glass accounts with strong controls and log every use."
+      }
+    },
+    {
+      "key": "cloud-provider-outage",
+      "title": "Cloud provider outage",
+      "description": "The hosting provider has a regional failure and the service stays down.",
+      "source": "environmental",
+      "safeguards": [
+        "164.308(a)(7)(i)",
+        "164.308(a)(7)(ii)(B)",
+        "164.308(a)(7)(ii)(D)",
+        "164.308(a)(7)(ii)(E)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 3,
+      "riskTemplate": {
+        "title": "Hosting outage interrupts service",
+        "treatment": "Design for multi-zone operation, test failover and define recovery objectives."
+      }
+    },
+    {
+      "key": "insecure-integrations",
+      "title": "Insecure third-party integrations",
+      "description": "API keys or tokens for connected tools are over-broad, stored in plain text or never rotated.",
+      "source": "technical",
+      "safeguards": [
+        "164.312(a)(1)",
+        "164.312(d)",
+        "164.308(b)(1)",
+        "164.308(a)(4)(ii)(B)"
+      ],
+      "suggestedLikelihood": 3,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Integration credentials leaked or too broad",
+        "treatment": "Scope tokens to the minimum, store them in a secret manager and rotate them on a schedule."
+      }
+    },
+    {
+      "key": "unauthorized-alteration-of-records",
+      "title": "Tampering with records or logs",
+      "description": "Someone changes ePHI or audit entries and the change is not noticed.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.312(c)(1)",
+        "164.312(c)(2)",
+        "164.312(b)",
+        "164.312(e)(2)(i)"
+      ],
+      "suggestedLikelihood": 2,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Records or logs altered undetected",
+        "treatment": "Write logs to append-only storage, use checksums or versioning for records and alert on changes."
+      }
+    },
+    {
+      "key": "malware-on-endpoints",
+      "title": "Malware on staff devices",
+      "description": "Malicious software installed from a download or attachment spies on or steals data.",
+      "source": "human-intentional",
+      "safeguards": [
+        "164.308(a)(5)(ii)(B)",
+        "164.308(a)(5)(ii)(C)",
+        "164.310(b)",
+        "164.308(a)(1)(ii)(D)"
+      ],
+      "suggestedLikelihood": 4,
+      "suggestedImpact": 4,
+      "riskTemplate": {
+        "title": "Endpoints infected with malware",
+        "treatment": "Install managed endpoint protection, restrict software installs and keep devices updated."
+      }
+    }
+  ]
+}

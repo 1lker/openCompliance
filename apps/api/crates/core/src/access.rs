@@ -432,7 +432,8 @@ fn undeclared() -> AppError {
 }
 
 /// The check `route_guard` applies before a handler runs: private mode, the request origin of a
-/// write, a current session under the sign-in policy, and the route's roles.
+/// write (an AI assistant's change has no browser and no origin), a current session under the
+/// sign-in policy, and the route's roles.
 pub(crate) async fn admit(
     state: &AppState,
     headers: &HeaderMap,
@@ -440,7 +441,7 @@ pub(crate) async fn admit(
 ) -> Result<(), AppError> {
     state.access.require_private_mode()?;
     assistant::refuse_write(admission.write)?;
-    if admission.write {
+    if admission.write && !assistant::is_change() {
         state.access.require_origin(headers)?;
     }
     let mut connection = state
@@ -481,6 +482,7 @@ async fn transaction_member(
     if admission.write {
         require_current_sign_in(tx, &state.access).await?;
     }
+    assistant::mark_change(tx).await?;
     Ok(member)
 }
 

@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 
 use super::types::{
-    MemberError, MemberRow, NewMember, SignInSetup, base_member_id, member_id_search_prefix,
-    suffixed_member_id,
+    MemberError, MemberRow, MemberStandingTotals, NewMember, SignInSetup, base_member_id,
+    member_id_search_prefix, suffixed_member_id,
 };
 use crate::{
     access::{self, Role},
@@ -481,6 +481,26 @@ fn escape_like_prefix(prefix: &str) -> String {
     pattern
 }
 
+/// Whether a member who has not been deactivated already has this contact email, in any letter
+/// case: an invited member who has not signed in yet counts.
+pub(crate) async fn email_taken(
+    connection: &mut PgConnection,
+    workspace: &str,
+    email: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_members m
+             JOIN workspace_member_profiles p USING (workspace_id, member_id)
+             WHERE m.workspace_id = $1 AND lower(p.contact_email) = lower($2)
+         )",
+    )
+    .bind(workspace)
+    .bind(email)
+    .fetch_one(connection)
+    .await
+}
+
 /// Allocates the next free member ID for `workspace` inside the caller's workspace-locked
 /// transaction. Checks both active memberships and historical member profiles so a generated ID
 /// never collides with a deactivated member's attribution.
@@ -757,19 +777,36 @@ pub async fn end_access(
     Ok(true)
 }
 
-/// One page of active and deactivated members in member ID order.
+/// A listed member with the totals of each group of the listed search.
+#[derive(sqlx::FromRow)]
+pub(crate) struct ListedMember {
+    #[sqlx(flatten)]
+    pub(crate) member: MemberRow,
+    #[sqlx(flatten)]
+    pub(crate) totals: MemberStandingTotals,
+}
+
+/// One page of members: those who need an action first, then the active ones, then the
+/// deactivated ones, each in member ID order. `after` is the standing rank and member ID of the
+/// last member of the previous page, as that page listed it, so a member whose standing changed
+/// since then does not hide the rest of a group. A member whose standing moved to a later group
+/// can be listed again on a later page; the members screen reads from the first page after a
+/// change of standing. `settled` names members who never need an action, the example roster.
 pub(crate) async fn page(
     connection: &mut PgConnection,
     workspace: &str,
-    after: Option<&str>,
+    after: Option<(i32, &str)>,
     only: Option<&str>,
     search: Option<&str>,
+    settled: &[&str],
     limit: i64,
-) -> Result<Vec<MemberRow>, sqlx::Error> {
+) -> Result<Vec<ListedMember>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
-                deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
-                retention_due_at, tombstoned_at
+        "WITH members AS (
+         SELECT *,
+                CASE WHEN role IS NULL THEN 2
+                     WHEN last_signed_in_at IS NULL AND NOT (member_id = ANY($6)) THEN 0
+                     ELSE 1 END AS standing_rank
          FROM (
              SELECT COALESCE(m.member_id, p.member_id) AS member_id,
                     ",
@@ -800,23 +837,41 @@ pub(crate) async fn page(
                          WHERE e.workspace_id = $1 AND e.kind = 'example_role_switched'
                            AND e.member_id = COALESCE(m.member_id, p.member_id)
                          ORDER BY e.occurred_at DESC LIMIT 1)
-                    ) AS last_signed_in_at
+                    ) AS last_signed_in_at,
+                    (SELECT f.second_factor FROM member_sign_in_factors f
+                     WHERE f.workspace_id = $1 AND f.member_id = m.member_id) AS second_factor
              FROM (SELECT * FROM effective_workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)
-         ) members
-         WHERE ($2::text IS NULL OR member_id > $2)
-           AND ($3::text IS NULL OR member_id = $3)
+         ) unranked
+         ),
+         listed AS (
+         SELECT *,
+                count(*) FILTER (WHERE standing_rank = 0) OVER () AS needs_action,
+                count(*) FILTER (WHERE standing_rank = 1) OVER () AS active,
+                count(*) FILTER (WHERE standing_rank = 2) OVER () AS deactivated
+         FROM members
+         WHERE ($3::text IS NULL OR member_id = $3)
            AND ($4::text IS NULL
                 OR strpos(lower(COALESCE(display_name, '')), lower($4)) > 0
                 OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
-         ORDER BY member_id LIMIT $5"
+         )
+         SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
+                deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
+                second_factor, retention_due_at, tombstoned_at,
+                (ARRAY['needs_action', 'active', 'deactivated'])[standing_rank + 1] AS standing,
+                needs_action, active, deactivated
+         FROM listed
+         WHERE ($2::text IS NULL OR (standing_rank, member_id) > ($7::int4, $2))
+         ORDER BY standing_rank, member_id LIMIT $5"
     ))
     .bind(workspace)
-    .bind(after)
+    .bind(after.map(|(_, member)| member))
     .bind(only)
     .bind(search)
     .bind(limit)
+    .bind(settled)
+    .bind(after.map(|(rank, _)| rank))
     .fetch_all(connection)
     .await
 }
@@ -826,8 +881,9 @@ pub async fn row(
     workspace: &str,
     member: &str,
 ) -> Result<MemberRow, MemberError> {
-    page(connection, workspace, None, Some(member), None, 1)
+    page(connection, workspace, None, Some(member), None, &[], 1)
         .await?
         .pop()
+        .map(|listed| listed.member)
         .ok_or(MemberError::NotFound)
 }

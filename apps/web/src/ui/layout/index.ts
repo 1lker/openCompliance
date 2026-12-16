@@ -7,6 +7,7 @@ export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
+export { AsideSection, HomeColumns } from "./HomeColumns";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
@@ -23,7 +24,8 @@ export {
 export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDetails";
 export { CursorPagination, RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
-export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
+export { SelectAllRow } from "./SelectAllRow";
+export { useBulkSelection, type BulkSelection, type BulkSelectionOptions, type SelectAllState } from "./useBulkSelection";
 export {
   DividerRow,
   DividerRows,
@@ -32,6 +34,8 @@ export {
   RowGroup,
   RowGroups,
   RowHoverActions,
+  RowSection,
+  RowSections,
   RowSummary,
   Rows,
   type ListRowProps,
@@ -46,6 +50,7 @@ export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
   AccentSwatch,
+  FaviconPreview,
   CommaList,
   ContentStack,
   FormRow,

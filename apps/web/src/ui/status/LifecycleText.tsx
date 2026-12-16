@@ -111,6 +111,13 @@ export const LIFECYCLES = {
     fixed: progress("Awaiting verification"),
     verified: done("Verified"),
     closed: done("Closed"),
+    not_relevant: plain("Not relevant"),
+  },
+  /** A free-form task: open until its owner completes it, or program management closes it as not relevant. */
+  task: {
+    open: progress("Open"),
+    done: done("Done"),
+    not_relevant: plain("Not relevant"),
   },
   treatment_item: {
     open: progress("Open"),
@@ -151,6 +158,7 @@ export const LIFECYCLES = {
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
+  trust_center_domain: { unverified: attention("Not verified"), verified: done("Verified") },
   trust_center_access: {
     pending: attention("Waiting for decision"),
     approved: on("Access open"),

@@ -77,10 +77,12 @@ pub enum WorkKind {
     Training,
     /// A comment on a record mentions the member.
     Mention,
+    /// A free-form task program management wrote.
+    AdHocTask,
 }
 
 impl WorkKind {
-    const ALL: [Self; 36] = [
+    const ALL: [Self; 37] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -117,6 +119,7 @@ impl WorkKind {
         Self::PolicyAcknowledgementRenewal,
         Self::Training,
         Self::Mention,
+        Self::AdHocTask,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -157,6 +160,7 @@ impl WorkKind {
             Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
             Self::Training => "training",
             Self::Mention => "mention",
+            Self::AdHocTask => "ad_hoc_task",
         }
     }
 
@@ -218,6 +222,8 @@ pub(crate) enum WorkAction {
     SendReminders,
     StartRenewal,
     CompleteTraining,
+    /// Complete a free-form task.
+    CompleteTask,
 }
 
 impl WorkAction {
@@ -256,6 +262,7 @@ impl WorkAction {
             Self::SendReminders => "send_reminders",
             Self::StartRenewal => "start_renewal",
             Self::CompleteTraining => "complete_training",
+            Self::CompleteTask => "complete_task",
         }
     }
 }

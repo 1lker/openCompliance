@@ -3,17 +3,30 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { distinctContactEmail, hasDisplayName, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
-import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { ContentStack, ItemLines, RegisterTable, RowHoverActions, RowSection, RowSections, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
-import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
+import { endMembershipLabel, memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
+import { memberRoles, memberStandings, presetLabels, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
+
+const standingLabels: Record<MemberStanding, string> = {
+  needsAction: "Needs action",
+  active: "Active",
+  deactivated: "Deactivated",
+};
+
+/** The loaded members by standing, in the list's order: those who need an action, the active, the deactivated. A standing nobody has is left out. */
+export function memberGroups(members: readonly MemberRow[]) {
+  return memberStandings
+    .map((standing) => ({ standing, label: standingLabels[standing], members: members.filter((member) => member.standing === standing) }))
+    .filter((group) => group.members.length > 0);
+}
 
 /** Accessible name of a row's action menu; the member ID is added only where people share a name. */
 export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
@@ -94,12 +107,15 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
       showId={showId}
       lines={(
         <ItemLines>
-          <Text type="supporting" color="secondary">{narrowRole(member)}</Text>
+          <Text type="supporting">{narrowRole(member)}</Text>
           {isNarrow && (
             <MemberStatus
               member={member}
               detail={narrowDetail(member, signInDetail(member, method))}
             />
+          )}
+          {isNarrow && narrowTwoFactor(member, method) && (
+            <Text type="supporting" color="secondary">{narrowTwoFactor(member, method)}</Text>
           )}
           {exampleNote}
         </ItemLines>
@@ -166,6 +182,18 @@ function LastSignIn({ member }: { member: MemberRow }) {
     : <>Not signed in yet</>;
 }
 
+/** Whether the member's latest identity provider sign-in used a second factor; nothing when unknown. */
+function twoFactorText(member: MemberRow): string | null {
+  if (member.secondFactor == null) return null;
+  return member.secondFactor ? "Used" : "Not used";
+}
+
+/** The same fact on a stacked entry, where it has no column header to explain it. */
+function narrowTwoFactor(member: MemberRow, method: SignInMethod): string | null {
+  if (method !== "oidc" || member.secondFactor == null) return null;
+  return member.secondFactor ? "Signed in with a second factor" : "Signed in without a second factor";
+}
+
 function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
   if (member.role === null) return <Text color="secondary">Not available</Text>;
   if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
@@ -184,6 +212,7 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
 
 export default function MemberTable({
   members,
+  totals,
   method,
   selfId,
   isFetching = false,
@@ -194,6 +223,8 @@ export default function MemberTable({
   onAction,
 }: {
   members: MemberRow[];
+  /** The members of each group across every page, which the group's label counts. */
+  totals: MemberStandingTotals;
   method: SignInMethod;
   selfId: string;
   isFetching?: boolean;
@@ -203,6 +234,17 @@ export default function MemberTable({
   onOpenPeek?: (member: MemberRow) => void;
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
+  const peekStanding = members.find((member) => member.memberId === activePeekId)?.standing;
+  // Deactivated members need no decision, so their group starts folded; the group of the open record opens.
+  const [openGroups, setOpenGroups] = useState<Partial<Record<MemberStanding, boolean>>>(
+    () => (peekStanding ? { [peekStanding]: true } : {}),
+  );
+  const [shownPeek, setShownPeek] = useState(activePeekId);
+  const isGroupOpen = (standing: MemberStanding) => openGroups[standing] ?? standing !== "deactivated";
+  if (shownPeek !== activePeekId) {
+    setShownPeek(activePeekId);
+    if (peekStanding && !isGroupOpen(peekStanding)) setOpenGroups((open) => ({ ...open, [peekStanding]: true }));
+  }
   const sharedNames = sharedMemberNames(members);
   const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
   const hasMixedRoster = members.some((member) => member.exampleRoster)
@@ -226,7 +268,7 @@ export default function MemberTable({
               : []),
             ...(member.memberId === selfId ? [] : [
               { type: "divider" as const },
-              { label: "Deactivate", variant: "destructive" as const, onClick: () => onAction(member, "deactivate") },
+              { label: endMembershipLabel(member), variant: "destructive" as const, onClick: () => onAction(member, "deactivate") },
             ]),
           ]}
         />
@@ -256,6 +298,12 @@ export default function MemberTable({
     header: "Sign-in",
     width: proportional(2, { minWidth: 0 }),
     renderCell: (member) => <SignIn member={member} method={method} />,
+  };
+  const twoFactorColumn: TableColumn<MemberRow> = {
+    key: "twoFactor",
+    header: "Two-factor",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (member) => twoFactorText(member) && <Text>{twoFactorText(member)}</Text>,
   };
   // One column set at every width: Role sits under the name and Last sign-in under Status, so Member, Status,
   // Sign-in and the row menu each keep room in the Settings pane without wrapping a value.
@@ -288,7 +336,10 @@ export default function MemberTable({
         </TightStack>
       ),
     },
-    signInColumn,
+    // Every example-roster member signs in the same way, so a column of that one value is left out.
+    ...(members.some((member) => member.role !== null && !member.exampleRoster) ? [signInColumn] : []),
+    // Only an identity provider reports a second factor; a one-time link workspace has none to show.
+    ...(method === "oidc" ? [twoFactorColumn] : []),
     ...(hasActions ? [actions] : []),
   ];
   const narrowColumns: TableColumn<MemberRow>[] = [
@@ -312,18 +363,35 @@ export default function MemberTable({
     },
     ...(hasActions ? [actions] : []),
   ];
-  return (
+  const table = (label: string, rows: MemberRow[]) => (
     <RegisterTable
       kind="records"
-      aria-label="Workspace members"
+      aria-label={label}
       aria-busy={isFetching}
-      data={members}
+      data={rows}
       idKey="memberId"
       verticalAlign="top"
       textOverflow="wrap"
       columns={columns}
       narrowColumns={narrowColumns}
-      pagination={pagination}
     />
+  );
+  return (
+    <ContentStack>
+      <RowSections>
+        {memberGroups(members).map((group) => (
+          <RowSection
+            key={group.standing}
+            label={group.label}
+            count={totals[group.standing]}
+            isOpen={isGroupOpen(group.standing)}
+            onOpenChange={(isOpen) => setOpenGroups((open) => ({ ...open, [group.standing]: isOpen }))}
+          >
+            {table(group.label, group.members)}
+          </RowSection>
+        ))}
+      </RowSections>
+      {pagination}
+    </ContentStack>
   );
 }
