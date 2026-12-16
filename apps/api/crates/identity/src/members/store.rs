@@ -624,6 +624,7 @@ pub async fn change_role(
     {
         keep_an_administrator(connection, workspace, member).await?;
     }
+    set_membership_actor(connection, Some(actor)).await?;
     let presets: Vec<Preset> = sqlx::query_scalar(
         "UPDATE workspace_members SET role = $3, presets = $4
          WHERE workspace_id = $1 AND member_id = $2 RETURNING presets",
@@ -694,6 +695,18 @@ pub async fn deactivate(
     Ok(())
 }
 
+// The trigger records the same actor when this write also clears a custom role.
+async fn set_membership_actor(
+    connection: &mut PgConnection,
+    actor: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT set_config('app.membership_actor', $1, true)")
+        .bind(actor.unwrap_or_default())
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
 /// Shared revoke step for the CLI recovery path and deactivation. The CLI path is the
 /// recovery tool, so it is not limited by the last-operator rule.
 pub async fn end_access(
@@ -702,6 +715,7 @@ pub async fn end_access(
     member: &str,
     actor: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
+    set_membership_actor(connection, actor).await?;
     let deleted =
         sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = $2")
             .bind(workspace)
@@ -753,7 +767,7 @@ pub(crate) async fn page(
     limit: i64,
 ) -> Result<Vec<MemberRow>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "SELECT member_id, display_name, contact_email, role, presets,
+        "SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
                 deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
                 retention_due_at, tombstoned_at
          FROM (
@@ -761,7 +775,7 @@ pub(crate) async fn page(
                     ",
         profile_display_name_sql!("p"),
         " AS display_name, p.contact_email, m.role,
-                    COALESCE(m.presets, '{}') AS presets,
+                    COALESCE(m.presets, '{}') AS presets, m.custom_role_name,
                     CASE WHEN m.member_id IS NULL THEN p.deactivated_at END AS deactivated_at,
                     CASE WHEN m.member_id IS NULL THEN p.retention_due_at END AS retention_due_at,
                     CASE WHEN m.member_id IS NULL THEN p.tombstoned_at END AS tombstoned_at,
@@ -787,7 +801,7 @@ pub(crate) async fn page(
                            AND e.member_id = COALESCE(m.member_id, p.member_id)
                          ORDER BY e.occurred_at DESC LIMIT 1)
                     ) AS last_signed_in_at
-             FROM (SELECT * FROM workspace_members WHERE workspace_id = $1) m
+             FROM (SELECT * FROM effective_workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)
          ) members

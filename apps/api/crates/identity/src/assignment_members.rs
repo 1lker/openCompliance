@@ -61,7 +61,7 @@ pub struct MemberPage {
         ("role" = Role, Query, description = "Role to include in the assignment picker"),
         ("prefix" = Option<String>, Query, description = "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters"),
         ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role, prefix, and capability filter"),
-        ("capability" = Option<Capability>, Query, description = "Restrict operator results to members whose presets grant this capability (requires role=operator)"),
+        ("capability" = Option<Capability>, Query, description = "Restrict operator results to members whose presets or custom role grant this capability (requires role=operator)"),
         ("reach" = Option<Reach>, Query, description = "Minimum reach required for capability; defaults to workspace (requires capability)")
     ),
     responses(

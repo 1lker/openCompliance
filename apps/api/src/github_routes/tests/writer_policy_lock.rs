@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 187] {
+fn writers() -> [Writer; 188] {
     [
         Writer {
             name: "save a custom framework draft",
@@ -348,6 +348,17 @@ fn writers() -> [Writer; 187] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
+        },
+        Writer {
+            name: "create a custom role",
+            method: Method::POST,
+            path: "/api/workspace/roles",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"custom-role",
+                "change":{"action":"create", "name":"Policy decisions",
+                "grants":[{"capability":"approval", "reach":"workspace"}]}})
+            },
+            event: Some("custom_role_created"),
         },
         Writer {
             name: "add a member",

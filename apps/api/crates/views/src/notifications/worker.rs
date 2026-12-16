@@ -339,18 +339,13 @@ async fn prepare_page(
     candidates: Vec<store::Candidate>,
 ) -> Result<(), sqlx::Error> {
     for candidate in candidates {
+        let member = candidate.member;
         let mut tx = state.pool.begin().await?;
         let Some(day) =
-            store::claim_digest(&mut tx, &candidate.workspace_id, &candidate.member_id).await?
+            store::claim_digest(&mut tx, &member.workspace_id, &member.member_id).await?
         else {
             continue;
         };
-        let member = Member::new(
-            &candidate.workspace_id,
-            &candidate.member_id,
-            candidate.role,
-            &candidate.presets,
-        );
         let due_soon_days = if candidate.has_workspace_settings {
             candidate
                 .workspace_due_soon_days

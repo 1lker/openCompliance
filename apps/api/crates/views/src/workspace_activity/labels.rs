@@ -48,6 +48,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("custom_role_created", "Custom role created"),
+    ("custom_role_deleted", "Custom role deleted"),
+    ("custom_role_assigned", "Custom role assigned"),
+    ("custom_role_removed", "Custom role removed"),
     ("finding_template_created", "Message template created"),
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
@@ -921,11 +925,12 @@ mod tests {
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
         include_str!("../../../../migrations/0309_custom_framework_editor.sql");
+    const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        // 0309 extends the live constraint. Cover the inherited list and its new arguments.
+        // 0309 and 0310 extend the live constraint. Cover the inherited list and their new kinds.
         let migration = LAST_LITERAL_CHECK;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
@@ -940,7 +945,11 @@ mod tests {
             .split_once(");")
             .expect("end of format call")
             .0;
-        let list = format!("{},{}", &body[open..open + close], additions);
+        let (_, roles) = CUSTOM_ROLES_CHECK
+            .split_once("kind IN (")
+            .expect("kind check in custom roles migration");
+        let (roles, _) = roles.split_once("))").expect("closing parens");
+        let list = format!("{},{},{}", &body[open..open + close], additions, roles);
         let mut db_kinds = BTreeSet::new();
         let mut rest = list.as_str();
         while let Some(first) = rest.find('\'') {
@@ -949,7 +958,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 383);
+        assert_eq!(db_kinds.len(), 387);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
