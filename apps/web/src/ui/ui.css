@@ -757,8 +757,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-/* Two lines of a records row (title over its meta line) get --spacing-3 above and below, as a `ListRow` does. */
-.oc-register-table[data-oc-kind="records"] tbody tr > td {
+/*
+ * Two lines of a records row (title over its meta line) get --spacing-3 above and below, as a `ListRow` does. A log's
+ * rows (activity, runs, imported accounts) take the same --spacing-3: its controls are `sm`, but a row of a
+ * timestamp, an actor and a sentence needs the same air as a register row to scan.
+ */
+.oc-register-table:is([data-oc-kind="records"], [data-oc-kind="log"]) tbody tr > td {
   padding-block: var(--spacing-3);
 }
 
