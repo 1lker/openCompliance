@@ -79,6 +79,7 @@ export const viewPaths = {
   "prowler-scans": "/connectors/prowler-scans",
   "connector-coverage": "/connectors/coverage",
   assets: "/connectors/assets",
+  "cookie-banner": "/privacy/cookies",
   "processing-activities": "/privacy/processing-activities",
   "data-subject-requests": "/privacy/requests",
   vulnerabilities: "/vulnerabilities",

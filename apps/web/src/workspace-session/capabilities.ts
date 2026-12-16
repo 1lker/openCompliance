@@ -99,6 +99,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
+  "cookie-banner": { route: "GET /api/cookie-banner", requires: "program_management:workspace" },
   "processing-activities": { route: "GET /api/processing-activities", requires: "program_management:workspace" },
   "data-subject-requests": {
     route: "GET /api/data-subject-requests",

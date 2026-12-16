@@ -1,3 +1,4 @@
+import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
 import { EntryPendingFrame, type PageType } from "./ui/layout";
@@ -85,6 +86,7 @@ const labels: Record<WorkspaceView, string> = {
   notifications: "Loading notifications",
   "connector-coverage": "Loading connector coverage",
   assets: "Loading assets",
+  get "cookie-banner"() { return i18n.t("cookies.loading"); },
   "processing-activities": "Loading processing activities",
   "data-subject-requests": "Loading data subject requests",
   vulnerabilities: "Loading vulnerabilities",
@@ -170,6 +172,7 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   notifications: { kind: "settings", rows: 6 },
   "connector-coverage": { kind: "overview" },
   assets: { kind: "register", rows: 5, filters: 3 },
+  "cookie-banner": { kind: "settings", rows: 5 },
   "processing-activities": { kind: "register", rows: 5, filters: 4 },
   "data-subject-requests": { kind: "register", rows: 5 },
   vulnerabilities: { kind: "register", rows: 5, filters: 3 },

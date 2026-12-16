@@ -96,6 +96,7 @@ export type WorkspaceView =
   | "prowler-scans"
   | "connector-coverage"
   | "assets"
+  | "cookie-banner"
   | "processing-activities"
   | "data-subject-requests"
   | "vulnerabilities"

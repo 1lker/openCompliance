@@ -5476,6 +5476,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cookie-banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cookieDashboard"];
+        put: operations["publishCookieBanner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cookie-banner/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["publishedCookieNotice"];
+        put?: never;
+        post: operations["reportCookies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/custom-rules": {
         parameters: {
             query?: never;
@@ -14899,6 +14931,16 @@ export interface components {
             purpose: string;
             scope: string;
         };
+        BannerSettings: {
+            categories: string[];
+            origin: string;
+            texts: components["schemas"]["BannerText"][];
+        };
+        BannerText: {
+            language: string;
+            message: string;
+            title: string;
+        };
         Binding: {
             evidenceRevisionDigest: string;
             memberId: string;
@@ -17274,6 +17316,31 @@ export interface components {
             code: string;
             memberId: string;
             workspaceId: string;
+        };
+        CookieDashboard: {
+            decisions: components["schemas"]["CookieDecision"][];
+            notice?: components["schemas"]["CookieNotice"] | null;
+            observations: components["schemas"]["CookieObservation"][];
+        };
+        CookieDecision: {
+            accepted: string[];
+            language: string;
+            /** Format: date-time */
+            recorded_at: string;
+            /** Format: int32 */
+            version: number;
+            visitor: string;
+        };
+        CookieNotice: {
+            settings: components["schemas"]["BannerSettings"];
+            site_key: string;
+            /** Format: int32 */
+            version: number;
+        };
+        CookieObservation: {
+            name: string;
+            /** Format: date-time */
+            seen_at: string;
         };
         CorrectScopeFirstDay: {
             /**
@@ -32582,6 +32649,11 @@ export interface components {
             summary: string | null;
             title: string;
         };
+        PublishBanner: {
+            settings: components["schemas"]["BannerSettings"];
+            /** Format: int32 */
+            version: number;
+        };
         PublishPolicy: {
             /**
              * Format: date
@@ -40222,6 +40294,21 @@ export interface components {
             threatsTotal: number;
             /** Format: int32 */
             version: number;
+        };
+        VisitorReport: {
+            /** @enum {string} */
+            kind: "scan";
+            names: string[];
+            /** Format: int32 */
+            version: number;
+        } | {
+            accepted: string[];
+            /** @enum {string} */
+            kind: "choice";
+            language: string;
+            /** Format: int32 */
+            version: number;
+            visitor: string;
         };
         /** @description Vulnerability record returned by list, detail, and write routes. */
         Vulnerability: {
@@ -67890,6 +67977,141 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
+            };
+        };
+    };
+    cookieDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published notice, last 100 choices and current cookie names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieDashboard"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publishCookieBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishBanner"];
+            };
+        };
+        responses: {
+            /** @description Published notice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieNotice"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A newer notice exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publishedCookieNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public site key */
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current notice for the configured origin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieNotice"];
+                };
+            };
+        };
+    };
+    reportCookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public site key */
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": components["schemas"]["VisitorReport"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

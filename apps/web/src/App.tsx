@@ -239,6 +239,7 @@ function WorkspaceApp({
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
         || (view === "github" && access?.role === "operator")
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "cookie-banner" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
