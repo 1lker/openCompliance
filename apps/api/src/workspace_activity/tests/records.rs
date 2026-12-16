@@ -187,7 +187,9 @@ async fn the_record_filter_offers_only_what_the_members_own_registers_show() {
     .await;
     let workspace = access::random_token().unwrap();
     let app = app_for(&pool);
-    sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let other_workspace = access::random_token().unwrap();
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator, None).await;
     let admin = sign_in(&pool, &app, &workspace, "admin", Role::Operator, None).await;
     run(&pool, &workspace, REGISTERS).await;
     let hold = async |presets: &[Preset]| {
@@ -203,6 +205,101 @@ async fn the_record_filter_offers_only_what_the_members_own_registers_show() {
     let refused = (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}));
     let none = Value::Null;
     let own_risk = [json!(["Single cloud region", none, none])];
+
+    // A member whose registers show these types reads each of them back, and a member of another
+    // workspace is offered none of them: there, a record's ID reads like one that does not exist.
+    for (record_type, expected) in [
+        ("control", json!([["Monthly access review", none, none]])),
+        (
+            "policy",
+            json!([["Access control policy", none, "retired"]]),
+        ),
+        (
+            "document",
+            json!([["Penetration test summary", none, none]]),
+        ),
+        ("engagement", json!([["FY26 SOC 2", none, none]])),
+        (
+            "finding",
+            json!([["Session tokens outlive sign-out", none, none]]),
+        ),
+        ("statement", json!([["ISO 27001 statement", none, none]])),
+        (
+            "scope_entry",
+            json!([["Billing", none, none], ["Old billing", none, "retired"]]),
+        ),
+        (
+            "incident",
+            json!([
+                ["Mailbox compromise", "INC-1", none],
+                ["Tabletop", "INC-2", "exercise"]
+            ]),
+        ),
+        (
+            "vulnerability",
+            json!([["Prototype pollution", "SNYK-JS-1", none]]),
+        ),
+        ("vendor", json!([["Northstar Cloud", none, none]])),
+        (
+            "internal_audit",
+            json!([["Annual internal audit", none, none]]),
+        ),
+        (
+            "management_review",
+            json!([["Q4 management review", none, none]]),
+        ),
+        (
+            "check",
+            json!([
+                ["Approvals", "acme/api", none],
+                ["Approvals", "acme/web", none],
+                ["Approvals", none, "deleted"]
+            ]),
+        ),
+        (
+            "risk",
+            json!([
+                ["Single cloud region", none, none],
+                ["Unpatched edge router", none, none]
+            ]),
+        ),
+        (
+            "nonconformity",
+            json!([["Backup restore missed its target", none, none]]),
+        ),
+        ("dsr", json!([["REQ-7", none, none]])),
+        ("api_token", json!([["CI results", none, "revoked"]])),
+        (
+            "custom_rule",
+            json!([["Backup restore verified", none, none]]),
+        ),
+    ] {
+        let query = format!("recordType={record_type}");
+        let (status, page) = get(&app, &format!("{RECORDS}?{query}"), Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK, "{record_type}: {page}");
+        let listed: Vec<Value> = page["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| json!([record["title"], record["detail"], record["state"]]))
+            .collect();
+        assert_eq!(Value::Array(listed), expected, "{record_type}");
+        assert_eq!(page["hasMore"], json!(false), "{record_type}");
+        let id = page["records"][0]["id"].as_str().unwrap();
+        let named = format!("{query}&recordId={id}");
+        assert_eq!(
+            offered(&app, &owner, &named).await.0,
+            [expected[0].clone()],
+            "{record_type}"
+        );
+        for foreign in [&query, &named] {
+            assert_eq!(
+                offered(&app, &other, foreign).await,
+                (Vec::new(), false),
+                "{record_type} {foreign}"
+            );
+        }
+    }
 
     hold(&[Preset::Administrator]).await;
     for record_type in [
