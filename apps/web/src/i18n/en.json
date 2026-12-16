@@ -1,4 +1,17 @@
 {
+  "taskSync": {
+    "linear_sync": "Task synced from Linear",
+    "asana_sync": "Task synced from Asana",
+    "linear_conflict": "Linear sync conflict",
+    "asana_conflict": "Asana sync conflict",
+    "slack_conflict": "Slack sync conflict",
+    "slack_completed": "Task completed in Slack",
+    "slack_acknowledged": "Policy acknowledged in Slack",
+    "task": "Task",
+    "action": "Corrective action",
+    "policy": "Policy assignment",
+    "identity": "Account mapping"
+  },
   "account": {
     "language": "Interface language",
     "local": "Applies only to this browser.",

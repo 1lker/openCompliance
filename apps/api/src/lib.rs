@@ -67,6 +67,7 @@ mod github_tests;
 mod gitlab;
 mod google_cloud;
 mod google_routes;
+mod task_sync;
 mod governance;
 mod handoff_package;
 mod heroku_connector;

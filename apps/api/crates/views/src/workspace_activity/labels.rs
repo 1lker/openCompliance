@@ -35,6 +35,13 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
 pub const EVENT_LABELS: &[(&str, &str)] = &[
+    ("linear_sync", "Task synced from Linear"),
+    ("asana_sync", "Task synced from Asana"),
+    ("linear_conflict", "Linear sync conflict"),
+    ("asana_conflict", "Asana sync conflict"),
+    ("slack_conflict", "Slack sync conflict"),
+    ("slack_completed", "Task completed in Slack"),
+    ("slack_acknowledged", "Policy acknowledged in Slack"),
     ("access_issued", "Access granted"),
     ("access_revoked", "Access revoked"),
     ("signed_in", "Signed in"),

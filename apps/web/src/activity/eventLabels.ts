@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
@@ -43,7 +44,9 @@ import {
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
+const syncKinds = new Set<string>(["linear_sync", "asana_sync", "linear_conflict", "asana_conflict", "slack_conflict", "slack_completed", "slack_acknowledged"]);
 const labels = new Map<string, string>([
+  ...Array.from(syncKinds, (kind): [string, string] => [kind, i18n.t(`taskSync.${kind}`)]),
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
@@ -491,10 +494,17 @@ export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return "Signed in";
   }
+  if (syncKinds.has(event.kind)) {
+    const [type, id] = (event.syncRecord ?? "").split(" ");
+    const label = eventKindLabel(event.kind);
+    if (!["task", "action", "policy", "identity"].includes(type)) return label;
+    return [label, [i18n.t(`taskSync.${type}`), id].filter(Boolean).join(" ")].join(" · ");
+  }
   return labels.get(event.kind) ?? "Recorded activity";
 }
 
 export function eventKindLabel(kind: string): string {
+  if (syncKinds.has(kind)) return i18n.t(`taskSync.${kind}`);
   return labels.get(kind) ?? "Recorded activity";
 }
 

@@ -1,4 +1,17 @@
 {
+  "taskSync": {
+    "linear_sync": "Görev Linear’dan eşitlendi",
+    "asana_sync": "Görev Asana’dan eşitlendi",
+    "linear_conflict": "Linear eşitleme çakışması",
+    "asana_conflict": "Asana eşitleme çakışması",
+    "slack_conflict": "Slack eşitleme çakışması",
+    "slack_completed": "Görev Slack’te tamamlandı",
+    "slack_acknowledged": "Politika Slack’te onaylandı",
+    "task": "Görev",
+    "action": "Düzeltici faaliyet",
+    "policy": "Politika ataması",
+    "identity": "Hesap eşlemesi"
+  },
   "account": {
     "language": "Arayüz dili",
     "local": "Bu seçim yalnızca bu tarayıcıda geçerlidir.",

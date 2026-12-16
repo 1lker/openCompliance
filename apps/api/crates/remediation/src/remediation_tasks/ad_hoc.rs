@@ -563,7 +563,20 @@ pub async fn complete(
     bind_member(&member, &input.workspace_id, &input.member_id)?;
     let id = positive_id(&id)?;
     let note = optional_text(input.note.as_deref(), TEXT_MAX)?;
-    let open = lock_open(&mut tx, &member, id).await?;
+    complete_owned(&mut tx, &member, id, note).await?;
+    let task = task(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(task))
+}
+
+/// Shared by the guarded route and authenticated, mapped integrations.
+pub async fn complete_owned(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    id: i64,
+    note: Option<String>,
+) -> Result<(), AppError> {
+    let open = lock_open(tx, member, id).await?;
     match open.outcome {
         Some(AdHocOutcome::Done) if open.closure_note == note => {}
         Some(_) => return Err(conflict(ErrorCode::RemediationConflict)),
@@ -571,8 +584,8 @@ pub async fn complete(
             return Err(conflict(ErrorCode::RemediationNotAssignee));
         }
         None => {
-            close(&mut tx, &member, id, AdHocOutcome::Done, note.as_deref()).await?;
-            let today = today(&mut tx).await?;
+            close(tx, member, id, AdHocOutcome::Done, note.as_deref()).await?;
+            let today = today(tx).await?;
             if let Some(next_due) = open.repeat.next_due(open.due_on, today) {
                 sqlx::query(
                     "INSERT INTO ad_hoc_tasks
@@ -585,16 +598,14 @@ pub async fn complete(
                 .bind(id)
                 .bind(next_due)
                 .bind(&member.member_id)
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await
                 .map_err(errors::database_input)?;
             }
-            record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
+            record_event(tx, member, "ad_hoc_task_recorded").await?;
         }
     }
-    let task = task(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(database_unavailable)?;
-    Ok(Json(task))
+    Ok(())
 }
 
 #[utoipa::path(
