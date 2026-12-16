@@ -14,7 +14,6 @@ import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement, EngagementListParams } from "./types";
 import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../shared/limits";
 import { Pager } from "../ui/states";
-import { StatusMark } from "../ui/status/StatusMark";
 
 /** The audit team as people counts, with removals kept visible as their own fact: `2 reviewers`, `1 removed`. */
 export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
@@ -97,12 +96,11 @@ function reviewProgressFollowUps(engagement: AuditEngagement): string[] {
   return parts;
 }
 
-/** What waits on someone in the review: flagged items as an attention mark, with the open follow-ups beside it. */
+/** What waits on someone in the review: the flagged count, then the open follow-ups, as plain facts. */
 function ReviewWaiting({ engagement }: { engagement: AuditEngagement }) {
   const flagged = reviewProgressFlagged(engagement);
-  const followUps = reviewProgressFollowUps(engagement);
-  if (flagged) return <StatusMark form="attention" label={flagged} detail={followUps} size="supporting" />;
-  return <InlineFacts items={followUps} />;
+  const items = [...(flagged ? [flagged] : []), ...reviewProgressFollowUps(engagement)];
+  return items.length > 0 ? <InlineFacts items={items} /> : null;
 }
 
 function isPlainClick(event: MouseEvent) {
