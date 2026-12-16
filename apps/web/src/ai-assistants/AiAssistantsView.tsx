@@ -274,7 +274,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         isDisabled={busy}
         hasAutoFocus
         placeholder="Claude Desktop"
-        description="The assistant that uses it. Activity records what it reads under this name."
+        description="The assistant that uses it. Activity records what it reads and changes under this name."
         onChange={(value) => { setName(value); setProblem((current) => ({ ...current, name: undefined })); }}
         status={problem.name ? { type: "error", message: problem.name } : undefined}
       />
@@ -525,7 +525,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         <>
           <Region
             title="Your tokens"
-            description={`Each token reads as you, ${settings.requestsPerMinute} requests a minute at most.`}
+            description={`Each token acts as you, ${settings.requestsPerMinute} requests a minute at most.`}
             actions={(
               <Button
                 label="Create token"
