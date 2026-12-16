@@ -285,7 +285,8 @@ function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
     return item.waitingSince ? { status: <UrgencyText>Checked <DateText value={item.waitingSince} /></UrgencyText> } : {};
   }
-  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} /> };
+  // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
+  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
   const due = item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined;
   switch (item.group) {
     case "overdue": {

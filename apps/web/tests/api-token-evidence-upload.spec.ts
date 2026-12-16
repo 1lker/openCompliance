@@ -163,7 +163,12 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function choose(drawer: Locator, list: List, label: string) {
   const field = picker(drawer, list);
   await field.click();
+  // Pick from the server's answer to this text: an option clicked while the list still shows the blank search's
+  // answer is replaced when the answer lands, and the click is lost.
+  const answered = drawer.page().waitForResponse((response) => searchText(response.url()) === label, { timeout: 5_000 })
+    .catch(() => null);
   await field.fill(label);
+  await answered;
   await drawer.page().getByRole("option", { name: new RegExp(`^${escaped(label)}`) }).click();
   await expect(chosen(drawer, label)).toBeVisible();
   await closeList(field);
@@ -399,7 +404,8 @@ test("a failed search keeps chosen targets and recovers on Retry, and background
   await signIn(page);
   await mockTokens(page, { controls: [access, keys], requests: [accessRequest] });
   let phase: "search" | "refetch" = "search";
-  let failSearch = true;
+  // Searches answer while the control is chosen, and fail from the next search on.
+  let failSearch = false;
   const refetchRequestReads: Array<string | null> = [];
   const refetchControlReads: Array<string | null> = [];
   await page.route(requestTargetsPath, (route) => {
@@ -429,6 +435,7 @@ test("a failed search keeps chosen targets and recovers on Retry, and background
   // A failed search keeps the chosen control, says so under the picker, and Retry asks the server again.
   const drawer = await openUploadForm(page, "Evidence uploader");
   await chooseControl(drawer, access);
+  failSearch = true;
   await picker(drawer, "Controls").fill(keys.title);
   const failure = drawer.getByRole("button", { name: "Retry" });
   await expect(failure).toBeVisible();
@@ -482,8 +489,9 @@ test("targets the member can no longer read are withdrawn from the form, and non
   await signIn(page);
   const writes = await mockTokens(page, { controls: [access], requests: [accessRequest, keysRequest] });
   let refuse = false;
-  const requestReads = await mockRequests(page, (after) => refuse || after
-    ? { status: 404 } : { items: [accessRequest], nextAfter: accessRequest.id });
+  // Until the refusal, a cursor read answers an empty last page, so a search for the chosen request finds it.
+  const requestReads = await mockRequests(page, (after) => refuse
+    ? { status: 404 } : after ? { items: [], nextAfter: null } : { items: [accessRequest], nextAfter: accessRequest.id });
   await mockControls(page, () => ({ items: [access], nextAfter: null }));
   const drawer = await openUploadForm(page, "Evidence uploader");
   await chooseRequest(drawer, accessRequest);

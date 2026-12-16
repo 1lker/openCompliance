@@ -578,7 +578,7 @@ test("a document link with a malformed ID replaces the list with Document unavai
   await expect(back).toHaveAttribute("href", "/evidence?section=documents");
   await back.click();
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
-  await expect(page.getByRole("link", { name: "Access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
 });
 
 test("a document ID past the largest record ID is never sent, and an ID the server refuses reads as not found, not as a failure to retry", async ({ page }) => {

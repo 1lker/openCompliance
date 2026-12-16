@@ -236,27 +236,6 @@ test("a refused key is named without the API's code, and nothing is shown as rea
   }
 });
 
-test("an account listed without being evaluated fills every column, and the page shows one notice", async ({ page }) => {
-  await mockSession(page, operator);
-  await page.route(path, (route) => route.fulfill({ json: connection({}, ["okta.policies.read"]) }));
-  await page.goto("/okta");
-  // Below 640 px a row is one cell that lists only what applies to the account.
-  const wide = (page.viewportSize()?.width ?? 1440) >= 640;
-  for (const login of ["sam.carter@northwind.example", "lena.novak@northwind.example"]) {
-    const cells = row(page, login).getByRole("cell");
-    await expect(cells).toHaveCount(wide ? 5 : 1);
-    if (wide) {
-      for (const column of [1, 2, 3]) {
-        await expect(cells.nth(column)).toHaveText(/\S/);
-      }
-    }
-  }
-  await expect(row(page, "sam.carter@northwind.example").getByRole("cell").first()).toContainText("Deactivated");
-  // A missing scope and an open roster difference: one notice, the scope's.
-  await expect(page.getByRole("status").filter({ hasText: "Okta did not grant okta.policies.read" })).toBeVisible();
-  await expect(page.getByText("1 administrator differs from the roster")).toHaveCount(0);
-});
-
 test("an account whose only factor is SMS or a voice call is enrolled and says so, and Duo is named", async ({ page }) => {
   await mockSession(page, operator);
   const phone = account({

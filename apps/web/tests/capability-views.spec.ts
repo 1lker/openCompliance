@@ -498,7 +498,7 @@ test("a control owner changes only their own controls and sees no workspace admi
   const navigation = await workspaceNavigation(page);
   const pages = await readRailPages(navigation);
   // Every member outside the demo workspace reaches Settings for their own AI assistants.
-  for (const visible of ["Home", "Controls", "Risks", "Audits", "Settings"]) expect(pages, visible).toContain(visible);
+  for (const visible of ["Home", "Controls", "Risks", "Access reviews", "Settings"]) expect(pages, visible).toContain(visible);
   await expect(await railLink(navigation, "Connectors")).toHaveAttribute("href", "/connectors/prowler-scans");
   for (const hidden of ["Frameworks", "GitHub connection"]) expect(pages, hidden).not.toContain(hidden);
 });
@@ -1381,8 +1381,8 @@ test("an Approver opens each approval queue item from My work and approves polic
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "My work", exact: true })).toBeVisible();
   const pages = await readRailPages(navigation);
-  // Audits holds Access reviews, which any internal member may be named to review.
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Audits", "Settings"]) {
+  // Access reviews, which any internal member may be named to review.
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Access reviews", "Settings"]) {
     expect(pages, visible).toContain(visible);
   }
   for (const hidden of ["Home", "Controls", "Connectors", "Frameworks"]) {

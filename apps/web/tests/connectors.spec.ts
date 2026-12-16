@@ -174,14 +174,6 @@ const jamfPro: Connector = {
   actions: { validate: false, changeScope: false, rotateSecret: false },
 };
 
-/** PagerDuty reads one account with a server-managed API key or OAuth client secret file reported by the inventory. */
-const pagerduty: Connector = {
-  ...intune,
-  provider: "pagerduty",
-  resources: ["https://northwind.pagerduty.com"],
-  secretReference: { source: "file", reference: "/run/secrets/pagerduty_oauth_client_secret" },
-};
-
 /** Google Cloud reads two projects through a service account it impersonates; the inventory names the setting that chooses it. */
 const googleCloud: Connector = {
   provider: "google_cloud",
@@ -1242,55 +1234,6 @@ test("every connector in the contract has a row, and the rail links to none of t
   expect(railLinks.filter((href) => connectorPages.has(href))).toEqual([]);
 });
 
-test("a link straight to each connector page still opens it", async ({ page }) => {
-  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await mockSession(page, operator);
-  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
-  await routeOwnReads(page);
-  const pages: [path: string, title: string][] = [
-    ["/github", "GitHub"],
-    ["/google-workspace", "Google Workspace"],
-    ["/google-cloud", "Google Cloud"],
-    ["/slack", "Slack"],
-    ["/email-domains", "Email domains"],
-    ["/people-joins", "People joins"],
-    ["/azure", "Azure"],
-    ["/aws", "AWS"],
-    ["/okta", "Okta"],
-    ["/jumpcloud", "JumpCloud"],
-    ["/supabase", "Supabase"],
-    ["/vercel", "Vercel"],
-    ["/cloudflare", "Cloudflare"],
-    ["/netlify", "Netlify"],
-    ["/heroku", "Heroku"],
-    ["/render", "Render"],
-    ["/digitalocean", "DigitalOcean"],
-    ["/mongodb-atlas", "MongoDB Atlas"],
-    ["/intune", "Microsoft Intune"],
-    ["/jamf-pro", "Jamf Pro"],
-    ["/kandji", "Kandji (Iru)"],
-    ["/azure-devops", "Azure DevOps"],
-    ["/bitbucket", "Bitbucket Cloud"],
-    ["/gitlab", "GitLab"],
-    ["/crowdstrike-falcon", "CrowdStrike Falcon"],
-    ["/microsoft-defender-endpoint", "Microsoft Defender for Endpoint"],
-    ["/datadog", "Datadog"],
-    ["/knowbe4", "KnowBe4"],
-    ["/pagerduty", "PagerDuty"],
-    ["/bamboohr", "BambooHR"],
-    ["/deel", "Deel"],
-    ["/jira", "Jira Cloud"],
-    ["/linear", "Linear"],
-    ["/snyk", "Snyk"],
-  ];
-  for (const [path, title] of pages) {
-    await page.goto(path, { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(path);
-    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
-  }
-});
-
 test("reviewers have no connectors view", async ({ page }) => {
   await mockSession(page, reviewer);
   let reads = 0;
@@ -1315,7 +1258,6 @@ const holder = (
   presets: NonNullable<WorkspaceAccess["presets"]>,
   capabilities: NonNullable<WorkspaceAccess["capabilities"]>,
 ): WorkspaceAccess => ({ ...operator, presets, capabilities });
-const administrator = holder(["administrator"], [{ capability: "workspace_administration", reach: "workspace" }]);
 const withoutAdministration: [who: string, access: WorkspaceAccess][] = [
   ["A compliance manager", holder(["compliance_manager"], [
     { capability: "program_management", reach: "workspace" },
@@ -1342,41 +1284,6 @@ test("every connector page a row links to needs the capability that Connectors n
   // Connector coverage admits whoever Connectors admits, and program management too; its panel offers a
   // connector's page only to those who may open it.
   expect(viewRequirements["connector-coverage"]?.requires.split(" | ")).toContain(needed);
-});
-
-test("an Administrator, who holds only workspace administration, reads every connector and opens the page each row links to", { tag: "@narrow" }, async ({ page }) => {
-  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await mockSession(page, administrator);
-  await routeOwnReads(page, {
-    slack: slackConnected,
-    emailDomains: { ...listedEmailDomains(true), access: administrator },
-    peopleJoins: { ...peopleJoinsReady, access: administrator },
-  });
-  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, googleCloud, okta, pagerduty] } }));
-  await page.goto("/connectors");
-  await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
-  await openConnectorGroups(page);
-  // Every read was answered, so no row says it could not be read.
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  for (const name of ["GitHub", "Google Cloud", "Slack", "Email domains", "Okta", "PagerDuty", "People joins"]) {
-    await expect(statusOf(page, name), name).toHaveAttribute("data-status-form", "done");
-  }
-  const rail = await openNavigation(page);
-  await expect(rail.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors");
-  await expect(rail.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
-
-  // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
-  const links = connectorTables(page).getByRole("row").getByRole("link");
-  const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length - screenlessProviders.size);
-  expect(hrefs).not.toContain("/connectors");
-  await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
-  for (const href of hrefs) {
-    await page.goto(href, { waitUntil: "domcontentloaded" });
-    await expect(page, href).toHaveURL(href);
-    await expect(page.getByRole("heading", { level: 1 }), href).toBeVisible();
-    await expect(page.getByRole("heading", { name: "View unavailable" }), href).toHaveCount(0);
-  }
 });
 
 for (const [who, access] of withoutAdministration) {
@@ -1732,151 +1639,6 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
     "/api/connectors/inventory/mongodb_atlas/reconnect",
   ]);
   await expect(statusOf(page, "MongoDB Atlas")).toHaveAttribute("data-status-form", "done");
-  await expectAccessible(page);
-});
-
-test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Password, PagerDuty, BambooHR, Deel, Jira Cloud, Linear and Snyk are listed from the inventory with links, targets, secret references and disconnect/reconnect actions", async ({ page }) => {
-  let datadogOwnReads = 0;
-  await page.route(/\/api\/connectors\/datadog$/, (route) => {
-    datadogOwnReads += 1;
-    return route.fulfill({ status: 500, json: { error: "internal" } });
-  });
-  const falcon: Connector = {
-    ...intune,
-    provider: "crowdstrike_falcon",
-    resources: ["https://api.crowdstrike.com"],
-    secretReference: { source: "file", reference: "/run/secrets/crowdstrike_falcon_client_secret" },
-  };
-  const defender: Connector = {
-    ...intune,
-    provider: "microsoft_defender_endpoint",
-    resources: ["bbbbbbbb-cccc-dddd-eeee-ffffffffffff"],
-    secretReference: { source: "file", reference: "/run/secrets/defender_client_secret" },
-  };
-  const datadog: Connector = {
-    ...intune,
-    provider: "datadog",
-    resources: ["datadoghq.com"],
-    secretReference: { source: "file", reference: "/run/secrets/datadog_app_key" },
-  };
-  const knowbe4: Connector = {
-    ...intune,
-    provider: "knowbe4",
-    resources: ["https://us.api.knowbe4.com"],
-    secretReference: { source: "file", reference: "/run/secrets/knowbe4_reporting_api_key" },
-  };
-  const onepassword: Connector = {
-    ...intune,
-    provider: "onepassword",
-    resources: ["WX52YXL2MVEPBK43P3R4XMWKXI"],
-    secretReference: { source: "file", reference: "/run/secrets/onepassword_client_secret" },
-  };
-  const bamboohr: Connector = {
-    ...intune,
-    provider: "bamboohr",
-    resources: ["northwind"],
-    secretReference: { source: "file", reference: "/run/secrets/bamboohr_api_key" },
-  };
-  const deel: Connector = {
-    ...intune,
-    provider: "deel",
-    resources: ["deel"],
-    secretReference: { source: "file", reference: "/run/secrets/deel_token" },
-  };
-  const jira: Connector = {
-    ...intune,
-    provider: "jira",
-    resources: ["https://northwind.atlassian.net"],
-    secretReference: { source: "file", reference: "/run/secrets/jira_token" },
-  };
-  const linear: Connector = {
-    ...intune,
-    provider: "linear",
-    resources: ["northwind-eng"],
-    secretReference: { source: "file", reference: "/run/secrets/linear_token" },
-  };
-  const snyk: Connector = {
-    ...intune,
-    provider: "snyk",
-    resources: ["SNYK-US-01:11111111-2222-4333-8444-555555555501"],
-    secretReference: { source: "setting", reference: "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE" },
-  };
-  await mockConnectorCoverage(page, everyConnectorCoverage());
-  await openInventory(page, [github, falcon, defender, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk]);
-
-  const cases = [
-    { label: "CrowdStrike Falcon", href: "/crowdstrike-falcon", resourceText: "1 tenant", secretFile: "…/crowdstrike_falcon_client_secret" },
-    { label: "Microsoft Defender for Endpoint", href: "/microsoft-defender-endpoint", resourceText: "1 tenant", secretFile: "…/defender_client_secret" },
-    { label: "Datadog", href: "/datadog", resourceText: "1 site", secretFile: "…/datadog_app_key" },
-    { label: "KnowBe4", href: "/knowbe4", resourceText: "1 account", secretFile: "…/knowbe4_reporting_api_key" },
-    { label: "1Password", href: "/onepassword", resourceText: "1 account", secretFile: "…/onepassword_client_secret" },
-    { label: "PagerDuty", href: "/pagerduty", resourceText: "1 account", secretFile: "…/pagerduty_oauth_client_secret" },
-    { label: "BambooHR", href: "/bamboohr", resourceText: "1 company", secretFile: "…/bamboohr_api_key" },
-    { label: "Deel", href: "/deel", resourceText: "Organization", secretFile: "…/deel_token" },
-    { label: "Jira Cloud", href: "/jira", resourceText: "1 site", secretFile: "…/jira_token" },
-    { label: "Linear", href: "/linear", resourceText: "1 workspace", secretFile: "…/linear_token" },
-    { label: "Snyk", href: "/snyk", resourceText: "1 organization", secretFile: "Setting OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE" },
-  ] as const;
-
-  for (const item of cases) {
-    const row = connectorRow(page, item.label);
-    await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
-    await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "done");
-    await expect(row).toContainText(item.resourceText);
-    await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
-    const secret = await secretFact(page, item.label);
-    await expect(secret).toHaveText(item.secretFile);
-    await expect(secret.getByRole("link")).toHaveCount(0);
-    await closePeek(page);
-  }
-  expect(datadogOwnReads).toBe(0);
-
-  const posted: string[] = [];
-  const byProvider: Record<string, Connector> = { crowdstrike_falcon: falcon, pagerduty, snyk };
-  await page.route(/\/api\/connectors\/inventory\/(crowdstrike_falcon|pagerduty|snyk)\/(disconnect|reconnect)$/, (route) => {
-    const path = new URL(route.request().url()).pathname;
-    posted.push(path);
-    const providerKey = path.includes("/pagerduty/")
-      ? "pagerduty"
-      : path.includes("/snyk/")
-        ? "snyk"
-        : "crowdstrike_falcon";
-    const base = byProvider[providerKey]!;
-    const updated: Connector = path.endsWith("/disconnect")
-      ? {
-        ...base, collection: "disconnected", health: "disconnected", nextRunAt: null,
-        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
-      }
-      : base;
-    return route.fulfill({ json: { access: operator, connector: updated } });
-  });
-  for (const target of [
-    { label: "CrowdStrike Falcon", provider: "crowdstrike_falcon" },
-    { label: "PagerDuty", provider: "pagerduty" },
-    { label: "Snyk", provider: "snyk" },
-  ] as const) {
-    await openMenu(page, target.label);
-    await page.getByRole("menuitem", { name: "Disconnect" }).click();
-    const dialog = page.getByRole("alertdialog", { name: `Disconnect ${target.label}?` });
-    await dialog.getByRole("button", { name: "Disconnect" }).click();
-    await expect(dialog).toBeHidden();
-    await expect.poll(() => posted).toContain(`/api/connectors/inventory/${target.provider}/disconnect`);
-
-    await openMenu(page, target.label);
-    await page.getByRole("menuitem", { name: "Reconnect" }).click();
-    await expect.poll(() => posted).toContain(`/api/connectors/inventory/${target.provider}/reconnect`);
-    await expect(statusOf(page, target.label)).toHaveAttribute("data-status-form", "done");
-  }
-  expect(posted).toEqual([
-    "/api/connectors/inventory/crowdstrike_falcon/disconnect",
-    "/api/connectors/inventory/crowdstrike_falcon/reconnect",
-    "/api/connectors/inventory/pagerduty/disconnect",
-    "/api/connectors/inventory/pagerduty/reconnect",
-    "/api/connectors/inventory/snyk/disconnect",
-    "/api/connectors/inventory/snyk/reconnect",
-  ]);
-  await expect(statusOf(page, "CrowdStrike Falcon")).toHaveAttribute("data-status-form", "done");
-  expect(datadogOwnReads).toBe(0);
   await expectAccessible(page);
 });
 

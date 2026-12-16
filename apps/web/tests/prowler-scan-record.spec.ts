@@ -1016,7 +1016,7 @@ test("fails closed on access scope mismatch in scan record detail, findings, and
   await expect(findingsSection.getByRole("alert")).toBeVisible();
   await expect(findingsSection.getByText(findingPassed.checkTitle)).toHaveCount(0);
 
-  await findingsSection.getByRole("button", { name: /^Control/ }).click();
+  await (await revealFilterButton(page, /^Control/, findingsSection)).click();
   await expect(page.getByRole("option", { name: "Centralised AWS audit logging" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
