@@ -646,7 +646,7 @@ export default function WorkspaceActivity({
             />
           )}
         >
-          <ActivityRecordDetails event={event} renderPerson={renderPerson} />
+          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={<Text color="secondary">Workspace</Text>} />
         </ItemLines>
       ),
     },
