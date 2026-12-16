@@ -169,7 +169,8 @@ const skeletonComponents = {
  * Controls that read too faint or too loud on the neutral surfaces (IAN-919 contrast pass, 15 Dec 2026):
  * - a checked CheckboxList or RadioList row is a quiet highlight, not the accent's full-width muted slab;
  * - upcoming Stepper steps are secondary text, not disabled ink (1.94:1 in dark);
- * - the chosen segment of a SegmentedControl stands clear of its track in dark mode too (it matched the page surface).
+ * - the chosen segment of a SegmentedControl stands clear of its track in dark mode too (it matched the page surface),
+ *   with a contact shadow in both modes.
  */
 const controlContrastComponents = {
   "list-item": {
@@ -186,6 +187,50 @@ const controlContrastComponents = {
   "segmented-control-item": {
     "selected:selected": {
       backgroundColor: `light-dark(${neutralPalettes.neutral.light["100"]}, ${neutralPalettes.neutral.dark["30"]})`,
+      // The chosen segment lifts off its track as shadcn's active tab does (`shadow-sm`), so it reads as raised, not as a gap.
+      boxShadow: "0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)), inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.04), transparent)",
+    },
+  },
+} as const;
+
+/**
+ * Buttons (design-system review, 16 Dec 2026, "actions"; DESIGN.md §4.4), measured against shadcn/ui's `outline`,
+ * `default` and `destructive` buttons, Vercel Geist's secondary and error buttons and Linear's header buttons:
+ * - `secondary` is the outlined surface button: the page's own surface with a hairline ring (`--color-border`, drawn as
+ *   an inset shadow so the button keeps its size) and a one-pixel contact shadow, instead of Neutral's 6 % grey slab
+ *   that read as a disabled chip beside a filled field and vanished on a tinted card bar. Dark mode keeps a faint
+ *   white lift under the ring.
+ * - `primary` takes the same contact shadow, so a primary and a secondary beside it sit on one baseline of depth.
+ * - `destructive` is the solid error fill with its own ink (`--color-error` / `--color-on-error`), the strongest
+ *   button of a confirm dialog, instead of Neutral's pink tint that read weaker than the `Cancel` beside it.
+ * - A toggle (`ToggleButton`) at rest is the outlined secondary button, so a row of choices reads as controls rather
+ *   than a line of words; pressed, it takes the pressed fill with primary ink, as a selected filter chip does.
+ * Hover and press stay Astryx's overlay (`background-image`), so every variant darkens the same way.
+ */
+const controlRing = "inset 0 0 0 1px var(--color-border)";
+const controlContact = "0 1px 2px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3))";
+const outlinedControl = {
+  backgroundColor: "light-dark(var(--color-background-surface), rgb(255 255 255 / 0.04))",
+  boxShadow: `${controlRing}, ${controlContact}`,
+};
+const buttonComponents = {
+  button: {
+    "variant:secondary": outlinedControl,
+    "variant:primary": {
+      boxShadow: controlContact,
+    },
+    "variant:destructive": {
+      backgroundColor: "var(--color-error)",
+      color: "var(--color-on-error)",
+      boxShadow: controlContact,
+    },
+  },
+  "toggle-button": {
+    "isPressed:false": outlinedControl,
+    "isPressed:true": {
+      backgroundColor: "var(--color-overlay-pressed)",
+      boxShadow: controlRing,
+      color: "var(--color-text-primary)",
     },
   },
 } as const;
@@ -196,6 +241,7 @@ const appComponents = {
   ...statusDotComponents,
   ...skeletonComponents,
   ...controlContrastComponents,
+  ...buttonComponents,
 };
 
 /**

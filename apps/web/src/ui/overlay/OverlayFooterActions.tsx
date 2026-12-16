@@ -1,8 +1,8 @@
-import { Button } from "@astryxdesign/core/Button";
+import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { DropdownMenuItemData } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Children, Fragment, isValidElement, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { Actions } from "../layout/Actions";
 import { OriginScope } from "../layout/OriginScope";
@@ -173,6 +173,18 @@ function foldFooterNodes(ordered: KeyedActionNode[]): { kept: KeyedActionNode[];
   return folded.length > 0 ? { kept, folded } : null;
 }
 
+/**
+ * A footer's `Cancel` is the outlined secondary button (actions spec; shadcn's dialog and sheet footers, Vercel's and
+ * Stripe's modals), whatever variant the overlay passed: a quiet (ghost) `Cancel` beside the filled primary read as a
+ * stray word, not as the way out.
+ */
+function outlinedCancel(node: ReactNode): ReactNode {
+  if (isValidElement<ButtonProps>(node) && node.type === Button && node.props.variant === "ghost") {
+    return cloneElement(node, { variant: "secondary" });
+  }
+  return node;
+}
+
 const FOOTER_MORE_KEY = "oc-footer-more";
 /** Without `moreLabel`; a peek names its footer menu after its record (`Other actions for <title>`). */
 const FOOTER_MORE_LABEL = "Other actions";
@@ -205,7 +217,8 @@ export type OverlayFooterActionsProps =
  * Shared overlay footer action row for `FormDrawer`, `FormDialog`, `ReasonDialog`, `InfoDialog`,
  * `InfoDrawer`, and `PeekPanel`.
  *
- * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`).
+ * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`); `Cancel` is always the outlined
+ *   secondary button (`outlinedCancel`).
  * - Below 640 px: full-width stacked actions in DOM and Tab order matching `ConfirmDialog`
  *   (`AlertDialog`): primary or destructive action on top, secondary actions below it, Cancel last.
  *   With `foldBelowNarrow` (peek footers), two actions keep the row from 640 px up instead, and three or
@@ -282,9 +295,9 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
       ] : structuredPrimaryFirst ? [
         <Fragment key="primary">{props.primaryAction}</Fragment>,
         <Fragment key="secondary">{props.secondaryActions}</Fragment>,
-        <Fragment key="cancel">{props.cancelAction}</Fragment>,
+        <Fragment key="cancel">{outlinedCancel(props.cancelAction)}</Fragment>,
       ] : [
-        <Fragment key="cancel">{props.cancelAction}</Fragment>,
+        <Fragment key="cancel">{outlinedCancel(props.cancelAction)}</Fragment>,
         <Fragment key="secondary">{props.secondaryActions}</Fragment>,
         <Fragment key="primary">{props.primaryAction}</Fragment>,
       ]}

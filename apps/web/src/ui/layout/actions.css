@@ -1,0 +1,55 @@
+/*
+ * Actions (design-system review, 16 Dec 2026, "actions" spec; DESIGN.md §4.4). Buttons draw from the theme
+ * (`buttonComponents` in `appearance.tsx`); this sheet holds only what a wrapper adds around them.
+ */
+
+/*
+ * ActionLink: a quiet button whose label stays primary ink at medium weight and never underlines; its arrow is
+ * secondary ink at rest and takes primary ink and moves one step in its direction on hover and keyboard focus, so the
+ * link says where it goes without shouting. The label and arrow sit a little closer than a button's icon and label.
+ */
+.oc-action-link > :is(a, button) {
+  gap: var(--spacing-1-5);
+  text-decoration: none;
+}
+
+.oc-action-link svg {
+  color: var(--color-icon-secondary);
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.oc-action-link > :is(a, button):is(:hover, :focus-visible) svg {
+  color: var(--color-icon-primary);
+}
+
+.oc-action-link[data-oc-direction="forward"] > :is(a, button):is(:hover, :focus-visible) svg {
+  transform: translateX(var(--spacing-0-5));
+}
+
+.oc-action-link[data-oc-direction="back"] > :is(a, button):is(:hover, :focus-visible) svg {
+  transform: translateX(calc(-1 * var(--spacing-0-5)));
+}
+
+.oc-action-link:dir(rtl)[data-oc-direction="forward"] > :is(a, button):is(:hover, :focus-visible) svg {
+  transform: translateX(calc(-1 * var(--spacing-0-5)));
+}
+
+.oc-action-link:dir(rtl)[data-oc-direction="back"] > :is(a, button):is(:hover, :focus-visible) svg {
+  transform: translateX(var(--spacing-0-5));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-action-link > :is(a, button):is(:hover, :focus-visible) svg {
+    transform: none;
+  }
+}
+
+/*
+ * RowHoverActions: a row's "⋯" is secondary ink until the pointer or focus reaches it or its menu is open, so a list
+ * reads as its titles and statuses, as Linear's and shadcn's row menus do.
+ */
+.oc-row-hover-actions [aria-haspopup="menu"]:not(:hover):not(:focus-visible):not([aria-expanded="true"]) {
+  color: var(--color-icon-secondary);
+}
