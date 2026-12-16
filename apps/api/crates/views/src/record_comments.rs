@@ -10,8 +10,10 @@
 //! resolved. A mention is also sent to the mentioned member through the per-member notification
 //! channels, without the comment. Its author can edit a comment while its thread is open, and
 //! delete it: a deleted comment keeps its place while replies stand under it, without its text, and
-//! its mentions no longer ask anyone. Adding, editing and deleting a comment, resolving and
-//! reopening a thread are workspace activity, recorded without the comment.
+//! its mentions no longer ask anyone. Its author can attach files to a comment while its thread is
+//! open; they are kept in private document storage like evidence files, read by whoever reads the
+//! comment, and go with the comment when it is deleted. Adding, editing and deleting a comment,
+//! resolving and reopening a thread are workspace activity, recorded without the comment.
 //!
 //! Who may read a record is one SQL predicate per kind ([`readable_by`]), built from the same
 //! permission matrix the record's own routes use, so the caller's check, the mentionable members,
@@ -24,11 +26,13 @@ use std::{
 
 use axum::{
     Extension, Json,
+    body::Body,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -40,6 +44,7 @@ use crate::{
     access::{self, Member, Role},
     control_register::{LATEST_CONTROL_REVISION, evidence_requests::PINNED_REQUEST_JOINS},
     errors::{self, conflict, forbidden, invalid, not_found, unprocessable},
+    evidence_documents::{self, Received, settings::DocumentLimits},
     notifications::{
         config::Config,
         message::Message,
@@ -423,6 +428,18 @@ pub struct Comment {
     /// True when the comment mentions the signed-in member, its thread is not resolved, and they
     /// have not replied on the record or marked the mention done since.
     mention_open: bool,
+    /// Files its author attached, in the order they were added.
+    files: Vec<CommentFile>,
+}
+
+/// A file attached to a comment, kept in private document storage.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentFile {
+    id: String,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
 }
 
 impl NamesPeople for Comment {
@@ -477,6 +494,7 @@ struct CommentRow {
     deleted: bool,
     mentions: DbJson<Vec<PersonRef>>,
     mention_open: bool,
+    files: DbJson<Vec<CommentFile>>,
     resolved_at: Option<DateTime<Utc>>,
     resolved_by: Option<DbJson<PersonRef>>,
 }
@@ -505,6 +523,7 @@ impl From<CommentRow> for Comment {
             deleted: row.deleted,
             mentions: row.mentions.0,
             mention_open: row.mention_open,
+            files: row.files.0,
         }
     }
 }
@@ -525,6 +544,13 @@ fn comments_sql(filter: &str) -> String {
                             =(comment.workspace_id,comment.id,$2)
                           AND mine.done_at IS NULL)
                     AND NOT {THREAD_RESOLVED} AS mention_open,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object('id',file.id::text,'fileName',file.file_name,
+                                                              'contentType',file.content_type,
+                                                              'sizeBytes',file.size_bytes)
+                                           ORDER BY file.id)
+                          FROM record_comment_files file
+                          WHERE (file.workspace_id,file.comment_id)=(comment.workspace_id,comment.id)),
+                         '[]'::jsonb) AS files,
                 comment.resolved_at,{resolver} AS resolved_by
          FROM record_comments comment
          WHERE comment.workspace_id=$1 AND {filter}",
@@ -678,6 +704,10 @@ pub struct RecordComments {
     /// Whether the signed-in member may comment, reply, resolve and reopen here; a reviewer reads
     /// only.
     can_comment: bool,
+    /// What a comment's file may be; null when private document storage is not set up, so no file
+    /// can be attached.
+    #[schema(required = true)]
+    file_limits: Option<DocumentLimits>,
 }
 
 fn parse_record(kind: &str, id: &str) -> Result<(RecordKind, String), AppError> {
@@ -705,6 +735,7 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     query: Result<Query<ThreadQuery>, QueryRejection>,
+    limits: Option<Extension<DocumentLimits>>,
 ) -> Result<Json<RecordComments>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -770,6 +801,7 @@ pub async fn list(
         next_before,
         mentionable,
         can_comment,
+        file_limits: evidence_documents::offered(&state, limits),
     }))
 }
 
@@ -1496,10 +1528,273 @@ pub async fn delete(
         .map_err(errors::database_unavailable)?;
         record_activity(&mut tx, &member, CommentActivity::Deleted, id).await?;
     }
+    let digests = sqlx::query_scalar::<_, String>(
+        "DELETE FROM record_comment_files WHERE workspace_id=$1 AND comment_id=$2
+         RETURNING content_digest",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let mut comment = comment_by_id(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    if let Some(store) = state.evidence_store.as_ref() {
+        for digest in BTreeSet::from_iter(digests) {
+            evidence_documents::discard_unreferenced_object(&state.pool, store, &digest).await;
+        }
+    }
     people::as_seen_by(member.role, std::iter::once(&mut comment));
     Ok(Json(comment))
+}
+
+/// Where a comment file upload goes, named in the query string.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewCommentFile {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    file_name: String,
+}
+
+#[derive(FromRow)]
+struct StoredCommentFile {
+    #[sqlx(flatten)]
+    file: CommentFile,
+    comment_id: i64,
+    content_digest: String,
+}
+
+const COMMENT_FILE_FIELDS: &str = "file.id::text AS id,file.file_name,file.content_type,\
+    file.size_bytes,file.comment_id,file.content_digest";
+
+/// The file an earlier upload of the signed-in member with this request ID stored.
+async fn comment_file_by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<StoredCommentFile>, AppError> {
+    sqlx::query_as::<_, StoredCommentFile>(sqlx::AssertSqlSafe(format!(
+        "SELECT {COMMENT_FILE_FIELDS} FROM record_comment_files file
+         WHERE file.workspace_id=$1 AND file.uploaded_by_member_id=$2 AND file.request_id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// The earlier upload answered again, when it was the same file for the same comment.
+fn replay_comment_file(
+    stored: StoredCommentFile,
+    comment: i64,
+    received: &Received,
+) -> Result<(StatusCode, Json<CommentFile>), AppError> {
+    if stored.comment_id != comment
+        || stored.content_digest != received.digest
+        || stored.file.content_type != received.content_type
+        || stored.file.file_name != received.file_name
+    {
+        return Err(conflict(ErrorCode::RequestIdReused));
+    }
+    Ok((StatusCode::OK, Json(stored.file)))
+}
+
+/// The signed-in author of comment `id`, bound to this upload request, while the comment stands
+/// and its thread is open.
+async fn comment_file_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: i64,
+    input: Option<&NewCommentFile>,
+) -> Result<(sqlx::Transaction<'static, sqlx::Postgres>, Member), AppError> {
+    let (mut tx, member) = access::guard(state, headers).await?;
+    let input = input.ok_or_else(invalid)?;
+    evidence_documents::bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let own = own_comment(&mut tx, &member, id).await?;
+    if own.thread_resolved {
+        return Err(conflict(ErrorCode::CommentThreadResolved));
+    }
+    // Held until the file row is saved: a delete of the comment waits for it and then takes the
+    // file too, and one that came first leaves no comment to attach to.
+    sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM record_comments
+         WHERE workspace_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    Ok((tx, member))
+}
+
+#[utoipa::path(
+    post, path = "/api/comments/{id}/files", operation_id = "attachRecordCommentFile",
+    params(
+        ("id" = String, Path, description = "Comment ID"),
+        ("workspaceId" = String, Query, description = "Active workspace"),
+        ("memberId" = String, Query, description = "Signed-in member"),
+        ("requestId" = String, Query, description = "Idempotency key for this upload"),
+        ("fileName" = String, Query, description = "Original file name")
+    ),
+    request_body(content = Vec<u8>, description = "The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
+    responses(
+        (status = 200, description = "Original upload for the exact request", body = CommentFile),
+        (status = 201, description = "The file is attached to the comment", body = CommentFile),
+        (status = 400, description = "Invalid comment ID or metadata, a file name with control or bidirectional characters, or an empty file", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding, or role refused", body = ApiError),
+        (status = 404, description = "Comment unavailable in this scope, deleted, or written by another member", body = ApiError),
+        (status = 409, description = "The comment's thread is resolved (comment_thread_resolved), or the request ID already belongs to a different upload", body = ApiError),
+        (status = 413, description = "File exceeds the document size limit", body = ApiError),
+        (status = 415, description = "File type is not accepted, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 500, description = "File could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn attach_file(
+    State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
+    headers: HeaderMap,
+    id: Result<Path<String>, PathRejection>,
+    query: Result<Query<NewCommentFile>, QueryRejection>,
+    body: Body,
+) -> Result<(StatusCode, Json<CommentFile>), AppError> {
+    let Path(id) = id.map_err(|_| invalid())?;
+    let id = positive_id(&id)?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection held: access is checked before it is read and
+    // again, in the transaction that stores it, after it arrived.
+    let (tx, _) = comment_file_scope(&state, &headers, id, input.as_ref()).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let input = input.ok_or_else(invalid)?;
+    let store = evidence_documents::storage(&state)?;
+    let limits = evidence_documents::configured(limits);
+    let received =
+        evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
+    let (mut tx, member) = comment_file_scope(&state, &headers, id, Some(&input)).await?;
+    if let Some(stored) = comment_file_by_request(&mut tx, &member, &input.request_id).await? {
+        return replay_comment_file(stored, id, &received);
+    }
+    let digest = received.digest.clone();
+    if let Err(failure) =
+        evidence_documents::lock_evidence_object_shared(&mut tx, &received.digest).await
+    {
+        let _ = tx.rollback().await;
+        return Err(failure);
+    }
+    let written = store.write(received.bytes.to_vec()).await;
+    if !matches!(&written, Ok(stored) if *stored == received.digest) {
+        let _ = tx.rollback().await;
+        tracing::error!("A comment file could not be stored");
+        return Err(AppError::internal(ErrorCode::DocumentUnavailable));
+    }
+    let outcome = async {
+        let size = i64::try_from(received.bytes.len()).map_err(|_| invalid())?;
+        let file = sqlx::query_as::<_, StoredCommentFile>(sqlx::AssertSqlSafe(format!(
+            "WITH file AS (
+                 INSERT INTO record_comment_files
+                     (workspace_id,comment_id,content_digest,size_bytes,content_type,file_name,
+                      uploaded_by_member_id,request_id)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+                 ON CONFLICT (workspace_id,uploaded_by_member_id,request_id) DO NOTHING
+                 RETURNING *
+             )
+             SELECT {COMMENT_FILE_FIELDS} FROM file"
+        )))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(&received.digest)
+        .bind(size)
+        .bind(&received.content_type)
+        .bind(&received.file_name)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        let Some(file) = file else {
+            let stored = comment_file_by_request(&mut tx, &member, &input.request_id)
+                .await?
+                .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
+            return replay_comment_file(stored, id, &received);
+        };
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        Ok((StatusCode::CREATED, Json(file.file)))
+    }
+    .await;
+    if outcome.is_err() {
+        evidence_documents::discard_unreferenced_object(&state.pool, store, &digest).await;
+    }
+    outcome
+}
+
+#[utoipa::path(
+    get, path = "/api/comments/{id}/files/{file}", operation_id = "downloadRecordCommentFile",
+    params(
+        ("id" = String, Path, description = "Comment ID"),
+        ("file" = String, Path, description = "File ID")
+    ),
+    responses(
+        (status = 200, description = "The file as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid comment or file ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role refused", body = ApiError),
+        (status = 404, description = "Comment or file unavailable in this scope", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub async fn download_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ids: Result<Path<(String, String)>, PathRejection>,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Path((id, file)) = ids.map_err(|_| invalid())?;
+    let id = positive_id(&id)?;
+    let file = positive_id(&file)?;
+    let (kind, record_id, digest, content_type, file_name) =
+        sqlx::query_as::<_, (String, String, String, String, String)>(
+            "SELECT comment.record_kind,comment.record_id,file.content_digest,file.content_type,
+                    file.file_name
+             FROM record_comment_files file
+             JOIN record_comments comment
+               ON (comment.workspace_id,comment.id)=(file.workspace_id,file.comment_id)
+             WHERE file.workspace_id=$1 AND file.comment_id=$2 AND file.id=$3
+               AND comment.deleted_at IS NULL",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(file)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    let kind = RecordKind::parse(&kind).ok_or_else(not_found)?;
+    readable_record(&mut tx, &member, kind, &record_id).await?;
+    if kind == RecordKind::Vendor {
+        let vendor = record_id.parse().map_err(|_| invalid())?;
+        vendors::record_reviewer_comments_read(&mut tx, &member, vendor).await?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let store = evidence_documents::storage(&state)?;
+    let bytes = evidence_documents::read_stored(store, &digest).await?;
+    Ok(evidence_documents::attachment(
+        &content_type,
+        &file_name,
+        bytes,
+    ))
 }
 
 #[cfg(test)]

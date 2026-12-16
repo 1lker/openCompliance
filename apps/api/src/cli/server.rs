@@ -97,6 +97,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
               WHERE tombstoned_at IS NULL
              UNION SELECT content_digest FROM external_finding_report_files
              UNION SELECT content_digest FROM training_material_files
+             UNION SELECT content_digest FROM record_comment_files
              UNION SELECT source_sha256 FROM prowler_scan_imports
               WHERE tombstoned_at IS NULL
              UNION SELECT redacted_content_digest FROM evidence_redactions
@@ -113,6 +114,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
              OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM external_finding_report_files)
              OR EXISTS (SELECT 1 FROM training_material_files)
+             OR EXISTS (SELECT 1 FROM record_comment_files)
              OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE tombstoned_at IS NULL)
              OR EXISTS (SELECT 1 FROM evidence_redactions
                          WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
