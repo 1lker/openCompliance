@@ -1,19 +1,21 @@
-import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { Card } from "@astryxdesign/core/Card";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FileInput } from "@astryxdesign/core/FileInput";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Mark } from "../ui/marks/Mark";
-import { useQuery } from "@tanstack/react-query";
 import { Text } from "@astryxdesign/core/Text";
-import { accessReviewKeys } from "./queries";
-import { systems, systemLabel } from "./systems";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstProblem } from "../controls/formProblems";
 import { ControlScopeError, isControlDate } from "../controls/transport";
+import { workspaceHref } from "../routes/paths";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { codePointLength, isRecord, isValidText, trimProgramText } from "../shared/decoders";
 import { EMAIL_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -21,8 +23,12 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import { accessReviewKeys } from "./queries";
+import { systems, systemLabel } from "./systems";
 import { availableSystems, parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource } from "./transport";
 
 type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
@@ -71,7 +77,8 @@ export default function StartAccessReviewDrawer({
     queryFn: ({ signal }) => availableSystems(access, withRequestTimeout(signal)),
     enabled: source === "connected",
   });
-  const empty = source === "connected" && inventory.data?.length === 0;
+  const empty = source === "connected" && !inventory.isError && inventory.data?.length === 0;
+  const retryInventory = source === "connected" && inventory.isError;
   const [pasted, setPasted] = useState("");
   const [sourceNote, setSourceNote] = useState("");
   const [reviewer, setReviewer] = useState("");
@@ -109,6 +116,11 @@ export default function StartAccessReviewDrawer({
     const next: Partial<Record<Field, string>> = {};
     if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = "Enter a review name on one line.";
     if (source === "connected" && !selected.length) next.accounts = "Choose at least one system.";
+    if (source === "connected" && selected.some((id) => !inventory.data?.includes(id))) {
+      setProviders(selected.filter((id) => inventory.data?.includes(id)));
+      setFailed([]);
+      next.accounts = "A connection changed. Confirm the systems to include.";
+    }
     if (source === "csv") {
       if (!file || file.size === 0) next.accounts = "Choose a CSV file with at least one account.";
       else if (file.size > 240_000) next.accounts = "Choose a CSV file smaller than 240 KB.";
@@ -190,9 +202,13 @@ export default function StartAccessReviewDrawer({
       title="Start access review"
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
-      onSubmit={() => empty ? selectSource("csv") : submit()}
+      onSubmit={() => {
+        if (retryInventory) void inventory.refetch();
+        else if (empty) selectSource("csv");
+        else submit();
+      }}
       isSubmitDisabled={source === "connected" && inventory.isPending}
-      submitLabel={empty ? "Import accounts" : failed.length ? "Retry" : "Start review"}
+      submitLabel={retryInventory ? "Retry" : empty ? "Import accounts" : failed.length ? "Retry" : "Start review"}
       secondaryActions={failed.length > 0 && remaining.length > 0 ? (
         <Button label={`Start with ${remaining.length} ${remaining.length === 1 ? "system" : "systems"}`}
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
@@ -221,24 +237,35 @@ export default function StartAccessReviewDrawer({
       {source === "workspace_members" && (
         <Text color="secondary">Include everyone who can sign in to this workspace.</Text>
       )}
-      {source === "connected" && inventory.isError && (
-        <Button label="Retry loading systems" variant="secondary" onClick={() => void inventory.refetch()} />
-      )}
-      {source === "connected" && (
+      {empty || retryInventory ? (
+        <Card padding={4}>
+          <VStack gap={3}>
+            <HStack gap={3} vAlign="center">
+              {systems.map(([id, name]) => (
+                <span title={name} key={id}><Mark kind="connector" id={id} size="lg" inline>{null}</Mark></span>
+              ))}
+            </HStack>
+            <VStack gap={1}>
+              <Text weight="medium">{retryInventory ? "Could not load systems" : "No systems connected"}</Text>
+              <Text color="secondary">
+                {retryInventory ? "Try again or import an account list." : "Connect Google Workspace, Okta, Microsoft Entra ID, GitHub or AWS to capture access when the review starts."}
+              </Text>
+            </VStack>
+            {empty && !isRoleRestricted(access, "connectors") && (
+              <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link>
+            )}
+          </VStack>
+        </Card>
+      ) : source === "connected" && (
         <CheckboxList
-          label={empty ? "No systems connected" : "Connected systems"} hasDividers value={providers} isDisabled={busy}
-          description={empty
-            ? "Connect a system in Connectors, or import a CSV to start a review."
-            : "Choose one or more systems. Access is captured when the review starts."}
+          label="Connected systems" hasDividers value={providers} isDisabled={busy}
+          description="Choose one or more systems. Access is captured when the review starts."
           status={status("accounts")}
           onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
         >
-          {systems.map(([id, name]) => (
-            <CheckboxListItem key={id} value={id} aria-label={name}
-              isDisabled={!inventory.data?.includes(id)} isLoading={inventory.isPending}
+          {systems.filter(([id]) => inventory.isPending || inventory.data?.includes(id)).map(([id, name]) => (
+            <CheckboxListItem key={id} value={id} aria-label={name} isLoading={inventory.isPending}
               label={<Mark kind="connector" id={id} inline>{name}</Mark>}
-              endContent={<Text type="supporting" color="secondary">{inventory.data?.includes(id)
-                ? "Connected" : inventory.isPending ? "" : inventory.isError ? "Unavailable" : "Not connected"}</Text>}
               description={failed.includes(id) ? "Could not read accounts" : undefined} />
           ))}
         </CheckboxList>

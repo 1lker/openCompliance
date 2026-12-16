@@ -1,4 +1,5 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -9,6 +10,10 @@ import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DateText } from "../ui/DateText";
+import { Facts } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
+import { systemLabel } from "./systems";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -48,7 +53,7 @@ function useWrite() {
   };
 }
 
-/** DESIGN.md pattern 11 sibling: a two-field decision dialog, keep or revoke with the reason a revoke needs. */
+/** DESIGN.md pattern 11 sibling: a decision dialog with the account’s frozen access details. */
 export function DecideAccountDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
   const [decision, setDecision] = useState<AccessDecision | "">(account.decision ?? "");
   const [reason, setReason] = useState(account.reason ?? "");
@@ -105,6 +110,22 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
       isSubmitting={busy}
       error={error}
     >
+      {account.provider && (
+        <Facts placement="peek">
+          <MetadataListItem label="System">
+            <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>
+          </MetadataListItem>
+          {account.email && account.email !== account.account && (
+            <MetadataListItem label="Email"><bdi>{account.email}</bdi></MetadataListItem>
+          )}
+          <MetadataListItem label="Roles or groups">
+            <bdi>{account.groups?.join(", ") || "None reported"}</bdi>
+          </MetadataListItem>
+          <MetadataListItem label="MFA">{account.mfa == null ? "Unknown" : account.mfa ? "Enabled" : "Disabled"}</MetadataListItem>
+          {account.lastActivity && <MetadataListItem label="Last active"><DateText value={account.lastActivity} withTime /></MetadataListItem>}
+          {account.fetchedAt && <MetadataListItem label="Fetched"><DateText value={account.fetchedAt} withTime /></MetadataListItem>}
+        </Facts>
+      )}
       <RadioList
         label="Decision"
         value={decision}
