@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
-import { formatCount } from "../ui/format";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -148,7 +147,7 @@ function formatNameList(names: readonly string[]): string {
 }
 
 function resultCount(shown: number, total: number, active: number) {
-  const base = shown === total ? translate("frameworkCount", { count: total, value: formatCount(total) }) : translate("filteredFrameworks", { count: total, value: formatCount(total), shown: formatCount(shown) });
+  const base = shown === total ? translate("frameworkCount", { count: total, value: formatInlineCount(total) }) : translate("filteredFrameworks", { count: total, value: formatInlineCount(total), shown: formatInlineCount(shown) });
   return translate("activeFrameworkCount", { value: base, second: active });
 }
 
@@ -392,7 +391,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     <RowWithAction
       summary={(
         <Text color="secondary">
-          {t("availableMappings", { value: t("existingControls", { count: mappingUpdates.length, value: formatCount(mappingUpdates.length) }), second: formatNameList(mappableFrameworkNames) })}
+          {t("availableMappings", { value: t("existingControls", { count: mappingUpdates.length, value: formatInlineCount(mappingUpdates.length) }), second: formatNameList(mappableFrameworkNames) })}
         </Text>
       )}
       action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}

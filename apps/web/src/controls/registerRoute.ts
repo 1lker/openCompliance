@@ -1,5 +1,4 @@
-import { translate } from "../i18n/controlsFrameworks";
-import { formatCount } from "../ui/format";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
@@ -37,7 +36,7 @@ export const APPLICABILITY_OPTIONS: { value: ControlApplicability; label: string
 
 /** The evidence state filter offers the states the register's Evidence column shows, under the same names. */
 export const FRESHNESS_OPTIONS = (Object.keys(FRESHNESS_LABELS) as FreshnessState[])
-  .map((value) => ({ value, label: FRESHNESS_LABELS[value] }));
+  .map((value) => ({ value, get label() { return FRESHNESS_LABELS[value]; } }));
 
 export const SORT_OPTIONS: { value: ControlSort; label: string }[] = [
   { value: "next_review_asc", get label() { return translate("dueFirst"); } },
@@ -175,12 +174,12 @@ export function controlsCountText(
 ): string {
   const total = Math.max(totalCount, shown);
   if (shown === 0) {
-    return total === 0 ? translate("label0Controls") : translate("controlCount", { count: total, value: formatCount(total) });
+    return total === 0 ? translate("label0Controls") : translate("controlCount", { count: total, value: formatInlineCount(total) });
   }
   if (total > shown || page > 1 || hasMore) {
     const start = (page - 1) * pageSize + 1;
     const end = start + shown - 1;
-    return total >= end ? translate("pageRange", { value: start, second: end, third: formatCount(total) }) : translate("controlCount", { count: shown, value: formatCount(shown) });
+    return total >= end ? translate("pageRange", { value: formatInlineCount(start), second: formatInlineCount(end), third: formatInlineCount(total) }) : translate("controlCount", { count: shown, value: formatInlineCount(shown) });
   }
-  return translate("controlCount", { count: total, value: formatCount(total) });
+  return translate("controlCount", { count: total, value: formatInlineCount(total) });
 }

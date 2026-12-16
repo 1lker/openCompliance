@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
-import { formatCount } from "../ui/format";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { useState } from "react";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
@@ -17,7 +16,7 @@ export const DEACTIVATION_EXPLAINED =
 function activationDescription(names: readonly string[], requirementCount?: number, isIso?: boolean) {
   if (names.length > 1) return ACTIVATION_EXPLAINED;
   const countText = requirementCount !== undefined
-    ? translate("requirementCount", { count: requirementCount, value: formatCount(requirementCount) })
+    ? translate("requirementCount", { count: requirementCount, value: formatInlineCount(requirementCount) })
     : translate("itsRequirements");
   if (isIso) {
     return translate("startsTracking1AndOpensTheISOIEC", { value: countText });
@@ -45,10 +44,10 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBus
     <ConfirmDialog
       isOpen
       onClose={onCancel}
-      title={several ? t("activate1Frameworks", { value: formatCount(names.length) }) : t("activate1", { value: names[0] })}
+      title={several ? t("activate1Frameworks", { value: formatInlineCount(names.length) }) : t("activate1", { value: names[0] })}
       description={activationDescription(names, requirementCount, isIso)}
       error={error}
-      actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: formatCount(names.length) }) : t("activate1Text", { value: names[0] })}
+      actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: formatInlineCount(names.length) }) : t("activate1Text", { value: names[0] })}
       actionVariant="primary"
       isBusy={isBusy}
       onConfirm={onConfirm}

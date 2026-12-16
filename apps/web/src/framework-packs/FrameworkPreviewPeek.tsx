@@ -1,5 +1,5 @@
+import { formatInlineCount } from "../i18n/controlsFrameworks";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
@@ -194,8 +194,8 @@ export function InactivePackPreviewBody({
               label={t("filterRequirementsPreview")}
               count={
                 query.trim()
-                  ? t("filteredRequirements", { count: totalCount, value: formatCount(totalCount), shown: formatCount(matchCount) })
-                  : t("requirementCount", { count: totalCount, value: formatCount(totalCount) })
+                  ? t("filteredRequirements", { count: totalCount, value: formatInlineCount(totalCount), shown: formatInlineCount(matchCount) })
+                  : t("requirementCount", { count: totalCount, value: formatInlineCount(totalCount) })
               }
             >
               <TextInput

@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
-import { formatCount } from "../ui/format";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { frameworkGroup } from "./frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -39,7 +38,7 @@ function byFramework(linked: Linked[]) {
 }
 
 function plural(count: number) {
-  return translate("requirementCount", { count, value: formatCount(count) });
+  return translate("requirementCount", { count, value: formatInlineCount(count) });
 }
 
 /**

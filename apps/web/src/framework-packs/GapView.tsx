@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
-import { formatCount } from "../ui/format";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
@@ -106,7 +105,7 @@ function withSectionAndPeek(rawSearch: string, section?: string, peekControlId?:
 /** Concise blocker hint beside `Not met` on a requirement tree row. */
 function treeNotMetDetail(requirement: Requirement): string {
   const controls = requirement.controls;
-  const countLabel = translate("controlCount", { count: controls.length, value: formatCount(controls.length) });
+  const countLabel = translate("controlCount", { count: controls.length, value: formatInlineCount(controls.length) });
   const applicable = controls.filter((control) => control.applicability !== "excluded");
   if (applicable.length === 0) return countLabel;
   if (applicable.some((control) => control.evidence?.evidenceNotDefined)) return translate("evidenceNotDefined");
@@ -192,7 +191,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
   const node = (requirement: Requirement): TreeListItemData => {
     const nested = children.get(requirement.identifier);
     const controlCount = requirement.controls.length;
-    const controlCountLabel = translate("controlCount", { count: controlCount, value: formatCount(controlCount) });
+    const controlCountLabel = translate("controlCount", { count: controlCount, value: formatInlineCount(controlCount) });
     const status = requirement.state === "no_control"
       ? <CoverageText coverage="no_control" />
       : requirement.state === "mapped" && requirement.readiness
@@ -314,7 +313,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
           description={(requirement.retiredControlCount ?? 0) > 0
             ? ((requirement.retiredControlCount ?? 0) === 1
               ? t("thePreviouslyMappedControlWasRetiredMapAn")
-              : t("all1PreviouslyMappedControlsWereRetiredMap", { value: formatCount(requirement.retiredControlCount ?? 0) }))
+              : t("all1PreviouslyMappedControlsWereRetiredMap", { value: formatInlineCount(requirement.retiredControlCount ?? 0) }))
             : requirement.notAdopted.length > 0
               ? t("notAdoptedFromTheStarterSet1Map", { value: requirement.notAdopted.map((entry) => entry.title).join(", ") })
               : t("mapAControlToCoverThisRequirement")} />}
@@ -757,12 +756,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const summaryFacts = [
     { label: t("edition"), value: <Text>{formatPackEdition(view.pack)}</Text> },
-    { label: t("requirementsWithAControl"), value: <Text hasTabularNumbers>{t("partOfTotal", { value: view.counts.mapped, second: formatCount(total) })}</Text> },
+    { label: t("requirementsWithAControl"), value: <Text hasTabularNumbers>{t("partOfTotal", { value: view.counts.mapped, second: formatInlineCount(total) })}</Text> },
   ];
 
   const requirementsContent = (
     <>
-      <FilterBar label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatCount(total) }) : t("requirementsShown", { value: formatCount(shown), second: formatCount(total) })}>
+      <FilterBar label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatInlineCount(total) }) : t("requirementsShown", { value: formatInlineCount(shown), second: formatInlineCount(total) })}>
         <TextInput
           label={t("searchRequirements")}
           isLabelHidden
@@ -965,7 +964,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             onClose={() => setLinkingPolicyControlId(undefined)}
             onLinked={(links) => {
               setLinkingPolicyControlId(undefined);
-              toast.done(t("recordPoliciesLinked", { count: links.length, value: formatCount(links.length) }));
+              toast.done(t("recordPoliciesLinked", { count: links.length, value: formatInlineCount(links.length) }));
               void gaps.load();
               readAgain();
             }}
@@ -1018,7 +1017,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <RowWithAction
       summary={(
         <Text color="secondary">
-          {t("availableMappings", { value: t("existingControls", { count: packUpdates.length, value: formatCount(packUpdates.length) }), second: packListName(view.pack) })}
+          {t("availableMappings", { value: t("existingControls", { count: packUpdates.length, value: formatInlineCount(packUpdates.length) }), second: packListName(view.pack) })}
         </Text>
       )}
       action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}

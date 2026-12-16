@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -16,7 +16,7 @@ import { policyRecordHref } from "../policies/policyRoute";
 import PolicyStatus from "../policies/PolicyStatus";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { formatCount, formatDate } from "../ui/format";
+import { formatDate } from "../ui/format";
 import {
   CommaList,
   ContentStack,
@@ -152,8 +152,8 @@ function PartLink({ pack, period, part, active, met, total, label }: {
 }) {
   const { t } = useTranslation("controls-frameworks");
   return (
-    <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatCount(total) })}>
-      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatCount(total) })}</Text>
+    <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatInlineCount(total) })}>
+      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatInlineCount(total) })}</Text>
     </MissingLink>
   );
 }
@@ -273,17 +273,17 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
               items={[
                 figure.dueSoon > 0 && (
                   <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {t("dueSoonCount", { total: formatCount(figure.dueSoon) })}
+                    {t("dueSoonCount", { total: formatInlineCount(figure.dueSoon) })}
                   </Text>
                 ),
                 figure.notApplicable > 0 && (
                   <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {t("excludedCount", { total: formatCount(figure.notApplicable) })}
+                    {t("excludedCount", { total: formatInlineCount(figure.notApplicable) })}
                   </Text>
                 ),
                 unmet > 0 && (
                   <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
-                    {t("requirementsMissingCount", { total: formatCount(unmet) })}
+                    {t("requirementsMissingCount", { total: formatInlineCount(unmet) })}
                   </MissingLink>
                 ),
               ]}
@@ -441,7 +441,7 @@ function requirementBlockerReasons(
   const { identifier } = row;
   const retired = row.retiredControlCount ?? 0;
   const noControl = retired > 0
-    ? (translate("recordMappedControlsRetired", { count: retired, value: formatCount(retired) }))
+    ? (translate("recordMappedControlsRetired", { count: retired, value: formatInlineCount(retired) }))
     : translate("noControlMapped");
   const req = requirementMap.get(identifier);
   if (req && req.state === "no_control") return [noControl];
