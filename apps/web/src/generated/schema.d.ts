@@ -9980,6 +9980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/access/{token}/nda-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadTrustCenterGrantNdaRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/documents/{id}/download": {
         parameters: {
             query?: never;
@@ -9988,6 +10004,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["downloadPublicTrustCenterDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/favicon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTrustCenterFavicon"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10797,6 +10829,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/trust-center/access-requests/{id}/nda-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadTrustCenterNdaRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trust-center/access-requests/{id}/revoke": {
         parameters: {
             query?: never;
@@ -10807,6 +10855,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["revokeTrustCenterAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/custom-domain/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkTrustCenterCustomDomain"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14719,6 +14783,12 @@ export interface components {
          * @enum {string}
          */
         BlockerKind: "control_pin" | "open_engagement" | "trust_center_publication" | "legal_hold" | "active_member" | "open_remediation";
+        /**
+         * @description The accent the public page takes: one of the app's accent palettes, each checked for contrast
+         *     in light and dark mode.
+         * @enum {string}
+         */
+        BrandAccent: "blue" | "violet" | "teal" | "cyan" | "pink" | "orange" | "amber";
         BreachAssessment: {
             /** Format: int64 */
             approximateDataSubjects: number | null;
@@ -15370,6 +15440,11 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             id: string;
+        };
+        /** @description Request body to check the custom domain's DNS records now. */
+        CheckCustomDomain: {
+            memberId: string;
+            workspaceId: string;
         };
         CheckDetail: {
             access?: components["schemas"]["Member"] | null;
@@ -17927,6 +18002,36 @@ export interface components {
             reason: string;
             /** @enum {string} */
             state: "incomplete";
+        };
+        /** @description The custom domain and what DNS showed about it in the last check. */
+        CustomDomain: {
+            /**
+             * @description The alias the domain pointed at in the last check; null when it is not an alias or was
+             *     not checked yet.
+             */
+            alias: string | null;
+            /**
+             * @description The host the domain points at with an alias (CNAME): this server's Trust Center site, or
+             *     the app when no site is set.
+             */
+            aliasTarget: string;
+            /** Format: date-time */
+            checkedAt: string | null;
+            domain: string;
+            /** @description Whether this server's Trust Center site is set to this domain and this workspace. */
+            serving: boolean;
+            /**
+             * @description Name of the TXT record that proves the domain, for example
+             *     `_open-compliance-challenge.trust.example.com`.
+             */
+            verificationName: string;
+            /** @description What that TXT record holds. */
+            verificationValue: string;
+            /**
+             * Format: date-time
+             * @description When the proof was first found; null until it is, and again once it is gone.
+             */
+            verifiedAt: string | null;
         };
         /**
          * @description The outcome a script reports.
@@ -31846,6 +31951,8 @@ export interface components {
             expiresAt: string;
             /** Format: date-time */
             ndaAcceptedAt: string | null;
+            /** @description Where the requester downloads their PDF record of the acceptance; null until accepted. */
+            ndaRecordPath: string | null;
             /** @description Confidentiality terms to accept before downloading; null when none apply. */
             ndaText: string | null;
             /** Format: int32 */
@@ -31881,9 +31988,13 @@ export interface components {
         };
         /** @description Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors. */
         PublicTrustCenter: {
+            brandAccent: components["schemas"]["BrandAccent"] | null;
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
+            faqs: components["schemas"]["TrustCenterFaq"][];
+            /** @description Where the organisation's favicon is served; null when none is set. */
+            faviconUrl: string | null;
             /** @description Active frameworks, listed only when the workspace chose to show them. */
             frameworks: components["schemas"]["PublicFramework"][];
             links: components["schemas"]["TrustCenterLink"][];
@@ -38214,6 +38325,10 @@ export interface components {
             ndaAcceptedAt: string | null;
             /** @description Name the requester typed when accepting the terms. */
             ndaAcceptedName: string | null;
+            /** @description The address or work domain that let the grant open without the terms; null otherwise. */
+            ndaExemptMatch: string | null;
+            /** @description Whether the PDF record of the acceptance can be downloaded. */
+            ndaRecordAvailable: boolean;
             /**
              * Format: int32
              * @description Version of the confidentiality terms the requester must accept; null when none applied.
@@ -38286,6 +38401,13 @@ export interface components {
          * @enum {string}
          */
         TrustCenterDocumentStatus: "published" | "withdrawn";
+        /** @description One question and its answer. */
+        TrustCenterFaq: {
+            /** @description Up to 4,000 characters; line breaks are kept. */
+            answer: string;
+            /** @description Up to 300 characters, one line. */
+            question: string;
+        };
         /** @description An active framework with what the public page says about it, as operators see it. */
         TrustCenterFramework: {
             /** @description Trust Center publication that proves the status; null when none is chosen. */
@@ -38337,12 +38459,20 @@ export interface components {
              *     only while the server can send email.
              */
             autoApproveDomains: string[];
+            brandAccent: components["schemas"]["BrandAccent"] | null;
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
+            customDomain: components["schemas"]["CustomDomain"] | null;
+            /** @description Questions and answers the public page lists, in order. */
+            faqs: components["schemas"]["TrustCenterFaq"][];
+            /** @description Where the favicon is served; null when none is set. */
+            faviconUrl: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
             /** @description The organisation's own links, in the order the page lists them. */
             links: components["schemas"]["TrustCenterLink"][];
+            /** @description Addresses and work domains whose grants open without the confidentiality terms. */
+            ndaExempt: string[];
             /** @description Confidentiality terms a visitor accepts before opening documents shared on request. */
             ndaText: string | null;
             /**
@@ -38756,8 +38886,18 @@ export interface components {
             accessDays?: number | null;
             /** @description The full list of work domains approved on arrival; omitted preserves it. */
             autoApproveDomains?: string[] | null;
+            brandAccent?: components["schemas"]["BrandAccent"] | null;
             /** @description Address visitors write to; null or blank removes it, omitted preserves it. */
             contactEmail?: string | null;
+            /**
+             * @description The organisation's own domain for the page; null removes it, omitted preserves it. A new
+             *     domain gets a new proof to publish and starts unverified.
+             */
+            customDomain?: string | null;
+            /** @description The full list of questions and answers, in order; omitted preserves it. */
+            faqs?: components["schemas"]["TrustCenterFaq"][] | null;
+            /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */
+            favicon?: string | null;
             /**
              * @description What the page says about each active framework; omitted preserves it. A framework left out
              *     is listed by name only.
@@ -38768,6 +38908,8 @@ export interface components {
             /** @description The full list of links, in order; omitted preserves it. */
             links?: components["schemas"]["TrustCenterLink"][] | null;
             memberId: string;
+            /** @description The full list of addresses and work domains whose grants skip the terms; omitted preserves it. */
+            ndaExempt?: string[] | null;
             /**
              * @description Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted
              *     preserves them. A changed text becomes a new version.
@@ -92926,6 +93068,49 @@ export interface operations {
             };
         };
     };
+    downloadTrustCenterGrantNdaRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+                /** @description Access link token */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requester's own PDF record of accepting the confidentiality terms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description Unknown link, or the terms were not accepted */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link was revoked or its access has ended */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     downloadPublicTrustCenterDocument: {
         parameters: {
             query?: never;
@@ -92969,6 +93154,38 @@ export interface operations {
             };
             /** @description Document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getTrustCenterFavicon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Trust Center's favicon, a PNG or ICO file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": number[];
+                };
+            };
+            /** @description No favicon is set */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -97336,6 +97553,56 @@ export interface operations {
             };
         };
     };
+    downloadTrustCenterNdaRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF record of the requester's acceptance of the confidentiality terms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access request not found in this workspace, or its terms were not accepted */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     revokeTrustCenterAccessRequest: {
         parameters: {
             query?: never;
@@ -97408,6 +97675,84 @@ export interface operations {
             };
             /** @description The revocation could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkTrustCenterCustomDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckCustomDomain"];
+            };
+        };
+        responses: {
+            /** @description The domain's proof and alias were read; the settings show what was found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterSettingsResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No custom domain is set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace has already verified this domain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description DNS could not be read; nothing changed */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -97708,6 +98053,24 @@ export interface operations {
             };
             /** @description Workspace unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace already uses this custom domain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The settings update is larger than its limit */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
