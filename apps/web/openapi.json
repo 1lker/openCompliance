@@ -76798,6 +76798,493 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/work-items/ad-hoc": {
+      "post": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "createAdHocTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteAdHocTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Task created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task, a past due date, or an owner who may not hold assigned work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/work-items/ad-hoc/{id}": {
+      "get": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "readAdHocTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
+      },
+      "put": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "updateAdHocTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteAdHocTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task updated, or unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task or an owner who may not hold assigned work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task changed since it was read (revision_changed) or is closed (remediation_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/work-items/ad-hoc/{id}/complete": {
+      "post": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "completeAdHocTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteAdHocTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task completed, or the same completion replayed; a repeating task's next occurrence is opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only the owner completes a task (remediation_not_assignee), or it is already closed (remediation_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
+      }
+    },
+    "/api/work-items/ad-hoc/{id}/not-relevant": {
+      "post": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "markAdHocTaskNotRelevant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkAdHocTaskNotRelevant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task closed as not relevant, or the same justification replayed; a repeating series ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or a missing justification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The owner may not close their own task while another member manages the program (remediation_self_verification), or it is already closed (remediation_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Closure could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/workspace/activity": {
       "get": {
         "tags": [
@@ -79939,6 +80426,138 @@
             ],
             "format": "int32",
             "description": "The previously published evidence document version when `version` changed."
+          }
+        }
+      },
+      "AdHocOutcome": {
+        "type": "string",
+        "description": "How a task was closed.",
+        "enum": [
+          "done",
+          "not_relevant"
+        ]
+      },
+      "AdHocRepeat": {
+        "type": "string",
+        "description": "How often a task comes back once it is completed.",
+        "enum": [
+          "none",
+          "weekly",
+          "monthly",
+          "quarterly",
+          "yearly"
+        ]
+      },
+      "AdHocTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "details",
+          "owner",
+          "ownerEligible",
+          "dueOn",
+          "overdue",
+          "repeat",
+          "version",
+          "outcome",
+          "closureNote",
+          "closedBy",
+          "closedAt",
+          "createdBy",
+          "createdAt",
+          "previousTaskId",
+          "nextTaskId"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The completion note, or the justification of a task closed as not relevant."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nextTaskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occurrence completing this one opened."
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdHocOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerEligible": {
+            "type": "boolean",
+            "description": "Whether the owner may still hold assigned work; a task whose owner may not needs a new one."
+          },
+          "previousTaskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occurrence this one follows, in a repeating series."
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/AdHocRepeat"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Increases with every edit; an edit names the version it read."
           }
         }
       },
@@ -91060,6 +91679,10 @@
           "memberId": {
             "type": "string"
           },
+          "notRelevant": {
+            "type": "boolean",
+            "description": "Close the task as not relevant, with the note as its justification. Allowed on vendor\nfinding and data subject request tasks only, and not by the task's own\nassignee while another member manages the program."
+          },
           "note": {
             "type": "string",
             "description": "Why the task can close, up to 2,000 characters.",
@@ -91077,6 +91700,7 @@
           "run",
           "evidence",
           "decision",
+          "not_relevant",
           "effectiveness_review",
           "without_proof"
         ]
@@ -91609,6 +92233,30 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteAdHocTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was done, up to 2,000 characters.",
+            "maxLength": 2000
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -129664,6 +130312,28 @@
             "description": "The control's current title."
           }
         }
+      },
+      "MarkAdHocTaskNotRelevant": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "justification"
+        ],
+        "properties": {
+          "justification": {
+            "type": "string",
+            "description": "Why the task does not apply, up to 2,000 characters.",
+            "maxLength": 2000
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "MarkInboxReadRequest": {
         "type": "object",
@@ -176013,7 +176683,8 @@
           "open_incident_follow_up",
           "send_reminders",
           "start_renewal",
-          "complete_training"
+          "complete_training",
+          "complete_task"
         ]
       },
       "WorkCheckAccount": {
@@ -176311,7 +176982,8 @@
           "policy_acknowledgements_overdue",
           "policy_acknowledgement_renewal",
           "training",
-          "mention"
+          "mention",
+          "ad_hoc_task"
         ]
       },
       "WorkModel": {
@@ -176558,6 +177230,62 @@
             "description": "The workspace's checks by their latest recorded result."
           }
         }
+      },
+      "WriteAdHocTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "title",
+          "ownerMemberId",
+          "dueOn",
+          "repeat"
+        ],
+        "properties": {
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required when editing: the version the edit was made on."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/AdHocRepeat"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when creating: a replay with the same request ID returns the task it created."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WriteAuditFeedback": {
         "allOf": [
