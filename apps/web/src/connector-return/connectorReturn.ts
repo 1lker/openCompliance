@@ -44,14 +44,6 @@ export function withoutReturnedReason(search: string, returned: ConnectorReturn)
   return `?${next.toString()}`;
 }
 
-/** What a signed-out person reads on the sign-in screen: what happened, and the next step. */
-export function sessionEndedNotice({ name }: ConnectorReturn) {
-  return {
-    title: `${name} was not connected`,
-    description: `Your session ended before it finished. Sign in, then connect ${name} again.`,
-  };
-}
-
 /** The toast for a person who is signed in again by the time the refusal comes back. */
 export function sessionEndedMessage({ name }: ConnectorReturn): string {
   return `Your session ended before ${name} was connected. Connect again`;
