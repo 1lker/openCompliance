@@ -112,7 +112,10 @@ pub async fn records(
         _ => return Err(errors::invalid()),
     };
     let checks = base == "/check-summaries";
-    let paged = matches!(query.kind.as_str(), "controls" | "risks" | "vendors" | "incidents" | "vulnerabilities");
+    let paged = matches!(
+        query.kind.as_str(),
+        "controls" | "risks" | "vendors" | "incidents" | "vulnerabilities"
+    );
     if query.page.is_some() && (!paged || query.after.is_some())
         || query.limit.is_some() && !checks
         || query.checked_at.is_some() != (checks && query.after.is_some())

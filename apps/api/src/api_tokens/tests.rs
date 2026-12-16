@@ -1229,7 +1229,8 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             "title": "Access", "objective": "Review access", "scope": "Production",
             "ownerMemberId": "admin", "applicability": "applicable", "nextReviewOn": "2030-03-01"
         })),
-    ).await;
+    )
+    .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
     let id = created.body["control"]["id"].as_str().unwrap();
     let path = format!("/api/v1/records?kind=controls&id={id}");
@@ -1240,7 +1241,14 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         "title": "Access review", "evidenceOn": "2026-01-01", "documentReference": "ref-1"
     });
     let submit = Credentials::Token(&values[1]);
-    let saved = send(&app, Method::POST, routes[1].2, submit, Some(evidence.clone())).await;
+    let saved = send(
+        &app,
+        Method::POST,
+        routes[1].2,
+        submit,
+        Some(evidence.clone()),
+    )
+    .await;
     assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.text);
     let replay = send(&app, Method::POST, routes[1].2, submit, Some(evidence)).await;
     assert_eq!(replay.status, StatusCode::OK, "{}", replay.text);
@@ -1251,7 +1259,14 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         Some(json!({"name":"foreign", "requestId":"foreign", "scopes":["read_records"], "expiresOn":expiry}))).await;
     let other_token = Credentials::Token(foreign.body["value"].as_str().unwrap());
     let hidden = send(&app, Method::GET, &path, other_token, None).await;
-    let missing = send(&app, Method::GET, "/api/v1/records?kind=controls&id=9223372036854775807", other_token, None).await;
+    let missing = send(
+        &app,
+        Method::GET,
+        "/api/v1/records?kind=controls&id=9223372036854775807",
+        other_token,
+        None,
+    )
+    .await;
     assert_eq!(hidden.status, StatusCode::NOT_FOUND);
     assert_eq!(hidden.text, missing.text);
     // Keep administration but remove program management. Exports must stop immediately.
@@ -1268,10 +1283,23 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     .execute(&pool)
     .await
     .unwrap();
-    let denied = send(&app, Method::POST, routes[3].2, Credentials::Token(&values[3]),
-                      Some(json!({"engagementId":"1"}))).await;
+    let denied = send(
+        &app,
+        Method::POST,
+        routes[3].2,
+        Credentials::Token(&values[3]),
+        Some(json!({"engagementId":"1"})),
+    )
+    .await;
     assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
-    let status = send(&app, Method::GET, STATUS, Credentials::Token(&values[4]), None).await;
+    let status = send(
+        &app,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&values[4]),
+        None,
+    )
+    .await;
     assert_eq!(status.status, StatusCode::OK);
     sqlx::query("UPDATE workspace_members SET custom_role_id=NULL, presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1")
         .bind(&workspace)

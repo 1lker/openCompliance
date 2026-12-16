@@ -152,7 +152,10 @@ async fn run(args: &[&str]) -> Result<Value> {
                 Box::new(File::open(file).map_err(|_| "input")?)
             };
             let mut bytes = Vec::new();
-            input.take(8193).read_to_end(&mut bytes).map_err(|_| "input")?;
+            input
+                .take(8193)
+                .read_to_end(&mut bytes)
+                .map_err(|_| "input")?;
             if bytes.len() > 8192 {
                 return Err("input");
             }
