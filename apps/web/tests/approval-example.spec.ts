@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { truncateMiddle } from "../src/ui/truncate";
+import { followRailLink } from "./support/workspaceNavigation";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -39,7 +40,7 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));
   await code.press("Enter");
   const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
+  await expect(identityNav.getByRole("button", { name: /Administrator, Compliance manager/ })).toBeVisible();
 
   const table = page.getByRole("list", { name: "Checks", exact: true });
   // Three real pull requests of the Open Compliance repository, bundled as snapshots.
@@ -115,7 +116,7 @@ test("enters every example role from the browser and records each switch", async
   const openRoleList = async (label: string, path: RegExp) => {
     await expect(page).toHaveURL(/\/my-work$/);
     await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
-    await navigation().getByRole("link", { name: label, exact: true }).click();
+    await followRailLink(navigation(), label);
     await expect(page).toHaveURL(path);
   };
 

@@ -328,7 +328,10 @@ test("under forced colors the current rail item is marked by a border", async ({
       return `${borderTopWidth} ${borderTopStyle}`;
     });
   expect(await borderOf(current)).toBe("1px solid");
-  expect(await borderOf(rail.locator('a:not([aria-current="page"])'))).toBe("0px none");
+  // Every other link carries no border: its width is zero, whatever style the reset leaves behind it.
+  for (const other of await rail.locator('a:not([aria-current="page"])').all()) {
+    expect(await borderOf(other)).toMatch(/^0px /);
+  }
 });
 
 test("under forced colors the current record tab keeps its underline as a border", async ({ page }) => {

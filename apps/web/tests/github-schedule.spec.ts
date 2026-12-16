@@ -6,7 +6,8 @@ import { notifications } from "./support/toast";
 
 async function expectAccountRole(page: Page, role: "Reviewer") {
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(nav.getByText(role, { exact: true })).toBeVisible();
+  // The rail's account trigger is the avatar; the role is part of its name.
+  await expect(nav.getByRole("button", { name: new RegExp(`\\b${role}\\b`) })).toBeVisible();
 }
 
 /** The operator is still on the GitHub page: neither signed out nor refused. */

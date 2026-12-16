@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, followRailLink } from "./support/workspaceNavigation";
 import { isRedirect } from "@tanstack/react-router";
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -610,10 +610,10 @@ test("moves back and forward across routes without reloading the workspace", { t
   await expect(page).toHaveURL("/my-work");
   await expect(pageHeading(page, "My work")).toBeVisible();
 
-  await (await openNavigation(page)).getByRole("link", { name: "Evidence", exact: true }).click();
+  await followRailLink(await openNavigation(page), "Evidence");
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
-  await (await openNavigation(page)).getByRole("link", { name: "Tests", exact: true }).click();
+  await followRailLink(await openNavigation(page), "Tests");
   await expect(page).toHaveURL("/tests");
   await expect(pageHeading(page, "Tests")).toBeVisible();
 

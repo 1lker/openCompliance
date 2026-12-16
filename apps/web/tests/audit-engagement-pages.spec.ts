@@ -7,6 +7,7 @@ import { routeContinuity } from "./support/engagementAssurance";
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
 import { expectBlockedWithReason } from "./support/submitReason";
+import { followRailLink } from "./support/workspaceNavigation";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -136,7 +137,7 @@ test("EngagementPeek unwinds history on Back, Escape and Close, and opens full r
 
   await page.goto("/controls");
   await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), "Audits");
   await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   const table = page.getByRole("table", { name: "Engagements" });
@@ -163,7 +164,7 @@ test("EngagementPeek unwinds history on Back, Escape and Close, and opens full r
   await expect(peek).toHaveCount(0);
 
   // Closing via header Close also unwinds peek when paged via ?after=.
-  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), "Audits");
   await page.getByRole("navigation", { name: "Audit engagement pages" }).getByRole("button", { name: "Next" }).click();
   await expect(page).toHaveURL(/\/audits\/engagements\?after=eng-1$/);
   await table.getByRole("link", { name: secondEngagement.title, exact: true }).click();
@@ -596,7 +597,7 @@ test("reloading on page 2 keeps the after cursor in the URL via replace history 
 
   await page.goto("/controls");
   await expect(page.getByRole("heading", { name: "Controls", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), "Audits");
   await expect(page).toHaveURL(/\/audits\/engagements$/);
 
   const table = page.getByRole("table", { name: "Engagements" });

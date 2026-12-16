@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { expectOneToastOnly, notifications } from "./support/toast";
+import { followRailLink } from "./support/workspaceNavigation";
 
 const project = process.env.OPEN_COMPLIANCE_ACCESS_TEST_PROJECT;
 
@@ -38,7 +39,8 @@ const operatorChipLabel = "Administrator, Compliance manager";
 
 async function expectAccountRole(page: Page, role: typeof operatorChipLabel | "Reviewer") {
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await expect(nav.getByText(role, { exact: true })).toBeVisible();
+  // The account row names the member's role (from 1024 px in its accessible name and tooltip).
+  await expect(nav.getByRole("button", { name: new RegExp(role) })).toBeVisible();
 }
 
 test("operators and reviewers see their scope in the browser", async ({ page, browser, baseURL }, info) => {
@@ -208,8 +210,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   const signIn = (code: string) => page.request.post("/api/session", { headers, data: { code } });
 
   const openNavLink = async (name: string) => {
-    await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
-      .getByRole("link", { name, exact: true }).click();
+    await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), name);
   };
   const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {
     const leaks: string[] = [];

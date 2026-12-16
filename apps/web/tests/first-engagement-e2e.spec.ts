@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
@@ -131,7 +131,7 @@ async function openNavigation(page: Page): Promise<Locator> {
 
 async function navigateTo(page: Page, label: string, expectedUrl: RegExp) {
   const nav = await openNavigation(page);
-  await nav.getByRole("link", { name: label, exact: true }).click();
+  await followRailLink(nav, label);
   await expect(page).toHaveURL(expectedUrl);
 }
 

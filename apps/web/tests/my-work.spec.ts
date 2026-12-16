@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, followRailLink } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind, WorkScope } from "../src/my-work/transport";
 import { scanAccessibility } from "./support/accessibility";
@@ -236,7 +236,7 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await page.goto("/?view=my-work");
 
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-  const headings = page.getByRole("heading", { level: 2 });
+  const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   await expect(headings).toHaveText(["Overdue", "Due soon", "Upcoming", "No due date"]);
   await expect(page.getByRole("region", { name: "Due soon" }).getByText("Within 7 days", { exact: true })).toBeVisible();
   const overdueChip = page.getByRole("button", { name: "Overdue 2", exact: true });
@@ -307,7 +307,7 @@ test("lists decisions that wait on an approver by how long they have waited, nev
   await routeSession(page, operator, async () => ({ status: 200, json: approverQueue }));
   await page.goto("/?view=my-work");
 
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Waiting for you", "No due date"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Waiting for you", "No due date"]);
   const waiting = page.getByRole("region", { name: "Waiting for you" });
   const rows = waiting.getByRole("listitem");
   await expect(rows.nth(0)).toContainText("Signed releases exception");
@@ -472,7 +472,7 @@ test("omits Due soon when the deployment sets no window and shows how many items
   }, null);
   await routeSession(page, operator, async () => ({ status: 200, json: open }));
   await page.goto("/?view=my-work");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Upcoming"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Upcoming"]);
   await expect(page.getByText("Showing 1 of 41")).toBeVisible();
   await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Upcoming pages" }).getByRole("button", { name: "Next page" })).toBeVisible();
@@ -555,12 +555,12 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 
-  await (await openNavigation(page)).getByRole("link", { name: "Assigned policies", exact: true }).click();
+  await followRailLink(await openNavigation(page), "Assigned policies");
   await expect(page).toHaveURL("/assigned-policies");
   await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
   await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 
-  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await followRailLink(await openNavigation(page), "My work");
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByText("Acceptable use policy", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -1020,7 +1020,7 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
     note: "Approved in CHG-4201.",
   });
 
-  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await followRailLink(await openNavigation(page), "My work");
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   expect(myWorkReads).toBeGreaterThan(readsBeforeRespond);
@@ -1432,7 +1432,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   // Switch to Everyone: each row names its owner on its meta line by display name (never raw member IDs).
   await scopeGroup.getByRole("link", { name: "Everyone", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Due today", "Due soon", "Upcoming", "No due date"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Overdue", "Waiting", "Due today", "Due soon", "Upcoming", "No due date"]);
   const overdue = page.getByRole("region", { name: "Overdue" });
   await expect(page.getByRole("columnheader")).toHaveCount(0);
   const danaRow = overdue.getByRole("listitem").filter({ hasText: "Production change approval" });
@@ -1465,7 +1465,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.getByRole("option", { name: "Evidence request", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=everyone&kind=evidence_request");
-  const headings = page.getByRole("heading", { level: 2 });
+  const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   const filteredGroups = ["Overdue", "Due today", "Due soon", "Upcoming"];
   await expect(headings).toHaveText(filteredGroups);
 
@@ -1488,7 +1488,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.getByRole("combobox", { name: "Urgency" }).click();
   await page.getByRole("option", { name: "Overdue", exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
   await expect(overdue.getByRole("listitem")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Overdue 2", pressed: true })).toBeVisible();
 
@@ -1501,7 +1501,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner");
   await expect(page.getByRole("button", { name: "Overdue 3" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Later 1" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "No due date"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Overdue", "No due date"]);
   // Work whose owner the queue cannot set cannot be chosen for bulk assignment, and opens the
   // record where one is named: the exception's renewal on its live check, and the risk.
   const exceptionRow = overdue.getByRole("listitem").filter({ hasText: "Branch protection exception" });
@@ -2507,13 +2507,13 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
   };
 
   await expect.poll(urlParams).toEqual(expectedFiltered);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
 
   // Reloading restores exact scope, kind, and urgency from the URL.
   await page.reload();
   await expect.poll(urlParams).toEqual(expectedFiltered);
   await expect(scopeGroup.getByRole("link", { name: "Everyone", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
   const lastApi = new URL(apiQueries.at(-1) ?? "", "http://127.0.0.1");
   expect({
     pathname: lastApi.pathname,
@@ -2533,7 +2533,7 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
   await page.goBack();
   await expect.poll(urlParams).toEqual(expectedFiltered);
   await expect(scopeGroup.getByRole("link", { name: "Everyone", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   await overdue.getByRole("checkbox", { name: "Production change approval" }).check();

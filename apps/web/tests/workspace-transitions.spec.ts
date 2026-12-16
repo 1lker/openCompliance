@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { followRailLink, navigationToggle, railLink } from "./support/workspaceNavigation";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
@@ -203,7 +203,7 @@ test("retains the authenticated workspace shell across native navigation links",
   ] as const) {
     const navigation = await openNavigation();
     await expect(navigation.getByRole("link", { name: active, exact: true })).toHaveAttribute("aria-current", "page");
-    const link = navigation.getByRole("link", { name, exact: true });
+    const link = await railLink(navigation, name);
     await expect(link).toHaveAttribute("href", linkHref);
     await link.press("Enter");
     await expect(page).toHaveURL(expectedPath);
@@ -294,9 +294,9 @@ test("verifies session scope on protected links and history transitions without 
     if (compact) {
       await toggle.click();
       await expect(drawer).toBeVisible();
-      await drawer.getByRole("link", { name, exact: true }).click();
+      await followRailLink(drawer, name);
     } else {
-      await sidebar.getByRole("link", { name, exact: true }).click();
+      await followRailLink(sidebar, name);
     }
   };
 
@@ -475,7 +475,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   const originalSidebar = await sidebar.elementHandle();
   expect(originalSidebar).not.toBeNull();
 
-  await sidebar.getByRole("link", { name: "My work", exact: true }).click();
+  await followRailLink(sidebar, "My work");
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
 
@@ -643,9 +643,9 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     if (compact) {
       await toggle.click();
       await expect(drawer).toBeVisible();
-      await drawer.getByRole("link", { name: "Evidence", exact: true }).click();
+      await followRailLink(drawer, "Evidence");
     } else {
-      await sidebar.getByRole("link", { name: "Evidence", exact: true }).click();
+      await followRailLink(sidebar, "Evidence");
     }
     await newerChecksDone;
     expect(checksCallCount).toBeGreaterThanOrEqual(1);
@@ -1166,9 +1166,9 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
     if (compact) {
       await toggle.click();
       await expect(drawer).toBeVisible();
-      await drawer.getByRole("link", { name, exact: true }).click();
+      await followRailLink(drawer, name);
     } else {
-      await sidebar.getByRole("link", { name, exact: true }).click();
+      await followRailLink(sidebar, name);
     }
   };
 
@@ -1385,9 +1385,9 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     if (compact) {
       await toggle.click();
       await expect(drawer).toBeVisible();
-      await drawer.getByRole("link", { name, exact: true }).click();
+      await followRailLink(drawer, name);
     } else {
-      await sidebar.getByRole("link", { name, exact: true }).click();
+      await followRailLink(sidebar, name);
     }
   };
   const checkResults = () => page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");

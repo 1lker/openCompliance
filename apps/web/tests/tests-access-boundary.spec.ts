@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { showSection } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 
@@ -173,6 +174,7 @@ test("disabled test with runs links to connector setup only for members with con
     }
 
     if (expectsPackRead) {
+      await showSection(nav, "Program");
       await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
       await expect.poll(() => packReads).toBe(1);
     } else {
@@ -190,6 +192,7 @@ test("disabled test with runs links to connector setup only for members with con
     }
 
     if (expectsPackRead) {
+      await showSection(nav, "Program");
       await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
       await expect.poll(() => packReads).toBe(1);
     } else {
@@ -200,6 +203,7 @@ test("disabled test with runs links to connector setup only for members with con
     await page.goto("/tests?custom=backups.restore-tested");
     await expect(page.getByRole("heading", { name: "Backup restore test", level: 1 })).toBeVisible();
     if (expectsPackRead) {
+      await showSection(nav, "Program");
       await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
       await expect.poll(() => packReads).toBe(1);
     } else {

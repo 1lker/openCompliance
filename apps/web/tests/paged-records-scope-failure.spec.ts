@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Iso27001SoaHeader } from "../src/iso27001-isms/transport";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
@@ -554,9 +555,9 @@ test("remounting evidence candidates picker on the same session with a cached 40
 
   // Navigate away and back within the same SPA session so QueryCache still holds the 403 error.
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("link", { name: "Risks", exact: true }).click();
+  await followRailLink(nav, "Risks");
   await expect(page.getByRole("heading", { level: 1, name: "Risks", exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "Audits", exact: true }).click();
+  await followRailLink(nav, "Audits");
   await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "New engagement", exact: true }).click();

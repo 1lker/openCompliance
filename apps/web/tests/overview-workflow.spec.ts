@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, railSection } from "./support/workspaceNavigation";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import { resolveWorkflowNavGroups } from "../src/workspace-nav";
 import { routeChecks } from "./support/checkRoutes";
@@ -163,7 +163,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
     for (const groupTitle of ["Evidence", "Program", "Audits"]) {
-      await expect(drawer.locator('[id$="-title"]').filter({ hasText: new RegExp(`^${groupTitle}$`) })).toBeVisible();
+      await expect(railSection(drawer, groupTitle)).toBeVisible();
     }
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
@@ -172,7 +172,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
     for (const groupTitle of ["Evidence", "Program", "Audits"]) {
-      await expect(sidebar.locator('[id$="-title"]').filter({ hasText: new RegExp(`^${groupTitle}$`) })).toBeVisible();
+      await expect(railSection(sidebar, groupTitle)).toBeVisible();
     }
   }
 });

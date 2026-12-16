@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type {
@@ -710,7 +711,7 @@ test("an authoritative participant session retires a later in-flight legacy view
   try {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await probe;
-    await navigation.getByRole("link", { name: "Evidence", exact: true }).click();
+    await followRailLink(navigation, "Evidence");
     await checks;
     sessionGate.release();
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();

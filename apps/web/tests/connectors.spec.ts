@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { providerDisplay } from "../src/connectors/providerDisplay";
 import type { components } from "../src/generated/schema";
@@ -2033,7 +2033,7 @@ test("invalidates connector coverage after connector actions and framework chang
   });
 
   const rail = await openNavigation(page);
-  await rail.getByRole("link", { name: "Frameworks", exact: true }).click();
+  await followRailLink(rail, "Frameworks");
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
   await previewFramework(page, "Security", "ISO/IEC 27001");
   await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
@@ -2041,7 +2041,7 @@ test("invalidates connector coverage after connector actions and framework chang
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
   const readsBeforeReturn = coverageReads;
-  await rail.getByRole("link", { name: "Connectors", exact: true }).click();
+  await followRailLink(rail, "Connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   await expect.poll(() => coverageReads).toBeGreaterThan(readsBeforeReturn);
   await expect(connectorRow(page, "GitHub").getByRole("link", { name: /^View tests for GitHub: .*1 ISO 27001/ })).toBeVisible();

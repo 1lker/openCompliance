@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, railLink, readRailPages } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { sameSession } from "../src/auditor-review/selectors";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
@@ -496,16 +496,11 @@ test("a control owner changes only their own controls and sees no workspace admi
   await page.keyboard.press("Escape");
 
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
-  await expect(navigation.getByRole("link", { name: "Access reviews", exact: true })).toBeVisible();
+  const pages = await readRailPages(navigation);
   // Every member outside the demo workspace reaches Settings for their own AI assistants.
-  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
-  for (const hidden of ["Frameworks", "GitHub connection"]) {
-    await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
-  }
+  for (const visible of ["Home", "Controls", "Risks", "Access reviews", "Settings"]) expect(pages, visible).toContain(visible);
+  await expect(await railLink(navigation, "Connectors")).toHaveAttribute("href", "/connectors/prowler-scans");
+  for (const hidden of ["Frameworks", "GitHub connection"]) expect(pages, hidden).not.toContain(hidden);
 });
 
 test("a contributor who opens a view beyond their work is sent to their work list", async ({ page }) => {
@@ -515,9 +510,10 @@ test("a contributor who opens a view beyond their work is sent to their work lis
   await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
   const navigation = await workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
+  const pages = await readRailPages(navigation);
   // The checks their tasks name are theirs to open in full.
-  await expect(navigation.getByRole("link", { name: "Evidence", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
+  expect(pages).toContain("Evidence");
+  expect(pages).not.toContain("Controls");
 });
 
 test("every section a view shows hides by the capability its route requires in the contract", () => {
@@ -596,7 +592,8 @@ for (const access of [contributor, administrator, approverPreset]) {
       await expect(page, path).toHaveURL(/\/my-work$/);
       await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
       const navigation = await workspaceNavigation(page);
-      await expect(navigation.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
+      await expect(navigation.getByRole("link", { name: "My work", exact: true })).toBeVisible();
+      expect(await readRailPages(navigation)).not.toContain("Home");
       if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
     }
     expect(called).toEqual([]);
@@ -1029,7 +1026,7 @@ test("a control owner reads the test catalogue for their automated control", asy
   });
   await page.goto("/?view=controls");
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Tests", exact: true })).toBeVisible();
+  await expect(await railLink(navigation, "Tests")).toBeVisible();
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   await page.getByRole("link", { name: automated.title }).click();
   const peek = page.getByRole("dialog", { name: automated.title, exact: true });
@@ -1382,13 +1379,14 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
   const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "My work", exact: true })).toBeVisible();
+  const pages = await readRailPages(navigation);
   // Access reviews, which any internal member may be named to review.
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Access reviews"]) {
-    await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Access reviews", "Settings"]) {
+    expect(pages, visible).toContain(visible);
   }
-  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
   for (const hidden of ["Home", "Controls", "Connectors", "Frameworks"]) {
-    await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
+    expect(pages, hidden).not.toContain(hidden);
   }
 
   // 2. Policy approval from My work -> read-only Policy record -> approve revision.

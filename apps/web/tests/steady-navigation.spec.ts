@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { ChangeRecord, ChangeSettings } from "../src/change-records/types";
 import type { Control } from "../src/controls/transport";
@@ -416,7 +417,7 @@ test(
       const riskTable = page.getByRole("table", { name: "Recorded risks" });
       await expect(riskTable).toContainText(initialRisk.title);
 
-      await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+      await followRailLink(workspaceNav(page), "Policies");
       await expect(page).toHaveURL("/policies");
       await expect(page.getByRole("table", { name: "Policies" })).toContainText(samplePolicy.title);
 
@@ -425,7 +426,7 @@ test(
       sessionGate = gate;
       holdRisks = riskHold;
 
-      await workspaceNav(page).getByRole("link", { name: "Risks", exact: true }).click();
+      await followRailLink(workspaceNav(page), "Risks");
       await expect(page).toHaveURL("/risk-register");
       await gate.requested.promise;
       await expect(riskTable).toContainText(initialRisk.title);
@@ -482,7 +483,7 @@ test(
       // Navigating to Policies under beta must not reuse northwind's verified scope or cached policy row.
       const betaPolicyGate = { requested: deferred(), release: deferred() };
       sessionGate = betaPolicyGate;
-      await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+      await followRailLink(workspaceNav(page), "Policies");
       await betaPolicyGate.requested.promise;
       await expect(page.getByText(samplePolicy.title)).toHaveCount(0);
       sessionGate = null;
@@ -529,7 +530,7 @@ test(
       await page.goto("/changes");
       await expect(page.getByText(sampledChange.title)).toBeVisible();
 
-      await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
+      await followRailLink(workspaceNav(page), "My work");
       await expect(page).toHaveURL("/my-work");
       await expect(page.getByRole("heading", { name: "My work", level: 1 })).toBeVisible();
 
@@ -548,7 +549,7 @@ test(
 
       const reviewerGate = { requested: deferred(), release: deferred() };
       sessionGate = reviewerGate;
-      await workspaceNav(page).getByRole("link", { name: "Changes", exact: true }).click();
+      await followRailLink(workspaceNav(page), "Changes");
       await reviewerGate.requested.promise;
       expect(changesReads).toBe(0);
       await expect(page.getByText(sampledChange.title)).toHaveCount(0);
@@ -606,7 +607,7 @@ test(
       await expect(page).toHaveURL("/audits/internal?audit=11");
       await expect(page.getByText(sampleAuditDetail.scope)).toBeVisible();
 
-      await workspaceNav(page).getByRole("link", { name: "Policies", exact: true }).click();
+      await followRailLink(workspaceNav(page), "Policies");
       await expect(page).toHaveURL("/policies");
       await expect(page.getByRole("table", { name: "Policies" })).toContainText(samplePolicy.title);
 
@@ -1099,7 +1100,7 @@ test(
     await expect(registerTable.getByText("Never provided")).toHaveCount(0);
 
     // 2. Bulk owner assign and bulk due-date move in My work invalidate cached Controls (486-10).
-    await workspaceNav(page).getByRole("link", { name: "My work", exact: true }).click();
+    await followRailLink(workspaceNav(page), "My work");
     await expect(page).toHaveURL(/\/my-work(?:\?|$)/);
     await page.getByRole("navigation", { name: "Queue scope" }).getByRole("link", { name: "Everyone", exact: true }).click();
     await expect(page).toHaveURL(/scope=everyone/);
@@ -1125,7 +1126,7 @@ test(
 
     const myWorkReturnGate = { requested: deferred(), release: deferred() };
     controlsGate = myWorkReturnGate;
-    await workspaceNav(page).getByRole("link", { name: "Controls", exact: true }).click();
+    await followRailLink(workspaceNav(page), "Controls");
     await expect(page).toHaveURL("/controls");
     await myWorkReturnGate.requested.promise;
     await expect(registerTable.getByText("Priya Shah")).toHaveCount(0);
