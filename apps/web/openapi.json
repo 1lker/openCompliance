@@ -49449,6 +49449,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -49766,6 +49775,15 @@
             "name": "kind",
             "in": "query",
             "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the work title",
             "required": false,
             "schema": {
               "type": "string"
@@ -176251,6 +176269,8 @@
           "publicUrl",
           "title",
           "summary",
+          "publicVisible",
+          "indexingEnabled",
           "subprocessorsEnabled",
           "frameworksEnabled",
           "ndaText",
@@ -176328,6 +176348,9 @@
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
           },
+          "indexingEnabled": {
+            "type": "boolean"
+          },
           "links": {
             "type": "array",
             "items": {
@@ -176367,6 +176390,9 @@
           "publicUrl": {
             "type": "string",
             "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
+          },
+          "publicVisible": {
+            "type": "boolean"
           },
           "slug": {
             "type": "string"
@@ -177868,6 +177894,12 @@
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
           },
+          "indexingEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "links": {
             "type": [
               "array",
@@ -177904,6 +177936,12 @@
               "null"
             ],
             "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
+          },
+          "publicVisible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "subprocessorsEnabled": {
             "type": "boolean"

@@ -9,7 +9,7 @@ export type ReadyStep = "summary" | "document" | "contact" | "privacy";
 
 const steps: { key: ReadyStep; title: string; action?: string }[] = [
   { key: "summary", title: "A summary under the heading", action: "Add summary" },
-  { key: "document", title: "A published document" },
+  { key: "document", title: "A published document", action: "View documents" },
   { key: "contact", title: "A contact email", action: "Add contact email" },
   { key: "privacy", title: "A link to the privacy notice", action: "Add privacy notice" },
 ];
@@ -26,7 +26,7 @@ export function readySteps(overview: TrustCenterOverview): Record<ReadyStep, boo
 
 /**
  * DESIGN.md pattern 18 (Region with rows), in the shape of Home's setup checklist: what the public
- * page still needs before it is worth sharing. It shows only while something is missing.
+ * page still needs before it is worth sharing.
  */
 export default function ReadyToPublishSection({
   overview,
@@ -39,7 +39,6 @@ export default function ReadyToPublishSection({
 }) {
   const done = readySteps(overview);
   const remaining = steps.filter((step) => !done[step.key]).length;
-  if (remaining === 0) return null;
   return (
     <Region title="Ready to share" meta={`${steps.length - remaining} of ${steps.length} done`}>
       <DividerRows as="ul" aria-label="Ready to share">

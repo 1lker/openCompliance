@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,31 +33,31 @@ import {
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 
 const FAILURES: Record<string, string> = {
-  revision_changed: "The control changed since you opened it. Reload it and review the current revision.",
-  control_excluded: "The control is already excluded.",
-  invalid_remediation_owner: "Choose an operator of this workspace to own the fix.",
-  request_id_reused: "This review was already sent with other details. Close the panel and record it again.",
-  remediation_conflict: "The remediation item changed since you opened the panel. Close it and try again.",
-  review_interval_too_long: "The review interval would put the next review after 31 Dec 9999. Shorten the interval first.",
-  review_interval_set: "The control has a review interval now, which sets its next review. Close the panel and record the review again.",
+  get revision_changed() { return translate("theControlChangedSinceYouOpenedItReload"); },
+  get control_excluded() { return translate("theControlIsAlreadyExcluded"); },
+  get invalid_remediation_owner() { return translate("chooseAnOperatorOfThisWorkspaceToOwn"); },
+  get request_id_reused() { return translate("thisReviewWasAlreadySentWithOtherDetails"); },
+  get remediation_conflict() { return translate("theRemediationItemChangedSinceYouOpenedThe"); },
+  get review_interval_too_long() { return translate("theReviewIntervalWouldPutTheNextReview"); },
+  get review_interval_set() { return translate("theControlHasAReviewIntervalNowWhich"); },
 };
 
 /** What the interval dialog says, where the interval is the thing to change. */
 const INTERVAL_FAILURES: Record<string, string> = {
-  review_interval_too_long: "That interval would put the next review after 31 Dec 9999. Enter a shorter one.",
+  get review_interval_too_long() { return translate("thatIntervalWouldPutTheNextReviewAfter"); },
 };
 
 const REMEDIATION_COPY: DecisionCopy = {
-  openTitle: "Open item",
-  subtitle: "The owner makes the control meet what it describes by the due date.",
-  severityDescription: "Sets the default due date, counted from the review date.",
-  closeSubtitle: "No check run can close an item a review opened. Record why it can close.",
+  get openTitle() { return translate("openItem"); },
+  get subtitle() { return translate("theOwnerMakesTheControlMeetWhatIt"); },
+  get severityDescription() { return translate("setsTheDefaultDueDateCountedFromThe"); },
+  get closeSubtitle() { return translate("noCheckRunCanCloseAnItemA"); },
 };
 
 function failureMessage(failure: unknown, messages: Record<string, string> = FAILURES) {
   return failure instanceof ApiError && failure.code && messages[failure.code]
     ? messages[failure.code]!
-    : "Could not save. Try again.";
+    : translate("couldNotSaveTryAgain");
 }
 
 /** A failure that ends the session or the operator's access: the page handles it, not the drawer. */
@@ -71,6 +73,7 @@ function ReviewRemediation({ access, control, review, onAccessError, onChanged }
   onAccessError: (failure: unknown) => boolean;
   onChanged?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = [...controlReviewKeys.control(access, control.id), "remediation", review.id] as const;
@@ -88,16 +91,16 @@ function ReviewRemediation({ access, control, review, onAccessError, onChanged }
     <PageFailure
       kind={item ? "refresh" : "load"}
       announcement="alert"
-      title={item ? "Could not refresh the remediation item." : "Could not load the remediation item."}
+      title={item ? t("couldNotRefreshTheRemediationItem") : t("couldNotLoadTheRemediationItem")}
       onRetry={() => void tasks.refetch()}
     />
   );
-  if (tasks.isPending && !tasks.isError) return <InlineRowSkeleton label="Loading remediation item" />;
+  if (tasks.isPending && !tasks.isError) return <InlineRowSkeleton label={t("loadingRemediationItem")} />;
   if (!item) return failed || null;
   return (
     <TightStack>
       {failed}
-      <DecisionRemediation label="Remediation item" sourceKind="control_review" sourceId={review.id} item={item}
+      <DecisionRemediation label={t("remediationItem")} sourceKind="control_review" sourceId={review.id} item={item}
         copy={REMEDIATION_COPY} access={access} linked={null}
         onSaved={(message) => {
           void queryClient.invalidateQueries({ queryKey: key, exact: true });
@@ -111,7 +114,8 @@ function ReviewRemediation({ access, control, review, onAccessError, onChanged }
 
 /** The Reviews section while it loads: its facts strip and two history entries, in the same places. */
 function ReviewsPending() {
-  return <RegionSkeleton label="Loading reviews" rows={3} />;
+  const { t } = useTranslation("controls-frameworks");
+  return <RegionSkeleton label={t("loadingReviews")} rows={3} />;
 }
 
 /** The review fields of a control that a review or an interval change moves. */
@@ -156,6 +160,7 @@ export default function ControlReviews({
   /** Quietly reloads derived control health after a review or remediation update. */
   onRefreshEvidence?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
@@ -306,7 +311,7 @@ export default function ControlReviews({
       ...(next.remediation ? { remediation: next.remediation } : {}),
       ...(next.nextReviewOn !== undefined ? { nextReviewOn: next.nextReviewOn } : {}),
     },
-      next.outcome === "needs_work" ? "Review recorded. Remediation item opened." : "Review recorded.");
+      next.outcome === "needs_work" ? t("reviewRecordedRemediationItemOpened") : t("reviewRecorded"));
   }
 
   async function saveChanged(definition: ControlDefinition, id: string, signal: AbortSignal) {
@@ -323,7 +328,7 @@ export default function ControlReviews({
       reloading = true;
       const { revisions } = await listControlRevisions(access, control.id, null, withRequestTimeout(signal));
       const latest = revisions[0];
-      if (!latest || latest.revision < control.revision + 1) throw new Error("Latest revision unavailable");
+      if (!latest || latest.revision < control.revision + 1) throw new Error(t("latestRevisionUnavailable"));
       return { status: saved.status === 200 ? 200 as const : 201 as const, control: latest };
     } catch (failure) {
       if (!isAccessFailure(failure)) throw failure;
@@ -346,7 +351,7 @@ export default function ControlReviews({
         scheduleChanged(next);
       }
       close();
-      toast.done("Review interval saved.");
+      toast.done(t("reviewIntervalSaved"));
     } catch (failure) {
       if (isAccessFailure(failure)) {
         if (reloading || !isAuthError(failure)) onAccessError(failure);
@@ -355,17 +360,17 @@ export default function ControlReviews({
   }
 
   const actions = schedule && effectiveCanChange && !reviewInHeader ? (
-    <Button ref={recordButton} label="Record review" variant="secondary" isDisabled={busy}
+    <Button ref={recordButton} label={t("recordReview")} variant="secondary" isDisabled={busy}
       onClick={() => open("review")} />
   ) : undefined;
 
   return (
-    <Region title="Reviews" level={sectionLevel} headingId="control-reviews-heading" isFocusTarget actions={actions}>
+    <Region title={t("reviews")} level={sectionLevel} headingId="control-reviews-heading" isFocusTarget actions={actions}>
       {reviews.isPending && !reviews.isError && <ReviewsPending />}
       {reviews.isError && !reviews.data && !isScopeFailure(reviews.error) && (
         <PageFailure
           kind="load"
-          title="Could not load reviews."
+          title={t("couldNotLoadReviews")}
           onRetry={() => void reviews.refetch()}
         />
       )}
@@ -375,7 +380,7 @@ export default function ControlReviews({
             <PageFailure
               kind="refresh"
               announcement="alert"
-              title={reviews.isFetchNextPageError ? "Could not load older reviews." : "Could not refresh reviews."}
+              title={reviews.isFetchNextPageError ? t("couldNotLoadOlderReviews") : t("couldNotRefreshReviews")}
               onRetry={() => void (reviews.isFetchNextPageError ? reviews.fetchNextPage() : reviews.refetch())}
             />
           )}
@@ -384,12 +389,12 @@ export default function ControlReviews({
               headingLevel={subsectionLevel}
               variant="first-use"
               placement="region"
-              hint="Record one when the owner has checked the control."
+              hint={t("recordOneWhenTheOwnerHasCheckedThe")}
             >
-              No reviews recorded yet
+              {t("noReviewsRecordedYet")}
             </EmptyState>
           ) : (
-            <Rows aria-label="Recorded reviews">
+            <Rows aria-label={t("recordedReviews")}>
               {recorded.map((review) => (
                 <ListItem key={review.id} label={<LifecycleText kind="control_review" state={review.outcome} />}
                   description={(
@@ -398,7 +403,7 @@ export default function ControlReviews({
                         items={[
                           <bdi key="by">{personInSentence(review.reviewedBy)}</bdi>,
                           <DateText key="at" value={review.reviewedAt} withTime />,
-                          `Revision ${review.revision}${review.resultRevision ? ` → ${review.resultRevision}` : ""}`,
+                          t("revision12", { value: review.revision, second: review.resultRevision ? ` → ${review.resultRevision}` : "" }),
                         ]}
                       />
                       <WrittenText as="p">{review.note}</WrittenText>
@@ -418,7 +423,7 @@ export default function ControlReviews({
           )}
           {reviews.hasNextPage && (
             <Actions>
-              <Button label="Load older reviews" variant="secondary" isLoading={reviews.isFetchingNextPage}
+              <Button label={t("loadOlderReviews")} variant="secondary" isLoading={reviews.isFetchingNextPage}
                 onClick={() => void reviews.fetchNextPage()} />
             </Actions>
           )}
@@ -446,7 +451,7 @@ export default function ControlReviews({
           onSaved={({ control: latest }) => {
             onControlChange(latest);
             close();
-            toast.done("Review recorded with the changed control.");
+            toast.done(t("reviewRecordedWithTheChangedControl"));
           }} />
       </OverlayPresence>
       <OverlayPresence value={task === "interval" && schedule ? schedule : null}>
