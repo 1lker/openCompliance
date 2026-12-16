@@ -4844,3 +4844,221 @@ async fn isms_register_suggestions_come_from_the_profile_and_vendors_once() {
         ]
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_register_approvals_track_changes_and_export_documents() {
+    const REGISTERS: &str = "/api/iso-27001/registers";
+    const APPROVALS: &str = "/api/iso-27001/registers/approvals";
+    const EXPORTS: &str = "/api/iso-27001/registers/exports";
+    const STATE: &str = "/api/iso-27001/registers/approvals?kind=context";
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let presets = &[Preset::ComplianceManager];
+    let cookie = sign_in_presets(&pool, &app, &workspace, "cm", Role::Operator, presets).await;
+    let foreign = sign_in_presets(&pool, &app, &other, "cm", Role::Operator, presets).await;
+    let read = || req_json(&app, Method::GET, STATE, &cookie, None);
+    let approve = |request: &str, digest: &Value| {
+        req_json(
+            &app,
+            Method::POST,
+            APPROVALS,
+            &cookie,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "cm", "requestId": request,
+                "kind": "context", "expectedDigest": digest, "note": "Signed off at the review"
+            })),
+        )
+    };
+    let record = |request: &str, title: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "cm", "requestId": request,
+            "kind": "context", "title": title, "details": "New region",
+            "response": "Plan capacity", "ownerMemberId": "cm", "reviewOn": "2027-03-20",
+            "status": "active", "linkedControlIds": []
+        })
+    };
+
+    let (status, empty) = read().await;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(empty["state"], "not_approved");
+    assert_eq!(empty["approval"], Value::Null);
+    assert_eq!(empty["recordCount"], 0);
+    let (status, error) = approve("empty", &empty["currentDigest"]).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"], "isms_register_empty");
+
+    let mut ids = Vec::new();
+    for (request, title) in [("first", "Expansion"), ("second", "Supplier change")] {
+        let (status, receipt) = req_json(
+            &app,
+            Method::POST,
+            REGISTERS,
+            &cookie,
+            Some(record(request, title)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{receipt}");
+        ids.push(receipt["id"].as_str().unwrap().to_owned());
+    }
+    let (_, before) = read().await;
+    assert_eq!(before["state"], "not_approved");
+    assert_eq!(before["recordCount"], 2);
+    let (status, error) = approve("stale", &empty["currentDigest"]).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"], "revision_changed");
+
+    let (status, first) = approve("approve-1", &before["currentDigest"]).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let approval = &first["approval"];
+    assert_eq!(approval["sequence"], 1);
+    assert_eq!(approval["recordCount"], 2);
+    assert_eq!(approval["contentDigest"], before["currentDigest"]);
+    assert_eq!(approval["approvedBy"]["id"], "cm");
+    assert_eq!(approval["note"], "Signed off at the review");
+    assert_eq!(
+        approve("approve-1", &before["currentDigest"]).await,
+        (StatusCode::OK, first.clone())
+    );
+    let (status, error) = approve("approve-1", &empty["currentDigest"]).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"], "request_id_reused");
+
+    let (_, unchanged) = read().await;
+    assert_eq!(unchanged["state"], "unchanged", "{unchanged}");
+    assert_eq!(unchanged["approval"], first["approval"]);
+    assert_eq!(unchanged["changes"], json!([]));
+
+    let mut edit = record("edit", "Growth");
+    edit["expectedRevision"] = json!(1);
+    edit["reviewOn"] = json!("2027-09-01");
+    let path = format!("{REGISTERS}/{}", ids[0]);
+    let (status, edited) = req_json(&app, Method::PUT, &path, &cookie, Some(edit)).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    let (_, changed) = read().await;
+    assert_eq!(changed["state"], "changed_since_approval");
+    assert_eq!(
+        changed["changes"],
+        json!([{ "recordId": ids[0], "title": "Growth", "change": "edited", "fields": ["title", "review_on"] }])
+    );
+    let (status, added) = req_json(
+        &app,
+        Method::POST,
+        REGISTERS,
+        &cookie,
+        Some(record("third", "Remote work")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let (_, changed) = read().await;
+    assert_eq!(changed["changes"][1]["change"], "added");
+    assert_eq!(changed["changes"][1]["recordId"], added["id"]);
+    assert_eq!(changed["recordCount"], 3);
+
+    let (status, second) = approve("approve-2", &changed["currentDigest"]).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["approval"]["sequence"], 2);
+    let (_, again) = read().await;
+    assert_eq!(again["state"], "unchanged");
+    assert_eq!(again["approval"]["id"], second["approval"]["id"]);
+
+    let mut retire = record("retire", "Supplier change");
+    retire["expectedRevision"] = json!(1);
+    retire["status"] = json!("retired");
+    let path = format!("{REGISTERS}/{}", ids[1]);
+    let (status, retired) = req_json(&app, Method::PUT, &path, &cookie, Some(retire)).await;
+    assert_eq!(status, StatusCode::OK, "{retired}");
+    let (_, changed) = read().await;
+    assert_eq!(changed["changes"][0]["change"], "retired");
+    assert_eq!(changed["recordCount"], 2);
+
+    let export = |cookie: &str, workspace: &str, kind: &str, format: &str, approval: Value| {
+        request_raw(
+            &app,
+            Method::POST,
+            EXPORTS,
+            Some(cookie),
+            Some(json!({
+                "workspaceId": workspace, "memberId": "cm", "kind": kind, "format": format,
+                "approvalId": approval
+            })),
+        )
+    };
+    let first_id = first["approval"]["id"].clone();
+    let (status, headers, pdf) =
+        export(&cookie, &workspace, "context", "pdf", first_id.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert!(
+        headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains("isms-register-context-approval-1.pdf")
+    );
+    assert_eq!(
+        headers["x-content-digest"].to_str().unwrap(),
+        first["approval"]["contentDigest"].as_str().unwrap()
+    );
+    let (status, headers, docx) = export(&cookie, &workspace, "context", "docx", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .contains("wordprocessingml")
+    );
+    assert!(headers.get("x-content-digest").is_none());
+    assert!(docx.starts_with(b"PK\x03\x04"));
+    assert!(docx.windows(17).any(|name| name == b"word/document.xml"));
+
+    // Another workspace's approval, and this workspace's approval of another register, read
+    // exactly like an approval that does not exist.
+    let (status, _, missing) = export(
+        &foreign,
+        &other,
+        "context",
+        "pdf",
+        json!("9223372036854775807"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, foreign_body) =
+        export(&foreign, &other, "context", "pdf", first_id.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_body, missing);
+    let (status, _, other_kind) = export(&cookie, &workspace, "parties", "pdf", first_id).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(other_kind, missing);
+    let (status, _, foreign_workspace) =
+        export(&foreign, &workspace, "context", "pdf", Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_workspace, missing);
+    let (_, theirs) = req_json(&app, Method::GET, STATE, &foreign, None).await;
+    assert_eq!(theirs["state"], "not_approved");
+    assert_eq!(theirs["recordCount"], 0);
+
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, audit_item_id FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('isms_register_approved', 'isms_register_exported')
+         ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let first_id = first["approval"]["id"].as_str().unwrap();
+    let second_id = second["approval"]["id"].as_str().unwrap();
+    assert_eq!(
+        events,
+        [
+            ("isms_register_approved", first_id.to_owned()),
+            ("isms_register_approved", second_id.to_owned()),
+            ("isms_register_exported", format!("context:{first_id}")),
+            ("isms_register_exported", "context:current".to_owned()),
+        ]
+        .map(|(kind, item)| (kind.to_owned(), item))
+    );
+}

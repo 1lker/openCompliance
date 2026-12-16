@@ -122,6 +122,8 @@ const labels = new Map<string, string>([
   ["isms_register_recorded", "ISMS register recorded"],
   ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
   ["isms_register_suggestion_restored", "ISMS register suggestion restored"],
+  ["isms_register_approved", "ISMS register approved"],
+  ["isms_register_exported", "ISMS register exported"],
   ["audit_iso27001_soa_selected", "ISO 27001 Statement of Applicability selected for audit"],
   ["audit_iso27001_soa_removed", "ISO 27001 Statement of Applicability removed from audit"],
   ["audit_iso27001_soa_read", "Selected ISO 27001 Statement of Applicability viewed"],

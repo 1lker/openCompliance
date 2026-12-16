@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 193] {
+fn writers() -> [Writer; 195] {
     [
         Writer {
             name: "save a custom framework draft",
@@ -1662,6 +1662,31 @@ fn writers() -> [Writer; 193] {
                 })
             },
             event: Some("isms_register_suggestion_dismissed"),
+        },
+        Writer {
+            name: "approve an ISMS register",
+            method: Method::POST,
+            path: "/api/iso-27001/registers/approvals",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": "isms-register-approve-lock-1", "kind": "context",
+                    "expectedDigest": "0".repeat(64)
+                })
+            },
+            event: Some("isms_register_approved"),
+        },
+        Writer {
+            name: "export an ISMS register",
+            method: Method::POST,
+            path: "/api/iso-27001/registers/exports",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "kind": "context",
+                    "format": "pdf"
+                })
+            },
+            event: Some("isms_register_exported"),
         },
         Writer {
             name: "create an ISMS objective",
