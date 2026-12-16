@@ -32,6 +32,7 @@ export {
   RowGroup,
   RowGroups,
   RowHoverActions,
+  RowSection,
   RowSummary,
   Rows,
   type ListRowProps,

@@ -2004,6 +2004,33 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+/*
+ * RegisterTable with gutter selection (wide screen, fine pointer): the selection column is only as wide as the row's
+ * start padding plus the checkbox, the title cell after it drops its own start padding, and the register moves out by
+ * the checkbox's width, so the titles line up with the page title and the checkbox sits in the gutter. A row's checkbox
+ * shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always shows.
+ */
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) {
+  margin-inline-start: calc(-1 * var(--spacing-6));
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell {
+  padding-inline-end: 0;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
+  padding-inline-start: 0;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
+  opacity: 1;
+}
+
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
 .oc-segment-key {
   display: inline-block;
