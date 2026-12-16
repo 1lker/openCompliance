@@ -835,6 +835,7 @@ export default function PolicyLibrary({
           </OverlayPresence>
           <OverlayPresence value={canManagePolicies && vm.creating}>
             <PolicyDraftForm
+              access={access}
               busy={vm.writing}
               error={vm.error}
               onCancel={vm.cancel}
