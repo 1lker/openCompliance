@@ -652,17 +652,22 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
- * Register row fill (list-row spec, R5). Hover and keyboard focus inside the row take
+ * Register rows (tables spec, DESIGN.md 4.3). Hover and keyboard focus inside the row take
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
  * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
- * Log rows keep their dividers and fill the whole row. Records rows have no dividers (the header row
- * keeps its rule) and paint the fill on their cells, so it has rounded ends and reaches `--spacing-3`
- * past the first and last cell's content; every cell keeps its width, so text stays on the content
- * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
- * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
- * (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
+ * Log rows keep Astryx's dividers and fill the whole row. Records rows are separated by one hairline
+ * (`--oc-row-divider`) between rows, none above the first or below the last, as shadcn's, Stripe's and
+ * Vercel's lists are; the fill is square and sits between the hairlines. Both are painted on the cells,
+ * so they reach `--spacing-3` past the first and last cell's content and every cell keeps its width, so
+ * text stays on the content line. The edge cell turns the part of Astryx's container edge padding beyond
+ * `--spacing-3` into a transparent border neither paints. As with Astryx's own row hover, the empty-state
+ * row (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
  */
+.oc-register-table {
+  --oc-row-divider: var(--color-border);
+}
+
 @media (hover: hover) {
   .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]))):hover {
     --oc-row-fill: var(--color-overlay-hover);
@@ -692,27 +697,62 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   background-color: transparent;
 }
 
+/* Two lines of a records row (title over its meta line) get --spacing-3 above and below, as a `ListRow` does. */
 .oc-register-table[data-oc-kind="records"] tbody tr > td {
   border-block-end-width: 0;
+  padding-block: var(--spacing-3);
   background-color: var(--oc-row-fill, transparent);
   background-clip: padding-box;
   transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr + tr > td {
+  background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
+  background-size: 100% 1px;
+  background-position: top;
+  background-repeat: no-repeat;
 }
 
 .oc-register-table[data-oc-kind="records"] tbody tr > td:first-child {
   --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
   border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
   padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
-  border-start-start-radius: var(--radius-container);
-  border-end-start-radius: var(--radius-container);
 }
 
 .oc-register-table[data-oc-kind="records"] tbody tr > td:last-child {
   --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
   border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
   padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
-  border-start-end-radius: var(--radius-container);
-  border-end-end-radius: var(--radius-container);
+}
+
+/*
+ * Column headers (tables spec): the meta step (13 px), medium weight, secondary ink, one line, over the header's one
+ * rule; the header row is a label for the columns, never louder than a row's title.
+ */
+.oc-register-table thead th {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/*
+ * A row's title (the primary link or trigger in its first column) is medium weight in primary ink, so it reads apart
+ * from the meta line under it and from the other columns at one glance.
+ */
+.oc-register-table tbody tr > td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger):not([data-variant]):not(.oc-facts-line *),
+.oc-register-table tbody tr > td.oc-selection-cell + td :is(a[href], .oc-row-trigger):not([data-variant]):not(.oc-facts-line *) {
+  font-weight: var(--font-weight-medium);
+}
+
+/*
+ * Pager steps (tables spec): outlined icon buttons, shadcn's `outline` pager. A hairline edge on the ghost button gives
+ * the pair a shape at rest; hover keeps the ghost button's own fill. A disabled step keeps its edge, at Astryx's
+ * disabled opacity.
+ */
+.oc-pager-steps [data-variant="ghost"] {
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 /* An empty register shows its one empty line where the first row would be, with no column names above it. */
@@ -749,8 +789,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   outline: none;
 }
 
+/* A nested item hangs off a guide line one step in (tables spec), as a sub-issue or a thread reply does. */
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
+  border-inline-start: 1px solid var(--color-border);
 }
 
 /* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */

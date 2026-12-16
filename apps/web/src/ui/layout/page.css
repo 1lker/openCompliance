@@ -91,7 +91,7 @@
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 
-  .oc-filter-bar-controls > .oc-filter-bar-item:first-child:not([data-oc-leading-ghost="true"]) .oc-filter-ghost-control {
+  .oc-filter-bar-controls > .oc-filter-bar-item:first-child:not([data-oc-leading-ghost="true"]) .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 }
@@ -101,13 +101,13 @@
     inline-size: 100%;
   }
 
-  .oc-filter-bar .oc-filter-bar-controls .oc-filter-ghost-control {
+  .oc-filter-bar .oc-filter-bar-controls .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
     width: calc(100% + var(--spacing-3));
     inline-size: calc(100% + var(--spacing-3));
   }
 
-  .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
+  .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 
@@ -121,6 +121,61 @@
     text-overflow: clip;
     text-align: start;
   }
+}
+
+/*
+ * Facet filter chips (tables spec; shadcn's faceted filter, Stripe's filter chip, Linear's filter pills). `FilterBar`
+ * draws every hidden-label ghost `Selector` / `MultiSelector` as a pill on the control line: with nothing chosen, a
+ * dashed hairline, a leading plus and the facet name in secondary ink; once it narrows the list, a solid hairline, the
+ * muted fill and primary ink, the facet name before its value. Hover takes the overlay fill. The pill keeps the
+ * control's height, so it lines up with the search and the sort.
+ */
+.oc-filter-bar .oc-filter-chip {
+  border: 1px dashed var(--color-border-emphasized);
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  padding-inline: var(--spacing-3) var(--spacing-2);
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-filter-bar .oc-filter-chip:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-filter-bar .oc-filter-chip button[role="combobox"] {
+  color: inherit;
+}
+
+/* A chip that always holds a value (a resting default, a scope) has a solid edge and primary ink, and keeps its chevron. */
+.oc-filter-bar .oc-filter-chip-valued,
+.oc-filter-bar .oc-filter-chip-active,
+.oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"]) {
+  border-style: solid;
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+.oc-filter-bar .oc-filter-chip-active {
+  background-color: var(--color-background-muted);
+}
+
+.oc-filter-bar .oc-filter-chip-clearable > span[aria-hidden="true"][data-state] {
+  display: none;
+}
+
+/* "Owner  Priya Shah": the facet in secondary ink, a hairline, then the value. Drawn, not text, so the value stays the control's text. */
+.oc-filter-chip-value::before {
+  content: attr(data-oc-facet);
+  content: attr(data-oc-facet) / "";
+  color: var(--color-text-secondary);
+  padding-inline-end: var(--spacing-2);
+  margin-inline-end: var(--spacing-2);
+  border-inline-end: 1px solid var(--color-border-emphasized);
+}
+
+.oc-filter-chip-value {
+  font-weight: var(--font-weight-medium);
 }
 
 /*
@@ -266,8 +321,9 @@
  * dead padding around the click target, a title that wraps rather than being cut, the end slot (status
  * on the title line, date on the metadata line), the "⋯" menu last on the title line, a single-line
  * truncating metadata line preserving "·" separators, and ink-coloured non-underlined row links.
- * Two-line rows have no dividers. Hover and the selected row fill the row with rounded ends; the fill
- * reaches `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
+ * Rows are separated by one hairline between rows (none above the first or below the last), as a records
+ * `RegisterTable` is. Hover and the selected row fill the row square between the hairlines; the fill and the
+ * hairline reach `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
  * keep their dividers and no fill reach.
  */
 /* The list lets the row fill reach past its edges. */
@@ -281,15 +337,21 @@ ol.oc-rows:has(> .oc-list-row-item) {
   padding-block: var(--spacing-3);
   padding-inline: var(--spacing-3);
   margin-inline: calc(var(--spacing-3) * -1);
-  border-radius: var(--radius-container);
+}
+
+.oc-list-row-item + .oc-list-row-item {
+  border-block-start: 1px solid var(--color-border);
 }
 
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
   padding-inline: 0;
   margin-inline: 0;
-  border-radius: 0;
   border-block-end: 1px solid var(--color-border);
+}
+
+.oc-list-row-item[data-rows-kind="log"] + .oc-list-row-item {
+  border-block-start: 0;
 }
 
 .oc-list-row-item[data-rows-kind="log"]:last-child {
@@ -298,6 +360,15 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
 .oc-list-row-item[data-rows-kind="settings"] {
   padding-block: var(--spacing-4);
+}
+
+/* Rows that only go somewhere read as navigation, not records: no hairline, and a rounded fill like a menu item's. */
+.oc-list-row-item[data-rows-kind="links"] {
+  border-radius: var(--radius-element);
+}
+
+.oc-list-row-item[data-rows-kind="links"] + .oc-list-row-item {
+  border-block-start: 0;
 }
 
 /* Rows that only go somewhere sit as close as claude.ai's sidebar rows; below 40rem they keep the touch height. */
@@ -469,10 +540,12 @@ ol.oc-rows:has(> .oc-list-row-item) {
   --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
+/* The row's title: body size, medium weight, primary ink (tables spec), so it reads apart from the meta line under it. */
 .oc-list-row-title {
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow-wrap: break-word;
+  font-weight: var(--font-weight-medium);
 }
 
 /*
@@ -735,6 +808,32 @@ button.oc-list-row-trigger {
  */
 .oc-status-text[data-status-form="plain"] > .oc-status-mark {
   display: none;
+}
+
+/*
+ * RowSection (tables spec; Linear's group headers): the trigger is a band the width of the rows' fill, tinted with the
+ * muted surface, `--radius-element` corners, the chevron then the group's label (medium) and its count (secondary,
+ * tabular). The band's text starts on the content line; the band reaches `--spacing-3` past it on both sides, as a
+ * row's hover fill does. Hover takes the pressed overlay.
+ */
+.oc-row-section > button[aria-expanded] {
+  box-sizing: border-box;
+  inline-size: calc(100% + 2 * var(--spacing-3));
+  margin-inline: calc(-1 * var(--spacing-3));
+  padding-block: var(--spacing-1-5);
+  padding-inline: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-muted);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-row-section > button[aria-expanded]:hover {
+  background-color: var(--color-overlay-pressed);
+}
+
+/* The open group's first row sits a step under its band. */
+.oc-row-section > button[aria-expanded="true"] + * {
+  padding-block-start: var(--spacing-1);
 }
 
 /* The counts above a list (`CountLinks`): a plain list, its items on the line the stack lays out. */

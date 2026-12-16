@@ -109,8 +109,8 @@ test("activity pages forward and back with Pagination and keeps inline Person se
   expect(await selfActor.ariaSnapshot()).not.toContain("·");
 
   const pager = activityPagination(page);
-  const previous = pager.getByRole("button", { name: "Go to previous page" });
-  const next = pager.getByRole("button", { name: "Go to next page" });
+  const previous = pager.getByRole("button", { name: "Previous page" });
+  const next = pager.getByRole("button", { name: "Next page" });
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
 
@@ -161,7 +161,7 @@ test("a failed page load shows a heading-titled error Banner with Retry, keeps t
   await expect(table).toContainText("Production change approval, revision 3");
 
   const pager = activityPagination(page);
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
 
   const alert = page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
   await expect(alert).toBeVisible();
@@ -170,7 +170,7 @@ test("a failed page load shows a heading-titled error Banner with Retry, keeps t
   // Rows already shown remain visible under the failure banner, and Previous stays reachable.
   await expect(rows).toHaveCount(2);
   await expect(table).toContainText("Production change approval, revision 3");
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
 
   failPageTwo = false;
   await retry.click();
@@ -179,7 +179,7 @@ test("a failed page load shows a heading-titled error Banner with Retry, keeps t
   await expect(rows).toHaveCount(2);
   await expect(table).toContainText("Access control policy, revision 2");
   await expect(table).not.toContainText("Production change approval");
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
 });
 
 test("an empty later page keeps Pagination so the previous page stays reachable, and a single-page log hides Pagination", async ({ page }) => {
@@ -196,15 +196,15 @@ test("an empty later page keeps Pagination so the previous page stays reachable,
   await page.goto("/activity");
   await expect(activityRows(page)).toHaveCount(2);
   const pager = activityPagination(page);
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
 
   await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 2 })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   singlePage = true;
-  await pager.getByRole("button", { name: "Go to previous page" }).click();
+  await pager.getByRole("button", { name: "Previous page" }).click();
   await expect(activityRows(page)).toHaveCount(2);
   await expect(activityPagination(page)).toHaveCount(0);
 });

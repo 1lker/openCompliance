@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -11,13 +12,13 @@ import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
-import { FilterBar } from "../layout/FilterBar";
+import { FilterBar, FilterSelector } from "../layout/FilterBar";
 import { StatTile, TileGrid, WideTile } from "../layout/Grids";
 import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
 import { RegisterTable } from "../layout/RegisterTable";
 import { RingStatCard } from "../layout/RingStatCard";
-import { FoldedRows, ListRow, Rows } from "../layout/Rows";
+import { FoldedRows, ListRow, RowSection, RowSections, RowSummary, Rows } from "../layout/Rows";
 import { SettingRow, SettingRows } from "../layout/SettingRow";
 import { SettingsGroup } from "../layout/SettingsGroup";
 import { TimelineEntry } from "../layout/TimelineEntry";
@@ -81,6 +82,9 @@ export function PageLayoutGroups() {
   const [secondaryTab, setSecondaryTab] = useState("overview");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>("due");
+  const [ownerFilter, setOwnerFilter] = useState<string | null>(null);
+  const [resultFilter, setResultFilter] = useState<string | null>("failed");
+  const [scopeFilter, setScopeFilter] = useState<string>("active");
   return (
     <>
       <Group id="gallery-page-header" title="Page header">
@@ -143,6 +147,50 @@ export function PageLayoutGroups() {
               hasClear
               value={search}
               onChange={setSearch}
+            />
+          </FilterBar>
+        </WideSpecimen>
+        <WideSpecimen id="toolbar-filters" label="Search, facet filters (one set), count and sort">
+          <FilterBar
+            label="Filter controls"
+            count={<Text type="supporting" color="secondary" hasTabularNumbers>1 of 4 controls</Text>}
+            endContent={<SortMenu options={sortOptions} value={sort} onChange={setSort} />}
+          >
+            <TextInput
+              label="Search controls"
+              isLabelHidden
+              placeholder="Search controls"
+              type="search"
+              startIcon="search"
+              hasClear
+              value={search}
+              onChange={setSearch}
+            />
+            <FilterSelector
+              label="Scope"
+              isLabelHidden
+              options={[{ value: "active", label: "Active controls" }, { value: "all", label: "All controls" }]}
+              value={scopeFilter}
+              defaultValue="active"
+              onChange={(value) => setScopeFilter(value ?? "active")}
+            />
+            <Selector
+              label="Owner"
+              isLabelHidden
+              placeholder="Owner"
+              hasClear
+              options={[{ value: "priya", label: "Priya Shah" }, { value: "daniel", label: "Daniel Okafor" }]}
+              value={ownerFilter}
+              onChange={setOwnerFilter}
+            />
+            <Selector
+              label="Result"
+              isLabelHidden
+              placeholder="Result"
+              hasClear
+              options={[{ value: "passed", label: "Passed" }, { value: "failed", label: "Failed" }]}
+              value={resultFilter}
+              onChange={setResultFilter}
             />
           </FilterBar>
         </WideSpecimen>
@@ -293,6 +341,34 @@ export function ListGroups() {
             columns={controlColumns}
             narrowColumns={controlNarrowColumns}
           />
+        </WideSpecimen>
+        <WideSpecimen id="register-table-list" label="One-column list in groups (RowSummary rows in RowSections)">
+          <RowSections>
+            <RowSection label={<CheckResultBadge result="failed" />} count={2}>
+              <RegisterTable
+                kind="records"
+                aria-label="Failed controls"
+                data={controls.slice(0, 2)}
+                idKey="id"
+                isOneColumnList
+                columns={[{
+                  key: "title",
+                  header: "Control",
+                  width: proportional(1, { minWidth: 0 }),
+                  renderCell: (row: ControlRow) => (
+                    <RowSummary
+                      title={<a href="#gallery-register-table">{row.title}</a>}
+                      status={<CheckResultBadge result={row.result} />}
+                      meta={<InlineFacts items={[row.code, row.owner ? personFact(row.owner) : "No owner", <DateText key="due" value={row.due} />]} />}
+                    />
+                  ),
+                }]}
+              />
+            </RowSection>
+            <RowSection label={<CheckResultBadge result="passed" />} count={14} defaultIsOpen={false}>
+              <Text color="secondary">Folded rows.</Text>
+            </RowSection>
+          </RowSections>
         </WideSpecimen>
         <WideSpecimen id="register-table-empty" label="No rows: one line where the first row would be">
           <RegisterTable

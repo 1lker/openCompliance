@@ -175,7 +175,7 @@ test("filters activity by read mode, actor, record type, custom rule slug, event
   // Cursor pagination puts `before` in the URL, loads page 2, and avoids re-fetching /api/session.
   const nextPageButton = page
     .getByRole("navigation", { name: "Activity pages", exact: true })
-    .getByRole("button", { name: "Go to next page" });
+    .getByRole("button", { name: "Next page" });
   const pageTwoResponse = page.waitForResponse((response) =>
     activityPath.test(response.url()) && new URL(response.url()).searchParams.get("before") === "198",
   );
