@@ -13,8 +13,9 @@ ALTER TABLE api_tokens ADD CONSTRAINT api_tokens_ai_assistant_write_check CHECK 
 ALTER TABLE oauth_authorization_codes ADD COLUMN allows_changes boolean NOT NULL DEFAULT false;
 
 -- Activity records each call of a tool that changes the workspace, as it records each read: under
--- the token, naming the tool. Each installed constraint is extended without restating it, so the
--- event kinds added by intervening migrations stay.
+-- the token, naming the tool, once the route answered, and a change the route refused apart from
+-- one it made. Each installed constraint is extended without restating it, so the event kinds
+-- added by intervening migrations stay.
 DO $$
 DECLARE
     previous_check text;
@@ -24,8 +25,8 @@ BEGIN
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
     EXECUTE format(
-        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L))',
-        previous_check, 'ai_assistant_write'
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L))',
+        previous_check, 'ai_assistant_write', 'ai_assistant_write_refused'
     );
 END;
 $$;
@@ -41,7 +42,8 @@ BEGIN
       AND conname = 'access_events_api_token_target_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_api_token_target_check;
     EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_api_token_target_check
-        CHECK (CASE WHEN kind = ''ai_assistant_write'' THEN api_token_id IS NOT NULL
+        CHECK (CASE WHEN kind IN (''ai_assistant_write'', ''ai_assistant_write_refused'')
+                    THEN api_token_id IS NOT NULL
                     ELSE (%s) END)', existing);
 
     -- 0242 left the check that a read names its tool unnamed.
@@ -53,4 +55,5 @@ BEGIN
 END $$;
 
 ALTER TABLE access_events ADD CONSTRAINT access_events_ai_assistant_call_check
-    CHECK ((kind IN ('ai_assistant_read', 'ai_assistant_write')) = (ai_assistant_tool IS NOT NULL));
+    CHECK ((kind IN ('ai_assistant_read', 'ai_assistant_write', 'ai_assistant_write_refused'))
+        = (ai_assistant_tool IS NOT NULL));

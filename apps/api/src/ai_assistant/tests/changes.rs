@@ -106,11 +106,9 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     .await;
     assert_eq!(refused.status, StatusCode::OK, "{}", refused.text);
     assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
-    assert!(
-        events(&pool, &workspace, "ai_assistant_write")
-            .await
-            .is_empty()
-    );
+    for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
+        assert!(events(&pool, &workspace, kind).await.is_empty(), "{kind}");
+    }
 
     // A token the member allowed to change lists the reads and the changes.
     let (writer_id, writer) = changing_token(&app, &manager, "writer").await;
@@ -202,10 +200,11 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     );
     assert_ne!(saved[0].1, saved[1].1);
 
-    // Activity names every call of a change tool under its token, refused ones included; the
-    // comments themselves are recorded under the member as in the browser.
-    let calls = events(&pool, &workspace, "ai_assistant_write").await;
-    let tools: Vec<&str> = calls
+    // Activity names every call of a change tool that reached its route under its token, a change
+    // the route refused apart from one it made; the comments themselves are recorded under the
+    // member as in the browser.
+    let made = events(&pool, &workspace, "ai_assistant_write").await;
+    let tools: Vec<&str> = made
         .iter()
         .map(|(_, tool, _)| tool.as_deref().unwrap())
         .collect();
@@ -214,19 +213,30 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
         [
             "add_comment",
             "resolve_comment_thread",
-            "add_comment",
             "reopen_comment_thread",
-            "add_comment",
             "add_comment",
         ]
     );
     assert!(
-        calls[..5]
-            .iter()
+        made.iter()
             .all(|(member, _, token)| member == "manager" && *token == Some(writer_id))
     );
-    assert_eq!(calls[5].0, "participant");
-    assert_eq!(calls[5].2, Some(participant_token.parse().unwrap()));
+    let refusals = events(&pool, &workspace, "ai_assistant_write_refused").await;
+    assert_eq!(
+        refusals,
+        [
+            (
+                "manager".to_owned(),
+                Some("add_comment".to_owned()),
+                Some(writer_id)
+            ),
+            (
+                "participant".to_owned(),
+                Some("add_comment".to_owned()),
+                Some(participant_token.parse().unwrap())
+            ),
+        ]
+    );
     assert_eq!(
         events(&pool, &workspace, "record_comment_added")
             .await
@@ -287,7 +297,13 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     assert_eq!(demoted.body["error"]["code"], -32602, "{}", demoted.text);
     assert_eq!(
         events(&pool, &workspace, "ai_assistant_write").await.len(),
-        calls.len()
+        made.len()
+    );
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_write_refused")
+            .await
+            .len(),
+        refusals.len()
     );
 }
 
@@ -462,11 +478,9 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     )
     .await;
     assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
-    assert!(
-        events(&pool, &workspace, "ai_assistant_write")
-            .await
-            .is_empty()
-    );
+    for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
+        assert!(events(&pool, &workspace, kind).await.is_empty(), "{kind}");
+    }
 
     // A program manager's connection with the grant creates the task as the member.
     let (writer_id, writer) = changing_token(&app, &manager, "writer").await;
@@ -512,20 +526,20 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     );
     assert!(saved[0].2.as_deref().unwrap().starts_with("mcp-"));
 
-    // Activity names both calls that reached the route under the token, and records the task
-    // under the member as in the browser.
-    let calls = events(&pool, &workspace, "ai_assistant_write").await;
-    assert_eq!(
-        calls,
-        vec![
-            (
-                "manager".to_owned(),
-                Some("create_task".to_owned()),
-                Some(writer_id)
-            );
-            2
-        ]
+    // Activity names both calls that reached the route under the token, the task made apart from
+    // the one refused, and records the task under the member as in the browser.
+    let call = (
+        "manager".to_owned(),
+        Some("create_task".to_owned()),
+        Some(writer_id),
     );
+    for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
+        assert_eq!(
+            events(&pool, &workspace, kind).await,
+            [call.clone()],
+            "{kind}"
+        );
+    }
     let recorded = events(&pool, &workspace, "ad_hoc_task_recorded").await;
     assert_eq!(recorded.len(), 1, "{recorded:?}");
     assert_eq!(recorded[0].0, "manager");

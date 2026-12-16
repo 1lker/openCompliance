@@ -62,6 +62,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
     ("ai_assistant_write", "Changed by an AI assistant"),
+    ("ai_assistant_write_refused", "AI assistant change refused"),
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (
@@ -972,7 +973,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 392);
+        assert_eq!(db_kinds.len(), 393);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

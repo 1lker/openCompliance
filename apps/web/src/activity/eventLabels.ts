@@ -68,6 +68,7 @@ const labels = new Map<string, string>([
   ["ai_assistant_read", "Read by an AI assistant"],
   ["ai_assistant_access_changed", "AI assistant access turned on or off"],
   ["ai_assistant_write", "Changed by an AI assistant"],
+  ["ai_assistant_write_refused", "AI assistant change refused"],
   ["api_token_result_pushed", "Self-reported result pushed with an API token"],
   ["api_token_change_recorded", "Change record pushed with an API token"],
   ["test_setting_changed", "Test setting changed"],

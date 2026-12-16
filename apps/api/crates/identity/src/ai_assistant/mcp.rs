@@ -99,7 +99,8 @@ enum Call {
 }
 
 impl Call {
-    /// The Activity event a call of this kind is recorded as.
+    /// The Activity event a call of this kind is recorded as: a read before it is made, a change
+    /// once its route made it.
     const fn event(self) -> &'static str {
         match self {
             Self::Read => "ai_assistant_read",
@@ -107,6 +108,9 @@ impl Call {
         }
     }
 }
+
+/// The Activity event of a change its route refused, so that Activity tells it from one made.
+const REFUSED_CHANGE: &str = "ai_assistant_write_refused";
 
 /// The error code of a refusal's body, or `invalid_request` when it names none.
 fn refusal_code(body: &[u8]) -> String {
@@ -167,11 +171,11 @@ fn answer(answered: InternalAnswer, call: Call) -> Value {
     }
 }
 
-/// Records in Activity that the token's assistant called `tool`.
+/// Records in Activity, as the event `kind`, that the token's assistant called `tool`.
 async fn record_call(
-    connection: &mut sqlx::PgConnection,
+    connection: impl sqlx::PgExecutor<'_>,
     token: &ApiToken,
-    call: Call,
+    kind: &str,
     tool: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -180,7 +184,7 @@ async fn record_call(
     )
     .bind(&token.workspace_id)
     .bind(&token.created_by_member_id)
-    .bind(call.event())
+    .bind(kind)
     .bind(token.id)
     .bind(tool)
     .execute(connection)
@@ -291,7 +295,7 @@ pub async fn serve(
                         ));
                     }
                 };
-                record_call(&mut tx, &token, Call::Read, tool.name)
+                record_call(&mut *tx, &token, Call::Read.event(), tool.name)
                     .await
                     .map_err(errors::database_unavailable)?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
@@ -338,13 +342,26 @@ pub async fn serve(
                     ));
                 }
             };
-            record_call(&mut tx, &token, Call::Change, tool.name)
-                .await
-                .map_err(errors::database_unavailable)?;
             tx.commit().await.map_err(errors::database_unavailable)?;
             let changed = assistant
                 .changing(internal.post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions))
                 .await?;
+            // Recorded once the route answered, by its outcome. The route recorded a change it
+            // made under the member in its own transaction, so a failure here leaves the change
+            // in Activity, and the assistant is still told what happened.
+            let kind = if changed.status.is_success() {
+                Call::Change.event()
+            } else {
+                REFUSED_CHANGE
+            };
+            if let Err(error) = record_call(&state.pool, &token, kind, tool.name).await {
+                tracing::error!(
+                    %error,
+                    tool = tool.name,
+                    kind,
+                    "An AI assistant's change could not be recorded under its token"
+                );
+            }
             return Ok(called(&id, answer(changed, Call::Change)));
         }
         _ => error(
