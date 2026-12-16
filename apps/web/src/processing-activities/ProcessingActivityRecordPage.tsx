@@ -1128,7 +1128,7 @@ export default function ProcessingActivityRecordPage({
       breadcrumbs={breadcrumbs()}
       title={activity.name}
       status={<ActivityLifecycleText status={activity.status} />}
-      description={activity.purpose}
+      summary={activity.purpose}
       headingRef={headingRef}
       primaryAction={
         activity.status === "active" ? (

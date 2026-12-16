@@ -37,7 +37,7 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
   `unit` (`open`, `24 of 31 met`), `progress` only with a real max, `facts` at most two and only problems with a
   non-zero count. Never pass `<Text type|weight>` as label or value.
 - A percentage is never alone: `value="77%"` with `unit="24 of 31 met"` and the bar.
-- Empty register: `Nothing recorded`, never `0`. Counts of artefacts (snapshots, versions) are facts, not tiles.
+- Empty register list: `Nothing recorded`; a tile whose answer is zero shows `0`. On a new screen prefer a fact to a tile for a count of artefacts (snapshots, versions). Never change the GDPR or ISO 27001 overview tiles' content without showing the product owner first.
 - `WideTile` for one fact across a row; `RingStatCard` is legacy (lint refuses it in screens).
 
 ## Facts

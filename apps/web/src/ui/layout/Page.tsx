@@ -259,6 +259,12 @@ function useAlignActiveTabStrip(
 export type PageProps = Partial<PageHeaderProps> & {
   /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
   type: PageType;
+  /**
+   * A record's own text that is part of its data (a control's objective, a risk statement, a processing purpose, an
+   * incident summary), drawn as the first line of a record page's content. No page draws a description under its
+   * title (product owner, 16 Dec 2026), so this is ignored on every other page type.
+   */
+  summary?: string;
   /** Register filter row (`FilterBar`) or section switcher pinned inside `LayoutHeader` ([T:table-filter:4370]). */
   toolbar?: ReactNode;
   /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
@@ -305,7 +311,7 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
  *   a record or connection page with a Properties panel in a 1200 px one, and short forms in a centred 640 px
  *   column (`contentWidth={640}`). Below that width it fills naturally.
- * - Record header pinning: pins breadcrumb, title, actions and tabs; the description and the content scroll
+ * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
@@ -315,7 +321,7 @@ export function Page({
   title,
   mark,
   status,
-  description,
+  summary,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -440,10 +446,6 @@ export function Page({
     activeHost?.mark !== undefined
       ? (activeHost.mark ?? undefined)
       : (mark !== undefined ? mark : (activeHost?.fallbackMark ?? (isRecord ? undefined : shell?.header?.mark)));
-  const resolvedDescription =
-    activeHost?.description !== undefined
-      ? activeHost.description
-      : (description !== undefined ? description : (isRecord ? undefined : shell?.header?.description));
   const hasExplicitActions = primaryAction !== undefined || secondaryActions !== undefined || actions !== undefined;
   const resolvedActions = hasExplicitActions ? actions : (isRecord ? undefined : shell?.header?.actions);
   const resolvedArrivalBack =
@@ -462,17 +464,6 @@ export function Page({
   );
 
   const showHeader = !hideHeader && resolvedTitle !== undefined;
-  const hidesHeaderDescription =
-    type === "register"
-    || type === "overview"
-    || type === "dashboard"
-    || type === "split"
-    || type === "settings"
-    || effectiveType === "register"
-    || effectiveType === "overview"
-    || effectiveType === "dashboard"
-    || effectiveType === "split"
-    || effectiveType === "settings";
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
@@ -499,17 +490,17 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
   const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
-  const recordDescription = showHeader && isRecord && resolvedDescription ? (
-    <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
+  const recordSummary = showHeader && isRecord && summary ? (
+    <Text color="secondary" className="oc-record-summary">{summary}</Text>
   ) : null;
   // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
   const contentFacts = asideFacts ? undefined : facts;
-  const recordIntro = recordDescription && contentFacts ? (
+  const recordIntro = recordSummary && contentFacts ? (
     <VStack gap={4}>
-      {recordDescription}
+      {recordSummary}
       {contentFacts}
     </VStack>
-  ) : (recordDescription ?? contentFacts);
+  ) : (recordSummary ?? contentFacts);
 
   const headerClassName = [
     "oc-layout-header",
@@ -529,7 +520,6 @@ export function Page({
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
-          description={isRecord || hidesHeaderDescription ? undefined : resolvedDescription}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}

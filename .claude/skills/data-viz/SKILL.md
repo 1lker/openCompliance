@@ -20,7 +20,7 @@ verdict wording, a percentage only as an active framework's readiness and never 
 - `TileGrid` (tiles only, `gap={4}`, two per row below 40rem) of `StatTile`: `label` plain noun, `value` the figure,
   `unit` what it counts (`open`, `38 of 95 met`), `progress` only with a real max, `facts` at most two, problems only,
   only when the count is above zero (`1 past deadline`; never `0 past deadline`).
-- When nothing is wrong: one phrase (`None past deadline`) or nothing. Empty register: `Nothing recorded`, never `0`.
+- When nothing is wrong: one phrase (`None past deadline`) or nothing. Empty register list: `Nothing recorded`; a tile whose answer is zero shows `0`.
 - A tile links (`href` + `linkLabel` as a sentence) when records sit behind its figure; the chevron shows it.
 - Every count and figure goes through `formatCount` / `formatFigure` (thousands separators, tabular figures).
 

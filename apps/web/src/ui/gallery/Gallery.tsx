@@ -91,7 +91,6 @@ export default function Gallery() {
         <main className="gallery">
           <PageHeader
             title="Component catalogue"
-            description="Every shared component, in every state it can show."
             secondaryActions={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
           />
 

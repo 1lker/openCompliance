@@ -52,7 +52,7 @@ export function ActionGroups() {
         </Specimen>
         <Specimen id="gallery-button-icons" label="Icon before a create label, chevron after a menu, icon only">
           <Actions>
-            <Button label="New control" variant="primary" icon={<Icon icon="oc:create" />} onClick={noop} />
+            <Button label="New control" variant="primary" icon={<Icon icon="oc:add" />} onClick={noop} />
             <DropdownMenu button={{ label: "Export", variant: "secondary" }}>
               <DropdownMenuItem label="Export CSV" onClick={noop} />
               <DropdownMenuItem label="Export PDF" onClick={noop} />

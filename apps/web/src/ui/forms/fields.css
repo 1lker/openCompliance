@@ -41,7 +41,7 @@
 
   /*
    * Filled, no border. The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes
-   * that token as transparent: nothing is drawn at rest, and the focus ring (accent border plus halo) and the status
+   * that token as transparent: nothing is drawn at rest, and the focus ring (primary-ink border plus halo) and the status
    * borders (`--color-border-error`, `--color-border-warning`) keep their own colours.
    */
   .astryx-text-input,
@@ -183,11 +183,10 @@
   }
 
   /*
-   * Focus on a field (shadcn/ui's Input and Select): a 1 px border in the ring colour and a 3 px halo of it at 30 %
-   * outside the field, in place of Astryx's near-black accent border and its inset band, which together read as a
-   * heavy 2 px outline. The ring is the primary ink (about 17:1 on white, as strong as main's outline) with a soft halo of it
-   * outside, and its mirror on the dark surface, whatever accent the reader picked. A field with a
-   * status keeps its status border and takes the halo. Buttons and links keep the 2 px focus outline.
+   * Focus on a field (shadcn/ui's Input and Select): a 1 px border in the ring colour and a 3 px halo of it at 22 %
+   * outside the field, in place of Astryx's accent border and its inset band. The ring is the primary ink (about 17:1
+   * on white, as strong as main's outline), and its mirror on the dark surface, whatever accent the reader picked. A
+   * field with a status keeps its status border and takes the halo. Buttons and links keep the 2 px focus outline.
    */
   :root {
     --oc-focus-ring: var(--color-text-primary);

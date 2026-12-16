@@ -34,11 +34,6 @@ export type PageHeaderProps = {
   mark?: MarkRef;
   /** Status shown beside the title, such as a connector's connection health (DESIGN.md pattern 18). */
   status?: ReactNode;
-  /**
-   * Not drawn: no page shows a description line under its title (product owner, 16 Dec 2026). Kept so callers compile;
-   * the text stays available to the page's code and its tests, never on screen.
-   */
-  description?: string;
   /** Cross-area arrival back link shown above breadcrumbs when arriving from another area (IAN-601). */
   arrivalBack?: ReactNode;
   /** Breadcrumbs row shown above the title on record and connection pages (LAYOUT-SPEC §2, §3). */

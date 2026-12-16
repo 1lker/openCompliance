@@ -800,7 +800,7 @@ export default function TestRecord({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
-      description={summary || undefined}
+      summary={summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (

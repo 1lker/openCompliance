@@ -78,15 +78,6 @@ import { ActionLink } from "../ui/layout/ActionLink";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
-/** The one line under the page title, shared by every shell that hosts this view. */
-export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
-
-const SCOPE_DESCRIPTIONS: Record<WorkScope, string> = {
-  mine: MY_WORK_DESCRIPTION,
-  everyone: "Open work across the workspace, most urgent first.",
-  no_owner: "Open work without an owner, most urgent first.",
-};
-
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 
 const URGENCY_PARAM_BY_KEY: Record<WorkGroupKey, WorkState> = {
@@ -475,7 +466,6 @@ export default function MyWork({
   } = parsed;
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
-  const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
   const hasProgressTiles = progress.policy !== null || progress.training !== null || progress.devices !== null;
@@ -836,7 +826,7 @@ export default function MyWork({
   }
   if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
     return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
+      <Page type="overview" headingRef={headingRef}>
         <PageFailure
           kind="load"
           title="Could not load your work"
@@ -1042,7 +1032,7 @@ export default function MyWork({
   if (status === "unavailable") {
     // The overlays stay: an action drawer that holds a refused save keeps what was entered.
     return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef} overlays={overlays}>
+      <Page type="overview" headingRef={headingRef} overlays={overlays}>
         <PageUnavailable />
       </Page>
     );
@@ -1075,7 +1065,6 @@ export default function MyWork({
   return (
     <Page
       type="overview"
-      description={scopeDescription}
       headingRef={headingRef}
       toolbar={showsProgress ? undefined : filterBarNode}
       notice={notice}

@@ -8,7 +8,7 @@ description: Use when you touch colour, type size or weight, spacing, radius, sh
 Rules: DESIGN.md §4.2 (headings, type scale, "Foundations" table), §4.8 (sizes from tokens), "Motion" (radius
 scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTokens`, `headingComponents`,
 `badgeComponents`, `buttonComponents`), `src/ui/*.css`, `src/ui/*/*.css`. Module CSS outside `src/ui` does not exist
-(lint and `tests/layout-guard.spec.ts`).
+(the stylesheet import lint rule in `apps/web/eslint.config.js`).
 
 ## Ink and surfaces
 
@@ -58,4 +58,4 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 ## Check
 
 Every change is looked at in light and dark, at 1440 and 360. Measure contrast on the real rendered colours when ink
-or surfaces change. Then `pnpm exec eslint src` and `tests/design-language.spec.ts`.
+or surfaces change. Then `pnpm exec eslint src` and `pnpm exec vite build` (the production CSS build catches an unclosed rule).

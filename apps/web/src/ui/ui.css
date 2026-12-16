@@ -178,7 +178,7 @@ html, body {
 }
 
 .oc-header-heading,
-.oc-header-description {
+.oc-record-summary {
   min-inline-size: 0;
   max-inline-size: 100%;
   --_astryx-text-overflow-wrap: anywhere;

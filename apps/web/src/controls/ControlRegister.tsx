@@ -597,7 +597,7 @@ export default function ControlRegister({
   if (state.kind === "unavailable") {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <PageUnavailable />
         </Page>
         {formDrawer}
@@ -607,7 +607,7 @@ export default function ControlRegister({
   if (state.kind === "error") {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <FullPageState
             kind="load-failed"
             isAlert
@@ -626,7 +626,7 @@ export default function ControlRegister({
   if (receiptRefresh) {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <SavedRevisionNotice
             receipt={receiptRefresh.receipt}
             failed={receiptRefresh.kind === "error"}
@@ -969,7 +969,7 @@ export default function ControlRegister({
 
   return (
     <>
-      <Page type="register" description="" toolbar={toolbar} notice={notice} overlays={overlays}>
+      <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
         {canAdoptStarter && (
           <PageHeaderActions>
             <PageHeaderMenu

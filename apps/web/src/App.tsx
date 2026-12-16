@@ -8,21 +8,18 @@ import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
-import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
-import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
+import { NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicPagePath } from "./routes/paths";
@@ -41,7 +38,6 @@ import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
 import { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
-import { viewDescription, type View } from "./workspace-nav";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
 import { TextLink } from "./ui/layout/TextLink";
@@ -50,16 +46,6 @@ const accessGuidance =
   "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
 const demoAccessGuidance =
   "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
-
-/** The line a view's header shows under its title; a record or a section that the view's line does not describe has none. */
-function headerDescription(view: View, search: string): string | undefined {
-  if (view === "my-work") return MY_WORK_DESCRIPTION;
-  if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
-  if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
-  if (view === "applicability-statements" && isStatementRecordRoute(search)) return undefined;
-  if (view === "evidence" && isFocusedExceptionRoute(search)) return undefined;
-  return viewDescription(view);
-}
 
 function WorkspaceApp({
   appearanceMenu,
@@ -310,7 +296,6 @@ function WorkspaceApp({
       onSignOut={() => void signOutState.signOut()}
       signOutBusy={signOutState.busy}
       onNavigate={navigate}
-      description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
       arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
       hasOwnHeader={screenHeader}
       banners={shellBanners}

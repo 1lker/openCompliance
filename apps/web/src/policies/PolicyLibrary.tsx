@@ -881,7 +881,6 @@ export default function PolicyLibrary({
     return (
       <Page
         type="register"
-        description="Policy versions with their approvals, effective dates and review dates."
         actions={headerActions}
         overlays={overlays}
       >
@@ -902,7 +901,6 @@ export default function PolicyLibrary({
   return (
     <Page
       type="register"
-      description="Policy versions with their approvals, effective dates and review dates."
       actions={headerActions}
       toolbar={toolbar}
       overlays={overlays}

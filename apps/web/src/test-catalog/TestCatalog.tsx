@@ -984,9 +984,6 @@ function CatalogList({
   return (
     <Page
       type="register"
-      description={reviewer
-        ? "Tests behind the records selected for your audit engagements."
-        : "What each connected source checks, which version runs and how it has run so far."}
       primaryAction={primaryAction}
       tabs={tabs}
       notice={notice}

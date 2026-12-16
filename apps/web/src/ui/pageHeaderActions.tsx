@@ -83,7 +83,7 @@ function withCreateIcon(button: ActionButton): ActionButton {
   const { label, children, icon, isIconOnly } = button.props;
   const text = typeof children === "string" ? children : label;
   if (icon !== undefined || isIconOnly || !(CREATE_LABEL.test(text) || CREATE_LABELS.has(text))) return button;
-  return cloneElement(button, { icon: <Icon icon="oc:create" /> });
+  return cloneElement(button, { icon: <Icon icon="oc:add" /> });
 }
 
 function menuItemCount(items: DropdownMenuOption[]): number {

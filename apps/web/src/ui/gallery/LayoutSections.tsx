@@ -104,7 +104,6 @@ export function PageLayoutGroups() {
           <PageHeader
             title="Changes are reviewed before they reach production"
             titleSize="section"
-            description={`Owned by ${personFact(priya)}`}
             secondaryActions={<MoreMenu label="Control actions" alignment="end" items={[{ label: "Retire control", onClick: () => undefined }]} />}
           />
         </WideSpecimen>

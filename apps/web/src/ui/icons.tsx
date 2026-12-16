@@ -136,8 +136,7 @@ const ocIcons = {
   "oc:sidebar": <PanelLeft {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
   "oc:download": <Download {...iconProps} />,
-  /** Before the label of an action that creates a record (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
-  "oc:create": <Plus {...iconProps} />,
+  /** Before the label of an action that creates or adds something (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
   "oc:add": <Plus {...iconProps} />,
 } as const;
 
