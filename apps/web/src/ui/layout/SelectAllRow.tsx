@@ -7,12 +7,17 @@ import "../ui.css";
  * The one select-all of a list drawn as several `RegisterTable`s, one for each `RowSection`, each with
  * `hasSelectAll={false}`. It sits above the groups, where a single table's header row would: the label starts on the
  * titles' line, and on a wide screen with a fine pointer the checkbox hangs in the gutter as the rows' checkboxes do.
- * It selects the rows the open groups show (`useBulkSelection`'s `rows`).
+ * It selects the rows the open groups show (`useBulkSelection`'s `rows`). On a wide screen with a fine pointer it stays
+ * out of sight (still in the tab order, and shown while focused) until a row is selected, as the rows' checkboxes do.
  */
 export function SelectAllRow({ selectAll }: { selectAll: SelectAllState }) {
   const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
   return (
-    <div className="oc-select-all-row" data-oc-gutter-selection={gutterSelection ? "true" : undefined}>
+    <div
+      className="oc-select-all-row"
+      data-oc-gutter-selection={gutterSelection ? "true" : undefined}
+      data-oc-has-selection={selectAll.value === false ? undefined : "true"}
+    >
       <div className="oc-selection-cell">
         <CheckboxInput
           label="Select all rows"

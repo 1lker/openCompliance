@@ -111,11 +111,16 @@ function toneOf(props: StatusMarkProps): BadgeTone {
   }
 }
 
+/**
+ * A quiet chip (`success`, `info`, `neutral`) is uncoloured and its icon carries the hue: a green check, a blue dot, a
+ * grey dashed circle. A loud chip (`warning`, `error`) is tinted and its icon takes the text's ink, so it reads as one
+ * shape (`badgeComponents` in `appearance.tsx`).
+ */
 function badgeIconOf(props: StatusMarkProps): ReactNode {
   if (props.form === "badge") {
     switch (props.tone) {
       case "success":
-        return <Icon icon="check" size="xsm" />;
+        return <Icon icon="check" size="xsm" color="success" />;
       case "info":
         return <StatusDot variant="accent" label="In progress" aria-hidden />;
       case "warning":
@@ -123,23 +128,23 @@ function badgeIconOf(props: StatusMarkProps): ReactNode {
       case "error":
         return <Icon icon="error" size="xsm" />;
       case "neutral":
-        return <Icon icon="oc:notRun" size="xsm" />;
+        return <Icon icon="oc:notRun" size="xsm" color="secondary" />;
     }
   }
   switch (props.form) {
     case "on":
-      return <Icon icon="oc:statusOn" size="xsm" />;
+      return <Icon icon="oc:statusOn" size="xsm" color="success" />;
     case "done":
-      return <Icon icon="check" size="xsm" />;
+      return <Icon icon="check" size="xsm" color="success" />;
     case "progress":
-      // The app theme draws the accent dot in `--color-on-info-muted`, matching the info badge's strong ink (appearance.tsx).
+      // The app theme draws the accent dot in `--color-icon-info` (appearance.tsx).
       return <StatusDot variant="accent" label="In progress" aria-hidden />;
     case "attention":
       return <Icon icon="warning" size="xsm" />;
     case "failure":
       return <Icon icon="error" size="xsm" />;
     case "plain":
-      return <Icon icon={props.icon ?? "oc:notRun"} size="xsm" />;
+      return <Icon icon={props.icon ?? "oc:notRun"} size="xsm" color="secondary" />;
   }
 }
 

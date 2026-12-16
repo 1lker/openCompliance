@@ -29,6 +29,7 @@ export function ClassificationField({ value, onChange, isDisabled }: {
   const problem = tagProblem(value);
   return (
     <MultiSelector
+      triggerDisplay="labels"
       label="Classification"
       isOptional
       description={`Up to ${MAX_TAGS} tags. Type a new one to add it.`}

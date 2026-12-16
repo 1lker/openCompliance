@@ -1323,6 +1323,7 @@ export default function AudienceDirectoryDrawer({
               />
             )}
             <MultiSelector
+              triggerDisplay="labels"
               label="Initial members"
               isOptional
               placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select people"}
@@ -1394,6 +1395,7 @@ export default function AudienceDirectoryDrawer({
                 />
               )}
               <MultiSelector
+                triggerDisplay="labels"
                 label="People to add"
                 placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? "Loading people" : "Select people"}
                 options={addMemberCandidates}

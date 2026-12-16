@@ -10,6 +10,7 @@ use std::{
     io::{self, Write},
 };
 
+use open_compliance_audit::trust_center::access_requests::watermark;
 use open_compliance_connectors::saved_settings;
 use open_compliance_core::release;
 use sqlx::PgPool;
@@ -23,8 +24,20 @@ use crate::{
 };
 
 /// Runs the command the arguments name, or the server when they name none.
-pub async fn run() -> Result<(), Box<dyn Error>> {
+pub fn run() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
+    // A stamp runs before the async runtime starts, so its process is one thread that holds no
+    // more than the program itself when it sets its limits.
+    if arguments == [watermark::STAMP_COMMAND] {
+        std::process::exit(watermark::stamp_command());
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(run_command(arguments))
+}
+
+async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
     if arguments == ["check-deployment"] {
         let report = deployment_check::inspect().await;
         println!("{}", serde_json::to_string(&report)?);

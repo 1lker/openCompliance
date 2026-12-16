@@ -27,7 +27,6 @@ import { truncateMiddle } from "../ui/truncate";
 import {
   formatObservationPeriod,
   importDisplayTitle,
-  MIGRATIONS_DESCRIPTION,
   preservedSummary,
   sourcePlatformLabels,
   totalUnresolved,
@@ -224,7 +223,7 @@ export default function MigrationsView({
 
   if (list.status === "unavailable") {
     return (
-      <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
+      <Page type="settings" title="Import">
         <PageUnavailable />
       </Page>
     );
@@ -232,7 +231,7 @@ export default function MigrationsView({
 
   if (!list.imports && list.status === "loading") {
     return (
-      <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
+      <Page type="settings" title="Import">
         <RegionSkeleton label="Loading imports" rows={5} />
       </Page>
     );
@@ -240,7 +239,7 @@ export default function MigrationsView({
 
   if (!list.imports) {
     return (
-      <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
+      <Page type="settings" title="Import">
         <PageFailure
           kind="load"
           title="Could not load imports"
@@ -279,7 +278,6 @@ export default function MigrationsView({
     <Page
       type="settings"
       title="Import"
-      description={MIGRATIONS_DESCRIPTION}
       primaryAction={<Button label="New import" variant="primary" onClick={openNew} />}
       notice={notice}
     >

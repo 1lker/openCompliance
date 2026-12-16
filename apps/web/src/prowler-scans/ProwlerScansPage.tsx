@@ -457,7 +457,6 @@ export function ProwlerScansPage({
     <PageHostProvider areaTabs={connectorsViewTabs(access, "prowler-scans", tabsEnd)}>
       <Page
         type="register"
-        description="Import AWS reports from Prowler, an open-source AWS security scanner, and track scope coverage."
         notice={notice}
         primaryAction={canManage && !showSetupEmptyState ? (
           <Button

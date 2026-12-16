@@ -40,6 +40,8 @@ async fn pool() -> PgPool {
 }
 
 fn router_with_store(pool: &PgPool, store: Option<EvidenceStore>, public_demo: bool) -> Router {
+    // A test binary has no stamp command, so a grant download stamps its PDF on a thread.
+    crate::trust_center::access_requests::watermark::stamp_on_this_process();
     crate::app(
         AppState {
             pool: pool.clone(),
@@ -181,6 +183,31 @@ struct UploadActor<'a> {
     workspace: &'a str,
     member: &'a str,
     cookie: &'a str,
+}
+
+/// A synthetic one-page PDF, written out by hand; `label` tells two of them apart.
+fn one_page_pdf(label: &str) -> Vec<u8> {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+    ];
+    let mut pdf = format!("%PDF-1.4\n% {label}\n").into_bytes();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{object}\nendobj\n", index + 1).into_bytes());
+    }
+    let xref = pdf.len();
+    let size = objects.len() + 1;
+    pdf.extend(format!("xref\n0 {size}\n0000000000 65535 f \n").into_bytes());
+    for offset in offsets {
+        pdf.extend(format!("{offset:010} 00000 n \n").into_bytes());
+    }
+    pdf.extend(
+        format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").into_bytes(),
+    );
+    pdf
 }
 
 async fn upload_pdf(

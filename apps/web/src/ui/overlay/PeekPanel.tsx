@@ -42,6 +42,7 @@ import {
   isElementVisible,
   isUsableFallbackTarget,
 } from "./useRestoreOverlayFocus";
+import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_DRAWER_WIDTH } from "./widths";
 
 const MENU_OR_LISTBOX_SELECTOR =
@@ -307,6 +308,7 @@ export function PeekPanel({
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
+  const setBodyScrollEl = useScrollEdges(effectiveOpen, setScrollEl);
   // Beside a page (not covering it), the page's column moves out from under the peek where it has room.
   usePeekReservesPage(effectiveOpen && !compact && !inPane, dialogElRef);
 
@@ -759,7 +761,7 @@ export function PeekPanel({
     </HStack>
   ) : undefined;
   const header = inPane ? (
-    <LayoutHeader hasDivider padding={0}>
+    <LayoutHeader hasDivider={false} padding={0}>
       <VStack gap={1} className="oc-peek-header-stacked">
         <HStack gap={2} justify="between" vAlign="center">
           <Button
@@ -785,7 +787,7 @@ export function PeekPanel({
       </VStack>
     </LayoutHeader>
   ) : stackHeaderControls ? (
-    <LayoutHeader hasDivider padding={0}>
+    <LayoutHeader hasDivider={false} padding={0}>
       <VStack gap={1} className="oc-peek-header-stacked">
         <HStack gap={2} justify="between" vAlign="center">
           {showNav ? (
@@ -824,7 +826,7 @@ export function PeekPanel({
       title={<span ref={focusTitleRef}>{titleNode}</span>}
       subtitle={retained.subtitle}
       endContent={endContent}
-      hasDivider
+      hasDivider={false}
       onOpenChange={isBusy ? undefined : close}
     />
   );
@@ -847,7 +849,7 @@ export function PeekPanel({
         <Layout
           header={header}
           content={(
-            <LayoutContent ref={setScrollEl} className="oc-scroll-region">
+            <LayoutContent ref={setBodyScrollEl} className="oc-scroll-region oc-overlay-body">
               <VStack
                 ref={setBodyEl}
                 gap={4}
@@ -858,7 +860,7 @@ export function PeekPanel({
             </LayoutContent>
           )}
           footer={retained.footer ? (
-            <LayoutFooter hasDivider>
+            <LayoutFooter hasDivider={false}>
               <OverlayFooterActions foldBelowNarrow moreLabel={`Other actions for ${retained.title}`}>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}

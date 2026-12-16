@@ -37,7 +37,7 @@ function InlineCopy({
       <IconButton
         label={copyLabel}
         tooltip={isCopied ? "Copied" : copyLabel}
-        icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
+        icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" color={isCopied ? "success" : "secondary"} />}
         variant="ghost"
         size="sm"
         onClick={() => {

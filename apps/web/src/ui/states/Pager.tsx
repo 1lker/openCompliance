@@ -31,25 +31,25 @@ type PagerBase = {
 
 export type PagerProps = PagerBase & (
   | {
-    /** The total, when the server sends one: the range then reads `1-25 of 143`. */
+    /** The total, when the server sends one: the range then reads `1–25 of 143`. */
     totalItems: number;
     /** Rows on this page; defaults to a full page up to the total. */
     itemCount?: number;
   }
   | {
     totalItems?: undefined;
-    /** Rows on this page. With no total the range reads `26-50`; a total is never guessed. */
+    /** Rows on this page. With no total the range reads `26–50`; a total is never guessed. */
     itemCount: number;
   }
 );
 
-/** The range of rows this page holds, `1-25 of 143` with a total and `26-50` without one. */
+/** The range of rows this page holds, `1–25 of 143` with a total and `26–50` without one (an en dash, as a range is set). */
 export function pagerRange({ page, pageSize, totalItems, itemCount }: Pick<PagerProps, "page" | "pageSize" | "totalItems" | "itemCount">): string | null {
   const rows = itemCount ?? (totalItems === undefined ? 0 : Math.min(pageSize, totalItems - (page - 1) * pageSize));
   if (rows <= 0) return null;
   const from = (page - 1) * pageSize + 1;
   const to = from + rows - 1;
-  const span = from === to ? `${from}` : `${from}-${to}`;
+  const span = from === to ? `${from}` : `${from}–${to}`;
   return totalItems === undefined ? span : `${span} of ${totalItems}`;
 }
 
@@ -65,8 +65,9 @@ function hasOnePage(props: PagerProps): boolean {
 }
 
 /**
- * Pages through a register longer than one page (DESIGN.md 4.3): the range as muted text at the left of the content
- * line, previous and next as ghost icon buttons at the right, under the last row. Only a register with more than one
+ * Pages through a register longer than one page (DESIGN.md 4.3, tables spec): the range as muted text at the left of the
+ * content line, previous and next as a pair of outlined icon buttons at the right (`.oc-pager-steps`: a ghost button
+ * with a hairline edge), under the last row, as shadcn's data table and Stripe's lists page. Only a register with more than one
  * page draws it, so a short one keeps its count in the toolbar. Previous is disabled, not hidden, on the first page and
  * next on the last, so the buttons never move; each carries a tooltip with its accessible name. It follows the
  * register's own paging (links, cursor, totals) and decides nothing about which rows a page holds. Pass it through the
@@ -79,7 +80,9 @@ export function Pager(props: PagerProps) {
   const last = lastPageOf(props);
   const hasPrevious = page > 1;
   const hasNext = hasMore === true || (last !== undefined && page < last);
-  const range = pagerRange(props);
+  // A list that does not count its rows names the page instead ("Page 2", or "Page 2 of 6" when the pages are known).
+  const range = pagerRange(props)
+    ?? (last === undefined ? `Page ${page.toLocaleString("en-US")}` : `Page ${page.toLocaleString("en-US")} of ${last.toLocaleString("en-US")}`);
   const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => (
     <PagerStep
       name={name}
@@ -93,7 +96,7 @@ export function Pager(props: PagerProps) {
   return (
     <HStack gap={3} vAlign="center" justify={range ? "between" : "end"}>
       {range && <Text type="supporting" color="secondary" hasTabularNumbers role="status">{range}</Text>}
-      <HStack as="nav" aria-label={label} gap={1} vAlign="center">
+      <HStack as="nav" aria-label={label} gap={2} vAlign="center" className="oc-pager-steps">
         {step(page - 1, "Previous page", "chevronLeft", hasPrevious)}
         {step(page + 1, "Next page", "chevronRight", hasNext)}
       </HStack>
