@@ -17328,6 +17328,7 @@ export interface components {
             workspaceId: string;
         };
         CookieDashboard: {
+            access: components["schemas"]["Member"];
             decisions: components["schemas"]["CookieDecision"][];
             notice?: components["schemas"]["CookieNotice"] | null;
             observations: components["schemas"]["CookieObservation"][];
@@ -32662,9 +32663,11 @@ export interface components {
             title: string;
         };
         PublishBanner: {
+            memberId: string;
             settings: components["schemas"]["BannerSettings"];
             /** Format: int32 */
             version: number;
+            workspaceId: string;
         };
         PublishPolicy: {
             /**
@@ -68058,13 +68061,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Published notice */
+            /** @description Updated cookie dashboard */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CookieNotice"];
+                    "application/json": components["schemas"]["CookieDashboard"];
                 };
             };
             /** @description A current session is required */

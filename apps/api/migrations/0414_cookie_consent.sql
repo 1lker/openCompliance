@@ -20,12 +20,29 @@ CREATE TABLE cookie_decisions (
     FOREIGN KEY (site_key, version) REFERENCES cookie_notices(site_key, version)
 );
 CREATE INDEX cookie_history ON cookie_decisions(site_key, id DESC);
-CREATE INDEX cookie_rate ON cookie_decisions(site_key, recorded_at);
 CREATE TABLE cookie_observations (
     site_key text NOT NULL,
     version integer NOT NULL,
     name text NOT NULL,
+    slot smallint NOT NULL CHECK (slot BETWEEN 1 AND 500),
+    UNIQUE (site_key, version, slot),
     seen_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (site_key, version, name),
     FOREIGN KEY (site_key, version) REFERENCES cookie_notices(site_key, version)
 );
+
+-- Extend the installed constraint without dropping event kinds added by intervening migrations.
+DO $$
+DECLARE
+    previous_check text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check
+    FROM pg_constraint
+    WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+    ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L)',
+        previous_check, 'cookie_banner_published'
+    );
+END;
+$$;

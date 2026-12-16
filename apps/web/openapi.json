@@ -33113,11 +33113,11 @@
         },
         "responses": {
           "200": {
-            "description": "Published notice",
+            "description": "Updated cookie dashboard",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CookieNotice"
+                  "$ref": "#/components/schemas/CookieDashboard"
                 }
               }
             }
@@ -98885,10 +98885,14 @@
       "CookieDashboard": {
         "type": "object",
         "required": [
+          "access",
           "decisions",
           "observations"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "decisions": {
             "type": "array",
             "items": {
@@ -153894,16 +153898,24 @@
       "PublishBanner": {
         "type": "object",
         "required": [
+          "workspaceId",
+          "memberId",
           "version",
           "settings"
         ],
         "properties": {
+          "memberId": {
+            "type": "string"
+          },
           "settings": {
             "$ref": "#/components/schemas/BannerSettings"
           },
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         }
       },

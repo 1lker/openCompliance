@@ -1,5 +1,6 @@
 {
   "cookies": {
+    "publicationEvent": "Çerez bildirimi yayımlandı",
     "published": "Bildirim yayımlandı",
     "copyFailed": "Kodu seçip elle kopyalayın.",
     "name": "Çerez onayı",
@@ -53,9 +54,7 @@
     "manage": "Çerez ayarları",
     "reject": "İsteğe bağlıları reddet",
     "accept": "Tümünü kabul et",
-    "save": "Tercihleri kaydet",
-    "retry": "Tercihiniz kaydedilemedi. Tekrar deneyin.",
-    "stale": "Bildirim değişti. İncelemek için sayfayı yenileyin."
+    "save": "Tercihleri kaydet"
   },
   "account": {
     "language": "Arayüz dili",

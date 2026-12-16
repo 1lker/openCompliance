@@ -1,5 +1,6 @@
 {
   "cookies": {
+    "publicationEvent": "Cookie banner published",
     "published": "Banner published",
     "copyFailed": "Select and copy the code manually.",
     "name": "Cookie consent",
@@ -53,9 +54,7 @@
     "manage": "Cookie settings",
     "reject": "Reject optional",
     "accept": "Accept all",
-    "save": "Save choices",
-    "retry": "We couldn’t save your choice. Try again.",
-    "stale": "The notice changed. Reload the page to review it."
+    "save": "Save choices"
   },
   "account": {
     "language": "Interface language",

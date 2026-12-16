@@ -2,10 +2,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { components } from "../../generated/schema";
+import type { WorkspaceAccess } from "../../api";
+import { useCookieDashboard, usePublishCookieBanner } from "../../cookie-banner/queries";
+import type { BannerDraft, BannerSettings } from "../../cookie-banner/transport";
+import { ApiError } from "../../shared/apiError";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
 import { useActionToast } from "../../ui/feedback";
@@ -18,9 +20,6 @@ import { viewSearchForLocation, workspaceHref } from "../paths";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
-type Dashboard = components["schemas"]["CookieDashboard"];
-type Settings = components["schemas"]["BannerSettings"];
-const api = "/api/cookie-banner";
 const categories = ["preferences", "analytics", "marketing"];
 const languages = ["en", "tr"];
 
@@ -29,28 +28,17 @@ export default function CookieBannerScreen() {
   if (access?.role !== "operator" || access.workspaceId === "demo") {
     return <OverviewFallback overview={overview} />;
   }
-  return verifyingNavigation ? <WorkspacePending view="cookie-banner" /> : <Cookies key={sessionKey} />;
+  return verifyingNavigation ? <WorkspacePending view="cookie-banner" /> : <Cookies key={sessionKey} access={access} />;
 }
 
-function Cookies() {
+function Cookies({ access }: { access: WorkspaceAccess }) {
   const { t, i18n } = useTranslation();
-  const { search, onNavigateSearch, sessionKey, access } = useWorkspaceRoute();
-  const scope = { "x-workspace-id": access?.workspaceId ?? "" };
+  const { search, onNavigateSearch } = useWorkspaceRoute();
   const tab = new URLSearchParams(search).get("tab") ?? "banner";
-  const { data, isError, isFetching, refetch } = useQuery<Dashboard>({
-    queryKey: ["cookie-banner", sessionKey],
-    queryFn: async ({ signal }) => {
-      const result = await fetch(api, { headers: scope, signal, cache: "no-store" });
-      if (!result.ok) throw new Error(String(result.status));
-      return result.json();
-    },
-    retry: false,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-  });
-  const [draft, setDraft] = useState<{ version: number; settings: Settings }>();
+  const { data, isError, isFetching, refetch } = useCookieDashboard(access);
+  const { mutate, isPending: busy } = usePublishCookieBanner(access);
+  const [draft, setDraft] = useState<BannerDraft>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const toast = useActionToast();
   const notice = data?.notice;
   const version = notice?.version ?? 0;
@@ -62,40 +50,30 @@ function Cookies() {
   const settings = draft?.settings ?? notice?.settings ?? {
     origin: "", categories: ["analytics"], texts: [defaults(i18n.language)],
   };
-  const update = (patch: Partial<Settings>) => {
+  const update = (patch: Partial<BannerSettings>) => {
     setError("");
     setDraft({ version: draft?.version ?? version, settings: { ...settings, ...patch } });
   };
   const refresh = <Button variant="secondary" label={t("cookies.refresh")} isDisabled={isFetching || busy}
     onClick={() => { setError(""); void refetch(); }} />;
-  async function publish() {
+  function publish() {
     const { origin, texts, categories } = settings;
     if (!/^https:\/\/[^/?#@\s]+$/.test(origin) || !URL.canParse(origin) || new URL(origin).origin !== origin
       || !categories.length || !texts.length || texts.some(item => !item.title.trim() || !item.message.trim())) {
       setError(t("cookies.invalid"));
       return;
     }
-    setBusy(true);
     setError("");
-    try {
-      const response = await fetch(api, {
-        method: "PUT",
-        headers: { ...scope, "Content-Type": "application/json" },
-        body: JSON.stringify({ settings, version: draft?.version ?? version }),
-      });
-      if (response.status === 409) {
-        setError(t("cookies.conflict"));
-        return;
-      }
-      if (!response.ok) throw new Error(String(response.status));
-      setDraft(undefined);
-      await refetch();
-      toast.done(t("cookies.published"));
-    } catch {
-      setError(t("cookies.saveError"));
-    } finally {
-      setBusy(false);
-    }
+    mutate({ settings, version: draft?.version ?? version }, {
+      onSuccess: () => {
+        setDraft(undefined);
+        toast.done(t("cookies.published"));
+      },
+      onError: failure => {
+        if (failure instanceof ApiError && failure.status === 409) setError(t("cookies.conflict"));
+        else setError(t("cookies.saveError"));
+      },
+    });
   }
 
   if (isError) return (
@@ -115,7 +93,7 @@ function Cookies() {
       title={t("cookies.name")}
       primaryAction={editing && (
         <Button variant="primary" label={t("cookies.publish")} isDisabled={busy || isFetching || (!!notice && !draft)}
-          onClick={() => void publish()} />
+          onClick={publish} />
       )}
       secondaryActions={!editing && refresh}
     >

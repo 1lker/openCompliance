@@ -14,7 +14,7 @@
   ).find(Boolean) || settings.texts[0];
   const words = labels[text.language];
   const send = data => fetch(endpoint, {
-    method: "POST", credentials: "omit", body: JSON.stringify({ version, ...data }),
+    method: "POST", credentials: "omit", keepalive: true, body: JSON.stringify({ version, ...data }),
   });
   let previousNames;
   function scan() {
@@ -66,7 +66,6 @@
     footer button:last-child { flex-basis:100%; background:CanvasText; color:Canvas }
     button:hover { opacity:.82 }
     button:disabled { cursor:wait; opacity:.6 }
-    [role=alert]:not(:empty) { margin-top:12px }
   `;
   host.lang = text.language;
   const panel = add(root, "section");
@@ -84,8 +83,6 @@
     inputs.set(name, input);
   }
   const footer = add(panel, "footer");
-  const error = add(panel, "div");
-  error.setAttribute("role", "alert");
   const reopen = add(root, "button", words.manage);
   function display(open) {
     panel.hidden = !open;
@@ -96,28 +93,17 @@
     inputs.get(settings.categories[0]).focus();
   };
   for (const action of ["reject", "accept", "save"]) {
-    add(footer, "button", words[action]).onclick = async () => {
+    add(footer, "button", words[action]).onclick = () => {
       const selected = settings.categories.filter(name =>
         action === "accept" || (action === "save" && inputs.get(name).checked));
-      for (const control of panel.querySelectorAll("button,input")) control.disabled = true;
-      error.textContent = "";
-      try {
-        const result = await send({ kind: "choice", visitor, language: text.language, accepted: selected });
-        if (!result.ok) {
-          error.textContent = result.status === 409 ? words.stale : words.retry;
-          return;
-        }
-        try { localStorage.setItem(key, JSON.stringify({ visitor, version, accepted: selected })); } catch { /* Session only. */ }
-        for (const name of settings.categories) inputs.get(name).checked = selected.includes(name);
-        display(false);
-        reopen.focus();
-        announce(selected);
-      } catch {
-        error.textContent = words.retry;
-      } finally {
-        for (const control of footer.children) control.disabled = false;
-        for (const name of settings.categories) inputs.get(name).disabled = false;
-      }
+      // A slow or refused report must never prevent a visitor from changing their choice.
+      try { localStorage.setItem(key, JSON.stringify({ visitor, version, accepted: selected })); } catch { /* Session only. */ }
+      for (const name of settings.categories) inputs.get(name).checked = selected.includes(name);
+      display(false);
+      reopen.focus();
+      announce(selected);
+      void send({ kind: "choice", visitor, language: text.language, accepted: selected })
+        .catch(() => { /* The local choice still applies. */ });
     };
   }
   display(!accepted);

@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
@@ -491,10 +492,11 @@ export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return "Signed in";
   }
-  return labels.get(event.kind) ?? "Recorded activity";
+  return eventKindLabel(event.kind);
 }
 
 export function eventKindLabel(kind: string): string {
+  if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   return labels.get(kind) ?? "Recorded activity";
 }
 
