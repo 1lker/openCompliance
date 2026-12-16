@@ -1,5 +1,4 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +18,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useControlSectionLevel } from "./outline";
+import { TextLink } from "../ui/layout/TextLink";
 
 const eventLabels = new Map([
   ...controlEventLabels,
@@ -187,14 +187,13 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
 
   const hasPagination = state.kind === "ready" && (paging.page > 1 || state.loaded.nextBefore !== null);
   const allActivityLink = canOpenActivity ? (
-    <Link
+    <TextLink
       href={workspaceHref("activity", new URLSearchParams({ recordType: "control", recordId: controlId }))}
       type="supporting"
       color="secondary"
-      hasUnderline
     >
       All workspace activity
-    </Link>
+    </TextLink>
   ) : null;
 
   return (

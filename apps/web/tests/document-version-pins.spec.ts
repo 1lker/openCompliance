@@ -617,7 +617,7 @@ test("the drawer reads only policies, shows the read in progress, and retries fa
   await expect(addEvidence).toBeVisible();
   const otherReads: string[] = [];
   page.on("request", (request) => {
-    if (/^\/api\/(?:framework-packs|program\/scope)/.test(new URL(request.url()).pathname)) otherReads.push(request.url());
+    if (/^\/api\/program\/scope/.test(new URL(request.url()).pathname)) otherReads.push(request.url());
   });
   await addEvidence.click();
   const drawer = page.getByRole("dialog", { name: "Add evidence" });

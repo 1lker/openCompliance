@@ -1,6 +1,5 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
@@ -10,6 +9,7 @@ import { serverHealthHref } from "../settings/links";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
+import { ActionLink } from "./layout/ActionLink";
 
 /** Who can set a capability up, and where an operator sees what is missing. */
 const OPERATOR_ADVICE = "Your server administrator sets this up. Server health lists what is missing.";
@@ -133,8 +133,8 @@ export function NotSetUp({
       </HStack>
       <Text color="secondary">{consequence}</Text>
       <Text color="secondary">{advice}</Text>
-      {offerGuide && <HStack><Link href={setupGuideHref} isExternalLink hasUnderline>Open setup guide</Link></HStack>}
-      {offerSetupCheck && <HStack><Link href={serverHealthHref} hasUnderline>Open Workspace settings</Link></HStack>}
+      {offerGuide && <ActionLink isFlush href={setupGuideHref} label="Open setup guide" isExternal />}
+      {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label="Open Workspace settings" />}
     </VStack>
   );
 }

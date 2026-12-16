@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -11,6 +10,7 @@ import {
   type JamfProConnection,
   type JamfProRun,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -65,8 +65,8 @@ function missingParametersDescription(filevaultMissing: readonly string[], antim
     return (
       <>
         Computers stay undecided and both checks record insufficient evidence until an operator sets the required
-        parameters on <Link href={testHref(FILEVAULT_RULE_ID)} hasUnderline>FileVault Settings</Link> and{" "}
-        <Link href={testHref(ANTIMALWARE_RULE_ID)} hasUnderline>Anti-malware Settings</Link>.
+        parameters on <TextLink href={testHref(FILEVAULT_RULE_ID)}>FileVault Settings</TextLink> and{" "}
+        <TextLink href={testHref(ANTIMALWARE_RULE_ID)}>Anti-malware Settings</TextLink>.
       </>
     );
   }
@@ -74,14 +74,14 @@ function missingParametersDescription(filevaultMissing: readonly string[], antim
     return (
       <>
         Computers stay undecided and the FileVault check records insufficient evidence until an operator sets the
-        required parameter on <Link href={testHref(FILEVAULT_RULE_ID)} hasUnderline>the FileVault test&apos;s Settings page</Link>.
+        required parameter on <TextLink href={testHref(FILEVAULT_RULE_ID)}>the FileVault test&apos;s Settings page</TextLink>.
       </>
     );
   }
   return (
     <>
       Computers stay undecided and the anti-malware check records insufficient evidence until an operator sets the
-      required parameters on <Link href={testHref(ANTIMALWARE_RULE_ID)} hasUnderline>the anti-malware test&apos;s Settings page</Link>.
+      required parameters on <TextLink href={testHref(ANTIMALWARE_RULE_ID)}>the anti-malware test&apos;s Settings page</TextLink>.
     </>
   );
 }
@@ -164,7 +164,7 @@ export default function JamfProNotice({ connection, dataFailure }: {
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect Jamf Pro on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the checks again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the checks again.
           </>
         )}
       />

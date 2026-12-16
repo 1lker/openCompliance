@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -24,6 +23,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { MessagePicker } from "./MessageTemplates";
 import { dispositionChoices, nextAttempt } from "./selectors";
 import type { EngagementCheckReview, RecordedDisposition, RequestTracker, ReviewResponse, WriteOutcome } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
 
 export function DispositionSection({
   viewer,
@@ -170,12 +170,11 @@ export function DispositionSection({
               align="start"
               label={
                 <InlineRow>
-                  <Link
+                  <TextLink
                     href={pinnedCheckEngagementHref(entry.engagementId, review.checkId, entry.evidenceRevisionDigest)}
-                    hasUnderline
                   >
                     {entry.engagementTitle}
-                  </Link>
+                  </TextLink>
                   {entry.disposition && <DispositionText disposition={entry.disposition.disposition} />}
                 </InlineRow>
               }

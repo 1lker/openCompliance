@@ -394,7 +394,9 @@ async fn the_inbox_keeps_what_email_leaves_out_and_an_unsubscribe_link_turns_off
         let token = unsubscribe_token(&messages[0]);
 
         // A changed token opens nothing; opening the real link changes nothing until it is confirmed.
-        let forged = format!("{}0", &token[..token.len() - 1]);
+        // Swap the last character for a different one: a token that already ends in `0` would otherwise stay the same.
+        let last = if token.ends_with('0') { '1' } else { '0' };
+        let forged = format!("{}{last}", &token[..token.len() - 1]);
         let (status, _) = call(&app, &format!("/api/notifications/unsubscribe?token={forged}"), None, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         let path = format!("/api/notifications/unsubscribe?token={token}");

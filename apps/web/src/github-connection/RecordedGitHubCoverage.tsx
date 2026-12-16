@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -18,6 +17,7 @@ import { LoadedAt, metaLine, useHomeRead } from "../home/homeReads";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { readRecordedCoverage, type RecordedCoverage } from "./recordedCoverage";
 import { collectionFailureMessage } from "./verification";
+import { TextLink } from "../ui/layout/TextLink";
 
 type LoadedCoverage = { result: RecordedCoverage; loadedAt: string };
 
@@ -242,18 +242,18 @@ export default function RecordedGitHubCoverage({
   const links = (
     <>
       {placement === "home" && !lacksViewCapability(access, "github") && (
-        <Link href={workspaceHref("github")} hasUnderline>
+        <TextLink href={workspaceHref("github")}>
           GitHub connection
-        </Link>
+        </TextLink>
       )}
       {placement === "home" ? (
-        <Link href="#github-schedule-heading" hasUnderline>
+        <TextLink href="#github-schedule-heading">
           GitHub schedule
-        </Link>
+        </TextLink>
       ) : (
-        <Link href="#github-runs-heading" hasUnderline>
+        <TextLink href="#github-runs-heading">
           Run history
-        </Link>
+        </TextLink>
       )}
     </>
   );

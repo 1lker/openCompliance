@@ -23,6 +23,17 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/iso-27001/registers/approvals",
+            route_guard::get(Members(MANAGE_PROGRAM), isms_registers::approvals::read)
+                .post(Members(APPROVE), isms_registers::approvals::approve)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/iso-27001/registers/exports",
+            route_guard::post(Members(MANAGE_PROGRAM), isms_registers::approvals::export)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/scope",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

@@ -1,4 +1,5 @@
 import { formatDate, formatDateTime, formatTime, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
 
 /**
@@ -35,12 +36,23 @@ export function DateText({
  * Each of the three parts stays whole, and the text may break between them, so a narrow box or large text wraps it
  * without cutting a part (`ui.css`).
  */
-export function RelativeTime({ value, now = Date.now() }: { value: string; now?: number }) {
+export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
+  value: string;
+  now?: number;
+  /**
+   * Only the relative phrase ("2 min ago") on screen, for a card that states how fresh its figure is; a screen reader
+   * also hears the date and time, which stay on the element as its machine-readable value.
+   */
+  isCompact?: boolean;
+}) {
   const at = parseInstant(value);
   if (!at) return <>{UNAVAILABLE_DATE_TEXT}</>;
   const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
   const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 60 * 24 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
   const text = formatDateTime(value);
+  if (isCompact) {
+    return <time dateTime={value} className="oc-relative-time">{ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden></time>;
+  }
   const day = text.indexOf(", ");
   return (
     <time dateTime={value} className="oc-relative-time">

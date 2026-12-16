@@ -61,6 +61,8 @@ import {
   useControlProwlerEvidence,
   type ProwlerRevisionFilter,
 } from "./useControlProwlerEvidence";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -769,9 +771,7 @@ export default function ControlProwlerEvidence({
             onClose={vm.closeVerification}
             footer={verification.kind === "ready" ? (
               <>
-                <Link href={prowlerScanRecordHref(verification.finding.scanId)} hasUnderline>
-                  Open scan #{verification.finding.scanId}
-                </Link>
+                <ActionLink href={prowlerScanRecordHref(verification.finding.scanId)} label={`Open scan #${verification.finding.scanId}`} />
                 <Button
                   label="Download receipt"
                   variant="secondary"
@@ -822,18 +822,15 @@ export default function ControlProwlerEvidence({
                     {verification.finding.superseded && verification.finding.supersededByScanId && (
                       <Text color="secondary">
                         Superseded by{" "}
-                        <Link
+                        <TextLink
                           href={prowlerScanRecordHref(verification.finding.supersededByScanId)}
-                          hasUnderline
                         >
                           Scan #{verification.finding.supersededByScanId}
-                        </Link>
+                        </TextLink>
                         .
                       </Text>
                     )}
-                    <Link href={evidenceHref(verification.finding.checkId)} hasUnderline>
-                      Open recorded check in Evidence
-                    </Link>
+                    <ActionLink isFlush href={evidenceHref(verification.finding.checkId)} label="Open recorded check in Evidence" />
                   </ContentStack>
                 </PeekBlock>
 

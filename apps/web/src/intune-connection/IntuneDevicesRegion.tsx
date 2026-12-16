@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,6 +28,7 @@ import type {
   IntuneDiskEncryptionDeviceResult,
   IntuneRun,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function deviceCell(device: {
   id: string;
@@ -326,7 +326,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
     <Region title="Devices">
       <Rows aria-label="Microsoft Intune parameters by check">
         {parameterRows.map((row) => {
-          const settingsLink = <Link href={testRecordHref(row.ruleId, "settings")} hasUnderline>Settings</Link>;
+          const settingsLink = <ActionLink isFlush href={testRecordHref(row.ruleId, "settings")} label="Settings" />;
           return (
             <ListItem
               key={row.ruleId}

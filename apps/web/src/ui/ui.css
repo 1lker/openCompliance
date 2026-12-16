@@ -1985,6 +1985,12 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+/* ActionLink isFlush: a quiet button that starts a line pulls back by its inline padding, so its label lines up
+   with the text above it. */
+.oc-action-flush {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
 /* RegisterTable: the visible label beside a one-column list's select-all checkbox. */
 .oc-select-all-label {
   color: var(--color-text-secondary);
@@ -2060,96 +2066,6 @@ a:has(.oc-break-at-separators) {
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
   opacity: 1;
-}
-
-/*
- * Home's two columns and its facts blocks (ui/layout/HomeColumns.tsx, DESIGN.md pattern 4). A grid area is named only
- * when its block exists: an area with no block is an empty row, and the grid's gap would still be drawn around it.
- */
-.oc-home-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "main" "aside";
-  gap: var(--spacing-8);
-  min-inline-size: 0;
-}
-
-.oc-home-columns[data-has-lead="true"] {
-  grid-template-areas: "lead" "main" "aside";
-}
-
-/* The work has nothing to show: the facts follow the lead, or stand first. */
-.oc-home-columns:has(> .oc-home-main:empty) {
-  grid-template-areas: "aside";
-}
-
-.oc-home-columns[data-has-lead="true"]:has(> .oc-home-main:empty) {
-  grid-template-areas: "lead" "aside";
-}
-
-.oc-home-lead {
-  grid-area: lead;
-  min-inline-size: 0;
-}
-
-.oc-home-main,
-.oc-home-aside {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-8);
-  min-inline-size: 0;
-}
-
-.oc-home-main {
-  grid-area: main;
-}
-
-.oc-home-main:empty {
-  display: none;
-}
-
-.oc-home-aside {
-  grid-area: aside;
-}
-
-@media (width >= 64rem) {
-  .oc-home-columns {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-areas: "main aside";
-    column-gap: var(--spacing-12);
-    align-items: start;
-  }
-
-  .oc-home-columns[data-has-lead="true"] {
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "main lead" "main aside";
-  }
-
-  .oc-home-columns:has(> .oc-home-main:empty) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-template-areas: "aside";
-  }
-
-  .oc-home-columns[data-has-lead="true"]:has(> .oc-home-main:empty) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-template-areas: "lead" "aside";
-  }
-}
-
-.oc-aside-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-
-.oc-aside-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--spacing-2);
 }
 
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
@@ -2280,4 +2196,26 @@ a:has(.oc-break-at-separators) {
 
 .oc-severity-swatch[data-severity="high"] {
   background-color: var(--color-error-muted);
+}
+
+/*
+ * TextLink: a link inside a sentence or a fact. No underline at rest; semibold weight marks it apart from the
+ * words around it (not by colour alone, WCAG 1.4.1), and the underline appears on hover and keyboard focus.
+ */
+.oc-text-link {
+  text-decoration-line: none;
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-text-link:hover,
+.oc-text-link:focus-visible {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+@media (forced-colors: active) {
+  .oc-text-link {
+    text-decoration-line: underline;
+  }
 }

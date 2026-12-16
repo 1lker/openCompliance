@@ -24,6 +24,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, Region, RowWithAction,
 } from "../ui/layout";
+import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -274,7 +275,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
               return (
                 <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
-                  label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>} description={reason} />
+                  label={<Mark kind="framework" id={pack.framework} inline>{packListName(pack)}</Mark>} description={reason} />
               );
             })}
         </CheckboxList>
@@ -362,7 +363,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       )}
       {confirming && (
         <ActivateFrameworksDialog
-          names={selectedPacks.map((pack) => pack.name)}
+          names={selectedPacks.map(packListName)}
           requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
           isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
           isBusy={busy}

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -46,6 +45,8 @@ import type {
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const AZURE_MARK = { kind: "connector", id: "azure" } as const;
 
@@ -178,7 +179,7 @@ function VerificationPanel({ verification }: { verification: AzureVerificationSt
 }
 
 function TestTitle({ test }: { test: AzureTestResult }) {
-  return <Link href={testHref(test.ruleId)} hasUnderline>{test.title}</Link>;
+  return <TextLink href={testHref(test.ruleId)}>{test.title}</TextLink>;
 }
 
 function ResultCell({ test }: { test: AzureTestResult }) {
@@ -361,7 +362,7 @@ export default function AzureConnection({ access }: {
       status="warning"
       title="Azure is disconnected"
       description="Scheduled runs are stopped and earlier results stay. Reconnect Azure on Connectors to run the tests again."
-      endContent={<Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
+      endContent={<ActionLink href={views.connectors.href} label="Open Connectors" />}
     />
   ) : undefined;
 

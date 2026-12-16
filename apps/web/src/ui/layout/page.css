@@ -300,6 +300,13 @@ ol.oc-rows:has(> .oc-list-row-item) {
   padding-block: var(--spacing-4);
 }
 
+/* Rows that only go somewhere sit as close as claude.ai's sidebar rows; below 40rem they keep the touch height. */
+@media (width >= 40rem) {
+  .oc-list-row-item[data-rows-kind="links"] {
+    padding-block: var(--spacing-2);
+  }
+}
+
 /*
  * Setting rows (layouts.md §3): the label and its description at the start, the value or its control at the end of the
  * label's line, one hairline between rows. Below 40rem the value moves under the text.
@@ -347,6 +354,52 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
   .oc-setting-row-value {
     text-align: start;
+  }
+}
+
+/*
+ * Paired setting controls: in a `controls="paired"` list the value cell keeps its width, so every row's switch and
+ * menu start at the same x. Below 44rem of list width the pair stacks in one 16rem column; below 40rem of viewport,
+ * where the value moves under the text, it fills the row.
+ */
+.oc-setting-rows[data-controls="paired"] {
+  container-type: inline-size;
+}
+
+.oc-setting-rows[data-controls="paired"] .oc-setting-row-value {
+  flex: 0 0 auto;
+}
+
+.oc-setting-control-pair {
+  display: grid;
+  grid-template-columns: 11rem 16rem;
+  align-items: center;
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-2);
+  text-align: start;
+}
+
+.oc-setting-control-pair > * {
+  min-inline-size: 0;
+}
+
+.oc-setting-control-pair-second > * {
+  inline-size: 100%;
+}
+
+@container (width < 44rem) {
+  .oc-setting-control-pair {
+    grid-template-columns: 16rem;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-setting-rows[data-controls="paired"] .oc-setting-row-value {
+    align-self: stretch;
+  }
+
+  .oc-setting-control-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -763,6 +816,11 @@ button.oc-list-row-trigger {
 
 .oc-page-layout-narrow {
   --oc-page-column: 640px;
+}
+
+/* Home's dashboard (`Page type="dashboard"`): cards side by side need more than the reading column. */
+.oc-page-layout-dashboard {
+  --oc-page-column: 1200px;
 }
 
 :root[data-oc-peek-open] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {

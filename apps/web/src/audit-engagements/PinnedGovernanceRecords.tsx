@@ -31,6 +31,7 @@ import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** A labelled paragraph of a pinned record, kept to the reading measure. */
 function PinnedText({ label, children }: { label: string; children: ReactNode }) {
@@ -95,9 +96,9 @@ function PinnedAudit({
                       {finding.nonconformityIds.length > 0 && (
                         <InlineRow>
                           {finding.nonconformityIds.map((ncId) => (
-                            <Link key={ncId} href={nonconformityHref(ncId, { engagementId })} hasUnderline>
+                            <TextLink key={ncId} href={nonconformityHref(ncId, { engagementId })}>
                               NC-{ncId}
-                            </Link>
+                            </TextLink>
                           ))}
                         </InlineRow>
                       )}

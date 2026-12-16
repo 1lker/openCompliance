@@ -174,21 +174,14 @@ export function ConnectionSkeletonBody() {
 }
 
 /**
- * Companion skeleton for a record page: title, the facts strip above the tabs, the tab row and the first region
- * (DESIGN.md 4.9, Record page). The page around it draws the real breadcrumbs, so the placeholder draws none.
+ * Companion skeleton for a record page: title, the tab row and the first region (DESIGN.md 4.9, Record page). The
+ * facts load into the Properties panel, which is not drawn until they arrive; the page around it draws the real
+ * breadcrumbs, so the placeholder draws none.
  */
 export function RecordSkeletonBody() {
   return (
     <VStack gap={6}>
       <Bar width="min(65%, 22rem)" height={7} />
-      <HStack gap={6} wrap="wrap">
-        {[0, 1, 2, 3].map((index) => (
-          <VStack key={index} gap={1}>
-            <Bar width="5rem" height={3} />
-            <Bar width="8rem" />
-          </VStack>
-        ))}
-      </HStack>
       <HStack gap={4} wrap="wrap">
         {["4.5rem", "5.5rem", "4rem", "5rem"].map((width, index) => (
           <Bar key={index} width={width} height={4} />

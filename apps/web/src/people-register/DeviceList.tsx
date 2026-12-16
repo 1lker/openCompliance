@@ -37,6 +37,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { DEVICE_FILTERS, deviceKey, type DeviceFilter, type DeviceSource, type PostureDevice } from "./devicesTransport";
 import { devicesPageQuery } from "./queries";
 import { peopleHref, type PeopleRoute } from "./route";
+import { TextLink } from "../ui/layout/TextLink";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 
@@ -239,7 +240,7 @@ export default function DeviceList({
         ) : (
           <EmptyState variant="first-use">
             Connect Fleet, Intune, Jamf Pro, Kandji or JumpCloud on{" "}
-            <Link href={workspaceHref("connectors")} hasUnderline>Connectors</Link>, and each person&apos;s devices
+            <TextLink href={workspaceHref("connectors")}>Connectors</TextLink>, and each person&apos;s devices
             appear here with the disk encryption their device manager reports.
           </EmptyState>
         )

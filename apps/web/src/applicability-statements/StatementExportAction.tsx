@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -18,6 +17,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { exportStatement } from "./statementExport";
 import type { Statement, StatementEntry } from "./transport";
 import { Notice } from "../ui/states";
+import { TextLink } from "../ui/layout/TextLink";
 
 type ReadyExport = {
   filename: string;
@@ -148,9 +148,9 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
           <Divider />
           <Facts placement="stack">
             <MetadataListItem label="Ready file">
-              <Link ref={downloadLink} href={ready.url} download={ready.filename} hasUnderline>
+              <TextLink ref={downloadLink} href={ready.url} download={ready.filename}>
                 Download {ready.filename}
-              </Link>
+              </TextLink>
             </MetadataListItem>
             <MetadataListItem label="Size">{formatBytes(ready.size)}</MetadataListItem>
             <MetadataListItem label="Exported">

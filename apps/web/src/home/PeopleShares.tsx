@@ -1,12 +1,11 @@
 import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { trainingsQuery } from "../people-register/queries";
 import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
-import { AsideSection } from "../ui/layout";
+import { HomeCard, MeterLine, MeterList } from "../ui/layout";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { setupChecklistQuery } from "./setupChecklist";
@@ -66,24 +65,27 @@ export function usePeopleShares(access: WorkspaceAccess): PeopleShare[] {
 }
 
 /**
- * One people figure as a block of Home's facts column, with no frame: its name as the heading, the count of the
- * assigned ones done as the large figure (the link to its register for a member who can open it), then its bar, whose
- * value a screen reader reads as the same count ("6 of 10").
+ * One people figure as a line of the People card: its name (the link to its register for a member who can open it)
+ * with the count of the assigned ones done at the end, then its bar, whose value a screen reader reads as the same
+ * count ("6 of 10").
  */
-function ShareBlock({ share }: { share: PeopleShare }) {
+function ShareLine({ share }: { share: PeopleShare }) {
   const count = countOf(share.done, share.total);
-  const figure = <Text type="large" weight="medium" hasTabularNumbers>{count}</Text>;
   return (
-    <AsideSection title={share.label}>
-      {share.href
-        ? <Link color="inherit" href={share.href} label={`${share.label}: ${count}`}>{figure}</Link>
-        : figure}
-      <ProgressBar label={share.label} value={share.done} max={share.total} isLabelHidden formatValueLabel={countOf} />
-    </AsideSection>
+    <MeterLine
+      name={share.href ? <Link color="inherit" href={share.href} label={`${share.label}: ${count}`}>{share.label}</Link> : share.label}
+      figure={count}
+      bar={<ProgressBar label={share.label} value={share.done} max={share.total} isLabelHidden formatValueLabel={countOf} />}
+    />
   );
 }
 
-/** The people figures `usePeopleShares` read, one block each, in its order. */
+/** The people figures `usePeopleShares` read, as one card, a line each, in its order; nothing when none is assigned. */
 export function PeopleShares({ shares }: { shares: readonly PeopleShare[] }) {
-  return <>{shares.map((share) => <ShareBlock key={share.key} share={share} />)}</>;
+  if (shares.length === 0) return null;
+  return (
+    <HomeCard title="People" level={3}>
+      <MeterList label="People">{shares.map((share) => <ShareLine key={share.key} share={share} />)}</MeterList>
+    </HomeCard>
+  );
 }

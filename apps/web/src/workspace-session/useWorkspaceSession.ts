@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
 import { clearRecentRecords } from "../command-search/recentStorage";
 import { sameAccess, sameMember, sessionScopeKey } from "../shared/access";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
@@ -390,6 +390,8 @@ export function useWorkspaceSession() {
   }, [clearArrival, clearReviewScope, discardScope, navRevisionRef, resetScopeWatermarks]);
 
   const onFailure = useCallback((error: unknown) => {
+    // The public example refuses every change, whatever the role: the view stays, and the shell says why.
+    if (isExampleReadOnlyError(error)) return;
     const failure = accessFailure(error);
     if (failure.kind === "denied" && accessRef.current) {
       const confirmed = accessRef.current;

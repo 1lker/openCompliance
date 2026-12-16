@@ -142,7 +142,7 @@ test("Import custom pack clicked while Frameworks screen code and pack list are 
   await expect(drawer.getByLabel("Framework identifier")).toHaveValue("custom-iso");
 
   await discardOpenDrawer(page, "Import custom pack");
-  await expect(page.getByRole("link", { name: "SOC 2 Security" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "SOC 2", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true })).toBeFocused();
 });
 

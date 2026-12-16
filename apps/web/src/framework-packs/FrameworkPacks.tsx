@@ -1,11 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { workspaceHref } from "../routes/paths";
@@ -19,15 +16,16 @@ import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import { libraryPackKey } from "../starter-controls/transport";
 import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
+import { ActivateFamilyDialog, ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
+import { ActiveFrameworks } from "./ActiveFrameworks";
+import { frameworkEntries, isEntryActive, type FamilyEntry, type FrameworkEntry } from "./frameworkFamilies";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCatalogue, matchesCatalogue } from "./FrameworkCatalogue";
 import { FrameworkEditor } from "./FrameworkEditor";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { ActiveFrameworkPeek, FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
-import { formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-display";
-import { ReadinessFigure, readinessWords } from "./Readiness";
+import { packHref } from "./pack-display";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
@@ -38,22 +36,15 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   AreaNav,
   ContentStack,
-  EmptyState,
   FilterBar,
-  InlineFacts,
   Page,
   PageFailure,
   Region,
-  RowSummary,
   RowWithAction,
-  Tile,
-  TileGrid,
   ViewTabs,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
-import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { StatusMark } from "../ui/status/StatusMark";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type Props = {
@@ -67,8 +58,6 @@ type Props = {
   additions: number;
 };
 
-type PackRow = PackSummary & { key: string };
-
 const PEEK_PACK_PREFIX = "pack:";
 
 function catalogueSearch(q: string, peekPack?: string): string {
@@ -76,16 +65,6 @@ function catalogueSearch(q: string, peekPack?: string): string {
   if (q.trim()) params.set("q", q.trim());
   if (peekPack) params.set("peek", `${PEEK_PACK_PREFIX}${peekPack}`);
   return `?${params}`;
-}
-
-function nextStep(pack: PackSummary) {
-  if (pack.readiness?.notMet) {
-    return <Link href={packHref(pack, undefined, "requirements")}>Review gaps</Link>;
-  }
-  if (!pack.superseded && pack.mappedRequirementCount < pack.requirementCount) {
-    return <Link href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })}>Map controls</Link>;
-  }
-  return <Link href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })}>Review requirements</Link>;
 }
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange, onAddStarter, additions }: Props) {
@@ -186,6 +165,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const [editing, setEditing] = useState(false);
   const [activating, setActivating] = useState<PackSummary>();
   const [deactivating, setDeactivating] = useState<PackSummary>();
+  const [activatingFamily, setActivatingFamily] = useState<FamilyEntry>();
+  const [deactivatingFamily, setDeactivatingFamily] = useState<FamilyEntry>();
   const toast = useActionToast();
   const requests = useRef(new Map<string, string>());
   const toastFrame = useRef<number | null>(null);
@@ -237,6 +218,30 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       if (!isAuthError(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
     },
   });
+  /** A family's parts switched together, one after another; each answer goes into the list as it comes. */
+  const setFamily = useMutation({
+    mutationFn: async ({ packs: targets, active }: { packs: PackSummary[]; active: boolean }) => {
+      const updated: PackSummary[] = [];
+      for (const pack of targets) {
+        const result = await setActivation(access, pack, active, createRequestId(), withRequestTimeout());
+        updated.push(result);
+        queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
+          current?.map((candidate) => (packKey(candidate) === packKey(result) ? result : candidate)));
+      }
+      return updated;
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
+    },
+    onError: (failure) => {
+      if (!isScopeFailure(failure)) return;
+      setActivatingFamily(undefined);
+      setDeactivatingFamily(undefined);
+      if (!isAuthError(failure)) onAccessChange(failure instanceof ApiError ? failure : undefined);
+    },
+  });
   const busyKey = setActive.isPending && setActive.variables ? packKey(setActive.variables.pack) : undefined;
 
   /** Activation stays on the list: the toast links to the framework, and nobody is moved into its requirement tree. */
@@ -260,6 +265,28 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       },
       onError: (failure) => {
         if (!isScopeFailure(failure)) toast.failed(`Could not activate ${pack.name}.`, { retry: () => reactivate(pack) });
+      },
+    });
+  }
+
+  function activateFamily(entry: FamilyEntry, optional: string[]) {
+    const targets = entry.members
+      .filter((member) => member.pack && !member.pack.active && (member.required || optional.includes(member.framework)))
+      .map((member) => member.pack as PackSummary);
+    setFamily.mutate({ packs: targets, active: true }, {
+      onSuccess: () => {
+        setActivatingFamily(undefined);
+        showToastAfterDialogClose(() => toast.done(`${entry.family.name} activated.`, entry.base ? { href: packHref(entry.base) } : undefined));
+      },
+    });
+  }
+
+  function deactivateFamily(entry: FamilyEntry) {
+    const targets = entry.active.map((member) => member.pack as PackSummary);
+    setFamily.mutate({ packs: targets, active: false }, {
+      onSuccess: () => {
+        setDeactivatingFamily(undefined);
+        showToastAfterDialogClose(() => toast.done(`${entry.family.name} deactivated.`));
       },
     });
   }
@@ -297,8 +324,9 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
 
   const all = packs.data;
   const needle = searchField.draft.trim().toLowerCase();
-  const rows: PackRow[] = all.filter((pack) => pack.active).map((pack) => ({ ...pack, key: packKey(pack) }));
-  const available = all.filter((pack) => !pack.active && matchesCatalogue(pack, needle));
+  const entries = frameworkEntries(all);
+  const activeEntries = entries.filter(isEntryActive);
+  const available = entries.filter((entry) => !isEntryActive(entry) && matchesCatalogue(entry, needle));
   const filtered = needle !== "";
   const peekedPack = peekedPackKey
     ? all.find((pack) => packKey(pack) === peekedPackKey)
@@ -319,97 +347,23 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     onNavigateSearch(catalogueSearch(q), { unwindPeek: true, settled: true });
   };
 
-  const name = (pack: PackSummary) => (
-    <Mark kind="framework" id={pack.framework}>
-      <Text>
-        <Link
-          href={packHref(pack)}
-          color="inherit"
-          aria-current={peekedPack && packKey(peekedPack) === packKey(pack) ? "true" : undefined}
-          onClick={(event) => {
-            // On a phone an active framework opens its page, as a control opens its record there.
-            if (!isPlainLinkClick(event) || (narrow && pack.active)) return;
-            event.preventDefault();
-            openPreview(pack);
-          }}
-        >
-          {pack.name}
-        </Link>
-      </Text>
-    </Mark>
-  );
   const startActivation = (pack: PackSummary) => {
     toast.clearFailures();
     setActive.reset();
     setActivating(pack);
   };
-  const meta = (pack: PackSummary) => (
-    <InlineFacts items={[
-      formatPackEdition(pack),
-      (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
-    ]} />
-  );
-  const rowAction = (pack: PackSummary) => (
-    <MoreMenu
-      label={`Actions for ${pack.name}`}
-      alignment="end"
-      isDisabled={busyKey !== undefined}
-      items={[{
-        label: "Deactivate",
-        variant: "destructive",
-        onClick: () => { toast.clearFailures(); setActive.reset(); setDeactivating(pack); },
-      }]}
-    />
-  );
-  /** An active framework's readiness: the labelled bar and its figure as on Home's tile, or the words when no requirement applies. */
-  const readinessFigure = (pack: PackSummary) => {
-    if (!pack.readiness) return null;
-    if (pack.readiness.percent === null || pack.readiness.percent === undefined) {
-      return <Text type="supporting" color="secondary">{readinessWords(pack.readiness, "short")}</Text>;
-    }
-    return <ReadinessFigure figure={pack.readiness} />;
+  const openFromName = (pack: PackSummary, event: MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => {
+    // On a phone an active framework opens its page, as a control opens its record there.
+    if (!isPlainLinkClick(event) || (narrow && pack.active)) return;
+    event.preventDefault();
+    openPreview(pack);
   };
-  /** The counts the figure is made of, each under its name; "Due soon" only while a met requirement is due soon. */
-  const readinessCounts = (pack: PackSummary) => (
-    <MetadataList orientation="horizontal">
-      <MetadataListItem label={pack.requirementCount > 0 ? "Have a control" : "Requirements"}>
-        <Text hasTabularNumbers>
-          {pack.requirementCount > 0 ? `${pack.mappedRequirementCount} of ${pack.requirementCount}` : "0"}
-        </Text>
-      </MetadataListItem>
-      {pack.readiness && (
-        <MetadataListItem label="Met">
-          <Text hasTabularNumbers>{pack.readiness.met}</Text>
-        </MetadataListItem>
-      )}
-      {pack.readiness && (
-        <MetadataListItem label="Not met">
-          <Text hasTabularNumbers>{pack.readiness.notMet}</Text>
-        </MetadataListItem>
-      )}
-      {pack.readiness && pack.readiness.dueSoon > 0 && (
-        <MetadataListItem label="Due soon">
-          <StatusMark form="attention" label={`${pack.readiness.dueSoon}`} />
-        </MetadataListItem>
-      )}
-    </MetadataList>
-  );
-  /** One active framework as a card: name, status, next step and menu, then the labelled readiness bar and its counts. */
-  const activeCard = (pack: PackRow) => (
-    <Tile key={pack.key}>
-      <ContentStack role="group" aria-label={pack.name}>
-        <RowSummary
-          title={name(pack)}
-          status={<PackStatus pack={pack} />}
-          meta={meta(pack)}
-          action={nextStep(pack)}
-          menu={rowAction(pack)}
-        />
-        {readinessFigure(pack)}
-        {readinessCounts(pack)}
-      </ContentStack>
-    </Tile>
-  );
+  const addEntry = (entry: FrameworkEntry) => {
+    toast.clearFailures();
+    if (entry.kind === "pack") { openPreview(entry.pack); return; }
+    setFamily.reset();
+    setActivatingFamily(entry);
+  };
 
   const staleNotice = packs.isError ? (
     <PageFailure
@@ -447,7 +401,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const filters = (
     <FilterBar
       label="Filter frameworks"
-      count={resultCount(filtered ? available.length : all.length, all.length, rows.length)}
+      count={resultCount(filtered ? available.length : entries.length, entries.length, activeEntries.length)}
     >
       <TextInput
         label="Search frameworks"
@@ -496,6 +450,26 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
           />
         )}
       </OverlayPresence>
+      <OverlayPresence value={activatingFamily ?? null}>
+        {(entry) => (
+          <ActivateFamilyDialog
+            family={entry.family}
+            available={entry.members.filter((member) => !member.required && member.pack)}
+            isBusy={setFamily.isPending}
+            error={setFamily.isError && !isScopeFailure(setFamily.error) ? `Could not activate ${entry.family.name}. Activate it again to finish.` : undefined}
+            onConfirm={(optional) => activateFamily(entry, optional)}
+            onCancel={() => { setActivatingFamily(undefined); setFamily.reset(); }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={deactivatingFamily ?? null}>
+        {(entry) => (
+          <DeactivateFrameworkDialog name={entry.family.name} isBusy={setFamily.isPending}
+            description={`Turns off ${formatNameList(entry.active.map((member) => member.label))}. Your controls and mappings stay, and you can activate ${entry.family.name} again later.`}
+            error={setFamily.isError && !isScopeFailure(setFamily.error) ? `Could not deactivate ${entry.family.name}.` : undefined}
+            onConfirm={() => deactivateFamily(entry)} onCancel={() => { setDeactivatingFamily(undefined); setFamily.reset(); }} />
+        )}
+      </OverlayPresence>
       <OverlayPresence value={deactivating ?? null}>
         {(activePack) => (
           <DeactivateFrameworkDialog name={activePack.name} isBusy={setActive.isPending}
@@ -517,24 +491,27 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
           <Region title="Active" actions={
             <Button variant="secondary" label="Custom frameworks" onClick={() => setEditing(true)} />
           }>
-            {rows.length ? (
-              <TileGrid maxColumns={2} aria-label="Active frameworks">
-                {rows.map(activeCard)}
-              </TileGrid>
-            ) : (
-              <EmptyState variant="first-use" placement="region" hint="Choose a framework below to preview and activate it.">
-                No active frameworks
-              </EmptyState>
-            )}
+            <ActiveFrameworks
+              entries={activeEntries}
+              isBusy={busyKey !== undefined || setFamily.isPending}
+              onOpen={openFromName}
+              onDeactivate={(entry) => {
+                toast.clearFailures();
+                if (entry.kind === "pack") { setActive.reset(); setDeactivating(entry.pack); return; }
+                setFamily.reset();
+                setDeactivatingFamily(entry);
+              }}
+              onAddPart={(member) => member.pack && startActivation(member.pack)}
+              onRemovePart={(member) => { if (member.pack) { toast.clearFailures(); setActive.reset(); setDeactivating(member.pack); } }}
+            />
           </Region>
           <FrameworkCatalogue
-            packs={available}
+            entries={available}
             search={filters}
             onClear={clearFilters}
             isSearching={filtered}
-            opensFirst={rows.length === 0}
-            previewed={peekedPack}
             onPreview={openPreview}
+            onAdd={addEntry}
           />
         </ContentStack>
       </Page>

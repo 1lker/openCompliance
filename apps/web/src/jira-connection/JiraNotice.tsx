@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
@@ -12,6 +11,7 @@ import {
   type JiraParameters,
   type JiraRunFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -319,9 +319,9 @@ export default function JiraNotice({ connection, dataFailure }: {
           description={(
             <>
               Make approved statuses disjoint from implemented statuses on{" "}
-              <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Change approval Settings</Link>{" "}
+              <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>Change approval Settings</TextLink>{" "}
               and from access granted statuses on{" "}
-              <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>Access request Settings</Link>,
+              <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>Access request Settings</TextLink>,
               then run again.
             </>
           )}
@@ -343,9 +343,9 @@ export default function JiraNotice({ connection, dataFailure }: {
             {anyOverlap
               ? "configures missing settings and makes approved statuses disjoint"
               : "sets the required parameters"}{" "}
-            on <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>Change approval Settings</Link>{" "}
+            on <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>Change approval Settings</TextLink>{" "}
             and{" "}
-            <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>Access request Settings</Link>,
+            <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>Access request Settings</TextLink>,
             then runs again.
           </>
         )}
@@ -367,13 +367,13 @@ export default function JiraNotice({ connection, dataFailure }: {
               {listFormat.format(changeSettings.overlapping)}{" "}
               {changeSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and implemented
               statuses. Make them disjoint on{" "}
-              <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+              <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
               then run again.
             </>
           ) : (
             <>
               Approved and implemented statuses overlapped during the latest run. Confirm they are disjoint on{" "}
-              <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+              <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
               then run again.
             </>
           )}
@@ -395,7 +395,7 @@ export default function JiraNotice({ connection, dataFailure }: {
         description={emergencyOnly && !changeSettings.hasOverlap ? (
           <>
             Set both the emergency change label and retrospective approval window (or clear both) on{" "}
-            <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+            <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
             then run again.
           </>
         ) : (
@@ -403,7 +403,7 @@ export default function JiraNotice({ connection, dataFailure }: {
             Configure the Jira projects, issue types, approved statuses for non-Service Management projects, implemented
             statuses, and audit period
             {changeSettings.hasOverlap ? ", and make approved and implemented statuses disjoint," : ""} on{" "}
-            <Link href={testRecordHref(JIRA_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>,
+            <TextLink href={testRecordHref(JIRA_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
             then run again.
           </>
         )}
@@ -425,16 +425,16 @@ export default function JiraNotice({ connection, dataFailure }: {
               {listFormat.format(accessSettings.overlapping)}{" "}
               {accessSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and access granted
               statuses. Make them disjoint on{" "}
-              <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>
+              <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
                 the access-request test&apos;s Settings page
-              </Link>, then run again.
+              </TextLink>, then run again.
             </>
           ) : (
             <>
               Approved and access granted statuses overlapped during the latest run. Confirm they are disjoint on{" "}
-              <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>
+              <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
                 the access-request test&apos;s Settings page
-              </Link>, then run again.
+              </TextLink>, then run again.
             </>
           )}
         />
@@ -453,9 +453,9 @@ export default function JiraNotice({ connection, dataFailure }: {
             Configure the Jira access request projects, issue types, approved statuses for non-Service Management
             projects, access granted statuses, and audit period
             {accessSettings.hasOverlap ? ", and make approved and access granted statuses disjoint," : ""} on{" "}
-            <Link href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} hasUnderline>
+            <TextLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")}>
               the access-request test&apos;s Settings page
-            </Link>, then run again.
+            </TextLink>, then run again.
           </>
         )}
       />

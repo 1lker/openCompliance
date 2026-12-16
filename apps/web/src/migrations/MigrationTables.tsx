@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -26,6 +25,7 @@ import type {
   MigrationUnresolvedItem,
   SourcePlatform,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 function MarkedTitle({
   entityType,
@@ -40,7 +40,7 @@ function MarkedTitle({
 }) {
   const formatted = formatFrameworkText(label);
   const content = href
-    ? <Link href={href} hasUnderline>{formatted}</Link>
+    ? <TextLink href={href}>{formatted}</TextLink>
     : <WrittenText weight="semibold">{formatted}</WrittenText>;
   const markId = frameworkMarkId(entityType, frameworkKey);
   return markId ? <Mark kind="framework" id={markId} size="md">{content}</Mark> : content;

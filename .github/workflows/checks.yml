@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -12,13 +14,105 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
+# The checks run as parallel jobs. `verify` is the required status check: it passes only
+# when every job that ran passed. Hosted runners are free for public repositories; while the
+# repository is private every job is opt-in (workflow_dispatch) to save Actions minutes.
+#
+# A pull request runs what its diff can break:
+# - always: formatting, web lint and build, and in Chromium at 1440 px the core browser specs
+#   plus the specs of the screens it changes (every spec when it changes shared code), against
+#   the built web app with mocked responses;
+# - when it changes the API, migrations or the API contract: clippy, every Rust test
+#   (database-backed included) and the contract check;
+# - when it changes the image or Compose files: the image build, the Compose smoke test and
+#   the evidence access test and the demo evidence browser test.
+# Main, the nightly run and a manual run do all of it, with every browser test in Chromium and
+# WebKit at 360, 768 and 1440 px.
 jobs:
-  verify:
-    # Hosted runners are free for public repositories. While the repository is
-    # private the run is opt-in (workflow_dispatch) to save Actions minutes.
+  changes:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+      image: ${{ steps.diff.outputs.image }}
+      full: ${{ steps.diff.outputs.full }}
+      e2e-args: ${{ steps.diff.outputs.e2e-args }}
+      e2e-shards: ${{ steps.diff.outputs.e2e-shards }}
+      e2e-browsers: ${{ steps.diff.outputs.e2e-browsers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            {
+              echo "rust=true"
+              echo "image=true"
+              echo "full=true"
+              echo "e2e-args="
+              echo "e2e-shards=[1,2,3,4,5,6]"
+              echo "e2e-browsers=chromium webkit"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --quiet --depth=1 origin "$BASE_SHA"
+          # The checkout is the merge commit, so this is exactly the pull request's change.
+          files=$(git diff --name-only "$BASE_SHA" HEAD)
+          printf '%s\n' "$files"
+          has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
+          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')
+          image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
+          {
+            echo "rust=$rust"
+            echo "image=$image"
+            echo "full=false"
+            echo "e2e-browsers=chromium"
+          } >> "$GITHUB_OUTPUT"
+          specs=$(printf '%s\n' "$files" | node apps/web/scripts/pr-e2e-specs.mjs)
+          if [ "$specs" = all ]; then
+            echo "e2e-args=--project=chromium-1440" >> "$GITHUB_OUTPUT"
+            echo "e2e-shards=[1,2,3,4,5,6]" >> "$GITHUB_OUTPUT"
+          else
+            echo "e2e-args=--project=chromium-1440 $(printf '%s\n' "$specs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+            echo "e2e-shards=[1,2]" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
+      - if: needs.changes.outputs.rust == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Pull requests reuse the cache main saved; only main writes it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: cargo fmt --all -- --check
+      - run: pnpm --dir apps/web lint
+      - run: pnpm --dir apps/web build
+      - if: needs.changes.outputs.rust == 'true'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  rust-test:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
@@ -41,11 +135,10 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/web/package.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: cargo fmt --all -- --check
-      - run: pnpm --dir apps/web lint
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
       # The database tests run many scratch databases in parallel, and a
       # migration test holds a lock on every table it rewrites. With the image
       # default (64 locks x 100 connections) the shared lock table fills up and
@@ -63,19 +156,114 @@ jobs:
             sleep 1
           done
           test "$(psql "$PG_URL" -tAc 'SHOW max_locks_per_transaction')" = 512
-      - name: Test database-backed permission boundaries
+      # The script runs `cargo test --workspace -- --include-ignored`: every Rust test, the
+      # database-backed ones included, so a separate plain `cargo test` would only repeat it.
+      - name: Test Rust, including database-backed permission boundaries
         run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
       - name: Check generated API contract
         run: |
           cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
           pnpm --dir apps/web generate:api
           git diff --exit-code -- apps/web/openapi.json apps/web/src/generated/
-      - run: pnpm --dir apps/web build
+
+  # Browser tests against the built web app, with each test's mocked responses. A pull request
+  # runs the specs its diff can reach in Chromium at 1440 px (apps/web/scripts/pr-e2e-specs.mjs);
+  # main, the nightly run and a manual run run every test in all six projects.
+  e2e:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.e2e-shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - env:
+          BROWSERS: ${{ needs.changes.outputs.e2e-browsers }}
+        run: |
+          # shellcheck disable=SC2086 # BROWSERS is a list of browser names
+          pnpm --dir apps/web exec playwright install --with-deps $BROWSERS
+      - name: Test in the browser
+        env:
+          ARGS: ${{ needs.changes.outputs.e2e-args }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          # shellcheck disable=SC2086 # ARGS is a list of flags and spec paths
+          pnpm --dir apps/web exec playwright test $ARGS --shard="$SHARD/$SHARDS" --workers=4
+
+  # Build the release image once. The smoke test and every demo browser shard load this image
+  # instead of each building it from scratch. Main writes the layer cache; other runs read it,
+  # so a change outside Cargo.toml and Cargo.lock rebuilds only the application crates.
+  image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true' || needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    # A cold build (no layer cache yet) took over 40 minutes; a warm one rebuilds only our crates.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: open-compliance:ci
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+          cache-from: type=gha,scope=checks-image
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=checks-image,mode=max' || '' }}
+          provenance: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-image
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  compose:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checks-image
+          path: ${{ runner.temp }}
+      # The evidence access script and the demo test drive a browser.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: pnpm --dir apps/web exec playwright install --with-deps chromium webkit
+      # Compose names a built image <project>-app; tag the loaded image so `up` reuses it.
+      - name: Load the image
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
+          docker tag open-compliance:ci oc-smoke-app
+          docker tag open-compliance:ci oc-access-app
+          docker tag open-compliance:ci open-compliance-demo-app
       - name: Smoke-test a clean Compose install
         run: |
           printf 'SELECT pg_sleep(8);\n' > "$RUNNER_TEMP/slow-init.sql"
           OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
-            docker compose -f compose.yaml -f - up --build --detach <<EOF
+            docker compose -p oc-smoke -f compose.yaml -f - up --no-build --detach <<EOF
           services:
             db:
               volumes:
@@ -84,22 +272,44 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Open Compliance</title>'
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/check-summaries)" = 401
-      - name: Test evidence in Chromium and WebKit
-        run: |
-          pnpm --dir apps/web exec playwright install --with-deps chromium webkit
-          OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
-            OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
-          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
-          OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test:matrix
-      - name: Test secure evidence access
-        run: scripts/test-evidence-access.sh
       - name: Show Compose logs
         if: failure()
+        run: docker compose -p oc-smoke logs
+      - if: always()
+        run: docker compose -p oc-smoke down --volumes
+      - name: Test secure evidence access
+        env:
+          OPEN_COMPLIANCE_ACCESS_TEST_NAME: oc-access
+          OPEN_COMPLIANCE_ACCESS_TEST_BUILD: ""
+        run: scripts/test-evidence-access.sh
+      # The one browser test that reads the running server: demo evidence, in Chromium and WebKit
+      # at every width. Every other browser test mocks its responses and runs in the e2e job.
+      - name: Test demo evidence in Chromium and WebKit
+        env:
+          OPEN_COMPLIANCE_BASE_URL: http://127.0.0.1:3001
+          OPEN_COMPLIANCE_DEMO: "1"
         run: |
-          docker compose logs
-          docker compose -f compose.yaml -f compose.demo.yaml logs
-      - name: Stop Compose
-        if: always()
+          OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --no-build --detach
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
+          pnpm --dir apps/web test:matrix tests/evidence.spec.ts --grep "reads demo evidence"
+      - name: Show demo logs
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.demo.yaml logs app
+
+  # The required status check. A job a pull request's diff does not need is skipped, and a
+  # skipped job counts as passed; a failed or cancelled one fails this check.
+  verify:
+    if: always() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    needs: [changes, lint, rust-test, e2e, image, compose]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every check that ran
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          docker compose down --volumes
-          docker compose -f compose.yaml -f compose.demo.yaml down --volumes
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success | skipped) ;; *) exit 1 ;; esac
+          done

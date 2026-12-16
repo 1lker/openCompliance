@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -58,6 +57,7 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
 
 const JUMPCLOUD_MARK = { kind: "connector", id: "jumpcloud" } as const;
 
@@ -176,7 +176,7 @@ function PageNotice({
         description={(
           <Text>
             The sealed API key was removed and scheduled runs are stopped; earlier results stay. Reconnect here or on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link>, then connect JumpCloud again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink>, then connect JumpCloud again.
           </Text>
         )}
         endContent={(
@@ -279,7 +279,7 @@ function PageNotice({
           <>
             Managed computers stay undecided and the disk encryption test records insufficient evidence until an
             operator sets the required parameter on{" "}
-            <Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>.
+            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>Disk encryption Settings</TextLink>.
           </>
         )}
       />

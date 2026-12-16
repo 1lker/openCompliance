@@ -1173,7 +1173,7 @@ test(
     await page.getByRole("navigation", { name: "Control navigation" }).getByRole("link", { name: "Controls", exact: true }).click();
     await expect(page).toHaveURL("/controls?q=backup");
     await filteredReturnGate.requested.promise;
-    await expect(page.getByRole("link", { name: "Access reviews", exact: true })).toHaveCount(0);
+    await expect(registerTable.getByRole("link", { name: "Access reviews", exact: true })).toHaveCount(0);
     controlsGate = null;
     filteredReturnGate.release.resolve();
     await expect(registerTable.getByRole("link", { name: "Backup recovery verification" })).toBeVisible();

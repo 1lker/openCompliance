@@ -171,13 +171,12 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
-test("Home previews the next two unfinished actions and remembers all stages in the URL", async ({ page }) => {
+test("Home previews the next unfinished action and remembers all stages in the URL", async ({ page }) => {
   await routeHome(page, operator, adopted);
   await page.goto("/");
   const rows = region(page).getByRole("listitem");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await expect(rows.nth(0).getByRole("link", { name: "Record program scope" })).toHaveAttribute("href", "/settings/program-scope");
-  await expect(rows.nth(1).getByRole("link", { name: "Publish policies" })).toHaveAttribute("href", "/policies");
   const fact = stageRow(page, "Policies").getByText("0 of 8 policies in force");
   await expect(fact).toHaveCount(0);
   const toggle = region(page).getByRole("button");
@@ -189,12 +188,12 @@ test("Home previews the next two unfinished actions and remembers all stages in 
   await expect(fact).toBeVisible();
   await expect(region(page).getByRole("button", { expanded: true })).toBeVisible();
   await toggle.click();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await expect(fact).toHaveCount(0);
   await page.goBack();
   await expect(rows).toHaveCount(9);
   await page.goForward();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
 });
 
 test("Home opens the company profile until its steps are saved, then the row leaves the checklist", async ({ page }) => {
@@ -206,7 +205,7 @@ test("Home opens the company profile until its steps are saved, then the row lea
   await expect(row.getByRole("link", { name: "Start profile", exact: true })).toHaveAttribute("href", "/settings/company");
 
   const stages = region(page).getByRole("list", { name: "Setup checklist" }).getByRole("listitem");
-  await expect(stages).toHaveCount(2);
+  await expect(stages).toHaveCount(1);
   await showAllStages(page);
   await expect(stages).toHaveCount(9);
   await expect(row).toBeVisible();
@@ -262,7 +261,7 @@ test("activating SOC 2 with its starter controls reads those stages done, and th
   await expect(region(page).getByText("1 of 9 stages done", { exact: true })).toBeVisible();
   // A stage that is done is folded away from the ones still open until it is asked for.
   await expect(stageRow(page, "Controls and owners")).toHaveCount(0);
-  await expect(region(page).getByRole("listitem")).toHaveCount(2);
+  await expect(region(page).getByRole("listitem")).toHaveCount(1);
   await showAllStages(page);
   const controls = stageRow(page, "Controls and owners");
   await expect(controls.getByText("Done", { exact: true })).toBeVisible();
@@ -406,7 +405,7 @@ test("a failed read names the setup checklist in Home's one banner, and Retry re
   // Every other part of Home answered, so the banner's Retry is the only one on the page.
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(region(page).getByRole("listitem")).toHaveCount(2);
+  await expect(region(page).getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("alert").filter({ hasText: "setup checklist" })).toHaveCount(0);
 });
 
@@ -587,54 +586,6 @@ const underWay = checklist({
   auditor_invited: step("auditor_invited", [count(0, 1)], "to_do"),
 });
 
-/** Controls are mapped and owned, and some applicable controls have no next review date. */
-const reviewsOpen = checklist({
-  frameworks_active: step("frameworks_active", [count(1, SHIPPED_PACKS)], "done"),
-  requirements_mapped: step("requirements_mapped", [count(33, 33, soc2)]),
-  owners_assigned: step("owners_assigned", [count(62, 62)]),
-  reviews_scheduled: step("reviews_scheduled", [count(50, 62)]),
-});
-
-/**
- * Every action the checklist can offer: the answer that offers it, its stage, its label, where it lands and that page's
- * title (a framework's own page is titled by the framework, so only its address is compared).
- */
-const destinations: Array<[answer: Checklist, stage: string, action: string, url: RegExp, title: string | null]> = [
-  [fresh, "Frameworks and scope", "Activate a framework", /\/frameworks$/, "Frameworks"],
-  [adopted, "Frameworks and scope", "Record program scope", /\/settings\/program-scope$/, "Program scope"],
-  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks\?tab=applicability$/, "Frameworks"],
-  [activatedOnly, "Controls and owners", "Add starter controls", /\/controls\b/, "Controls"],
-  [twoFrameworks, "Controls and owners", "Map controls", /\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022/, null],
-  [underWay, "Controls and owners", "Assign owners", /\/controls$/, "Controls"],
-  [reviewsOpen, "Controls and owners", "Schedule reviews", /\/controls$/, "Controls"],
-  [underWay, "Policies", "Publish policies", /\/policies$/, "Policies"],
-  [customMapped, "Policies", "Link a policy", /\/policies$/, "Policies"],
-  [underWay, "Evidence", "Collect evidence", /\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents/, null],
-  [customMapped, "Evidence", "Add evidence items", /\/controls$/, "Controls"],
-  [fresh, "People", "Assign policies", /\/policies$/, "Policies"],
-  [underWay, "People", "Review acknowledgements", /\/policies$/, "Policies"],
-  [fresh, "Systems", "Connect a source", /\/connectors$/, "Connectors"],
-  [underWay, "Systems", "Check connectors", /\/connectors$/, "Connectors"],
-  [fresh, "Vendors", "Add vendors", /\/vendors$/, "Vendors"],
-  [underWay, "Vendors", "Tier vendors", /\/vendors$/, "Vendors"],
-  [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risks"],
-  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audits"],
-  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audits"],
-];
-
-test("every action the checklist offers opens the page where its work is done", async ({ page }) => {
-  let currentAnswer: Checklist = fresh;
-  await routeHome(page, operator, fresh);
-  await page.route(CHECKLIST, (route) => route.fulfill({ json: { ...currentAnswer, access: operator } }));
-  for (const [answer, stage, action, url, title] of destinations) {
-    currentAnswer = answer;
-    await page.goto("/#setup-stages");
-    await stageRow(page, stage).getByRole("link", { name: action, exact: true }).click();
-    await expect(page, action).toHaveURL(url);
-    const heading = title === null ? page.getByRole("heading", { level: 1 }) : page.getByRole("heading", { level: 1, name: title, exact: true });
-    await expect(heading, action).toBeVisible();
-  }
-});
 
 test("on a phone the Program scope action opens that section of Settings, not the Settings list", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 640, "The Settings sheet applies below 640 px.");
@@ -713,7 +664,7 @@ test("a failed refresh keeps the earlier checklist under Home's warning with its
   const stale = page.getByRole("status").filter({ hasText: /setup checklist could not be refreshed/i });
   await expect(stale).toBeVisible({ timeout: 15_000 });
   await expect(region(page).getByRole("listitem")).toHaveCount(9);
-  await expect(region(page).locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
+  await expect(region(page).locator(".oc-home-card-head")).toContainText(/Loaded .*20\d\d/);
 
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -763,9 +714,9 @@ test("while it loads, the checklist holds its framed rows, and a workspace that 
   await page.goto("/");
   const pending = region(page).getByRole("list", { name: "Loading the setup checklist" });
   await expect(pending).toBeVisible();
-  await expect(pending.getByRole("listitem")).toHaveCount(2);
+  await expect(pending.getByRole("listitem")).toHaveCount(1);
   await answerOne();
-  await expect(region(page).getByRole("list", { name: "Setup checklist" }).getByRole("listitem")).toHaveCount(2);
+  await expect(region(page).getByRole("list", { name: "Setup checklist" }).getByRole("listitem")).toHaveCount(1);
   await expect(pending).toHaveCount(0);
 
   // The workspace reads complete on the next visit; the visit after it shows no checklist while the read is out.

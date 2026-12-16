@@ -2,7 +2,6 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -69,6 +68,7 @@ import {
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
 import { VendorSignals } from "./VendorSignals";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -405,9 +405,9 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
   const examinedDocument = (document: NonNullable<VendorReview["report"]>) => (
     <Text dir="auto">
       {opensDocuments ? (
-        <Link href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit" hasUnderline>
+        <TextLink href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
           {document.title}, version {document.version}
-        </Link>
+        </TextLink>
       ) : (
         `${document.title}, version ${document.version}`
       )}
@@ -505,7 +505,7 @@ function VendorLinks({ vendor }: { vendor: Vendor }) {
     ["Data processing agreement", vendor.dpaUrl],
     ["Subprocessor list", vendor.subprocessorsUrl],
   ].filter((link): link is [string, string] => typeof link[1] === "string" && isHttpsLink(link[1]));
-  const items = links.map(([label, href]) => <Link key={label} href={href} isExternalLink hasUnderline>{label}</Link>);
+  const items = links.map(([label, href]) => <TextLink key={label} href={href} isExternalLink>{label}</TextLink>);
   return (
     <Region title="Links" headingId={id}>
       {items.length === 0

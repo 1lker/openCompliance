@@ -1,6 +1,6 @@
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { ApiError, isRecordLevelForbiddenError } from "../shared/apiError";
+import { ApiError, isExampleReadOnlyError, isRecordLevelForbiddenError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 
 export { sessionScopeKey };
@@ -26,7 +26,8 @@ export function createWorkspaceQueryClient() {
 
 /**
  * Sends a 401 from any query or mutation through the session-expiry path and a 403 through the session's one
- * refusal path, and drops cached data whenever the signed-in workspace, member, role or presets change.
+ * refusal path (except a refusal that is not about the member's access: a record-level audit refusal, or the public
+ * example refusing a change), and drops cached data whenever the signed-in workspace, member, role or presets change.
  */
 export function useQuerySessionScope(sessionKey: string | undefined, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
@@ -47,7 +48,7 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
     const expire = (error: unknown) => {
       if (
         error instanceof ApiError
-        && (error.status === 401 || (error.status === 403 && !isRecordLevelForbiddenError(error)))
+        && (error.status === 401 || (error.status === 403 && !isRecordLevelForbiddenError(error) && !isExampleReadOnlyError(error)))
       ) {
         onAccessChangeRef.current(error);
       }

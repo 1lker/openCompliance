@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "./inner-nav.css";
+import "./record-page.css";
 
 export type AreaNavItem = {
   id: string;

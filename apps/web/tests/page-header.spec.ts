@@ -76,7 +76,7 @@ const operatorViews: ViewCase[] = [
     })),
   },
   {
-    name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
+    name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "More policy actions", "New policy"],
   },
   { name: "Audit engagements", path: viewPaths.engagements, title: "Audits", primary: "New engagement" },
   { name: "External findings", path: viewPaths.findings, title: "Audits", primary: "New finding" },

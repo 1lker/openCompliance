@@ -5,7 +5,8 @@
 //! same narrowing apply, so the assistant reads and changes exactly what the member may in the
 //! browser. Every route that changes state refuses it with `route_guard::WRONG_ROLE` unless it is
 //! changing: a call of one of the MCP server's tools that change the workspace, with a token
-//! whose member allowed changes.
+//! whose member allowed changes. The guard records the call of such a tool in the route's own
+//! transaction (`mark_change`), so the call and the change commit together or not at all.
 
 use std::future::Future;
 
@@ -27,8 +28,8 @@ pub struct Assistant {
     token_id: i64,
     /// The token holds the write grant: its member allowed it to change the workspace.
     allows_changes: bool,
-    /// The call changes the workspace, and the token allows it.
-    changing: bool,
+    /// The tool whose call changes the workspace, when the token allows it.
+    changing: Option<&'static str>,
 }
 
 tokio::task_local! {
@@ -44,7 +45,7 @@ impl Assistant {
             member_id: token.created_by_member_id.clone(),
             token_id: token.id,
             allows_changes,
-            changing: false,
+            changing: None,
         })
     }
 
@@ -55,15 +56,15 @@ impl Assistant {
 
     /// Runs `read`, in which the guard admits this member to read routes in place of a session.
     pub async fn reading<F: Future>(mut self, read: F) -> F::Output {
-        self.changing = false;
+        self.changing = None;
         ASSISTANT.scope(self, read).await
     }
 
-    /// Runs `change`, in which the guard also admits this member to routes that change state,
-    /// when the token allows changes. Without the grant it runs as `reading` does, and every
-    /// route that changes state refuses it.
-    pub async fn changing<F: Future>(mut self, change: F) -> F::Output {
-        self.changing = self.allows_changes;
+    /// Runs `change`, the call of `tool`, in which the guard also admits this member to routes
+    /// that change state, when the token allows changes. Without the grant it runs as `reading`
+    /// does, and every route that changes state refuses it.
+    pub async fn changing<F: Future>(mut self, tool: &'static str, change: F) -> F::Output {
+        self.changing = self.allows_changes.then_some(tool);
         ASSISTANT.scope(self, change).await
     }
 }
@@ -80,7 +81,7 @@ pub fn is_token_read() -> bool {
 
 /// Refuses an assistant on a route that changes state, unless it is changing.
 pub(super) fn refuse_write(write: bool) -> Result<(), AppError> {
-    if write && current().is_some_and(|assistant| !assistant.changing) {
+    if write && current().is_some_and(|assistant| assistant.changing.is_none()) {
         return Err(route_guard::wrong_role_error());
     }
     Ok(())
@@ -89,7 +90,7 @@ pub(super) fn refuse_write(write: bool) -> Result<(), AppError> {
 /// Whether the request is an assistant's change. It carries no session cookie and no browser
 /// origin: the MCP server sends it from inside the token's own request.
 pub(super) fn is_change() -> bool {
-    current().is_some_and(|assistant| assistant.changing)
+    current().is_some_and(|assistant| assistant.changing.is_some())
 }
 
 /// The assistant's member as a session would read them, holding the membership row until the
@@ -117,7 +118,7 @@ pub(super) async fn member(
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if member.is_none() || !assistant.changing {
+    if member.is_none() || assistant.changing.is_none() {
         return Ok(member);
     }
     let current = sqlx::query_scalar::<_, bool>(
@@ -136,4 +137,41 @@ pub(super) async fn member(
     .map_err(errors::database_unavailable)?
     .is_some();
     Ok(member.filter(|_| current))
+}
+
+/// Records an assistant's change in the route's own transaction, once `member` has held the
+/// token's row in it and found the token current. The call is recorded under the token as a read
+/// naming the tool, and the transaction is marked with the token, the tool and that record. Every
+/// Activity event the transaction then records names the token and the tool, and the first one
+/// takes the record's place (`access_events_mark_ai_assistant_change`). So a change the route
+/// records is recorded once, as the assistant's; a call that changes nothing, such as resolving a
+/// thread already resolved, stays recorded as a read; and either commits with the route's
+/// transaction, or neither does.
+pub(super) async fn mark_change(connection: &mut PgConnection) -> Result<(), AppError> {
+    let Some(assistant) = current() else {
+        return Ok(());
+    };
+    let Some(tool) = assistant.changing else {
+        return Ok(());
+    };
+    sqlx::query(
+        "WITH call AS (
+             INSERT INTO access_events
+                 (workspace_id, member_id, kind, api_token_id, ai_assistant_tool)
+             VALUES ($1, $2, 'ai_assistant_read', $3, $4)
+             RETURNING id, api_token_id, ai_assistant_tool
+         )
+         SELECT set_config('app.ai_assistant_call', id::text, true),
+                set_config('app.ai_assistant_token', api_token_id::text, true),
+                set_config('app.ai_assistant_tool', ai_assistant_tool, true)
+         FROM call",
+    )
+    .bind(&assistant.workspace_id)
+    .bind(&assistant.member_id)
+    .bind(assistant.token_id)
+    .bind(tool)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
 }

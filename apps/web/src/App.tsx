@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { LayerProvider } from "@astryxdesign/core/Layer";
-import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
@@ -45,6 +44,7 @@ import WorkspaceShell, { views } from "./WorkspaceShell";
 import { viewDescription, type View } from "./workspace-nav";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
+import { TextLink } from "./ui/layout/TextLink";
 
 const accessGuidance =
   "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
@@ -204,7 +204,7 @@ function WorkspaceApp({
               {checkView
                 ? "You do not have permission to view these checks."
                 : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+              {(notFound || view !== "overview") && <> <TextLink href={views.overview.href}>Back to overview</TextLink></>}
             </>
           )}
         />

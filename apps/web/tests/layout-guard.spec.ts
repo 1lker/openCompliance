@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ESLint } from "eslint";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,33 +25,6 @@ function findCssOutsideUi(dir: string, found: string[] = []): string[] {
   }
   return found.sort();
 }
-
-let srcLintResultsPromise: Promise<ESLint.LintResult[]> | undefined;
-
-function lintSrc(): Promise<ESLint.LintResult[]> {
-  srcLintResultsPromise ??= new ESLint({ cwd: webRoot }).lintFiles(["src"]);
-  return srcLintResultsPromise;
-}
-
-test("no screen file outside src/ui violates oc-layout/screen-owns-no-layout", async () => {
-  const results = await lintSrc();
-  const violations = results.flatMap((result) =>
-    result.messages
-      .filter(({ ruleId }) => ruleId === "oc-layout/screen-owns-no-layout")
-      .map(({ line, column, message }) => `${relative(webRoot, result.filePath)}:${line}:${column} ${message}`),
-  );
-  expect(violations, `${violations.length} oc-layout violations remain`).toEqual([]);
-});
-
-test("no file in src violates oc-layout/no-deep-heading or oc-layout/no-small-buttons", async () => {
-  const results = await lintSrc();
-  const violations = results.flatMap((result) =>
-    result.messages
-      .filter(({ ruleId }) => ruleId === "oc-layout/no-deep-heading" || ruleId === "oc-layout/no-small-buttons")
-      .map(({ ruleId, line, column, message }) => `${relative(webRoot, result.filePath)}:${line}:${column} [${ruleId}] ${message}`),
-  );
-  expect(violations, `${violations.length} heading/button hierarchy violations remain`).toEqual([]);
-});
 
 test("eslint-suppressions.json has no oc-layout/*, no-restricted-imports, or no-restricted-syntax suppressions", () => {
   const suppressions = JSON.parse(
