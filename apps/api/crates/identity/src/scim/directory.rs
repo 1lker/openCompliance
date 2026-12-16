@@ -209,9 +209,24 @@ pub(super) async fn write(
     if member == *actor {
         return Err(Failure(StatusCode::FORBIDDEN, "Cannot change token owner"));
     }
-    if active && sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM workspace_members JOIN workspace_member_profiles USING(workspace_id,member_id)
-       WHERE workspace_id=$1 AND member_id<>$2 AND lower(contact_email)=lower($3))")
-       .bind(w).bind(&member).bind(&email).fetch_one(&mut *db).await?{return Err(Failure(StatusCode::CONFLICT,"uniqueness"));}
+    if active {
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM workspace_members
+                JOIN workspace_member_profiles USING (workspace_id, member_id)
+                WHERE workspace_id = $1 AND member_id <> $2
+                  AND lower(contact_email) = lower($3)
+             )",
+        )
+        .bind(w)
+        .bind(&member)
+        .bind(&email)
+        .fetch_one(&mut *db)
+        .await?;
+        if taken {
+            return Err(Failure(StatusCode::CONFLICT, "uniqueness"));
+        }
+    }
     if !previous && (active || id.is_none()) {
         let input = NewMember {
             workspace_id: w.clone(),
@@ -335,9 +350,14 @@ async fn apply_roles(db: &mut PgConnection, token: &ApiToken, user: i64) -> Resu
     if member == token.created_by_member_id {
         return Err(Failure(StatusCode::FORBIDDEN, "Cannot change token owner"));
     }
-    let names:Vec<String>=sqlx::query_scalar("SELECT lower(g.display_name) FROM scim_memberships m JOIN scim_groups g
-        ON (g.workspace_id,g.id)=(m.workspace_id,m.group_id) WHERE m.workspace_id=$1 AND m.user_id=$2")
-        .bind(w).bind(user).fetch_all(&mut *db).await?;
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT lower(g.display_name) FROM scim_memberships m JOIN scim_groups g
+        ON (g.workspace_id,g.id)=(m.workspace_id,m.group_id) WHERE m.workspace_id=$1 AND m.user_id=$2",
+    )
+    .bind(w)
+    .bind(user)
+    .fetch_all(&mut *db)
+    .await?;
     let mut presets: Vec<_> = names
         .iter()
         .filter_map(|name| match name.as_str() {

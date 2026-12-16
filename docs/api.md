@@ -10,6 +10,17 @@ The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's 
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
+## SCIM 2.0 provisioning
+
+In **Settings → SCIM provisioning**, copy the workspace base URL and create a bearer token. Enter both in the identity provider. The token has only the `scim` scope. To rotate it, create a replacement, switch the provider over, confirm a sync and revoke the old token. Revoking a token stops future requests. Existing memberships stay in place.
+
+The base URL is `/api/scim/v2/{workspace}`. Send JSON with `Content-Type: application/scim+json`. Both `/Users` and `/Groups` support GET and POST. Individual records support GET, PUT, PATCH and DELETE. List requests accept one-based `startIndex`, `count` (up to 200) and equality filters on `id`, `externalId`, `userName` for users and `displayName` for groups.
+
+- Send a unique `userName` and a primary email. An email address as the username works on its own. An existing active member with the same email causes a conflict. SCIM cannot adopt a manually managed account. Sign-in stays separate. Issue the first invitation from **Members**.
+- Group members reference SCIM user IDs. Group names match **Compliance manager**, **Control owner**, **Contributor** and **Approver** without regard to case. Permissions combine across matching groups. Users without a match have Participant access. Keep administrator access under manual control.
+- Setting `active` to `false` ends access and starts offboarding. Setting it back to `true` restores the same member with the current group assignments. DELETE ends access and removes the SCIM resource, keeping the departure history.
+- **Recent sync events** shows the last 20 successful changes, the token name and the time. For a rejected change, check the provider's HTTP response.
+
 ## Custom rules and pushed results
 
 A custom rule covers a check no connector makes, such as a backup restore test. A member who manages the program defines it on **Tests** with an identifier, what it checks, when it passes, when it fails and how many hours may pass between results. A token with the `push_results` scope names the custom rules it reports for, and sends each result to that rule:

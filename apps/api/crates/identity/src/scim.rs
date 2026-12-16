@@ -204,7 +204,7 @@ const USERS: &str = "SELECT u.id, u.user_name AS key, u.external_id, jsonb_build
     FROM scim_users u JOIN workspace_member_profiles p USING(workspace_id,member_id)
     LEFT JOIN workspace_members m USING(workspace_id,member_id)
     WHERE u.workspace_id=$1 AND p.tombstoned_at IS NULL";
-const GROUPS:&str="SELECT g.id,g.display_name AS key,g.external_id,jsonb_build_object(
+const GROUPS: &str = "SELECT g.id,g.display_name AS key,g.external_id,jsonb_build_object(
     'displayName',g.display_name,'members',COALESCE((SELECT jsonb_agg(jsonb_build_object('value',user_id::text) ORDER BY user_id)
     FROM scim_memberships WHERE workspace_id=$1 AND group_id=g.id),'[]')) AS data
     FROM scim_groups g WHERE g.workspace_id=$1";
@@ -242,7 +242,7 @@ async fn read(
         Kind::Users => USERS,
         Kind::Groups => GROUPS,
     };
-    let statement=format!("WITH found AS NOT MATERIALIZED ({source}), filtered AS NOT MATERIALIZED (
+    let statement = format!("WITH found AS NOT MATERIALIZED ({source}), filtered AS NOT MATERIALIZED (
         SELECT * FROM found WHERE ($2::bigint IS NULL OR id=$2) AND
         CASE $3::text WHEN 'key' THEN lower(key)=lower($4) WHEN 'external' THEN external_id=$4 WHEN 'id' THEN id::text=$4 ELSE true END)
         SELECT (SELECT count(*) FROM filtered),

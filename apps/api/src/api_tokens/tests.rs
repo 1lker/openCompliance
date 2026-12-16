@@ -1220,8 +1220,14 @@ async fn scim_is_workspace_bound_and_repeated_deactivation_opens_one_departure()
     )
     .await;
     assert_eq!(group.status, StatusCode::CREATED, "{}", group.text);
-    let presets:Vec<Preset>=sqlx::query_scalar("SELECT presets FROM workspace_members JOIN scim_users USING(workspace_id,member_id) WHERE workspace_id=$1")
-        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    let presets: Vec<Preset> = sqlx::query_scalar(
+        "SELECT presets FROM workspace_members JOIN scim_users USING (workspace_id, member_id)
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(presets, vec![Preset::Contributor]);
     for _ in 0..2 {
         let result = send(
@@ -1235,7 +1241,13 @@ async fn scim_is_workspace_bound_and_repeated_deactivation_opens_one_departure()
         assert_eq!(result.status, StatusCode::OK, "{}", result.text);
         assert_eq!(result.body["active"], false);
     }
-    let count:i64=sqlx::query_scalar("SELECT count(*) FROM policy_directory_person_departures WHERE workspace_id=$1 AND rejoined_at IS NULL")
-        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM policy_directory_person_departures
+         WHERE workspace_id = $1 AND rejoined_at IS NULL",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(count, 1);
 }
