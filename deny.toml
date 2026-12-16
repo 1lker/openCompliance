@@ -14,6 +14,10 @@ ignore = [
     { id = "RUSTSEC-2023-0071", reason = "No fix upstream; RSA is used for signature verification and for signing connector JWT assertions the server sends on its own schedule, never for decryption, so the timing oracle is not reachable" },
     # Reason: Accepted risk (A1-12, reviewed 2026-12-10). Informational unmaintained advisory (no CVE); used directly and via sqlx 0.8 / oauth2 5.0. Tracked for future migration to jiff/time.
     { id = "RUSTSEC-2026-0543", reason = "Informational unmaintained advisory (no CVE); transitive via sqlx/oauth2; tracked for migration to jiff/time" },
+    # Reason: Accepted risk (reviewed 2026-12-16). Informational unmaintained advisory (no CVE, no known flaw). ttf-parser reads only the
+    # Roboto fonts compiled into the binary with include_bytes! (policy and document PDFs); it never parses a font from a user or the
+    # network. Tracked for migration to skrifa.
+    { id = "RUSTSEC-2026-0192", reason = "Informational unmaintained advisory (no CVE) for ttf-parser; it parses only fonts built into the binary, never user input; tracked for migration to skrifa" },
 ]
 
 [licenses]

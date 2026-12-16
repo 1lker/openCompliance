@@ -1,10 +1,19 @@
-import { createInstance } from "i18next";
+import { createInstance, type Resource, type ResourceKey } from "i18next";
 import en from "./en.json";
 import tr from "./tr.json";
 import type { ProtectedView } from "../workspace-session/types";
 
 // Keep the English fallback exhaustive as new protected routes are added.
 const english = en satisfies { headings: Record<ProtectedView, string> };
+
+const resources: Resource = { en: { translation: english }, tr: { translation: tr } };
+const catalogues = import.meta.glob<ResourceKey>("./*/*.json", { eager: true, import: "default" });
+for (const [path, catalogue] of Object.entries(catalogues)) {
+  const [, locale, namespace] = path.slice(0, -".json".length).split("/");
+  if (locale && namespace && namespace !== "translation") {
+    (resources[locale] ??= {})[namespace] = catalogue;
+  }
+}
 
 const key = "open-compliance.language";
 type Language = "en" | "tr";
@@ -34,7 +43,7 @@ let preference = readPreference();
 const language = () => preference === "auto" ? browserLanguage() : preference;
 i18n.on("languageChanged", (locale) => { if (typeof document !== "undefined") document.documentElement.lang = locale; });
 void i18n.init({
-  resources: { en: { translation: english }, tr: { translation: tr } },
+  resources,
   lng: language(),
   fallbackLng: "en",
   interpolation: { escapeValue: false },

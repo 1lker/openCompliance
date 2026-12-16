@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -38,10 +39,6 @@ function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
   if (tab === "to_decide") return account.state === "to_decide";
   if (tab === "kept") return account.state === "kept";
   return account.state === "removal_open" || account.state === "removed";
-}
-
-function tabLabel(label: string, count: number): string {
-  return count > 0 ? `${label} ${count}` : label;
 }
 
 /**
@@ -335,9 +332,9 @@ export default function AccessReviewRecord({
         <ViewTabs
           label="Accounts"
           tabs={[
-            ...(open ? [{ id: "to_decide", label: tabLabel("To decide", counts.to_decide), href: accessReviewsHref({ reviewId }) }] : []),
-            { id: "revoked", label: tabLabel("Revoked", counts.revoked), href: accessReviewsHref({ reviewId }) },
-            { id: "kept", label: tabLabel("Kept", counts.kept), href: accessReviewsHref({ reviewId }) },
+            ...(open ? [{ id: "to_decide", label: "To decide", endContent: <TabCount value={counts.to_decide} />, href: accessReviewsHref({ reviewId }) }] : []),
+            { id: "revoked", label: "Revoked", endContent: <TabCount value={counts.revoked} />, href: accessReviewsHref({ reviewId }) },
+            { id: "kept", label: "Kept", endContent: <TabCount value={counts.kept} />, href: accessReviewsHref({ reviewId }) },
           ]}
           currentId={tab}
           onSelect={(id) => setTab(id === "revoked" ? "revoked" : id === "kept" ? "kept" : "to_decide")}
