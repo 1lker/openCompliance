@@ -53,6 +53,8 @@ const registerScreens = new Set([
   "internal-audits/NonconformityRecord.tsx",
 ]);
 const directories = new Set([
+  "policies", "policy-acknowledgements", "risk-register", "starter-risks",
+  "check-exceptions", "custom-rules", "check-drafts",
   "assets", "incidents", "iso27001-isms",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",

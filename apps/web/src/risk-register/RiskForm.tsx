@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { ScenarioEditor } from "./Scenarios";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -20,13 +23,9 @@ import {
   type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
 } from "./transport";
 
-const likelihoodOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${likelihoodScores[score]}` }));
-const impactOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${impactScores[score]}` }));
-
 function scoreText(score: number | null): string | null {
   return score === null ? null : String(score);
 }
-const strategies = Object.entries(treatmentStrategies).map(([value, label]) => ({ value, label }));
 const annexAOptions = ANNEX_A_CODES.map((code) => ({ value: code, label: code }));
 
 function sameScopeIds(left: readonly RiskScopeSelection[], right: readonly RiskScopeSelection[]): boolean {
@@ -55,6 +54,14 @@ export default function RiskForm({
   reload: () => void;
   cancel: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const scoreOptions = (labels: typeof likelihoodScores) => RISK_SCORES.map((score) => ({
+    value: String(score),
+    label: t("risks.scoreLabel", { score: formatInlineCount(score), label: labels[score] }),
+  }));
+  const likelihoodOptions = scoreOptions(likelihoodScores);
+  const impactOptions = scoreOptions(impactScores);
+  const strategies = Object.entries(treatmentStrategies).map(([value, label]) => ({ value, label }));
   const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
   const [scenarios, setScenarios] = useState(initial?.scenarios ?? []);
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -138,12 +145,12 @@ export default function RiskForm({
 
   return (
     <FormDrawer
-      title={initial ? "Reassess risk" : "Add risk"}
-      subtitle={initial ? `Saves revision ${initial.revision + 1}` : undefined}
+      title={initial ? t("risks.reassess") : t("risks.add")}
+      subtitle={initial ? t("risks.savesRevision", { revision: formatInlineCount(initial.revision + 1) }) : undefined}
       size="wide"
-      submitLabel="Save risk"
+      submitLabel={t("risks.save")}
       isSubmitting={busy && !conflict}
-      disabledReason={conflict ? "Load the latest revision to save the risk." : undefined}
+      disabledReason={conflict ? t("risks.reloadBeforeSave") : undefined}
       isDirty={isDirty}
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}
@@ -152,32 +159,32 @@ export default function RiskForm({
       onClose={cancel}
     >
       {conflict && (
-        <Banner status="warning" role="alert" title="The risk revision changed"
-          description={error || "Load the latest revision before reassessing this risk."}
-          endContent={<Button type="button" label="Load latest revision" variant="secondary" isLoading={busy} onClick={reload} />} />
+        <Banner status="warning" role="alert" title={t("risks.riskChanged")}
+          description={error || t("risks.reloadBeforeReassessment")}
+          endContent={<Button type="button" label={t("risks.loadLatest")} variant="secondary" isLoading={busy} onClick={reload} />} />
       )}
-      <FormSection title="Basics">
+      <FormSection title={t("risks.basics")}>
       <TextInput
-        label="Title"
+        label={t("risks.title")}
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
         onBlur={() => {
           if (title !== "" && title.trim() === "") {
-            setProblems((current) => current.title ? current : { ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` });
+            setProblems((current) => current.title ? current : { ...current, title: t("risks.invalidTitle", { limit: formatInlineCount(TITLE_MAX) }) });
           }
         }}
         isDisabled={locked}
         status={fieldStatus(problems, "title")}
       />
       <TextArea
-        label="Risk statement"
+        label={t("risks.statement")}
         value={riskStatement}
         onChange={(value) => { setRiskStatement(value); clearProblem("riskStatement"); }}
         onBlur={() => {
           if (riskStatement !== "" && riskStatement.trim() === "") {
             setProblems((current) => current.riskStatement ? current : {
               ...current,
-              riskStatement: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`,
+              riskStatement: t("risks.invalidStatement", { limit: formatNumber(TEXT_MAX) }),
             });
           }
         }}
@@ -188,11 +195,11 @@ export default function RiskForm({
       <ScenarioEditor scenarios={scenarios} locked={locked} error={problems.scenarios}
         onChange={(next) => { setScenarios(next); clearProblem("scenarios"); }} />
       </FormSection>
-      <FormSection title="Ownership and scope">
+      <FormSection title={t("risks.ownershipAndScope")}>
       <PersonPicker
         access={access}
         role="operator"
-        label="Risk owner"
+        label={t("risks.riskOwner")}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
         onReturnedIdsChange={setOwners}
@@ -210,11 +217,11 @@ export default function RiskForm({
       />
       {problems.scope && <FieldStatus type="error" variant="detached" message={problems.scope} />}
       </FormSection>
-      <FormSection title="Assessment">
+      <FormSection title={t("risks.assessment")}>
         <FieldPair>
         <Selector
-          label="Likelihood"
-          placeholder="Not set"
+          label={t("risks.likelihood")}
+          placeholder={t("risks.notSet")}
           options={likelihoodOptions}
           value={likelihood}
           onChange={(value) => { setLikelihood(value); clearProblem("likelihood"); }}
@@ -224,8 +231,8 @@ export default function RiskForm({
           status={fieldStatus(problems, "likelihood")}
         />
         <Selector
-          label="Impact"
-          placeholder="Not set"
+          label={t("risks.impact")}
+          placeholder={t("risks.notSet")}
           options={impactOptions}
           value={impact}
           onChange={(value) => { setImpact(value); clearProblem("impact"); }}
@@ -237,9 +244,9 @@ export default function RiskForm({
         </FieldPair>
         <FieldPair>
         <Selector
-          label="Residual likelihood"
-          description="Likelihood after planned treatment controls take effect."
-          placeholder="Not set"
+          label={t("risks.residualLikelihood")}
+          description={t("risks.residualLikelihoodHint")}
+          placeholder={t("risks.notSet")}
           options={likelihoodOptions}
           value={residualLikelihood}
           onChange={(value) => { setResidualLikelihood(value); clearProblem("residualLikelihood"); }}
@@ -249,9 +256,9 @@ export default function RiskForm({
           status={fieldStatus(problems, "residualLikelihood")}
         />
         <Selector
-          label="Residual impact"
-          description="Impact after planned treatment controls take effect."
-          placeholder="Not set"
+          label={t("risks.residualImpact")}
+          description={t("risks.residualImpactHint")}
+          placeholder={t("risks.notSet")}
           options={impactOptions}
           value={residualImpact}
           onChange={(value) => { setResidualImpact(value); clearProblem("residualImpact"); }}
@@ -263,9 +270,9 @@ export default function RiskForm({
         </FieldPair>
         {asksAnnexA && <MultiSelector
           triggerDisplay="labels"
-          label="ISO 27001 Annex A codes"
-          description="ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
-          placeholder="Choose Annex A codes"
+          label={t("risks.annexCodes")}
+          description={t("risks.annexHint")}
+          placeholder={t("risks.chooseAnnex")}
           options={annexAOptions}
           value={annexACodes}
           onChange={(codes) => { setAnnexACodes(codes); clearProblem("annexACodes"); }}
@@ -274,10 +281,10 @@ export default function RiskForm({
           status={fieldStatus(problems, "annexACodes")}
         />}
       </FormSection>
-      <FormSection title="Treatment plan">
+      <FormSection title={t("risks.treatmentPlan")}>
         <Selector
-          label="Treatment strategy"
-          placeholder="Not set"
+          label={t("risks.strategy")}
+          placeholder={t("risks.notSet")}
           options={strategies}
           value={strategy}
           onChange={(value) => {
@@ -291,14 +298,14 @@ export default function RiskForm({
         />
         {strategy !== null && (
           <TextArea
-            label="Treatment rationale"
+            label={t("risks.treatmentRationale")}
             value={rationale}
             onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
             onBlur={() => {
               if (rationale !== "" && rationale.trim() === "") {
                 setProblems((current) => current.rationale ? current : {
                   ...current,
-                  rationale: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
+                  rationale: t("risks.invalidTreatment", { limit: formatNumber(TEXT_MAX) }),
                 });
               }
             }}
