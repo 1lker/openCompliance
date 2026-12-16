@@ -640,13 +640,14 @@ export function useWorkspaceNavigation(
     } else if (existingArrival !== null) {
       if (
         targetArea !== existingArrival.area
-        && shouldPreserveArrivalOrigin({
+        // Sections have distinct scroll positions but share the same engagement arrival.
+        && ((replace && sameOpenEngagement(prevSearch, targetSearch)) || shouldPreserveArrivalOrigin({
           replace,
           currentView,
           targetView,
           currentSurface: surfaceKey(prevPath, prevRawSearch),
           targetSurface: surfaceKey(targetUrl.pathname, targetUrl.search),
-        })
+        }))
       ) {
         pendingArrivalRef.current = {
           kind: "stamp",

@@ -1,6 +1,8 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -23,34 +25,33 @@ function pauseSummaryText(request: DataSubjectRequestDetail): string {
   if (request.clockPaused) {
     const completedPauses = request.pauses.filter((pause) => pause.resumedOn !== null).length;
     if (request.totalPausedDays > 0) {
-      return `Paused now · ${request.totalPausedDays} prior ${request.totalPausedDays === 1 ? "day" : "days"}`;
+      return translate("dsr.pausedPriorDays", { count: request.totalPausedDays, value: formatInlineCount(request.totalPausedDays) });
     }
     if (completedPauses > 0) {
-      return `Paused now · ${completedPauses} prior ${completedPauses === 1 ? "pause" : "pauses"} (0 days)`;
+      return translate("dsr.pausedPrior", { count: completedPauses, value: formatInlineCount(completedPauses) });
     }
-    return "Paused now";
+    return translate("dsr.pausedNow");
   }
-  if (totalPauses === 0) return "None";
+  if (totalPauses === 0) return translate("dsr.none");
   if (request.totalPausedDays === 0) {
-    return totalPauses === 1 ? "1 pause (0 days)" : `${totalPauses} pauses (0 days)`;
+    return translate("dsr.pauses", { count: totalPauses, value: formatInlineCount(totalPauses) });
   }
-  return request.totalPausedDays === 1 ? "1 day paused" : `${request.totalPausedDays} days paused`;
+  return translate("dsr.daysPaused", { count: request.totalPausedDays, value: formatInlineCount(request.totalPausedDays) });
 }
 
 function PauseEntry({ pause }: { pause: DsrClockPause }) {
+  const { t } = useTranslation("privacy");
   const isActive = pause.resumedOn === null;
   const duration = isActive
-    ? "Active pause"
-    : pause.pausedDays === 1
-      ? "1 day"
-      : `${pause.pausedDays} days`;
+    ? t("dsr.activePause")
+    : t("dsr.days", { count: pause.pausedDays, value: formatInlineCount(pause.pausedDays) });
 
   return (
     <ListItem
       label={(
         <StatusMark
           form={isActive ? "progress" : "done"}
-          label="Identity-verification wait"
+          label={t("dsr.verificationWait")}
           detail={duration}
         />
       )}
@@ -58,10 +59,10 @@ function PauseEntry({ pause }: { pause: DsrClockPause }) {
         <ItemLines>
           <InlineFacts>
             <InlineFact>
-              Paused <DateText value={pause.pausedOn} />
+              <Trans ns="privacy" i18nKey="dsr.pauseDate" components={{ date: <DateText value={pause.pausedOn} /> }} />
             </InlineFact>
             <InlineFact>
-              {pause.resumedOn ? <>Resumed <DateText value={pause.resumedOn} /></> : "Not resumed yet"}
+              {pause.resumedOn ? <Trans ns="privacy" i18nKey="dsr.resumeDate" components={{ date: <DateText value={pause.resumedOn} /> }} /> : t("dsr.notResumed")}
             </InlineFact>
             {pause.pausedBy && <InlineFact>{personName(pause.pausedBy)}</InlineFact>}
           </InlineFacts>
@@ -82,15 +83,16 @@ export type DsrDetailDeadlineSectionProps = {
  * identity-verification pause log, and permanent late mark.
  */
 export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionProps) {
+  const { t } = useTranslation("privacy");
   const closed = isDsrClosed(request);
   const dueDateForDisplay = closed && request.effectiveDueOnAtClose
     ? request.effectiveDueOnAtClose
     : request.effectiveDueOn;
   const meta = request.clockPaused
-    ? "Clock paused for verification"
+    ? t("dsr.clockPausedForVerification")
     : request.extensionApplied
-      ? `Extended +${request.extensionMonths} ${request.extensionMonths === 1 ? "month" : "months"}`
-      : "One-month statutory clock";
+      ? t("dsr.extendedMonths", { count: request.extensionMonths, value: formatInlineCount(request.extensionMonths) })
+      : t("dsr.oneMonth");
 
   const showInitialDue = request.initialDueOn !== request.effectiveDueOn;
   const showPauses = request.clockPaused || request.pauses.length > 0;
@@ -99,39 +101,43 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
     && request.effectiveDueOnAtClose !== request.effectiveDueOn;
 
   return (
-    <Region title="Deadline and statutory clock" meta={meta}>
+    <Region title={t("dsr.deadlineAndClock")} meta={meta}>
       <ContentStack>
         {request.answeredLate && (
           <StatusMark
             form="attention"
-            label="Permanently marked late"
+            label={t("dsr.permanentlyLate")}
             detail={request.respondedOn
-              ? <>Responded <DateText value={request.respondedOn} /> after due date <DateText value={dueDateForDisplay} /></>
-              : "Response recorded after the statutory deadline"}
+              ? <Trans
+                ns="privacy"
+                i18nKey="dsr.respondedLate"
+                components={{ response: <DateText value={request.respondedOn} />, due: <DateText value={dueDateForDisplay} /> }}
+              />
+              : t("dsr.lateResponse")}
           />
         )}
 
         <Facts placement="page">
-          <MetadataListItem label="Received on">
+          <MetadataListItem label={t("dsr.receivedOn")}>
             <DateText value={request.receivedOn} />
           </MetadataListItem>
           {showInitialDue && (
-            <MetadataListItem label="Initial due date">
+            <MetadataListItem label={t("dsr.initialDue")}>
               <DateText value={request.initialDueOn} />
             </MetadataListItem>
           )}
           {request.extensionApplied && (
-            <MetadataListItem label="Extension">
-              {`+${request.extensionMonths} ${request.extensionMonths === 1 ? "month" : "months"}`}
+            <MetadataListItem label={t("dsr.extension")}>
+              {t("dsr.extraMonths", { count: request.extensionMonths, value: formatInlineCount(request.extensionMonths) })}
             </MetadataListItem>
           )}
           {showPauses && (
-            <MetadataListItem label="Verification pauses">
+            <MetadataListItem label={t("dsr.verificationPauses")}>
               {pauseSummaryText(request)}
             </MetadataListItem>
           )}
           {showDeadlineAtClose && request.effectiveDueOnAtClose && (
-            <MetadataListItem label="Deadline at close">
+            <MetadataListItem label={t("dsr.deadlineAtClose")}>
               <DateText value={request.effectiveDueOnAtClose} />
             </MetadataListItem>
           )}
@@ -139,23 +145,23 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
 
         {request.extensionApplied && (
           <TightStack>
-            <Heading level={3}>Extension record</Heading>
+            <Heading level={3}>{t("dsr.extensionRecord")}</Heading>
             <Facts placement="page">
-              <MetadataListItem label="Additional period">
-                {request.extensionMonths === 1 ? "1 calendar month" : `${request.extensionMonths} calendar months`}
+              <MetadataListItem label={t("dsr.additionalPeriod")}>
+                {t("dsr.calendarMonths", { count: request.extensionMonths, value: formatInlineCount(request.extensionMonths) })}
               </MetadataListItem>
               {request.extensionNotifiedOn && (
-                <MetadataListItem label="Requester notified on">
+                <MetadataListItem label={t("dsr.notifiedOn")}>
                   <DateText value={request.extensionNotifiedOn} />
                 </MetadataListItem>
               )}
               {request.extendedDueOn && (
-                <MetadataListItem label="Extended due date">
+                <MetadataListItem label={t("dsr.extendedDue")}>
                   <DateText value={request.extendedDueOn} />
                 </MetadataListItem>
               )}
               {request.extensionReason && (
-                <MetadataListItem label="Reason">
+                <MetadataListItem label={t("dsr.reason")}>
                   <WrittenText>{request.extensionReason}</WrittenText>
                 </MetadataListItem>
               )}
@@ -165,8 +171,8 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
 
         {request.pauses.length > 0 && (
           <TightStack>
-            <Heading level={3}>Identity-verification pause log</Heading>
-            <Rows kind="log" aria-label="Identity-verification pauses">
+            <Heading level={3}>{t("dsr.pauseLog")}</Heading>
+            <Rows kind="log" aria-label={t("dsr.identityPauses")}>
               {request.pauses.map((pause) => (
                 <PauseEntry key={pause.id} pause={pause} />
               ))}

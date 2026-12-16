@@ -44,18 +44,14 @@ import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
 import { TextLink } from "./ui/layout/TextLink";
 
-const accessGuidance =
-  "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
-const demoAccessGuidance =
-  "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
-
 function WorkspaceApp({
   appearanceMenu,
 }: {
   appearanceMenu: ReactNode;
 }) {
-  const { t } = useTranslation("controls-frameworks");
+  const { t: controls } = useTranslation("controls-frameworks");
   const session = useWorkspaceRoute();
+  const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
   const {
     search,
@@ -192,20 +188,20 @@ function WorkspaceApp({
         <PageFailure
           kind="denied"
           headingLevel={2}
-          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+          title={checkView ? t("states.evidenceAccessUnavailable") : t("states.workspaceAccessUnavailable")}
           description={(
             <>
               {checkView
-                ? "You do not have permission to view these checks."
-                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-              {(notFound || view !== "overview") && <> <TextLink href={views.overview.href}>Back to overview</TextLink></>}
+                ? t("states.checksDenied")
+                : t("states.areaDenied")} {t(state.publicDemo ? "states.demo" : "states.access")}
+              {(notFound || view !== "overview") && <> <TextLink href={views.overview.href}>{t("states.backToOverview")}</TextLink></>}
             </>
           )}
         />
       </Page>
     );
   } else if (protectedView && state.kind === "error") {
-    const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
+    const errorTitle = checkView ? t("states.couldNotLoadEvidence") : t("states.couldNotVerifyWorkspaceSession");
     content = (
       <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
         <ContentStack as="section" aria-label={errorTitle}>
@@ -214,8 +210,8 @@ function WorkspaceApp({
             headingLevel={2}
             title={errorTitle}
             description={checkView
-              ? "The checks could not be retrieved. Try again."
-              : "Your workspace session could not be verified. Try again."}
+              ? t("states.theChecksCouldNotBeRetrieved")
+              : t("states.yourWorkspaceSessionCouldNotBe")}
             onRetry={refresh}
           />
         </ContentStack>
@@ -287,11 +283,11 @@ function WorkspaceApp({
         />
       )}
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
-        <ContentStack as="section" aria-label="Workspace refresh status">
+        <ContentStack as="section" aria-label={t("states.workspaceRefreshStatus")}>
           <PageFailure
             kind="refresh"
-            title="Workspace data could not be refreshed"
-            description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
+            title={t("states.workspaceDataCouldNotBeRefreshed")}
+            description={<>{t("states.loaded")} <CheckTimestamp value={state.loadedAt} />.</>}
             onRetry={refresh}
           />
         </ContentStack>
@@ -325,15 +321,15 @@ function WorkspaceApp({
         ripplingHeaderAction
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
-        <Button id={NEW_CONTROL_BUTTON_ID} label={t("newControl")} variant="primary"
+        <Button id={NEW_CONTROL_BUTTON_ID} label={controls("newControl")} variant="primary"
           onClick={() => setControlCreateRequested(true)} />
       ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
-        <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        <Button id={ADD_MEMBER_BUTTON_ID} label={t("states.addMember")} variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
       ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
-        <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
+        <Button id={CREATE_API_TOKEN_BUTTON_ID} label={t("states.createAPIToken")} variant="primary" isDisabled={!apiTokenCreateReady}
           onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
       ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
-        <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
+        <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label={t("states.newEngagement")} variant="primary"
           onClick={() => setEngagementCreateRequested(true)} />
       ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted
         && reachesSection(access, "notificationChannels") ? (

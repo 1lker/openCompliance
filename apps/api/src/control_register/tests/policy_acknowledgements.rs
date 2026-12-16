@@ -178,13 +178,19 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     .get(header::LOCATION)
                     .and_then(|location| location.to_str().ok())
                     .is_some_and(|location| location.ends_with("role_not_allowed"));
-            assert!(
-                response.status().is_client_error() || sent_back,
-                "participant got {} at {method} {uri}",
-                response.status()
-            );
             assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
             assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
+            if method == "get" && template == "/api/example/roster" {
+                assert_eq!(response.status(), StatusCode::NO_CONTENT);
+                let body = to_bytes(response.into_body(), 1).await.unwrap();
+                assert!(body.is_empty());
+            } else {
+                assert!(
+                    response.status().is_client_error() || sent_back,
+                    "participant got {} at {method} {uri}",
+                    response.status()
+                );
+            }
         }
     }
 

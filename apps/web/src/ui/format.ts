@@ -1,5 +1,7 @@
 import { formatDate as localizedDate, formatNumber, i18n } from "../i18n";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /**
  * The English date format. Dates read "3 Dec 2026", times read
  * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
@@ -50,6 +52,10 @@ function dayText(date: Date): string {
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()}`;
 }
 
+export function formatHourUtc(hour: number) {
+  return formatTime(new Date(Date.UTC(2000, 0, 1, hour)).toISOString());
+}
+
 function twoDigits(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -88,7 +94,7 @@ export function formatLateness(dueValue: string, asOfValue: string): string | nu
   if (!due || !asOf) return null;
   const days = Math.floor(asOf.getTime() / MS_PER_DAY) - Math.floor(due.getTime() / MS_PER_DAY);
   if (days < 1) return null;
-  return days === 1 ? "1 day late" : `${days} days late`;
+  return t("time.late", { count: days, value: formatCount(days) });
 }
 
 /** The last day a date holds. A stored end on it means the end was left open, never a real date to show. */

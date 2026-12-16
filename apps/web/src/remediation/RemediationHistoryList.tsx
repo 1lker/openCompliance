@@ -1,3 +1,5 @@
+import { dateLabel, formatInlineCount, translate } from "../i18n/securityOperations";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
@@ -5,7 +7,6 @@ import { documentSearch } from "../evidence-documents/route";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { formatDateTime } from "../ui/format";
 import { InlineFacts, ListRow, Rows, TightStack, type RowsKind } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
@@ -26,16 +27,16 @@ export type HistoryDisplayEntry = {
 function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assignedLabel: string): string {
   switch (entry.kind) {
     case "assigned":
-      return firstAssigned ? assignedLabel : "Owner changed";
+      return firstAssigned ? assignedLabel : translate("remediation.ownerChanged");
     case "fixed":
-      return "Fix recorded";
+      return translate("remediation.fixRecorded");
     case "returned":
-      return "Fix sent back";
+      return translate("remediation.fixReturned");
     case "verified":
-      if (!entry.actor) return "Verified by passing run";
-      return entry.note ? "Closed by decision" : "Fix verified";
+      if (!entry.actor) return translate("remediation.verifiedByRun");
+      return entry.note ? translate("remediation.closedByDecision") : translate("remediation.fixVerified");
     case "closed_without_proof":
-      return "Closed without proof";
+      return translate("remediation.closedWithoutProof");
   }
 }
 
@@ -51,7 +52,7 @@ export function RemediationHistoryList({
   ariaLabelledBy,
   kind = "records",
   showDueReason = false,
-  assignedLabel = "Task assigned",
+  assignedLabel,
   openedAutomatically = false,
 }: {
   history: readonly HistoryDisplayEntry[];
@@ -64,6 +65,7 @@ export function RemediationHistoryList({
   /** The task was opened for the failing test's owner by the job that follows failing tests: its first assignment names no person as the one who opened it. */
   openedAutomatically?: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   const opensDocuments = access.role === "operator" && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
   const firstAssignedOriginal = history.findIndex((entry) => entry.kind === "assigned");
@@ -80,14 +82,14 @@ export function RemediationHistoryList({
         const body = entry.note ?? (showDueReason && entry.kind === "assigned" ? entry.dueReason : null);
         const automatic = openedAutomatically && index === firstAssignedReversed;
         const actorName = !(entry.kind === "verified" && !entry.actor) && !automatic
-          ? (entry.actor ? personInSentence(entry.actor) : "Former member")
+          ? (entry.actor ? personInSentence(entry.actor) : t("remediation.formerMember"))
           : null;
-        const metaTitle = [actorName, formatDateTime(entry.recordedAt)].filter(Boolean).join(", ");
+        const metaTitle = [actorName, dateLabel(entry.recordedAt, true)].filter(Boolean).join(", ");
         const hasBody = Boolean(entry.fixDocument || (entry.kind === "assigned" && entry.owner) || body || entry.handover);
         return (
           <ListRow
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
-            title={<Text weight="semibold">{automatic ? "Opened when the test failed" : historyTitle(entry, index === firstAssignedReversed, assignedLabel)}</Text>}
+            title={<Text weight="semibold">{automatic ? t("remediation.openedOnFailure") : historyTitle(entry, index === firstAssignedReversed, assignedLabel ?? t("remediation.taskAssigned"))}</Text>}
             meta={(
               <InlineFacts
                 items={[
@@ -101,16 +103,13 @@ export function RemediationHistoryList({
               <TightStack>
                 {entry.kind === "assigned" && entry.owner && (
                   <Text type="supporting" color="secondary">
-                    {entry.handover ? (
-                      <>
-                        Handed over from <bdi>{personInSentence(entry.handover.from)}</bdi> to{" "}
-                        <bdi>{personInSentence(entry.owner)}</bdi>
-                      </>
-                    ) : automatic ? (
-                      <>Assigned to the test's owner, <bdi>{personInSentence(entry.owner)}</bdi></>
-                    ) : (
-                      <>Assigned to <bdi>{personInSentence(entry.owner)}</bdi></>
-                    )}
+                    <Trans ns="security-operations"
+                      i18nKey={entry.handover ? "remediation.handover" : automatic ? "remediation.assignedToOwner" : "remediation.assignedTo"}
+                      components={{
+                        previous: <bdi>{entry.handover && personInSentence(entry.handover.from)}</bdi>,
+                        owner: <bdi>{personInSentence(entry.owner)}</bdi>,
+                      }}
+                    />
                   </Text>
                 )}
                 {entry.handover && <WrittenText>{entry.handover.reason}</WrittenText>}
@@ -123,7 +122,7 @@ export function RemediationHistoryList({
                     ) : (
                       entry.fixDocument.title
                     )}
-                    {` (v${entry.fixDocument.version})`}
+                    {t("remediation.shortVersion", { version: formatInlineCount(entry.fixDocument.version) })}
                   </Text>
                 )}
                 {body && <WrittenText>{body}</WrittenText>}

@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -49,20 +50,20 @@ function classifyFindingsError(
       return {
         kind: "not_found",
         message: hasControlFilter
-          ? "The selected control or scan could not be found in this workspace."
-          : "This scan's findings could not be found in this workspace.",
+          ? translate("prowler.finding.controlMissing")
+          : translate("prowler.finding.missing"),
       };
     }
     if (error.status === 409) {
       return {
         kind: "conflict",
-        message: "The scan findings could not be read because the workspace state changed. Try again.",
+        message: translate("prowler.finding.conflict"),
       };
     }
   }
   return {
     kind: "error",
-    message: "Findings for this scan could not be loaded. Try again.",
+    message: translate("prowler.finding.retry"),
   };
 }
 
@@ -76,19 +77,19 @@ function classifyVerificationError(
     if (error.status === 404 || error.status === 400) {
       return {
         kind: "not_found",
-        message: "The verification receipt for this finding was not found in this workspace.",
+        message: translate("prowler.verification.missing"),
       };
     }
     if (error.status === 409) {
       return {
         kind: "conflict",
-        message: "The finding verification state changed while reading. Try again.",
+        message: translate("prowler.verification.conflict"),
       };
     }
   }
   return {
     kind: "error",
-    message: "The offline verification receipt could not be loaded. Try again.",
+    message: translate("prowler.verification.retry"),
   };
 }
 

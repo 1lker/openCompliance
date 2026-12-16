@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
 import { useCookieDashboard, usePublishCookieBanner } from "../../cookie-banner/queries";
 import type { BannerDraft, BannerSettings } from "../../cookie-banner/transport";
+import { formatInlineCount } from "../../i18n/privacy";
 import { ApiError } from "../../shared/apiError";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
@@ -33,13 +34,13 @@ export default function CookieBannerScreen() {
 }
 
 function Cookies({ access }: { access: WorkspaceAccess }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useTranslation("privacy");
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const tab = new URLSearchParams(search).get("tab") ?? "banner";
   const { data, isError, isFetching, refetch } = useCookieDashboard(access);
   const { mutate, isPending: busy } = usePublishCookieBanner(access);
   const [draft, setDraft] = useState<BannerDraft>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<"invalid" | "conflict" | "saveError">();
   const toast = useActionToast();
   const notice = data?.notice;
   const version = notice?.version ?? 0;
@@ -52,27 +53,27 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     origin: "", categories: ["analytics"], texts: [defaults(languages.includes(i18n.language) ? i18n.language : "en")],
   };
   const update = (patch: Partial<BannerSettings>) => {
-    setError("");
+    setError(undefined);
     setDraft({ version: draft?.version ?? version, settings: { ...settings, ...patch } });
   };
   const refresh = <Button variant="secondary" label={t("cookies.refresh")} isDisabled={isFetching || busy}
-    onClick={() => { setError(""); void refetch(); }} />;
+    onClick={() => { setError(undefined); void refetch(); }} />;
   function publish() {
     const { origin, texts, categories } = settings;
     if (!/^https:\/\/[^/?#@\s]+$/.test(origin) || !URL.canParse(origin) || new URL(origin).origin !== origin
       || !categories.length || !texts.length || texts.some(item => !item.title.trim() || !item.message.trim())) {
-      setError(t("cookies.invalid"));
+      setError("invalid");
       return;
     }
-    setError("");
+    setError(undefined);
     mutate({ settings, version: draft?.version ?? version }, {
       onSuccess: () => {
         setDraft(undefined);
         toast.done(t("cookies.published"));
       },
       onError: failure => {
-        if (failure instanceof ApiError && failure.status === 409) setError(t("cookies.conflict"));
-        else setError(t("cookies.saveError"));
+        if (failure instanceof ApiError && failure.status === 409) setError("conflict");
+        else setError("saveError");
       },
     });
   }
@@ -114,7 +115,9 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
               {data.decisions.map((row, index) => (
                 <ListRow key={index}
                   title={row.accepted.length ? row.accepted.map(key => t(`visitor.${key}`)).join(", ") : t("cookies.only")}
-                  meta={<>{t("cookies.version", { version: row.version })} · {t(`cookies.${row.language}`)}</>}
+                  meta={t("cookies.record", {
+                    version: formatInlineCount(row.version), language: t(`cookies.${row.language}`),
+                  })}
                   body={<Identifier value={row.visitor} label={t("cookies.visitor")} />}
                   date={<DateText value={row.recorded_at} withTime />}
                 />
@@ -135,12 +138,12 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
         </SettingsGroup>
       ) : (
         <>
-          {error && <Notice status="error" title={error} action={error === t("cookies.conflict")
-            ? <Button variant="secondary" label={t("cookies.refresh")} onClick={() => { setDraft(undefined); setError(""); void refetch(); }} />
+          {error && <Notice status="error" title={t(`cookies.${error}`)} action={error === "conflict"
+            ? <Button variant="secondary" label={t("cookies.refresh")} onClick={() => { setDraft(undefined); setError(undefined); void refetch(); }} />
             : undefined} />}
           {notice && (
             <SettingsGroup title={t("cookies.install")} description={t("cookies.instructions")}
-              meta={t("cookies.version", { version })}
+              meta={t("cookies.version", { version: formatInlineCount(version) })}
               actions={<Button variant="secondary" label={t("cookies.copy")} onClick={() => {
                 if (!navigator.clipboard) toast.failed(t("cookies.copyFailed"));
                 else void navigator.clipboard.writeText(snippet).then(() => toast.done(t("cookies.copied")))
@@ -150,7 +153,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
             </SettingsGroup>
           )}
           <SettingsGroup title={t("cookies.site")} description={notice ? t("cookies.republish") : undefined} asForm>
-            <TextInput label={t("cookies.origin")} description={t("cookies.originHelp")} placeholder="https://example.com"
+            <TextInput label={t("cookies.origin")} description={t("cookies.originHelp")} placeholder={t("cookies.originPlaceholder")}
               value={settings.origin} isDisabled={busy} onChange={origin => update({ origin: origin.trim().replace(/\/$/, "") })} />
           </SettingsGroup>
           <SettingsGroup title={t("cookies.categories")} description={t("cookies.optional")}>

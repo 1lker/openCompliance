@@ -20,6 +20,7 @@ pub(super) mod review_follow_ups;
 mod risk_acceptances;
 pub(super) mod setup;
 mod trainings;
+mod vendor_agreements;
 mod vendor_certificates;
 mod vendor_reviews;
 
@@ -44,6 +45,7 @@ pub const SOURCES: &[&Source] = &[
     &findings::REMEDIATIONS,
     &engagements::SOURCE,
     &vendor_reviews::SOURCE,
+    &vendor_agreements::SOURCE,
     &vendor_certificates::SOURCE,
     &check_results::FAILED,
     &check_results::INSUFFICIENT_EVIDENCE,

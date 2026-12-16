@@ -42,6 +42,7 @@ pub mod questions;
 mod requests;
 mod reviewer_reads;
 pub mod reviews;
+pub mod sections;
 pub(crate) mod selection;
 mod store;
 pub mod tiering;

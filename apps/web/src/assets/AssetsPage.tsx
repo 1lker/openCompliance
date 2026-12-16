@@ -1,4 +1,7 @@
-import { useTranslation } from "react-i18next";
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { Icon } from "@astryxdesign/core/Icon";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -28,7 +31,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { PersonFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
 import { useAssetList } from "./queries";
@@ -77,19 +80,19 @@ const attentionCount: Record<AssetAttention, keyof AssetCounts> = {
 /** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
 export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
   const source = sourceLabel(asset);
-  return source ? `${source} ${kindLabels[asset.kind].toLowerCase()}` : kindLabels[asset.kind];
+  return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
 }
 
 export function AssetStateText({ state }: { state: AssetState }) {
-  return <LifecycleText kind="asset" state={state} />;
+  return <RegisterLifecycle kind="asset" state={state} />;
 }
 
 function RowDate({ asset }: { asset: Asset }) {
   if (!asset.provider && asset.reviewDueOn) {
     if (asset.reviewOverdue) return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
-    return <>Review <DateText value={asset.reviewDueOn} /></>;
+    return <><Trans ns="incidents-actions-registers" i18nKey="review" components={{ date: <DateText value={asset.reviewDueOn} /> }} /></>;
   }
-  return <>Seen <DateText value={asset.lastSeenAt} /></>;
+  return <><Trans ns="incidents-actions-registers" i18nKey="seen" components={{ date: <DateText value={asset.lastSeenAt} /> }} /></>;
 }
 
 /**
@@ -103,7 +106,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("incidents-actions-registers");
+  const { t: inventory } = useTranslation();
   const narrow = useIsNarrow();
   const route = parseAssetsRoute(search);
   const list = useAssetList(access, route, onAccessChange);
@@ -125,22 +129,22 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   };
 
   const counts = page?.counts;
-  const countLabel = (count: number | undefined) => (count === undefined ? undefined : count.toLocaleString("en"));
+  const countLabel = (count: number | undefined) => (count === undefined ? undefined : formatCount(count));
   const countText = page
     ? filtered
-      ? `${page.matching.toLocaleString("en")} of ${page.counts.total.toLocaleString("en")} assets`
-      : `${page.matching.toLocaleString("en")} ${page.matching === 1 ? "asset" : "assets"}`
+      ? t("ofAssets", { matching: formatCount(page.matching), total: formatCount(page.counts.total) })
+      : t("assetCount", { count: page.matching, matching: formatCount(page.matching) })
     : undefined;
 
   const filterBar = (
-    <FilterBar
-      label="Filter assets"
+    <FilterBar overflowLabels={overflowLabels}
+      label={t("filterAssets")}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
     >
       <TextInput
-        label="Search assets"
+        label={t("searchAssets")}
         isLabelHidden
-        placeholder="Search by name"
+        placeholder={t("searchByName")}
         type="search"
         enterKeyHint="search"
         value={searchBox.draft}
@@ -148,12 +152,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onKeyDown={searchBox.onKeyDown}
       />
       <FilterSelector
-        label="Kind"
+        label={t("kind")}
         isLabelHidden
         defaultValue={ALL}
         value={route.kind ?? ALL}
         options={[
-          { value: ALL, label: "All kinds" },
+          { value: ALL, label: t("allKinds") },
           ...ASSET_KINDS.map((kind) => ({
             value: kind,
             label: kindPluralLabels[kind],
@@ -163,12 +167,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onChange={(value) => updateFilters({ kind: (ASSET_KINDS as readonly string[]).includes(value) ? value as AssetKind : null })}
       />
       <FilterSelector
-        label="State"
+        label={t("state")}
         isLabelHidden
         defaultValue={ALL}
         value={route.state ?? ALL}
         options={[
-          { value: ALL, label: "All states" },
+          { value: ALL, label: t("allStates") },
           ...ASSET_STATES.map((state) => ({
             value: state,
             label: stateLabels[state],
@@ -178,12 +182,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onChange={(value) => updateFilters({ state: (ASSET_STATES as readonly string[]).includes(value) ? value as AssetState : null })}
       />
       <FilterSelector
-        label="Needs a decision"
+        label={t("needsADecision")}
         isLabelHidden
         defaultValue={ALL}
         value={route.attention ?? ALL}
         options={[
-          { value: ALL, label: "Any decision" },
+          { value: ALL, label: t("anyDecision") },
           ...ASSET_ATTENTIONS.map((attention) => ({
             value: attention,
             label: attentionLabels[attention],
@@ -202,19 +206,19 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   function sourceFacts(asset: Asset) {
     if (asset.provider !== "aws") return [assetKindText(asset)];
     const { service, region, ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
-    const type = service === "RDS cluster" ? t("awsInventory.cluster") : service;
+    const type = service === "RDS cluster" ? inventory("awsInventory.cluster") : service;
     return [
-      typeof type === "string" ? t("awsInventory.service", { service: type }) : assetKindText(asset),
+      typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset),
       typeof region === "string" && region,
       typeof ownerTag === "string" && ownerTag.trim()
-        ? t("awsInventory.owner", { owner: ownerTag })
-        : t(ownerTagUnreadable ? "awsInventory.unreadable" : "awsInventory.untagged"),
+        ? inventory("awsInventory.owner", { owner: ownerTag })
+        : inventory(ownerTagUnreadable ? "awsInventory.unreadable" : "awsInventory.untagged"),
     ];
   }
 
   const columns: TableColumn<Asset>[] = [{
     key: "asset",
-    header: "Asset",
+    header: t("asset"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (asset) => (
       <RowSummary
@@ -227,8 +231,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               asset.owner
                 ? personInSentence(asset.owner)
                 : asset.provider === "aws"
-                  ? !narrow && t("awsInventory.unassigned")
-                  : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
+                  ? !narrow && inventory("awsInventory.unassigned")
+                  : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />,
               (asset.provider !== "aws" || !narrow) && scopeText(asset),
             ]}
           />
@@ -245,22 +249,22 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     <PageFailure
       kind={page ? "refresh" : "load"}
       announcement="alert"
-      title={page ? "Assets could not be refreshed." : "Assets could not be loaded."}
-      description={page ? "Showing the last loaded list." : undefined}
+      title={page ? t("assetsCouldNotBeRefreshed") : t("assetsCouldNotBeLoaded")}
+      description={page ? t("showingTheLastLoadedList") : undefined}
       onRetry={list.retry}
     />
   ) : (!route.kind || route.kind === "system") && page?.syncs?.some((sync) => sync.provider === "aws" && !sync.complete) ? (
-    <Notice status="warning" title={t("awsInventory.partial")} description={t("awsInventory.retry")} />
+    <Notice status="warning" title={inventory("awsInventory.partial")} description={inventory("awsInventory.retry")} />
   ) : undefined;
 
   const closeDrawer = () => navigate({ ...route, openRecord: false });
 
-  return (
+  return withRegisterLocale(
     <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", showFilters ? filterBar : undefined)}>
       <Page
         type="register"
         primaryAction={(
-          <Button label="Add system" variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
+          <Button label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}
         notice={notice}
         overlays={(
@@ -279,11 +283,11 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       >
         <ContentStack>
           {!page && list.isLoading ? (
-            <RegionSkeleton label="Loading assets" rows={5} />
+            <RegionSkeleton label={t("loadingAssets")} rows={5} />
           ) : assets.length > 0 ? (
             <RegisterTable
               kind="records"
-              aria-label="Assets"
+              aria-label={t("assets")}
               aria-busy={list.isFetching}
               data={assets}
               idKey="id"
@@ -291,7 +295,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               isOneColumnList
               pagination={route.page > 1 || hasMore ? (
                 <CursorPagination
-                  label="Asset pages"
+                  label={t("assetPages")}
                   page={route.page}
                   hasMore={hasMore}
                   onChange={() => undefined}
@@ -303,18 +307,18 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No assets on this page"
-              description="The inventory changed since this page was read."
-              actions={<ActionLink href={assetsHref({ ...route, openRecord: false, ...FIRST_PAGE })} label="Go to the first page" />}
+              title={t("noAssetsOnThisPage")}
+              description={t("theInventoryChangedSinceThisPageWas")}
+              actions={<ActionLink href={assetsHref({ ...route, openRecord: false, ...FIRST_PAGE })} label={t("goToTheFirstPage")} />}
             />
           ) : page && filtered ? (
             <EmptyState
               headingLevel={2}
-              title="No assets match"
-              description="Change or clear the search or filters to see more."
+              title={t("noAssetsMatch")}
+              description={t("changeOrClearTheSearchOrFilters")}
               actions={(
                 <Button
-                  label="Clear filters"
+                  label={t("clearFilters")}
                   variant="secondary"
                   onClick={() => updateFilters({ q: "", kind: null, state: null, attention: null })}
                 />
@@ -323,8 +327,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           ) : page && (
             <EmptyState
               headingLevel={2}
-              title="No assets yet"
-              description={t("awsInventory.empty")}
+              title={t("noAssetsYet")}
+              description={inventory("awsInventory.empty")}
             />
           )}
         </ContentStack>
