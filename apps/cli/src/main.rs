@@ -1,6 +1,7 @@
 //! Scriptable client for the versioned API. Credentials never appear in argv.
 use std::{
     env,
+    fmt::Write as _,
     fs::File,
     io::{self, Read, Write},
     path::Path,
@@ -71,7 +72,10 @@ fn upload(client: &Client, api: &str, args: &[&str]) -> Result<RequestBuilder> {
     if bytes.is_empty() || bytes.len() as u64 > MAX {
         return Err("file");
     }
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let mut digest = String::from("sha256:");
+    for byte in Sha256::digest(&bytes) {
+        write!(digest, "{byte:02x}").expect("Formatting into a string cannot fail");
+    }
     let mut request = client
         .post(format!("{api}/{target}/{id}/files"))
         .header("Idempotency-Key", *key)

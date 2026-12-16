@@ -42,9 +42,11 @@ fn automation_cli_does_not_replay_bearer_credentials() {
             .take_while(|line| !line.is_empty())
             .collect::<Vec<_>>();
         assert_eq!(headers[0], "GET /api/v1/records?kind=controls HTTP/1.1");
-        assert!(headers.iter().any(|line| {
-            line.eq_ignore_ascii_case(&format!("authorization: Bearer {secret}"))
-        }));
+        assert!(
+            headers.iter().any(|line| {
+                line.eq_ignore_ascii_case(&format!("authorization: Bearer {secret}"))
+            })
+        );
         write!(
             stream,
             "HTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
