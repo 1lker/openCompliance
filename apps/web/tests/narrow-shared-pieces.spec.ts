@@ -475,7 +475,7 @@ async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[],
   const heading = region.getByRole("heading").first();
   const lineHeight = await heading.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   const titleBox = (await heading.boundingBox())!;
-  const buttonHandle = await buttons[buttons.length - 1].elementHandle();
+  const buttonHandle = await buttons.at(-1)!.elementHandle();
   const regionInlineEnd = await heading.evaluate((node, button) => {
     let row: HTMLElement | null = node.parentElement;
     while (row && button && !row.contains(button)) row = row.parentElement;
