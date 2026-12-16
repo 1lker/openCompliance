@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -22,11 +24,11 @@ import TrainingDrawer from "./TrainingDrawer";
 import TrainingList from "./TrainingList";
 
 const TABS: readonly { id: PeopleTab; label: string }[] = [
-  { id: "people", label: "People" },
-  { id: "devices", label: "Devices" },
-  { id: "org-chart", label: "Organisation chart" },
-  { id: "trainings", label: "Trainings" },
-  { id: "leavers", label: "Leavers" },
+  { id: "people", get label() { return translate("peopleView.people"); } },
+  { id: "devices", get label() { return translate("peopleView.devices"); } },
+  { id: "org-chart", get label() { return translate("peopleView.organisationChart"); } },
+  { id: "trainings", get label() { return translate("peopleView.trainings"); } },
+  { id: "leavers", get label() { return translate("peopleView.leavers"); } },
 ];
 
 /**
@@ -49,6 +51,7 @@ export default function PeopleView({
   onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("people");
   const route = parsePeopleRoute(search);
   const queryClient = useQueryClient();
   const [directoryOpen, setDirectoryOpen] = useState(false);
@@ -69,33 +72,33 @@ export default function PeopleView({
     setExporting(true);
     const controller = new AbortController();
     void exportOffboarding(access, route.period, withRequestTimeout(controller.signal)).then(
-      ({ blob, filename }) => { triggerBlobDownload(blob, filename); toast.done("Leavers exported as CSV."); },
+      ({ blob, filename }) => { triggerBlobDownload(blob, filename); toast.done(t("peopleView.leaversExportedAsCSV")); },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
-        else toast.failed("Could not export leavers.");
+        else toast.failed(t("peopleView.couldNotExportLeavers"));
       },
     ).finally(() => setExporting(false));
   };
 
   const primaryAction = route.tab === "trainings"
-    ? <Button label="New training" variant="primary" onClick={() => setCreating(true)} />
+    ? <Button label={t("peopleView.newTraining")} variant="primary" onClick={() => setCreating(true)} />
     : route.tab === "leavers"
-      ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? "Offboarding settings" : "Systems & deadline"}
+      ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? t("peopleView.offboardingSettings") : t("peopleView.systemsDeadline")}
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
-      : <Button label="Groups & exclusions" variant="secondary" onClick={() => setDirectoryOpen(true)} />;
+      : <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />;
   const secondaryActions = route.tab === "leavers"
-    ? <Button label="Export CSV" variant="secondary" isLoading={exporting} onClick={exportLeavers} />
+    ? <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportLeavers} />
     : undefined;
 
   return (
     <Page
       type="register"
-      title="People"
+      title={t("peopleView.people")}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       toolbar={(
         <ViewTabs
-          label="People views"
+          label={t("peopleView.peopleViews")}
           tabs={TABS.map((tab) => ({ ...tab, href: peopleHref({ tab: tab.id }) }))}
           currentId={route.tab}
           onSelect={(id) => onNavigateSearch(peopleSearch({ tab: isPeopleTab(id) ? id : "people" }),

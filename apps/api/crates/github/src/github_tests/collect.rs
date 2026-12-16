@@ -834,6 +834,13 @@ async fn accounts(
         .read_setting_pages_where(token, &["orgs", login, listing], &[("filter", filter)])
         .await
     {
+        Err(SettingsPageError::Source(SourceError::ScopeDenied)) if filter != EVERY_ACCOUNT => {
+            // Members was already accepted. An owner-only filter can still refuse an App token.
+            Err(Gap::answered(
+                CoverageReason::MissingPermission,
+                "GitHub refused the owner-only two-factor filter despite Members (read)",
+            ))
+        }
         Err(error) => Err(page_gap(error)),
         Ok(records) => accounts_of(&records),
     }

@@ -10,20 +10,23 @@
 //! The parent writes the request to the child's standard input: the line's length in four
 //! big-endian bytes, the line, and the PDF. The child limits itself before it reads a byte of it,
 //! stamps, and writes one byte for the outcome to its standard output, followed by the stamped
-//! copy when there is one. A child that ends any other way, by a signal, with an exit code, with a
+//! copy when there is one. A memory shortage has its own exit code. Any other failure, a signal, a
 //! reply cut short or with none in time, leaves the file refused as unreadable.
 
 use std::{
     io::{self, Read, Write},
     mem::size_of,
     path::Path,
-    process::{Command, Stdio},
-    sync::{Arc, Mutex, PoisonError},
+    process::Stdio,
     time::Duration,
 };
 
 use lopdf::Object;
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::Command,
+};
 
 use super::{MAX_WATERMARK_BYTES, Unstampable, stamp};
 
@@ -55,6 +58,10 @@ pub const STAMP_TIME: Duration = Duration::from_secs(10);
 /// twice its length, and only one vector moves at a time.
 pub const STAMP_MEMORY: usize =
     3 * MAX_WATERMARK_BYTES + 6 * MAX_WATERMARK_BYTES * size_of::<Object>();
+
+/// A refusal before reading stdin can break the request pipe. Use a distinct exit status
+/// so the parent can still distinguish a shortage from a malformed document.
+const NO_MEMORY: i32 = 75;
 
 /// The outcome byte of a reply that carries the stamped copy.
 const STAMPED: u8 = 0;
@@ -95,6 +102,7 @@ async fn stamp_in(
 ) -> Result<Vec<u8>, Unstampable> {
     let request = request(line, pdf).ok_or(Unstampable::Unreadable)?;
     let mut child = command
+        .kill_on_drop(true)
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -105,37 +113,34 @@ async fn stamp_in(
             Unstampable::Unreadable
         })?;
     let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-        let _ = child.kill();
-        let _ = child.wait();
+        let _ = child.kill().await;
         return Err(Unstampable::Unreadable);
     };
-    // The child is waited for and killed under one lock, so it is never killed once reaped,
-    // when its process ID may already name another process.
-    let child = Arc::new(Mutex::new(child));
-    let waited = Arc::clone(&child);
-    let mut exchange = tokio::task::spawn_blocking(move || {
-        // The child reads the whole request before it writes, so this cannot wait on a full
-        // reply pipe.
-        let sent = input.write_all(&request);
+    let exchange = async {
+        let sent = input.write_all(&request).await;
         drop(input);
         let mut reply = Vec::new();
-        let read = output.take(REPLY_LIMIT).read_to_end(&mut reply);
-        let status = waited.lock().unwrap_or_else(PoisonError::into_inner).wait();
-        match (sent, read, status) {
-            (Ok(()), Ok(_), Ok(status)) if status.success() => Some(reply),
-            _ => None,
+        let read = output.take(REPLY_LIMIT).read_to_end(&mut reply).await;
+        if reply.len() as u64 >= REPLY_LIMIT {
+            let _ = child.start_kill();
         }
-    });
-    let reply = match tokio::time::timeout(time, &mut exchange).await {
-        Ok(joined) => joined.ok().flatten(),
-        Err(_) => {
-            // Killed, the child closes its pipes; the exchange then ends and reaps it.
-            let _ = child.lock().unwrap_or_else(PoisonError::into_inner).kill();
-            let _ = exchange.await;
-            None
+        let status = child.wait().await.map_err(|_| Unstampable::Unreadable)?;
+        if status.code() == Some(NO_MEMORY) {
+            tracing::warn!("Insufficient or unknown memory budget for a Trust Center PDF stamp");
+            return Err(Unstampable::InsufficientMemory);
         }
+        if !status.success() || sent.is_err() || read.is_err() {
+            return Err(Unstampable::Unreadable);
+        }
+        read_reply(reply)
     };
-    read_reply(reply.ok_or(Unstampable::Unreadable)?)
+    match tokio::time::timeout(time, exchange).await {
+        Ok(result) => result,
+        Err(_) => {
+            let _ = child.kill().await;
+            Err(Unstampable::Unreadable)
+        }
+    }
 }
 
 /// The longest reply read: the outcome, a copy at the limit, and one byte more, which refuses it.
@@ -180,6 +185,7 @@ fn refusal(reason: Unstampable) -> u8 {
         Unstampable::TooLarge => 1,
         Unstampable::Encrypted => 2,
         Unstampable::Unreadable => 3,
+        Unstampable::InsufficientMemory => 4,
     }
 }
 
@@ -192,6 +198,7 @@ fn read_reply(mut reply: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
         }
         (Some(1), 1) => Err(Unstampable::TooLarge),
         (Some(2), 1) => Err(Unstampable::Encrypted),
+        (Some(4), 1) => Err(Unstampable::InsufficientMemory),
         _ => Err(Unstampable::Unreadable),
     }
 }
@@ -199,8 +206,11 @@ fn read_reply(mut reply: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
 /// Runs the stamp command: limits this process, reads one request from standard input, and
 /// writes the reply to standard output. Returns the process's exit code.
 pub fn stamp_command() -> i32 {
-    if limit_this_process().is_err() {
-        return 1;
+    if let Err(error) = limit_this_process() {
+        return match error.kind() {
+            io::ErrorKind::OutOfMemory => NO_MEMORY,
+            _ => 1,
+        };
     }
     let outcome = read_request(io::stdin().lock()).and_then(|(line, pdf)| stamp(&pdf, &line));
     let mut output = io::stdout().lock();
@@ -226,8 +236,8 @@ fn limit_this_process() -> io::Result<()> {
     lower(Resource::Cpu, STAMP_TIME.as_secs())?;
     #[cfg(target_os = "linux")]
     {
-        let budget = memory_budget()?;
         let held = address_space()?;
+        let budget = stamp_budget(memory_budget(), held, getrlimit(Resource::As).maximum)?;
         let limit = address_space_limit(held, budget)
             .ok_or_else(|| io::Error::other("address space limit out of range"))?;
         lower(Resource::As, limit)?;
@@ -236,6 +246,17 @@ fn limit_this_process() -> io::Result<()> {
         let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
     }
     Ok(())
+}
+
+/// The input, parser copy and output must fit before the child allocates its buffers.
+#[cfg(any(target_os = "linux", test))]
+fn stamp_budget(available: io::Result<u64>, held: u64, hard: Option<u64>) -> io::Result<u64> {
+    let room = hard.map_or(u64::MAX, |limit| limit.saturating_sub(held));
+    let budget = available.unwrap_or(0).min(room);
+    if budget < 3 * MAX_WATERMARK_BYTES as u64 {
+        return Err(io::ErrorKind::OutOfMemory.into());
+    }
+    Ok(budget)
 }
 
 /// Sets `resource` to `limit`, soft and hard, or to the hard limit this process inherited where
@@ -280,7 +301,7 @@ pub(super) fn slots(processors: usize, budget: u64, per_stamp: u64) -> usize {
 
 /// The memory, in bytes, that new work may take now without swapping: what the kernel estimates
 /// it can give (`MemAvailable` in `/proc/meminfo`), and no more than the limit of this process's
-/// cgroup leaves (cgroup v2 `memory.max`, which compose's `mem_limit` sets) where it has one.
+/// cgroup and each visible ancestor leave, on both cgroup v1 and v2.
 /// Swap is not counted, so that stamps do not push the server into it.
 #[cfg(target_os = "linux")]
 pub fn memory_budget() -> io::Result<u64> {
@@ -297,19 +318,67 @@ fn budget(available: u64, cgroup_room: Option<u64>) -> u64 {
     cgroup_room.map_or(available, |room| room.min(available))
 }
 
-/// What the memory limit of this process's cgroup leaves, in bytes, or `None` where it has none.
+/// On a hybrid host only one hierarchy owns the memory controller.
+#[cfg(any(target_os = "linux", test))]
+fn membership(cgroups: &str) -> Option<(bool, &Path)> {
+    let mut unified = None;
+    for line in cgroups.lines() {
+        let Some((id, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let Some((controllers, path)) = rest.split_once(':') else {
+            continue;
+        };
+        let Ok(relative) = Path::new(path).strip_prefix("/") else {
+            continue;
+        };
+        if relative
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            continue;
+        }
+        if controllers.split(',').any(|name| name == "memory") {
+            return Some((true, relative));
+        }
+        if id == "0" && controllers.is_empty() {
+            unified = Some((false, relative));
+        }
+    }
+    unified
+}
+
 #[cfg(target_os = "linux")]
 fn cgroup_room() -> Option<u64> {
-    let cgroups = std::fs::read_to_string("/proc/self/cgroup").ok()?;
-    // The cgroup v2 line; inside a container it names the container's own cgroup, `/`.
-    let path = cgroups.lines().find_map(|line| line.strip_prefix("0::"))?;
-    let directory = Path::new("/sys/fs/cgroup").join(path.trim_start_matches('/'));
-    let read = |name: &str| std::fs::read_to_string(directory.join(name)).ok();
-    room(
-        &read("memory.max")?,
-        &read("memory.current")?,
-        &read("memory.stat").unwrap_or_default(),
-    )
+    let groups = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    hierarchy_room(&groups, Path::new("/sys/fs/cgroup"))
+}
+
+/// A parent can have less room than the leaf because siblings share its limit.
+#[cfg(any(target_os = "linux", test))]
+fn hierarchy_room(groups: &str, root: &Path) -> Option<u64> {
+    let (legacy, path) = membership(groups)?;
+    let (base, limit, usage) = if legacy {
+        (
+            root.join("memory"),
+            "memory.limit_in_bytes",
+            "memory.usage_in_bytes",
+        )
+    } else {
+        (root.to_owned(), "memory.max", "memory.current")
+    };
+    path.ancestors()
+        .filter_map(|group| {
+            let directory = base.join(group);
+            let read = |name: &str| std::fs::read_to_string(directory.join(name)).ok();
+            let max = read(limit)?;
+            if max.trim() == "max" {
+                return None;
+            }
+            let stat = read("memory.stat").unwrap_or_default();
+            room(&max, &read(usage)?, &stat)
+        })
+        .min()
 }
 
 /// What a cgroup's limit, `max`, leaves once its use, `current`, is taken, or `None` where `max`
@@ -320,9 +389,9 @@ fn cgroup_room() -> Option<u64> {
 fn room(max: &str, current: &str, stat: &str) -> Option<u64> {
     let max: u64 = max.trim().parse().ok()?;
     let current: u64 = current.trim().parse().ok()?;
-    let reclaimable = stat
-        .lines()
-        .find_map(|line| line.strip_prefix("inactive_file "))
+    let field = |key: &str| stat.lines().find_map(|line| line.strip_prefix(key));
+    let reclaimable = field("total_inactive_file ")
+        .or_else(|| field("inactive_file "))
         .and_then(|bytes| bytes.trim().parse::<u64>().ok())
         .unwrap_or(0);
     Some(max.saturating_sub(current.saturating_sub(reclaimable)))

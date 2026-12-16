@@ -64,7 +64,7 @@ const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
 
 const CODE_SCANNING: &str = "github.code-scanning-enabled";
 
-const CODE_SCANNING_VERSION: &str = "github.code-scanning-enabled@1";
+const CODE_SCANNING_VERSION: &str = "github.code-scanning-enabled@2";
 
 const RETIRED: RuleIdentity = RuleIdentity {
     id: "github.retired-branch-protection",

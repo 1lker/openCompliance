@@ -38,6 +38,10 @@
     "sectionAssessment": "Assessment",
     "sectionDecision": "Decision"
   },
+  "trustCenter": {
+    "publishChanged": "A newer version was added while the PDF was being checked. Review the version and try again.",
+    "publishMemory": "The server doesn’t have enough memory to watermark this PDF. Try again later."
+  },
   "account": {
     "language": "Interface language",
     "local": "Applies only to this browser.",
