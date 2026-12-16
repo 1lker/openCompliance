@@ -80,6 +80,7 @@ pub mod handoff_history;
 pub mod iso27001_soa;
 pub mod manual_evidence;
 pub mod period;
+pub mod programme;
 mod pinning;
 pub mod policies;
 pub mod policy_rosters;

@@ -12,6 +12,8 @@ define_openapi! {
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,
+        audit_engagement::programme::list,
+        audit_engagement::programme::save,
         audit_engagement::candidates::list,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
