@@ -27,6 +27,29 @@ function Bar({
   );
 }
 
+/**
+ * One line of text while it loads: the line box of body text (`--spacing-5`) holding a bar a little taller than the
+ * text's x-height (`--spacing-3`), as shadcn and Vercel draw text placeholders. The list keeps the height its text
+ * will have, and the bar reads as a line of words rather than as a field.
+ */
+function Line({ width = "100%" }: { width?: string }) {
+  return (
+    <span className="oc-skeleton-line">
+      <Skeleton width={width} height="var(--spacing-3)" radius={1} />
+    </span>
+  );
+}
+
+/** Widths of the two lines of a placeholder row, alternating so a column of rows reads as text, not as a grid. */
+const ROW_LINE_WIDTHS = [
+  ["min(82%, 15rem)", "min(58%, 10rem)"],
+  ["min(68%, 12.5rem)", "min(50%, 8.5rem)"],
+] as const;
+
+function rowWidths(index: number) {
+  return index % 2 === 0 ? ROW_LINE_WIDTHS[0] : ROW_LINE_WIDTHS[1];
+}
+
 function SkeletonRows({ count }: { count: number }) {
   return (
     <VStack gap={0}>
@@ -216,23 +239,39 @@ export function FormSkeletonBody() {
   );
 }
 
-/** Companion skeleton inside a peek drawer (`InfoDrawer` / `PeekPanel`). */
+/**
+ * Companion skeleton inside a peek drawer (`InfoDrawer` / `PeekPanel`): the peek's facts as label and value pairs,
+ * a hairline, then a section title and its lines, as the peek will draw them.
+ */
 export function PeekSkeleton({ label }: { label: string }) {
   return (
     <VStack gap={4} role="status" aria-busy="true" aria-label={label} className="oc-skeleton-pulse">
       <VStack gap={2}>
-        {[0, 1, 2, 3].map((item) => <Bar key={item} height={6} />)}
+        {["min(60%, 9rem)", "min(70%, 11rem)", "min(50%, 7rem)", "min(64%, 10rem)"].map((width, index) => (
+          <div key={index} className="oc-skeleton-pair">
+            <Line width="min(80%, 5.5rem)" />
+            <Line width={width} />
+          </div>
+        ))}
       </VStack>
-      <Bar height={12} />
       <Divider />
       <VStack gap={2}>
-        {[0, 1, 2, 3, 4].map((item) => <Bar key={item} height={8} />)}
+        <Line width="min(40%, 7rem)" />
+        {[0, 1, 2].map((index) => (
+          <VStack key={index} gap={1}>
+            <Line width={rowWidths(index)[0]} />
+            <Line width={rowWidths(index)[1]} />
+          </VStack>
+        ))}
       </VStack>
     </VStack>
   );
 }
 
-/** Inline skeleton for a region or section while its own query loads. */
+/**
+ * Inline skeleton for a region or section while its own query loads: `rows` items of two text lines each, the
+ * first line longer, on the region's content line. It never draws full-width slabs, which read as empty fields.
+ */
 export function RegionSkeleton({
   as = "div",
   label,
@@ -242,31 +281,36 @@ export function RegionSkeleton({
   label: string;
   rows?: number;
 }) {
+  const lines = (index: number) => (
+    <VStack gap={1} aria-hidden="true">
+      <Line width={rowWidths(index)[0]} />
+      <Line width={rowWidths(index)[1]} />
+    </VStack>
+  );
+  const items = Array.from({ length: rows }, (_, index) => (
+    as === "div" ? <div key={index}>{lines(index)}</div> : <li key={index}>{lines(index)}</li>
+  ));
   if (as === "ul" || as === "ol") {
     return (
       <>
         <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
-        <VStack as={as} gap={2} aria-busy="true" aria-label={label} className="oc-divider-rows oc-skeleton-pulse">
-          {Array.from({ length: rows }, (_, index) => (
-            <li key={index}><Bar height={10} /></li>
-          ))}
+        <VStack as={as} gap={3} aria-busy="true" aria-label={label} className="oc-divider-rows oc-skeleton-pulse">
+          {items}
         </VStack>
       </>
     );
   }
   return (
-    <VStack gap={2} aria-busy="true" aria-label={label} className="oc-skeleton-pulse">
+    <VStack gap={3} aria-busy="true" aria-label={label} className="oc-skeleton-pulse">
       <VisuallyHidden role="status" aria-label={label}>{label}</VisuallyHidden>
-      {Array.from({ length: rows }, (_, index) => (
-        <Bar key={index} height={10} />
-      ))}
+      {items}
     </VStack>
   );
 }
 
 /**
  * Placeholder rows for a `DividerRows` list, or a table read as one, while it loads. The rows keep the list's own row
- * padding and dividers and give each line of text its line box (`--spacing-5`; the two lines of an item sit `gap={1}`
+ * padding and dividers and give each line of text its line box (`Line`, `--spacing-5`; the two lines of an item sit `gap={1}`
  * apart, as in `ItemLines`), so the region is as tall as the rows that replace it. `header` adds one single-line row
  * for a table's column headings.
  */
@@ -292,15 +336,15 @@ export function DividerRowsSkeleton({
         {header && (
           <li className="oc-divider-row">
             <VStack aria-hidden="true">
-              <Bar width="min(40%, 8.5rem)" height={5} />
+              <Line width="min(40%, 8.5rem)" />
             </VStack>
           </li>
         )}
         {Array.from({ length: rows }, (_, index) => (
           <li key={index} className="oc-divider-row">
             <VStack gap={1} aria-hidden="true">
-              <Bar width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} height={5} />
-              {lines === 2 && <Bar width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={5} />}
+              <Line width={rowWidths(index)[0]} />
+              {lines === 2 && <Line width={rowWidths(index)[1]} />}
             </VStack>
           </li>
         ))}
@@ -329,8 +373,8 @@ export function InlineRowSkeleton({ label }: { label: string }) {
 /** Single-line inline text skeleton matching body line height (`--spacing-5`) for metadata values. */
 export function InlineTextSkeleton({ label }: { label: string }) {
   return (
-    <span role="status" aria-busy="true" aria-label={label}>
-      <Bar width="8.5rem" height={5} />
+    <span role="status" aria-busy="true" aria-label={label} className="oc-skeleton-inline">
+      <Line width="8.5rem" />
     </span>
   );
 }

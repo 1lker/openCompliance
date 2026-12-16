@@ -100,16 +100,13 @@ export function AccessGrantPage({
   return (
     <PublicTrustCenterShell
       appearanceMenu={appearanceMenu}
-      pageHeader={(
-        <PageHeader
-          title={grant.title}
-          description={`Documents shared with ${grant.requesterName}, ${grant.organisation}.`}
-        />
-      )}
+      pageHeader={<PageHeader title={grant.title} />}
       notice={state.acceptError ? (
         <PageFailure kind="load" headingLevel={2} title={state.acceptError} />
       ) : undefined}
     >
+      <Text color="secondary">{`Documents shared with ${grant.requesterName}, ${grant.organisation}.`}</Text>
+
       <Facts placement="page">
         <MetadataListItem label="Access ends">
           <DateText value={grant.expiresAt} withTime />

@@ -15,8 +15,7 @@
     },
     { "source": "/index", "destination": "/", "permanent": true },
     { "source": "/dsalta-alternative", "destination": "/open-source-compliance-software", "permanent": true },
-    { "source": "/github", "destination": "https://github.com/1lker/openCompliance", "permanent": false },
-    { "source": "/docs", "destination": "https://github.com/1lker/openCompliance/tree/main/docs", "permanent": false }
+    { "source": "/github", "destination": "https://github.com/1lker/openCompliance", "permanent": false }
   ],
   "headers": [
     {

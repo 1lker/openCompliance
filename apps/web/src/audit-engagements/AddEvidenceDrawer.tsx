@@ -190,6 +190,7 @@ function Iso27001RiskSnapshotSelector({
     <>
       <ReadFailure read={snapshots} noun="Risk assessment snapshots" />
       <MultiSelector
+        triggerDisplay="labels"
         label="Frozen risk assessment snapshots"
         placeholder={snapshots.status !== "ready" || snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No other frozen snapshots"}
         options={snapshotOptions}

@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -435,6 +436,7 @@ export function ProwlerFindingsRegion({
             <Button
               label="Clear filters"
               variant="ghost"
+              icon={<Icon icon="close" />}
               onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
             />
           ) : undefined}
@@ -542,7 +544,7 @@ export function ProwlerFindingsRegion({
             action={filtered && findingsQuery.state.kind === "not_found" ? (
               <Button
                 label="Clear filters"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
               />
             ) : undefined}

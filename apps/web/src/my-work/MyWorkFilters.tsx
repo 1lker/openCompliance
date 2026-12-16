@@ -1,5 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { formatDateTime } from "../ui/format";
 import { Actions, FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
@@ -173,6 +175,8 @@ export function MyWorkFilterBar({
     .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
   const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 0) && kindOptions.length > 1);
+  // Every filter in the URL keeps a visible control that names it: Home's "Due today" opens this queue filtered by
+  // urgency, so the Urgency selector stays beside the urgency toggles.
   const showUrgencyFilter =
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
@@ -191,13 +195,12 @@ export function MyWorkFilterBar({
     const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
     const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
     return (
-      <Button
+      <ToggleButton
         key={label}
         label={`${label} ${count}`}
         tooltip={`${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`}
-        variant={active ? "secondary" : "ghost"}
-        aria-pressed={active}
-        onClick={() => onUrgenciesChange(active ? [] : keys)}
+        isPressed={active}
+        onPressedChange={() => onUrgenciesChange(active ? [] : keys)}
       />
     );
   }) : undefined;
@@ -210,7 +213,7 @@ export function MyWorkFilterBar({
         <MultiSelector
           label="Kind"
           isLabelHidden
-          placeholder="All kinds"
+          placeholder="Kind"
           hasClear
           value={[...selectedKinds]}
           options={[...kindOptions]}
@@ -221,7 +224,7 @@ export function MyWorkFilterBar({
         <MultiSelector
           label="Urgency"
           isLabelHidden
-          placeholder="All urgency"
+          placeholder="Urgency"
           hasClear
           value={[...selectedUrgencies]}
           options={urgencyOptions}
@@ -242,7 +245,7 @@ export function MyWorkFilterBar({
           {secondaryControls}
         </NarrowFilters>
       ) : secondaryControls)}
-      {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
+      {hasFilters && <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />}
     </FilterBar>
   ) : null;
 

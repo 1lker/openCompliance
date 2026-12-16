@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -596,7 +597,7 @@ export default function ControlRegister({
   if (state.kind === "unavailable") {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <PageUnavailable />
         </Page>
         {formDrawer}
@@ -606,7 +607,7 @@ export default function ControlRegister({
   if (state.kind === "error") {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <FullPageState
             kind="load-failed"
             isAlert
@@ -625,7 +626,7 @@ export default function ControlRegister({
   if (receiptRefresh) {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <SavedRevisionNotice
             receipt={receiptRefresh.receipt}
             failed={receiptRefresh.kind === "error"}
@@ -805,7 +806,7 @@ export default function ControlRegister({
 {secondaryFilterControls}
 </NarrowFilters>
       ) : secondaryFilterControls}
-      {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+      {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />}
     </FilterBar>
   ) : undefined;
 
@@ -968,7 +969,7 @@ export default function ControlRegister({
 
   return (
     <>
-      <Page type="register" description="" toolbar={toolbar} notice={notice} overlays={overlays}>
+      <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
         {canAdoptStarter && (
           <PageHeaderActions>
             <PageHeaderMenu
@@ -1015,15 +1016,15 @@ export default function ControlRegister({
                       onRecentlySavedEnd={clearSaved}
                     />
                     {rows.length < section.rows.length && (
-                      <Link
-                        color="secondary"
-                        onClick={() => {
-                          focusAfterShowAll.current = section.key;
-                          setShownInFull((current) => new Set(current).add(section.key));
-                        }}
-                      >
-                        {`Show all ${section.rows.length}`}
-                      </Link>
+                      <Actions isFlush>
+                        <ActionLink
+                          label={`Show all ${section.rows.length}`}
+                          onClick={() => {
+                            focusAfterShowAll.current = section.key;
+                            setShownInFull((current) => new Set(current).add(section.key));
+                          }}
+                        />
+                      </Actions>
                     )}
                   </RowSection>
                 );

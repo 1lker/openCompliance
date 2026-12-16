@@ -32,11 +32,16 @@
     --oc-field-radius: 0.625rem;
     /* Textarea radius: claude.ai's textarea is radius 8 (create dialog, measured 12 Dec 2026). */
     --oc-textarea-radius: var(--spacing-2);
+    /*
+     * A short value's field: a date or a number with its unit needs about 16 characters, not the whole form column
+     * (Atlassian's and Primer's form guidance: a field's width hints at the length of the answer).
+     */
+    --oc-field-short-width: 16rem;
   }
 
   /*
    * Filled, no border. The border and the hover ring Astryx draws read `--color-border-emphasized`, so the field takes
-   * that token as transparent: nothing is drawn at rest, and the focus ring (accent border plus halo) and the status
+   * that token as transparent: nothing is drawn at rest, and the focus ring (primary-ink border plus halo) and the status
    * borders (`--color-border-error`, `--color-border-warning`) keep their own colours.
    */
   .astryx-text-input,
@@ -77,6 +82,18 @@
   }
 
   /*
+   * A date and a number are short values, so their field is short: "12 months" reads as one value instead of a
+   * number at one end of the column and its unit at the other. In a FormRow each field keeps its column, so the pair
+   * lines up; the filter bar sizes its own controls.
+   */
+  :is(.astryx-date-input, .astryx-number-input):not(
+      .oc-filter-bar *,
+      .astryx-form-layout[data-direction="horizontal"] *
+    ) {
+    max-inline-size: var(--oc-field-short-width);
+  }
+
+  /*
    * Below 640 px Astryx makes the controls inside a select and a picker 44 high for touch, which would make the field
    * 46; the field keeps 40 and the 44 high control stays as its pointer target.
    */
@@ -105,6 +122,21 @@
 
   .astryx-field {
     gap: var(--oc-field-label-gap);
+  }
+
+  /*
+   * A titled group of fields inside a form (`ContentStack as="section"` with its `Heading`, as the risk form's
+   * Assessment and Treatment plan): its fields keep the form's one field gap, its heading sits one field-label gap
+   * above its first field, and the group starts one extra step below the field before it, so the heading belongs to
+   * what follows it (shadcn/ui's FieldSet and FieldLegend).
+   */
+  .astryx-form-layout[data-direction="vertical"] > section.astryx-stack {
+    gap: var(--oc-field-gap);
+    margin-block-start: var(--spacing-3);
+  }
+
+  .astryx-form-layout[data-direction="vertical"] > section.astryx-stack > :is(h2, h3, h4):first-child {
+    margin-block-end: calc(var(--oc-field-label-gap) - var(--oc-field-gap));
   }
 
   /*
@@ -148,5 +180,41 @@
     border-radius: var(--radius-element);
     background-color: var(--oc-field-fill);
     --color-background-muted: transparent;
+  }
+
+  /*
+   * Focus on a field (shadcn/ui's Input and Select): a 1 px border in the ring colour and a 3 px halo of it at 22 %
+   * outside the field, in place of Astryx's accent border and its inset band. The ring is the primary ink (about 17:1
+   * on white, as strong as main's outline), and its mirror on the dark surface, whatever accent the reader picked. A
+   * field with a status keeps its status border and takes the halo. Buttons and links keep the 2 px focus outline.
+   */
+  :root {
+    --oc-focus-ring: var(--color-text-primary);
+  }
+
+  :is(
+      .astryx-text-input,
+      .astryx-text-area,
+      .astryx-typeahead,
+      .astryx-date-input,
+      .astryx-date-time-input,
+      .astryx-number-input,
+      .astryx-selector[data-variant="input"],
+      .astryx-multi-selector[data-variant="input"]
+    ):focus-within {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oc-focus-ring) 22%, transparent);
+  }
+
+  :is(
+      .astryx-text-input,
+      .astryx-text-area,
+      .astryx-typeahead,
+      .astryx-date-input,
+      .astryx-date-time-input,
+      .astryx-number-input,
+      .astryx-selector[data-variant="input"],
+      .astryx-multi-selector[data-variant="input"]
+    ):focus-within:not([data-status]) {
+    border-color: var(--oc-focus-ring);
   }
 }

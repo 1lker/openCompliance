@@ -23,6 +23,7 @@ import {
 } from "./OverlayPresence";
 import { OverlayFooterActions } from "./OverlayFooterActions";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { useScrollEdges } from "./useScrollEdges";
 import { WIDE_DRAWER_WIDTH } from "./widths";
 
 /**
@@ -60,6 +61,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const { setScrollEl, setBodyEl } = useFocusableScrollRegion(effectiveOpen);
+  const setBodyScrollEl = useScrollEdges(effectiveOpen, setScrollEl);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
 
   // Keep Astryx's top-layer ToastViewport above this non-modal InfoDrawer both on open and once
@@ -191,12 +193,12 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
             <DrawerHeader
               title={<span ref={focusTitleRef}>{titleNode}</span>}
               subtitle={retained.subtitle}
-              hasDivider
+              hasDivider={false}
               onOpenChange={close}
             />
           )}
           content={(
-            <LayoutContent ref={setScrollEl} className="oc-scroll-region">
+            <LayoutContent ref={setBodyScrollEl} className="oc-scroll-region oc-overlay-body">
               <VStack
                 ref={setBodyEl}
                 gap={4}
@@ -207,7 +209,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
             </LayoutContent>
           )}
           footer={retained.footer ? (
-            <LayoutFooter hasDivider>
+            <LayoutFooter hasDivider={false}>
               <OverlayFooterActions>{retained.footer}</OverlayFooterActions>
             </LayoutFooter>
           ) : undefined}

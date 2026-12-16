@@ -845,7 +845,7 @@ function LoadedQuestionnairePage({
       type="record"
       breadcrumbs={crumbs}
       title="Review questionnaire"
-      description={showHighTierNote ? "High-tier reviews still require a report or certificate." : undefined}
+      summary={showHighTierNote ? "High-tier reviews still require a report or certificate." : undefined}
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}

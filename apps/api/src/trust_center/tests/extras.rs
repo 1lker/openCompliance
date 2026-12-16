@@ -59,7 +59,7 @@ async fn publish(fx: &Fixture, request_id: &str, title: &str, access: &str) -> S
         &format!("up-{request_id}"),
         title,
         "file.pdf",
-        format!("%PDF-1.7 synthetic {title}").as_bytes(),
+        &one_page_pdf(title),
     )
     .await;
     let (status, body) = call_json(

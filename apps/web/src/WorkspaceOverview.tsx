@@ -13,8 +13,6 @@ import { ActionLink } from "./ui/layout/ActionLink";
 
 export { evidenceHref };
 
-export const OVERVIEW_DESCRIPTION = "Recorded check results and recent checks for this workspace.";
-
 export function CalendarDate({ value }: { value: string }) {
   return <DateText value={value} />;
 }

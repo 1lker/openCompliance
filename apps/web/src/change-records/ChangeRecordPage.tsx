@@ -661,7 +661,7 @@ export default function ChangeRecordPage({
       type="record"
       breadcrumbs={breadcrumbs(record.title)}
       title={record.title}
-      description={`Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
+      summary={`Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
       headingRef={headingRef}
       primaryAction={primary ? (
         <Button label={primary.label} variant="primary" onClick={() => setActiveAction(primary.kind)} />

@@ -17,8 +17,12 @@ export type WayfindingBreadcrumbsProps = {
 
 type BreadcrumbsElementProps = {
   label?: string;
+  className?: string;
   children?: ReactNode;
 };
+
+/** The class the page header's quiet wayfinding line styles (`inner-nav.css`): secondary ink, `›` between crumbs. */
+const WAYFINDING_CLASS = "oc-breadcrumbs";
 
 type BreadcrumbItemElementProps = {
   href?: string;
@@ -169,9 +173,13 @@ export function WayfindingBreadcrumbs({
       return cloneElement(item, { isCurrent: false }, isNavigableItem(item) ? children : unlinkedLabel(children));
     });
 
+    const ownClass = screenBreadcrumbs.props.className;
     return cloneElement(
       screenBreadcrumbs,
-      screenBreadcrumbs.props.label ? undefined : { label },
+      {
+        ...(screenBreadcrumbs.props.label ? {} : { label }),
+        className: ownClass ? `${WAYFINDING_CLASS} ${ownClass}` : WAYFINDING_CLASS,
+      },
       ...normalizedItems,
     );
   }
@@ -198,7 +206,7 @@ export function WayfindingBreadcrumbs({
   );
 
   return (
-    <Breadcrumbs label={label}>
+    <Breadcrumbs label={label} className={WAYFINDING_CLASS}>
       {ancestors.map((segment, index) => (
         <BreadcrumbItem key={`${index}-${segment.label}`} href={segment.href} isCurrent={false}>
           {segment.href ? segment.label : unlinkedLabel(segment.label)}
