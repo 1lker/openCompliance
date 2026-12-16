@@ -535,7 +535,7 @@ pub struct VulnerabilityListQuery {
     pub owner_member_id: Option<String>,
     pub found_from: Option<NaiveDate>,
     pub found_to: Option<NaiveDate>,
-    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc.
+    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency.
     #[param(inline)]
     pub sort: Option<VulnerabilitySort>,
     /// 1-based page number; cannot be combined with before.
@@ -557,6 +557,9 @@ pub enum VulnerabilitySort {
     DueAsc,
     /// Latest due date first, then newest first.
     DueDesc,
+    /// Critical first, then high, medium and low, then the earliest due date first, then newest
+    /// first.
+    Urgency,
 }
 
 impl VulnerabilitySort {
@@ -571,6 +574,9 @@ impl VulnerabilitySort {
             }
             Self::DueAsc => "v.due_date ASC, v.id DESC",
             Self::DueDesc => "v.due_date DESC, v.id DESC",
+            Self::Urgency => {
+                "CASE v.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END DESC, v.due_date ASC, v.id DESC"
+            }
         }
     }
 }

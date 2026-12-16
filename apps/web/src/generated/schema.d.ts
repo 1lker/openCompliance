@@ -101739,8 +101739,8 @@ export interface operations {
                 ownerMemberId?: string;
                 foundFrom?: string;
                 foundTo?: string;
-                /** @description Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc. */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc";
+                /** @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency. */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
                 /** @description 1-based page number; cannot be combined with before. */
                 page?: string;
             };
