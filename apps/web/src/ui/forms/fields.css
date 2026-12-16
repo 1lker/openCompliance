@@ -185,12 +185,12 @@
   /*
    * Focus on a field (shadcn/ui's Input and Select): a 1 px border in the ring colour and a 3 px halo of it at 30 %
    * outside the field, in place of Astryx's near-black accent border and its inset band, which together read as a
-   * heavy 2 px outline. The ring is the primary ink mixed half with the surface: #8d8d8d on white (3.3:1, above the
-   * 3:1 a focus indicator needs) and its mirror on the dark surface, whatever accent the reader picked. A field with a
+   * heavy 2 px outline. The ring is the primary ink (about 17:1 on white, as strong as main's outline) with a soft halo of it
+   * outside, and its mirror on the dark surface, whatever accent the reader picked. A field with a
    * status keeps its status border and takes the halo. Buttons and links keep the 2 px focus outline.
    */
   :root {
-    --oc-focus-ring: color-mix(in srgb, var(--color-text-primary) 50%, var(--color-background-surface));
+    --oc-focus-ring: var(--color-text-primary);
   }
 
   :is(
@@ -203,7 +203,7 @@
       .astryx-selector[data-variant="input"],
       .astryx-multi-selector[data-variant="input"]
     ):focus-within {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oc-focus-ring) 30%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oc-focus-ring) 22%, transparent);
   }
 
   :is(

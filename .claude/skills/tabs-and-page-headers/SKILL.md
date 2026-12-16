@@ -23,7 +23,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   pane title is 20 / 28 semibold. Never `Text as="h1"`–`"h3"` or a `Heading` with `weight`/`size`/`type` in a screen
   (lint); `Heading level={1}` stays inside `PageHeader`.
 - Header actions: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; below 640 px the title and `⋯` share the first
-  line and the primary fills the line under it. Registers, overviews and settings have no description sentence.
+  line and the primary fills the line under it. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` draws none.
 
 ## Wayfinding line
 
@@ -35,8 +35,8 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 ## Tabs: one style
 
 - Primary rows (`Page tabs` / `TabList`, `AreaNav`, header `ViewTabs`): 28 px pills (`--size-element-sm`, min width
-  `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight on a hairline. The current tab is the muted
-  fill (`--color-background-muted`) in primary ink at medium weight, never black; its count at 70% opacity.
+  `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight on a hairline. The current tab is a
+  filled pill in primary ink with surface-coloured text at medium weight (direction B, chosen 16 Dec 2026); its count at 70% opacity.
 - The row starts at the content edge and fades at an overflowing end. On touch and below 640 px tabs are 32 px with a
   44 px hit area.
 - Secondary rows (`ViewTabs level="secondary"` or inside the page's regions) are a segmented control: muted track,

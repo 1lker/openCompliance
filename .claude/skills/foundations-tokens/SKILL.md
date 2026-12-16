@@ -17,7 +17,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 - Never `#000` / `#fff`, never a hex, `rgb`, `hsl` or `oklch` literal on a `color` prop (lint) or in screen code.
 - Surfaces climb with elevation: canvas `--color-background-body` < page, card, dialog, drawer
   `--color-background-surface` / `-card` < popover and menu `--color-background-popover`. Dark: 5 / 10 / 15.
-- Tinted title bars, the current tab and quiet fills use `--color-background-muted`, never a palette step.
+- Tinted title bars and quiet fills use `--color-background-muted`, never a palette step.
 - Borders: `--color-border` for hairlines, `--color-border-emphasized` for control edges (3:1). No third grey. A card
   uses a border or a shadow, not both.
 - Accent only on the primary button, focus, selection and the current marker. Row links are primary ink. Semantic

@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readinessFigureFacts } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
@@ -21,20 +22,25 @@ import { TextLink } from "../ui/layout/TextLink";
 export const GDPR_OVERVIEW_DESCRIPTION =
   "Counts from your own records. It organises evidence and does not decide whether you comply with the law.";
 
-/** A register with no record reads as "Nothing recorded", never as a healthy zero. */
-const NOTHING_RECORDED = <Text color="secondary">Nothing recorded</Text>;
+function TileLabel({ children }: { children: string }) {
+  return <Text type="supporting" color="secondary">{children}</Text>;
+}
 
-function noun(count: number, one: string, many: string): string {
-  return count === 1 ? one : many;
+function Fact({ children }: { children: string }) {
+  return <Text type="supporting" color="secondary" hasTabularNumbers>{children}</Text>;
+}
+
+/** A register with no record reads as "Nothing recorded", never as a healthy zero. */
+function NothingRecorded() {
+  return <Text color="secondary">Nothing recorded</Text>;
+}
+
+function Count({ children }: { children: string }) {
+  return <Text hasTabularNumbers>{children}</Text>;
 }
 
 function plural(count: number, one: string, many: string): string {
-  return `${count} ${noun(count, one, many)}`;
-}
-
-/** A problem count is a fact only when there is a problem: `0 past deadline` is left out, not printed. */
-function problem(count: number, text: string): string | false {
-  return count > 0 && `${count} ${text}`;
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse; requirementsHref: string }) {
@@ -43,16 +49,15 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
 
   const requirementsTile: ReactNode = figure && figure.percent !== null ? (
     <StatTile
-      label="Requirements"
-      value={`${figure.percent}%`}
-      unit={`${figure.met} of ${figure.applicable} met`}
-      progress={{ label: "Requirements met", value: figure.met, max: Math.max(figure.applicable, 1) }}
+      label={<TileLabel>Requirements</TileLabel>}
+      progress={{ label: "Requirements met", value: figure.met, max: Math.max(figure.applicable, 1), isLabelHidden: true }}
+      facts={readinessFigureFacts(figure)}
       href={requirementsHref}
       linkLabel={`Requirements, ${figure.met} of ${figure.applicable} met`}
     />
   ) : (
     <StatTile
-      label="Requirements"
+      label={<TileLabel>Requirements</TileLabel>}
       value={<Text color="secondary">No requirement applies</Text>}
       href={requirementsHref}
       linkLabel="Requirements"
@@ -63,20 +68,21 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   const reviewLate = processing.overdueReview + processing.neverReviewed;
   const recordsTile = processing.totalActive === 0 ? (
     <StatTile
-      label="Records of processing"
-      value={NOTHING_RECORDED}
-      facts={["Article 30 not addressed"]}
+      label={<TileLabel>Records of processing</TileLabel>}
+      value={<NothingRecorded />}
+      facts={[<Fact key="kept">Article 30 not addressed</Fact>]}
       href={activitiesHref}
       linkLabel="Records of processing, nothing recorded"
     />
   ) : (
     <StatTile
-      label="Records of processing"
-      value={processing.totalActive}
-      unit={noun(processing.totalActive, "activity", "activities")}
-      facts={[
-        data.recordsOfProcessingKept ? "All reviewed on time" : `${reviewLate} not reviewed on time`,
-        data.controllerObligationsApply && problem(processing.withoutLegalBasis, "without legal basis"),
+      label={<TileLabel>Records of processing</TileLabel>}
+      value={<Count>{plural(processing.totalActive, "activity", "activities")}</Count>}
+      facts={data.controllerObligationsApply ? [
+        <Fact key="review">{data.recordsOfProcessingKept ? "All reviewed on time" : `${reviewLate} not reviewed on time`}</Fact>,
+        <Fact key="basis">{`${processing.withoutLegalBasis} without legal basis`}</Fact>,
+      ] : [
+        <Fact key="review">{data.recordsOfProcessingKept ? "All reviewed on time" : `${reviewLate} not reviewed on time`}</Fact>,
       ]}
       href={activitiesHref}
       linkLabel={`Records of processing, ${plural(processing.totalActive, "activity", "activities")}`}
@@ -85,20 +91,21 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
 
   const retentionTile = processing.totalActive === 0 && data.requestRetentionDays === null ? (
     <StatTile
-      label="Retention"
-      value={NOTHING_RECORDED}
+      label={<TileLabel>Retention</TileLabel>}
+      value={<NothingRecorded />}
       href={activitiesHref}
       linkLabel="Retention, nothing recorded"
     />
   ) : (
     <StatTile
-      label="Retention"
-      value={processing.withoutRetention}
-      unit={`${noun(processing.withoutRetention, "activity", "activities")} without a period`}
+      label={<TileLabel>Retention</TileLabel>}
+      value={<Count>{`${processing.withoutRetention} without a period`}</Count>}
       facts={[
-        data.requestRetentionDays === null
-          ? "Closed requests: no period set"
-          : `Closed requests kept ${plural(data.requestRetentionDays, "day", "days")}`,
+        <Fact key="requests">
+          {data.requestRetentionDays === null
+            ? "Closed requests: no period set"
+            : `Closed requests kept ${plural(data.requestRetentionDays, "day", "days")}`}
+        </Fact>,
       ]}
       href={activitiesHref}
       linkLabel={`Retention, ${processing.withoutRetention} activities without a retention period`}
@@ -108,19 +115,19 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   const requestsHref = workspaceHref("data-subject-requests", requests.overdue > 0 ? { queueState: "overdue" } : undefined);
   const requestsTile = requests.total === 0 ? (
     <StatTile
-      label="Data subject requests"
-      value={NOTHING_RECORDED}
+      label={<TileLabel>Data subject requests</TileLabel>}
+      value={<NothingRecorded />}
       href={requestsHref}
       linkLabel="Data subject requests, nothing recorded"
     />
   ) : (
     <StatTile
-      label="Data subject requests"
-      value={requests.open}
-      unit="open"
-      facts={requests.overdue === 0 && requests.dueSoon === 0
-        ? [requests.open > 0 ? "None past deadline" : `${requests.total} closed`]
-        : [problem(requests.overdue, "past deadline"), problem(requests.dueSoon, "due soon")]}
+      label={<TileLabel>Data subject requests</TileLabel>}
+      value={<Count>{`${requests.open} open`}</Count>}
+      facts={[
+        <Fact key="overdue">{`${requests.overdue} past deadline`}</Fact>,
+        <Fact key="soon">{`${requests.dueSoon} due soon`}</Fact>,
+      ]}
       href={requestsHref}
       linkLabel={`Data subject requests, ${requests.open} open, ${requests.overdue} past deadline`}
     />
@@ -129,17 +136,19 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   const breachesHref = workspaceHref("incidents", { kind: "personal_data_breach" });
   const breachesTile = breaches.totalIncidents === 0 ? (
     <StatTile
-      label="Personal data breaches"
-      value={NOTHING_RECORDED}
+      label={<TileLabel>Personal data breaches</TileLabel>}
+      value={<NothingRecorded />}
       href={breachesHref}
       linkLabel="Personal data breaches, nothing recorded"
     />
   ) : (
     <StatTile
-      label="Personal data breaches"
-      value={breaches.openBreaches}
-      unit="open"
-      facts={[problem(breaches.pastDeadline, "past 72 hours"), problem(breaches.decisionPending, "without a decision")]}
+      label={<TileLabel>Personal data breaches</TileLabel>}
+      value={<Count>{`${breaches.openBreaches} open`}</Count>}
+      facts={[
+        <Fact key="late">{`${breaches.pastDeadline} past 72 hours`}</Fact>,
+        <Fact key="decision">{`${breaches.decisionPending} without a decision`}</Fact>,
+      ]}
       href={breachesHref}
       linkLabel={`Personal data breaches, ${breaches.openBreaches} open, ${breaches.pastDeadline} past 72 hours`}
     />
@@ -148,22 +157,19 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   const vendorsHref = workspaceHref("vendors");
   const processorsTile = processors.personalDataVendors === 0 && processors.activitiesWithTransfers === 0 ? (
     <StatTile
-      label="Processors and transfers"
-      value={NOTHING_RECORDED}
+      label={<TileLabel>Processors and transfers</TileLabel>}
+      value={<NothingRecorded />}
       href={vendorsHref}
       linkLabel="Processors and transfers, nothing recorded"
     />
   ) : (
     <StatTile
-      label="Processors and transfers"
-      value={processors.personalDataVendors}
-      unit={noun(processors.personalDataVendors, "vendor with personal data", "vendors with personal data")}
-      facts={processors.withoutAgreement === 0 && processors.transfersWithoutSafeguard === 0
-        ? ["All with agreement and safeguards"]
-        : [
-          problem(processors.withoutAgreement, "without agreement"),
-          problem(processors.transfersWithoutSafeguard, `${noun(processors.transfersWithoutSafeguard, "transfer", "transfers")} without safeguard`),
-        ]}
+      label={<TileLabel>Processors and transfers</TileLabel>}
+      value={<Count>{plural(processors.personalDataVendors, "vendor with personal data", "vendors with personal data")}</Count>}
+      facts={[
+        <Fact key="agreement">{`${processors.withoutAgreement} without agreement`}</Fact>,
+        <Fact key="safeguard">{`${processors.transfersWithoutSafeguard} transfers without safeguard`}</Fact>,
+      ]}
       href={vendorsHref}
       linkLabel={`Processors and transfers, ${processors.withoutAgreement} without agreement`}
     />

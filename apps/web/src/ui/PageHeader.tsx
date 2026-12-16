@@ -34,6 +34,10 @@ export type PageHeaderProps = {
   mark?: MarkRef;
   /** Status shown beside the title, such as a connector's connection health (DESIGN.md pattern 18). */
   status?: ReactNode;
+  /**
+   * Not drawn: no page shows a description line under its title (product owner, 16 Dec 2026). Kept so callers compile;
+   * the text stays available to the page's code and its tests, never on screen.
+   */
   description?: string;
   /** Cross-area arrival back link shown above breadcrumbs when arriving from another area (IAN-601). */
   arrivalBack?: ReactNode;
@@ -111,7 +115,6 @@ export function PageHeader({
   title,
   mark,
   status,
-  description,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -174,9 +177,6 @@ export function PageHeader({
       {status}
     </HStack>
   );
-  const descriptionLine = description
-    ? <Text color="secondary" className="oc-header-description">{description}</Text>
-    : null;
   const actionsBesideTitle = (
     <HStack
       gap={narrow ? 2 : 4}
@@ -203,7 +203,6 @@ export function PageHeader({
   const titleBlock = (
     <VStack gap={1} className="oc-header-title">
       {actionsBesideTitle}
-      {descriptionLine}
     </VStack>
   );
 

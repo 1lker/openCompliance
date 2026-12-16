@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment } from "react";
+import { readinessFigureFacts } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
@@ -23,36 +23,21 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DispositionText } from "../ui/status/DispositionText";
 import { assuranceTypeLabel, REVIEWER_TARGET_KIND_LABELS } from "./labels";
 import { iso27001Href, type Iso27001Route } from "./route";
-import type { Iso27001IsmsReadinessResponse, IsmsGap, IsmsReviewerDisposition, RequirementSubsetSummary } from "./transport";
+import type { Iso27001IsmsReadinessResponse, IsmsReviewerDisposition, RequirementSubsetSummary } from "./transport";
 
-/** A problem count is a fact only when there is a problem: `0 overdue` is left out, not printed. */
-function problem(count: number, text: string): string | false {
-  return count > 0 && `${count} ${text}`;
+/** A stat tile's small label, as Home's "Next audit" tile writes it. */
+function TileLabel({ children }: { children: string }) {
+  return <Text type="supporting" color="secondary">{children}</Text>;
 }
 
-/** Where the open gaps are, largest group first: `3 in Annex A · 2 in risks`, at most the two largest groups. */
-function gapGroupFacts(gaps: readonly IsmsGap[]): readonly [string] | readonly [string, string] | undefined {
-  const groups = new Map<string, number>();
-  for (const gap of gaps) {
-    const group = gap.kind.startsWith("annex_a_") ? "in Annex A" : gap.kind === "required_policy_not_in_force" ? "in policies" : "in risks";
-    groups.set(group, (groups.get(group) ?? 0) + 1);
-  }
-  const [first, second] = [...groups].sort((a, b) => b[1] - a[1]).map(([group, count]) => `${count} ${group}`);
-  if (first === undefined) return undefined;
-  return second === undefined ? [first] : [first, second];
-}
-
-/** The requirements of one part of the standard met, as a count of the applicable ones over a bar of them. */
-function SubsetTile({ label, summary, href }: { label: string; summary: RequirementSubsetSummary; href: string }) {
+/** The requirements of one part of the standard met, as a bar of the applicable ones. */
+function SubsetTile({ label, summary }: { label: string; summary: RequirementSubsetSummary }) {
   const applicable = summary.total - summary.notApplicable;
   return (
     <StatTile
-      label={label}
-      value={summary.met}
-      unit={`of ${applicable} met`}
-      progress={{ label: `${label} met`, value: summary.met, max: Math.max(applicable, 1) }}
-      href={href}
-      linkLabel={`${label}, ${summary.met} of ${applicable} met`}
+      label={<TileLabel>{label}</TileLabel>}
+      progress={{ label: `${label} met`, value: summary.met, max: Math.max(applicable, 1), isLabelHidden: true }}
+      facts={[<Text key="met" type="supporting" color="secondary" hasTabularNumbers>{`${summary.met} of ${applicable} met`}</Text>]}
     />
   );
 }
@@ -70,7 +55,7 @@ export default function OverviewSection({
 
   const activeReadiness = packActivated ? readiness : null;
   const readinessFigure = activeReadiness?.figure;
-  const readinessLabel = "ISO 27001 readiness";
+  const readinessLabel = <TileLabel>ISO 27001 readiness</TileLabel>;
   const readinessTile = !readinessFigure || readinessFigure.percent === null || readinessFigure.percent === undefined ? (
     <StatTile
       label={readinessLabel}
@@ -79,61 +64,36 @@ export default function OverviewSection({
   ) : (
     <StatTile
       label={readinessLabel}
-      value={`${readinessFigure.percent}%`}
-      unit={`${readinessFigure.met} of ${readinessFigure.applicable} met`}
-      progress={{ label: "Readiness", value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1) }}
+      progress={{ label: "Readiness", value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1), isLabelHidden: true }}
+      facts={readinessFigureFacts(readinessFigure)}
     />
   );
 
   const countTiles = [
-    { label: "Due soon", count: readinessFigure?.dueSoon ?? 0, unit: "requirements" },
-    { label: "Evidence not defined", count: activeReadiness?.evidenceNotDefinedCount ?? 0, unit: "mapped controls" },
+    { label: "Due soon", count: readinessFigure?.dueSoon ?? 0 },
+    { label: "Evidence not defined", count: activeReadiness?.evidenceNotDefinedCount ?? 0 },
   ].filter(({ count }) => count > 0);
   // Six tiles fill two rows of three. One more would sit alone beside empty cells, so it takes the whole row as Home's
   // "Next audit" does. A pack that is not active shows four tiles, two by two, so the last row is never one tile.
   const countsLoneTile = countTiles.length === 1;
 
-  const soaHref = iso27001Href({ section: "soa" });
   const approvedSoa = soaSummary.latestApproved;
   const soaTile = approvedSoa ? (
     <StatTile
-      label="Statement of Applicability"
-      value="Approved"
-      unit={`v${approvedSoa.versionNumber}`}
-      facts={approvedSoa.approvedAt ? [<DateText key="approved" value={approvedSoa.approvedAt} />] : undefined}
-      href={soaHref}
-      linkLabel={`Statement of Applicability, approved version ${approvedSoa.versionNumber}`}
+      label={<TileLabel>Statement of Applicability</TileLabel>}
+      value={<Text hasTabularNumbers>Approved v{approvedSoa.versionNumber}</Text>}
+      facts={approvedSoa.approvedAt
+        ? [<Text key="approved" type="supporting" color="secondary"><DateText value={approvedSoa.approvedAt} /></Text>]
+        : undefined}
     />
   ) : (
     <StatTile
-      label="Statement of Applicability"
+      label={<TileLabel>Statement of Applicability</TileLabel>}
       value={(
         <Text color="secondary">
           {soaSummary.activeDraft ? `Draft v${soaSummary.activeDraft.versionNumber} in progress` : "Not started"}
         </Text>
       )}
-      href={soaHref}
-      linkLabel={`Statement of Applicability, ${soaSummary.activeDraft ? "draft in progress" : "not started"}`}
-    />
-  );
-
-  // The risks an ISMS owner acts on: those without treatment, then acceptances nobody approved and late treatment
-  // items; the latest frozen assessment is the dated record an auditor asks for. A count of snapshots answers nothing.
-  const latestSnapshot = riskSummary.latestSnapshot;
-  const risksTile = (
-    <StatTile
-      label="Risk treatment"
-      value={riskSummary.untreatedCount}
-      unit={`of ${riskSummary.totalRisks} untreated`}
-      facts={[
-        problem(riskSummary.acceptedWithoutApprovalCount, "accepted without approval")
-          || problem(riskSummary.overdueTreatmentItemCount, "treatment items overdue"),
-        latestSnapshot
-          ? <Fragment key="snapshot">Snapshot <DateText value={latestSnapshot.capturedOn} /></Fragment>
-          : "No snapshot yet",
-      ]}
-      href={iso27001Href({ section: "risks" })}
-      linkLabel={`Risk treatment, ${riskSummary.untreatedCount} of ${riskSummary.totalRisks} risks untreated`}
     />
   );
 
@@ -209,30 +169,30 @@ export default function OverviewSection({
     <>
       <TileGrid maxColumns={packActivated ? 3 : 2} aria-label="ISO 27001 ISMS summary">
         {readinessTile}
-        {activeReadiness && (
-          <SubsetTile label="Clauses 4–10" summary={activeReadiness.clausesSummary} href={iso27001Href({ section: "clauses" })} />
-        )}
-        {activeReadiness && (
-          <SubsetTile label="Annex A" summary={activeReadiness.annexASummary} href={soaHref} />
-        )}
+        {activeReadiness && <SubsetTile label="Clauses 4–10" summary={activeReadiness.clausesSummary} />}
+        {activeReadiness && <SubsetTile label="Annex A" summary={activeReadiness.annexASummary} />}
         {soaTile}
-        {risksTile}
+        <StatTile
+          label={<TileLabel>Risk snapshots</TileLabel>}
+          value={<Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>}
+          facts={[(
+            <Text key="risks" type="supporting" color="secondary" hasTabularNumbers>
+              {riskSummary.totalRisks} {riskSummary.totalRisks === 1 ? "live risk" : "live risks"}
+            </Text>
+          )]}
+        />
         {gapsNeedSoaSetup ? (
-          <StatTile label="Open ISMS gaps" value={<Text color="secondary">Setup needed</Text>} />
+          <StatTile label={<TileLabel>Open ISMS gaps</TileLabel>} value={<Text color="secondary">Setup needed</Text>} />
         ) : (
           <StatTile
-            label="Open ISMS gaps"
-            value={gaps.length}
-            facts={gapGroupFacts(gaps)}
-            href={iso27001Href({ section: "gaps" })}
-            linkLabel={`Open ISMS gaps, ${gaps.length}`}
+            label={<TileLabel>Open ISMS gaps</TileLabel>}
+            value={<Text hasTabularNumbers>{gaps.length}</Text>}
+            facts={[<Text key="kinds" type="supporting" color="secondary">Annex A, policies and risks</Text>]}
           />
         )}
-        {countTiles.map(({ label, count, unit }) => {
-          const tile = { label, value: count, unit };
-          return countsLoneTile
-            ? <WideTile key={label} label={label} value={`${count} ${unit}`} />
-            : <StatTile key={label} {...tile} />;
+        {countTiles.map(({ label, count }) => {
+          const tile = { label: <TileLabel>{label}</TileLabel>, value: <Text hasTabularNumbers>{count}</Text> };
+          return countsLoneTile ? <WideTile key={label} {...tile} /> : <StatTile key={label} {...tile} />;
         })}
       </TileGrid>
 

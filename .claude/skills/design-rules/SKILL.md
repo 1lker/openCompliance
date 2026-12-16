@@ -11,6 +11,12 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 `forms-and-overlays`, `empty-loading-error-states`, `data-viz`, `foundations-tokens`, `component-map`,
 `before-after-screenshots`.
 
+## Hard rules from the product owner
+
+- No description line under any page title, on any page (16 Dec 2026). Never add a subtitle or "what this page does" sentence.
+- Nothing clickable is underlined at rest; no redundant badge that repeats a heading, tab or filter; never remove the "Connected" marker on connectors.
+- Every frontend PR shows before|after at desktop and 360 px.
+
 ## Before you write code
 
 1. Name the page type (`register`, `record`, `connection`, `settings`, `form`, `overview`, `split`, `dashboard`, DESIGN §4.9).

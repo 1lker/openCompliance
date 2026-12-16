@@ -1290,6 +1290,10 @@ time:not(:has(.oc-date-part)) {
   overflow-wrap: normal;
 }
 
+.oc-relative-time {
+  white-space: normal;
+}
+
 /* Short units that must never split across lines while a stackable register shows columns: a label with its number ("Revision 1"), a "·" with the text before it, and a person's name. */
 .oc-register-table[data-oc-whole-words="true"] .oc-whole-unit,
 .oc-register-table[data-oc-whole-words="true"] .oc-person-whole {
