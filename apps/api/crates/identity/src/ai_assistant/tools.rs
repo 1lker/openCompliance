@@ -93,8 +93,138 @@ const PAGE: Argument = Argument {
     place: Place::Query("page"),
 };
 
+const SCOPE: Argument = one_of(
+    "scope",
+    "scope",
+    &["mine", "everyone", "no_owner"],
+    "Whose tasks to list. Defaults to your own.",
+);
+
 /// Every tool the server offers, in the order `tools/list` names them.
 pub(crate) const TOOLS: &[Tool] = &[
+    Tool {
+        name: "get_control",
+        title: "Control",
+        description: "Current control and its earlier revisions, newest first. Use the first revision for updates.",
+        path: "/controls/{control_id}/revisions",
+        arguments: &[path("control_id", "The control ID."), BEFORE],
+    },
+    Tool {
+        name: "list_tasks",
+        title: "Tasks",
+        description: "Open ad hoc tasks grouped by due date. For more results use list_task_page with the group and its nextCursor.",
+        path: "/my-work?kind=ad_hoc_task",
+        arguments: &[SCOPE],
+    },
+    Tool {
+        name: "list_task_page",
+        title: "Tasks in a group",
+        description: "One group from list_tasks. Keep the same scope when paging.",
+        path: "/my-work/{group}?kind=ad_hoc_task",
+        arguments: &[
+            Argument {
+                name: "group",
+                description: "Due date group.",
+                kind: Kind::OneOf(&[
+                    "overdue",
+                    "due_today",
+                    "due_soon",
+                    "upcoming",
+                    "waiting",
+                    "no_date",
+                ]),
+                place: Place::Path,
+            },
+            SCOPE,
+            text("cursor", "cursor", "The group’s nextCursor."),
+        ],
+    },
+    Tool {
+        name: "get_task",
+        title: "Task",
+        description: "An ad hoc task, its current version and completion details.",
+        path: "/work-items/ad-hoc/{task_id}",
+        arguments: &[path("task_id", "The task ID.")],
+    },
+    Tool {
+        name: "list_corrective_actions",
+        title: "Corrective actions",
+        description: "Nonconformities and their corrective actions.",
+        path: "/nonconformities",
+        arguments: &[
+            BEFORE,
+            one_of(
+                "status",
+                "status",
+                &["open", "action_completed", "closed"],
+                "Filter by status.",
+            ),
+        ],
+    },
+    Tool {
+        name: "get_corrective_action",
+        title: "Corrective action",
+        description: "One nonconformity, its corrective action and effectiveness review.",
+        path: "/nonconformities/{action_id}",
+        arguments: &[path("action_id", "The action ID.")],
+    },
+    Tool {
+        name: "list_evidence_requests",
+        title: "Evidence requests",
+        description: "Requests for evidence on one control.",
+        path: "/controls/{control_id}/evidence-requests",
+        arguments: &[path("control_id", "The control ID."), BEFORE],
+    },
+    Tool {
+        name: "get_evidence_request",
+        title: "Evidence request",
+        description: "One request on a control, including submissions and reviews.",
+        path: "/controls/{control_id}/evidence-requests/{evidence_request_id}",
+        arguments: &[
+            path("control_id", "The control ID."),
+            path("evidence_request_id", "The evidence request ID."),
+        ],
+    },
+    Tool {
+        name: "list_audits",
+        title: "Audits",
+        description: "Audit engagements the member may see.",
+        path: "/audit-engagements",
+        arguments: &[
+            text("after", "after", "The previous page’s nextAfter."),
+            text("query", "q", "Search audit engagements."),
+            text("state", "state", "Filter by engagement state."),
+        ],
+    },
+    Tool {
+        name: "get_audit",
+        title: "Audit",
+        description: "An audit engagement and its selected evidence.",
+        path: "/audit-engagements/{audit_id}",
+        arguments: &[path("audit_id", "The audit ID.")],
+    },
+    Tool {
+        name: "list_access_reviews",
+        title: "Access reviews",
+        description: "Account access reviews the member may see.",
+        path: "/access-reviews",
+        arguments: &[
+            BEFORE,
+            one_of(
+                "status",
+                "status",
+                &["in_review", "completed"],
+                "Filter by status.",
+            ),
+        ],
+    },
+    Tool {
+        name: "get_access_review",
+        title: "Access review",
+        description: "One review with account decisions, removals and sign-off.",
+        path: "/access-reviews/{review_id}",
+        arguments: &[path("review_id", "The review ID.")],
+    },
     Tool {
         name: "list_frameworks",
         title: "Frameworks",
@@ -690,7 +820,8 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
     if query.is_empty() {
         Ok(path)
     } else {
-        Ok(format!("{path}?{}", query.join("&")))
+        let separator = if path.contains('?') { '&' } else { '?' };
+        Ok(format!("{path}{separator}{}", query.join("&")))
     }
 }
 
