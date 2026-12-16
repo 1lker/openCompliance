@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { POLICY_OWNER_FILTER_MAX } from "../src/shared/limits";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 type Policy = components["schemas"]["PolicySummary"];
@@ -127,7 +128,7 @@ test("downloading the policies in force saves one PDF, and with none in force sa
     })
     : route.fulfill({ status: 409, json: { error: "policy_revision_not_in_force" } })));
   await fixture(page);
-  await expect(policiesTable(page)).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
   const download = async () => {
     await page.getByRole("button", { name: "More policy actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Download in-force PDF", exact: true }).click();
@@ -158,7 +159,7 @@ test("an import that skips files toasts what it imported and leaves a notice nam
       : route.fulfill({ status: 422, json: { error: "archive_invalid" } });
   });
   await fixture(page);
-  await expect(policiesTable(page)).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import policies…", exact: true }).click();
@@ -185,13 +186,14 @@ test("an import that skips files toasts what it imported and leaves a notice nam
   await expect(page.getByRole("status").filter({ hasText: "handbook.docx" })).toHaveCount(0);
 });
 
-function policiesTable(page: Page) {
-  return page.getByRole("table", { name: "Policies", exact: true });
+/** The library's rows: one paged table, or one table for each group of the library. */
+function policyList(page: Page) {
+  return page.getByRole("main");
 }
 
 test("All policies shows state and in-force revision once per row", async ({ page }) => {
   await fixture(page, [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy]);
-  const table = policiesTable(page);
+  const table = policyList(page);
 
   const inForceRow = table.getByRole("row").filter({ hasText: inForcePolicy.title });
   await expect(inForceRow.getByText(/In force/i)).toHaveCount(1);
@@ -215,7 +217,7 @@ test("All policies shows state and in-force revision once per row", async ({ pag
 
 test("wide All policies rows keep the owner and in-force revision inside the policy cell so the title has the room", async ({ page }) => {
   await fixture(page);
-  const table = policiesTable(page);
+  const table = policyList(page);
   const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
   expect(headers).not.toContain("Owner");
   expect(headers).not.toContain("In force");
@@ -230,7 +232,7 @@ test("wide All policies rows keep the owner and in-force revision inside the pol
 test("stacked All policies rows name each state and in-force revision once and open the record", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await fixture(page);
-  const table = policiesTable(page);
+  const table = policyList(page);
 
   const draftRow = table.getByRole("row").filter({ hasText: draftPolicy.title });
   await expect(draftRow.getByText(/Draft/i)).toHaveCount(1);
@@ -292,7 +294,7 @@ test("policy row triggers disable while the next page of policies is loading", a
     }));
 
   await page.goto("/?view=policies");
-  const table = policiesTable(page);
+  const table = policyList(page);
   const trigger = table.getByRole("link", { name: draftPolicy.title, exact: true });
   await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
 
@@ -329,7 +331,7 @@ test("a policy filter chosen on a later page starts the list again on page 1, an
   });
 
   await page.goto("/policies?page=2");
-  const table = policiesTable(page);
+  const table = policyList(page);
   const pages = page.getByRole("navigation", { name: "Policy pages" });
   await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toBeVisible();
 
@@ -368,7 +370,7 @@ test("an owner the link names that the workspace does not list is not shown as a
   });
 
   await page.goto(`/policies?owner=${unlisted}`);
-  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
   const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
   await expect(ownerTrigger).toBeVisible();
   await expect(ownerTrigger).not.toContainText(unlisted);
@@ -385,7 +387,7 @@ test("a link that names more owners than the server takes keeps the first ones",
   });
 
   await page.goto(`/policies?${owners.map((owner) => `owner=${owner}`).join("&")}`);
-  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
   // The list also reads without a filter, for the workspace's owners; every read that names owners names the first ones.
   const narrowed = requested.filter((read) => read.length > 0);
   expect(narrowed.length).toBeGreaterThan(0);
@@ -401,7 +403,7 @@ test("a policy search survives opening a policy, going Back and a reload", async
     const policies = q ? [draftPolicy] : [draftPolicy, inReviewPolicy, inForcePolicy];
     return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
   });
-  const table = policiesTable(page);
+  const table = policyList(page);
   await expect(table).toContainText(inForcePolicy.title);
 
   await page.getByRole("searchbox", { name: "Search policies" }).fill("incident");
@@ -456,7 +458,7 @@ test("a member who may approve but not manage policies selects policies to appro
     route.fulfill({ json: { access: approver, policies: [draftPolicy, inReviewPolicy, inForcePolicy], nextBefore: null } }));
 
   await page.goto("/?view=policies");
-  const table = policiesTable(page);
+  const table = policyList(page);
   await expect(table).toContainText(inForcePolicy.title);
   await table.getByRole("checkbox", { name: draftPolicy.title }).check();
   const bulk = page.getByRole("region", { name: "Bulk policy actions", exact: true });
@@ -489,7 +491,7 @@ test("bulk approve asks the record's own-revision confirmation and approves each
   });
   await fixture(page, [mine, theirs, inForcePolicy]);
 
-  const table = policiesTable(page);
+  const table = policyList(page);
   await table.getByRole("checkbox", { name: mine.title }).check();
   await table.getByRole("checkbox", { name: theirs.title }).check();
   await table.getByRole("checkbox", { name: inForcePolicy.title }).check();
@@ -501,7 +503,11 @@ test("bulk approve asks the record's own-revision confirmation and approves each
   await dialog.getByRole("button", { name: "Approve 2 policies", exact: true }).click();
 
   await expect(notifications(page).getByText("Approved 2 policies", { exact: true })).toBeVisible();
-  const today = new Date().toISOString().slice(0, 10);
+  // The approval takes effect on the browser's own date, so today is read in the browser's zone.
+  const today = await page.evaluate(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  });
   const sent = (policyId: string) => reviews.find((review) => review.policyId === policyId)?.body;
   expect(reviews).toHaveLength(2);
   expect(sent(mine.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: true });
@@ -587,4 +593,180 @@ test("register filters show selected labels and keep workspace-wide owner option
   await expect(reviewTrigger).toContainText("Overdue");
   await expect(reviewTrigger).not.toContainText("1 selected");
   expect(requestedUrls.some((qs) => qs.includes("state=in_force") && qs.includes("review=overdue"))).toBe(true);
+});
+
+const approvedPolicy: Policy = {
+  ...draftPolicy,
+  id: "53",
+  title: "Data retention policy",
+  currentState: "approved",
+};
+
+const changesRequestedPolicy: Policy = {
+  ...draftPolicy,
+  id: "54",
+  title: "Supplier security policy",
+  currentState: "changes_requested",
+};
+
+const retiredPolicy: Policy = {
+  ...inForcePolicy,
+  id: "48",
+  title: "Legacy VPN policy",
+  currentState: "retired",
+  retiredAt: "2026-12-01T09:00:00Z",
+};
+
+/** One policy in every group of the library, newest first as the list sends them. */
+const library = [changesRequestedPolicy, approvedPolicy, overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy, retiredPolicy];
+
+function group(page: Page, label: string): Locator {
+  return page.getByRole("button", { name: new RegExp(`^${label} \\d+$`) });
+}
+
+function groupTable(page: Page, label: string): Locator {
+  return page.getByRole("table", { name: label, exact: true });
+}
+
+test("the library groups policies by state, the groups that wait on someone first and open, retired ones folded", { tag: "@narrow" }, async ({ page }) => {
+  await fixture(page, library);
+
+  const labels = ["Needs a decision", "Review overdue", "Drafts", "In force", "Retired"];
+  const toggles = page.getByRole("main").getByRole("button", { name: new RegExp(`^(${labels.join("|")}) \\d+$`) });
+  await expect(toggles).toHaveText([
+    /^Needs a decision\s*2$/,
+    /^Review overdue\s*1$/,
+    /^Drafts\s*2$/,
+    /^In force\s*1$/,
+    /^Retired\s*1$/,
+  ]);
+  for (const label of labels.slice(0, 4)) await expect(group(page, label)).toHaveAttribute("aria-expanded", "true");
+  await expect(group(page, "Retired")).toHaveAttribute("aria-expanded", "false");
+
+  // A revision in review, or approved and not yet in force, waits on a decision; each row keeps its own state.
+  const decisions = groupTable(page, "Needs a decision");
+  await expect(decisions.getByRole("link", { name: inReviewPolicy.title, exact: true })).toBeVisible();
+  await expect(decisions.getByRole("row").filter({ hasText: approvedPolicy.title })).toContainText("Approved");
+  await expect(groupTable(page, "Review overdue").getByRole("link", { name: overduePolicy.title, exact: true })).toBeVisible();
+  await expect(groupTable(page, "Drafts").getByRole("link", { name: changesRequestedPolicy.title, exact: true })).toBeVisible();
+  await expect(groupTable(page, "In force").getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: retiredPolicy.title, exact: true })).toBeHidden();
+  await group(page, "Retired").click();
+  await expect(groupTable(page, "Retired").getByRole("link", { name: retiredPolicy.title, exact: true })).toBeVisible();
+});
+
+test("the groups hold every page of the library, with one count and no pages", async ({ page }) => {
+  const inForce = Array.from({ length: 30 }, (_, index): Policy => ({ ...inForcePolicy, id: String(200 - index), title: `Policy in force ${index + 1}` }));
+  const lateDraft: Policy = { ...draftPolicy, id: "120", title: "Late draft policy" };
+  await fixture(page, [inForcePolicy]);
+  const reads: (string | null)[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    return route.fulfill({ json: before === null
+      ? { access: actor, policies: inForce, nextBefore: inForce.at(-1)!.id }
+      : { access: actor, policies: [lateDraft], nextBefore: null } });
+  });
+  await page.goto("/policies");
+
+  await expect(groupTable(page, "Drafts").getByRole("link", { name: lateDraft.title, exact: true })).toBeVisible();
+  await expect(group(page, "In force")).toHaveText(/^In force\s*30$/);
+  await expect(page.getByText("31 policies", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Policy pages" })).toHaveCount(0);
+  expect(reads).toContain(inForce.at(-1)!.id);
+
+  // A long group shows its first rows; Show all adds the rest and moves focus to the first added row.
+  const inForceRows = groupTable(page, "In force");
+  await expect(inForceRows.getByRole("link")).toHaveCount(6);
+  await page.getByRole("button", { name: "Show all 30", exact: true }).click();
+  await expect(inForceRows.getByRole("link")).toHaveCount(30);
+  await expect(inForceRows.getByRole("link", { name: inForce[6]!.title, exact: true })).toBeFocused();
+});
+
+test("one select-all selects the rows the open groups show, and a selection across groups goes to one bulk action", async ({ page }) => {
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: memberPage(actor, [[priya.id, priya.displayName], [marcus.id, marcus.displayName]]),
+  }));
+  const writes: { policyIds: string[]; ownerMemberId: string }[] = [];
+  await page.route("**/api/program/policies/reassign-owner", (route) => {
+    const body = route.request().postDataJSON() as { policyIds: string[]; ownerMemberId: string };
+    writes.push(body);
+    return route.fulfill({ status: 201, json: { access: actor, updated: body.policyIds.map((id) => ({ id })), skipped: [] } });
+  });
+  await fixture(page, library);
+  await expect(group(page, "Needs a decision")).toBeVisible();
+
+  const selectAll = page.getByRole("checkbox", { name: "Select all rows" });
+  await expect(selectAll).toHaveCount(1);
+  await selectAll.check();
+  const bulk = page.getByRole("region", { name: "Bulk policy actions", exact: true });
+  // Every row of the open groups: Needs a decision 2, Review overdue 1, Drafts 2 and In force 1.
+  await expect(bulk).toContainText("6 selected");
+  await group(page, "Retired").click();
+  await expect(groupTable(page, "Retired").getByRole("checkbox", { name: retiredPolicy.title })).not.toBeChecked();
+  await expect(selectAll).toBeChecked({ indeterminate: true });
+  await bulk.getByRole("button", { name: "Unselect all", exact: true }).click();
+  await expect(bulk).toHaveCount(0);
+
+  await groupTable(page, "Needs a decision").getByRole("checkbox", { name: inReviewPolicy.title }).check();
+  await groupTable(page, "In force").getByRole("checkbox", { name: inForcePolicy.title }).check();
+  await expect(bulk).toContainText("2 selected");
+  await bulk.getByRole("button", { name: "Reassign owner", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Reassign policy owner" });
+  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Marcus Lee/ }).click();
+  await dialog.getByRole("button", { name: "Reassign 2 policies", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([expect.objectContaining({ policyIds: [inReviewPolicy.id, inForcePolicy.id], ownerMemberId: marcus.id })]);
+});
+
+test("a state filter keeps one paged list, and a search opens every group", async ({ page }) => {
+  await fixture(page, library);
+
+  await page.goto("/policies?state=in_force");
+  await expect(page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(group(page, "In force")).toHaveCount(0);
+
+  await page.goto("/policies?q=policy");
+  await expect(group(page, "Retired")).toHaveAttribute("aria-expanded", "true");
+  await expect(groupTable(page, "Retired").getByRole("link", { name: retiredPolicy.title, exact: true })).toBeVisible();
+});
+
+test("coming back from a policy's record shows and focuses its row, past its group's first rows", async ({ page }) => {
+  const drafts = Array.from({ length: 6 }, (_, index): Policy => ({ ...draftPolicy, id: String(70 - index), title: `Draft policy ${index + 1}` }));
+  await fixture(page, [...drafts, draftPolicy, inForcePolicy]);
+  const drafted = groupTable(page, "Drafts");
+  await page.getByRole("button", { name: "Show all 7", exact: true }).click();
+  await drafted.getByRole("link", { name: draftPolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: draftPolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page.getByRole("heading", { name: draftPolicy.title, level: 1 })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
+  await expect(drafted.getByRole("link", { name: draftPolicy.title, exact: true })).toBeFocused();
+});
+
+test("a bulk decision the server did not answer is reported as not confirmed, not as failed", async ({ page }) => {
+  const gateway: Policy = { ...draftPolicy, id: "63", title: "Remote work policy", currentState: "approved" };
+  const offline: Policy = { ...draftPolicy, id: "62", title: "Clean desk policy", currentState: "approved" };
+  const decided: string[] = [];
+  await page.route(/\/api\/program\/policies\/(62|63)\/revisions\/1\/publish$/, (route) => {
+    const policyId = new URL(route.request().url()).pathname.split("/")[4]!;
+    decided.push(policyId);
+    return policyId === gateway.id
+      ? route.fulfill({ status: 504, json: { error: "gateway_timeout" } })
+      : route.abort("failed");
+  });
+  await fixture(page, [gateway, offline, inForcePolicy]);
+
+  const list = policyList(page);
+  await list.getByRole("checkbox", { name: gateway.title }).check();
+  await list.getByRole("checkbox", { name: offline.title }).check();
+  await page.getByRole("region", { name: "Bulk policy actions", exact: true }).getByRole("button", { name: "Put in force", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Put 2 policies in force?", exact: true })
+    .getByRole("button", { name: "Put 2 policies in force", exact: true }).click();
+
+  const notice = page.getByRole("status").filter({ hasText: gateway.title });
+  await expect(notice).toContainText(offline.title);
+  await expect(notice).toContainText(/not confirmed/i);
+  expect(decided.sort()).toEqual([offline.id, gateway.id]);
 });

@@ -9,6 +9,11 @@ export type TrustCenterLink = components["schemas"]["TrustCenterLink"];
 export type FrameworkStatus = components["schemas"]["FrameworkStatus"];
 export type PublicAccessGrant = components["schemas"]["PublicAccessGrant"];
 export type GrantedDocument = components["schemas"]["GrantedDocument"];
+export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
+export type BrandAccent = components["schemas"]["BrandAccent"];
+
+/** Every accent a Trust Center can take, in the order the settings offer them. */
+export const BRAND_ACCENTS = ["blue", "violet", "teal", "cyan", "pink", "orange", "amber"] as const satisfies readonly BrandAccent[];
 export type PublicProcessingRole = components["schemas"]["ProcessingRole"];
 export type PublicVendorStatus = components["schemas"]["VendorStatus"];
 

@@ -46,6 +46,7 @@ import {
   type AcknowledgementSkipReason,
   type AssignedPolicy,
   type Assignment,
+  type OutstandingAssignments,
 } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
 
@@ -232,7 +233,7 @@ export default function AssignedPolicies({
   const listHeading = useRef<HTMLHeadingElement>(null);
   const toast = useActionToast();
   /** The assignments still to acknowledge while the acknowledge-all dialog is open. */
-  const [outstanding, setOutstanding] = useState<Assignment[] | null>(null);
+  const [outstanding, setOutstanding] = useState<OutstandingAssignments | null>(null);
   const [readingOutstanding, setReadingOutstanding] = useState(false);
   const [downloading, setDownloading] = useState(false);
   /** What the last acknowledge-all skipped and why, until it is dismissed or acknowledge-all runs again. */
@@ -268,14 +269,17 @@ export default function AssignedPolicies({
   }
 
   function acknowledgedAll(outcome: AcknowledgeAllOutcome) {
-    const titles = new Map((outstanding ?? []).map((item) => [item.id, item.title]));
+    const titles = new Map((outstanding?.items ?? []).map((item) => [item.id, item.title]));
+    const left = outstanding ? outstanding.total - outstanding.items.length : 0;
     setOutstanding(null);
     const count = outcome.skipped.length;
     setAckNotice(skippedNotice(
       `${count} ${count === 1 ? "policy was" : "policies were"} not acknowledged`,
       outcome.skipped.map(({ id, reason }) => ({ title: titles.get(id) ?? "A policy", reason: SKIP_LABELS[reason] })),
     ));
-    if (outcome.acknowledged.length > 0) toast.done(`Acknowledged ${policyCount(outcome.acknowledged.length)}`);
+    if (outcome.acknowledged.length > 0) {
+      toast.done(`Acknowledged ${policyCount(outcome.acknowledged.length)}${left > 0 ? `. ${policyCount(left)} still to acknowledge` : ""}`);
+    }
     model.retry();
   }
 
@@ -345,10 +349,11 @@ export default function AssignedPolicies({
         ) : undefined}
         overlays={(
           <OverlayPresence value={outstanding}>
-            {(items) => (
+            {({ items, total }) => (
               <AcknowledgeAllDialog
                 access={access}
                 items={items}
+                total={total}
                 onClose={() => setOutstanding(null)}
                 onDone={acknowledgedAll}
                 onAccessChange={onAccessChange}

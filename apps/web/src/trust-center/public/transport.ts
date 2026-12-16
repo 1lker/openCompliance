@@ -2,6 +2,8 @@ import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isRecord, isTimestamp } from "../../shared/decoders";
 import { withRequestTimeout } from "../../shared/timeouts";
 import {
+  BRAND_ACCENTS,
+  type BrandAccent,
   type PublicAccessGrant,
   type PublicCertificate,
   type PublicFramework,
@@ -13,6 +15,7 @@ import {
   type PublicTrustCenter,
   type PublicTrustCenterDocument,
   type PublicVendorStatus,
+  type TrustCenterFaq,
 } from "./types";
 
 const validVendorStatuses: ReadonlySet<string> = new Set<PublicVendorStatus>([
@@ -119,6 +122,21 @@ function decodeFramework(value: unknown, slug: string): PublicFramework {
   };
 }
 
+function isBrandAccent(value: unknown): value is BrandAccent {
+  return typeof value === "string" && (BRAND_ACCENTS as readonly string[]).includes(value);
+}
+
+function decodeFaq(value: unknown): TrustCenterFaq {
+  if (
+    !isRecord(value)
+    || typeof value.question !== "string" || value.question.length === 0
+    || typeof value.answer !== "string" || value.answer.length === 0
+  ) {
+    throw new Error("Invalid public Trust Center question payload");
+  }
+  return { question: value.question, answer: value.answer };
+}
+
 function decodeLink(value: unknown): TrustCenterLink {
   if (!isRecord(value) || typeof value.label !== "string" || value.label.length === 0 || !isHttpsAddress(value.url)) {
     throw new Error("Invalid public Trust Center link payload");
@@ -161,6 +179,11 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     || !isOptionalString(value.contactEmail)
     || (value.privacyUrl !== undefined && value.privacyUrl !== null && !isHttpsAddress(value.privacyUrl))
     || (value.links !== undefined && !Array.isArray(value.links))
+    || (value.brandAccent !== undefined && value.brandAccent !== null && !isBrandAccent(value.brandAccent))
+    || (value.faviconUrl !== undefined && value.faviconUrl !== null
+      && !(typeof value.faviconUrl === "string"
+        && value.faviconUrl.startsWith(`${publicTrustCenterPath(value.slug)}/favicon?v=`)))
+    || (value.faqs !== undefined && !Array.isArray(value.faqs))
   ) {
     throw new Error("Invalid public Trust Center payload");
   }
@@ -178,6 +201,9 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     contactEmail: value.contactEmail ?? null,
     privacyUrl: value.privacyUrl ?? null,
     links: Array.isArray(value.links) ? value.links.map(decodeLink) : [],
+    brandAccent: isBrandAccent(value.brandAccent) ? value.brandAccent : null,
+    faviconUrl: typeof value.faviconUrl === "string" ? value.faviconUrl : null,
+    faqs: Array.isArray(value.faqs) ? value.faqs.map(decodeFaq) : [],
   };
 }
 
@@ -262,6 +288,8 @@ function decodeGrant(value: unknown, slug: string, token: string): PublicAccessG
     || !isOptionalString(value.ndaText)
     || (value.ndaVersion !== null && !isNonNegativeSafeInteger(value.ndaVersion))
     || (value.ndaAcceptedAt !== null && !isTimestamp(value.ndaAcceptedAt))
+    || (value.ndaRecordPath !== undefined && value.ndaRecordPath !== null
+      && value.ndaRecordPath !== `${grantPath(slug, token)}/nda-record`)
     || !Array.isArray(value.documents)
   ) {
     throw new Error("Invalid Trust Center access grant");
@@ -275,6 +303,7 @@ function decodeGrant(value: unknown, slug: string, token: string): PublicAccessG
     ndaText: value.ndaText ?? null,
     ndaVersion: value.ndaVersion as number | null,
     ndaAcceptedAt: value.ndaAcceptedAt as string | null,
+    ndaRecordPath: typeof value.ndaRecordPath === "string" ? value.ndaRecordPath : null,
     documents: value.documents.map((item) => decodeGrantedDocument(item, slug, token)),
   };
 }

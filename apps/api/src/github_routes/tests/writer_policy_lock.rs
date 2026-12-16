@@ -13,6 +13,8 @@ use crate::slack_connector::tests::contract::{
     FakeSlack, Hold, page as slack_page, token_file_config,
 };
 use axum::{Extension, Router, http::Method};
+use futures_util::future::BoxFuture;
+use open_compliance_email_domain::email_domain::resolver::{Answer, DnsResolver, Dnssec, Read};
 
 const POLICY_DATABASE: &str = "OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL";
 /// Every Slack writer sits under this path and needs Slack set up (see [`slack_router`]).
@@ -23,6 +25,8 @@ const SLACK_TOKEN: &str = "xoxp-1111-2222-3333-northwind";
 const JUMPCLOUD_ROUTES: &str = "/api/connectors/jumpcloud/";
 const JUMPCLOUD_CONNECT: &str = "/api/connectors/jumpcloud/connect";
 const RUN_GITHUB_SETTINGS_TESTS: &str = "/api/connectors/github/tests/run";
+const CUSTOM_DOMAIN_CHECK: &str = "/api/trust-center/custom-domain/check";
+const TRUST_CENTER_SETTINGS_UPDATED: &str = "trust_center_settings_updated";
 
 struct Writer {
     name: &'static str,
@@ -42,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 196] {
+fn writers() -> [Writer; 200] {
     [
         Writer {
             name: "edit a comment",
@@ -391,6 +395,27 @@ fn writers() -> [Writer; 196] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
+        },
+        Writer {
+            name: "set the workspace website",
+            method: Method::PUT,
+            path: "/api/workspace/website",
+            body: |_, _| json!({"website": "https://northwind.example"}),
+            event: Some("workspace_website_changed"),
+        },
+        Writer {
+            name: "upload the workspace logo",
+            method: Method::PUT,
+            path: "/api/workspace/logo",
+            body: |_, _| json!({}),
+            event: Some("workspace_logo_changed"),
+        },
+        Writer {
+            name: "remove the workspace logo",
+            method: Method::DELETE,
+            path: "/api/workspace/logo",
+            body: |_, _| json!({}),
+            event: Some("workspace_logo_changed"),
         },
         Writer {
             name: "create a custom role",
@@ -1906,6 +1931,13 @@ fn writers() -> [Writer; 196] {
             },
             event: Some("trust_center_document_updated"),
         },
+        Writer {
+            name: "check the Trust Center custom domain",
+            method: Method::POST,
+            path: CUSTOM_DOMAIN_CHECK,
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some(TRUST_CENTER_SETTINGS_UPDATED),
+        },
     ]
 }
 
@@ -3327,7 +3359,140 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
 
     source.abort();
     verify_code_host_held_network_writers(&pool, &mut failures).await;
+    verify_custom_domain_check_held_on_dns(&pool, &mut failures).await;
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Answers the custom domain's proof with the value the settings asked for, and holds the first
+/// read until the test releases it.
+struct HeldDns {
+    proof_name: String,
+    proof: String,
+    armed: std::sync::atomic::AtomicBool,
+    reached: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+
+impl DnsResolver for HeldDns {
+    fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
+        Box::pin(async move {
+            if self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                self.reached.notify_one();
+                self.release.notified().await;
+            }
+            if name == self.proof_name {
+                Ok(Answer::texts(&[self.proof.as_str()]))
+            } else {
+                Ok(Answer::none())
+            }
+        })
+    }
+
+    fn dnssec<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Dnssec> {
+        Box::pin(async { Dnssec::NotDeterminable })
+    }
+
+    fn describe(&self) -> &str {
+        "held"
+    }
+}
+
+async fn settings_events(pool: &sqlx::PgPool, workspace: &str) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = $2")
+        .bind(workspace)
+        .bind(TRUST_CENTER_SETTINGS_UPDATED)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The Trust Center custom domain check reads DNS between `current_member` and its write. A
+/// sign-in mode change during that read is caught by `require_same_member` in the write
+/// transaction: the check answers 401 and records nothing of the proof it found.
+async fn verify_custom_domain_check_held_on_dns(pool: &sqlx::PgPool, failures: &mut Vec<String>) {
+    const NAME: &str = "check the Trust Center custom domain";
+    crate::oidc_store::activate_policy(pool, None, true)
+        .await
+        .unwrap();
+    let (workspace, member, cookie) = signed_in_operator(pool, &router(pool, None)).await;
+    let saved = request_fixture_response(
+        &router(pool, None),
+        &cookie,
+        Method::PUT,
+        "/api/trust-center/settings",
+        json!({
+            "workspaceId": workspace, "memberId": member, "subprocessorsEnabled": false,
+            "customDomain": format!("trust-{}.example.test", &workspace[..12]),
+        }),
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::OK, "{NAME}: set the domain");
+    let saved: Value =
+        serde_json::from_slice(&to_bytes(saved.into_body(), usize::MAX).await.unwrap()).unwrap();
+    let domain = &saved["settings"]["customDomain"];
+    let dns = Arc::new(HeldDns {
+        proof_name: domain["verificationName"].as_str().unwrap().to_owned(),
+        proof: domain["verificationValue"].as_str().unwrap().to_owned(),
+        armed: std::sync::atomic::AtomicBool::new(true),
+        reached: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let resolver: Arc<dyn DnsResolver> = dns.clone();
+    let app = router(pool, None).layer(Extension(resolver));
+    let events_before = settings_events(pool, &workspace).await;
+
+    let request = tokio::spawn({
+        let (app, cookie) = (app.clone(), cookie.clone());
+        let body = json!({"workspaceId": workspace, "memberId": member});
+        async move {
+            request_fixture_response(&app, &cookie, Method::POST, CUSTOM_DOMAIN_CHECK, body)
+                .await
+                .status()
+        }
+    });
+    if tokio::time::timeout(Duration::from_secs(5), dns.reached.notified())
+        .await
+        .is_err()
+    {
+        failures.push(format!("{NAME}: did not reach its DNS read"));
+        dns.release.notify_one();
+        let _ = request.await;
+        return;
+    }
+    let mut change = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+        .fetch_one(&mut *change)
+        .await
+        .unwrap();
+    finish_mode_change(change).await;
+    dns.release.notify_one();
+
+    let status = request.await.unwrap();
+    if status != StatusCode::UNAUTHORIZED {
+        failures.push(format!(
+            "{NAME}: answered {status} instead of refusing once the mode changed during its DNS read"
+        ));
+    }
+    let (checked, verified): (bool, bool) = sqlx::query_as(
+        "SELECT custom_domain_checked_at IS NOT NULL, custom_domain_verified_at IS NOT NULL
+         FROM trust_center_settings WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    if checked || verified {
+        failures.push(format!(
+            "{NAME}: recorded the check after the mode changed (checked {checked}, verified {verified})"
+        ));
+    }
+    let events_after = settings_events(pool, &workspace).await;
+    if events_after != events_before {
+        failures.push(format!(
+            "{NAME}: recorded {} {TRUST_CENTER_SETTINGS_UPDATED} event(s) after the mode changed",
+            events_after - events_before
+        ));
+    }
 }
 
 struct CodeHostHold {

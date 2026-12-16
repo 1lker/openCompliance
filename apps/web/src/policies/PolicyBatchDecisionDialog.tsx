@@ -2,6 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { isTransientFailure } from "../data/queryClient";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
@@ -27,7 +28,8 @@ export type PolicyBatchSkipReason =
   | "placeholders"
   | "changed"
   | "unavailable"
-  | "failed";
+  | "failed"
+  | "unconfirmed";
 export type PolicyBatchOutcome = {
   kind: PolicyBatchKind;
   updated: string[];
@@ -42,12 +44,14 @@ const SKIP_LABELS: Record<PolicyBatchSkipReason, string> = {
   changed: "Changed since the list loaded",
   unavailable: "No longer available",
   failed: "Could not be saved",
+  unconfirmed: "Not confirmed. Check the register before deciding again",
 };
 
 /** A batch's toast, when it changed any policy, and its notice of the policies it skipped with why, when it skipped any. */
 export function batchSummary({ kind, updated, skipped }: PolicyBatchOutcome): { message: string | null; notice: BatchNotice | null } {
   const count = skipped.length;
-  const not = `${count} ${count === 1 ? "policy was" : "policies were"} not`;
+  const unconfirmed = skipped.some(({ reason }) => reason === "unconfirmed");
+  const not = `${count} ${count === 1 ? "policy was" : "policies were"} ${unconfirmed ? "not confirmed as" : "not"}`;
   return {
     message: updated.length === 0 ? null
       : kind === "approve" ? `Approved ${policyCount(updated.length)}` : `Put ${policyCount(updated.length)} in force`,
@@ -101,7 +105,9 @@ function ownConfirmation(targets: readonly PolicyBatchTarget[], own: OwnRevision
 }
 
 function skipReason(failure: unknown): PolicyBatchSkipReason {
-  if (!(failure instanceof ApiError)) return "failed";
+  // Without the server's own answer (a timeout, a network error or a gateway's 502, 503 or 504) the decision may
+  // have been recorded.
+  if (!(failure instanceof ApiError) || isTransientFailure(failure)) return "unconfirmed";
   if (failure.code === "independent_approver_required") return "independent_approver";
   if (failure.status === 422) return "placeholders";
   if (failure.status === 404) return "unavailable";

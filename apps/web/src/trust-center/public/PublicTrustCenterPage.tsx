@@ -7,6 +7,7 @@ import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
+import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
 import { PublicTrustCenterFacts } from "./PublicTrustCenterFacts";
@@ -14,6 +15,7 @@ import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import { RequestAccessDialog } from "./RequestAccessDialog";
 import type { PublicTrustCenterState } from "./types";
+import { usePublicBranding } from "./usePublicBranding";
 
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
@@ -25,6 +27,8 @@ export function PublicTrustCenterPage({
 }) {
   const [requesting, setRequesting] = useState<readonly string[] | null>(null);
   const toast = useActionToast();
+  const ready = state.kind === "ready" ? state.data : null;
+  usePublicBranding(ready?.brandAccent ?? null, ready?.faviconUrl ?? null);
 
   if (state.kind === "loading") {
     return (
@@ -119,6 +123,8 @@ export function PublicTrustCenterPage({
           />
         )}
       </OverlayPresence>
+
+      {data.faqs.length > 0 && <PublicFaqSection faqs={data.faqs} />}
 
       {data.subprocessorsEnabled && data.subprocessors.length > 0 && (
         <PublicSubprocessorsSection

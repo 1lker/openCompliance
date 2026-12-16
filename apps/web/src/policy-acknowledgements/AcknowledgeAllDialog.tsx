@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isTransientFailure } from "../data/queryClient";
+import { policyCount } from "../policies/batchNotice";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { Rows } from "../ui/layout";
@@ -18,14 +19,17 @@ import { acknowledgeAllPolicies, type AcknowledgeAllOutcome, type Assignment } f
 export default function AcknowledgeAllDialog({
   access,
   items,
+  total,
   onClose,
   onDone,
   onAccessChange,
   returnFocusFallbackRef,
 }: {
   access: WorkspaceAccess;
-  /** The assignments still to acknowledge, as read when the dialog opened. */
+  /** The assignments still to acknowledge, as read when the dialog opened, up to what one request takes. */
   items: readonly Assignment[];
+  /** How many assignments the member still has to acknowledge in all, `items` among them. */
+  total: number;
   onClose: () => void;
   onDone: (outcome: AcknowledgeAllOutcome) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -85,6 +89,11 @@ export default function AcknowledgeAllDialog({
       {count === 0 && <Text color="secondary">Nothing is waiting for your acknowledgement.</Text>}
       {count > 0 && (
         <>
+          {total > count && (
+            <Text color="secondary">
+              {`This acknowledges ${count} of your ${total} outstanding policies. The other ${policyCount(total - count)} ${total - count === 1 ? "stays" : "stay"} outstanding until you acknowledge all again.`}
+            </Text>
+          )}
           <Text color="secondary" id={listLabel}>You confirm you have read and understood each revision.</Text>
           <Rows kind="records" aria-labelledby={listLabel}>
             {items.map((item) => (
