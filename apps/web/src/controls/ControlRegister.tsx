@@ -1,3 +1,4 @@
+import { frameworkGroup, frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -122,9 +123,10 @@ function frameworkFact(control: Control, activeFrameworks: number): string | und
   }
   const code = control.externalCode?.trim();
   if (code) return code;
-  const frameworks = control.frameworks ?? [];
+  // A framework shipped in parts (SOC 2) is one framework here.
+  const frameworks = frameworkNames(control.frameworks ?? []);
   if (activeFrameworks <= 1 || frameworks.length === 0) return undefined;
-  return frameworks.length > 1 ? `${frameworks[0]!.name} +${frameworks.length - 1}` : frameworks[0]!.name;
+  return frameworks.length > 1 ? `${frameworks[0]!} +${frameworks.length - 1}` : frameworks[0]!;
 }
 
 /** The next review as words; a late or near review is ranked by ink, not by an icon. */
@@ -535,9 +537,16 @@ export default function ControlRegister({
   }, [owners, route.owner, access.memberId]);
 
   const frameworkOptions = useMemo(() => {
-    const list = frameworks.map((pack) => ({ value: pack.id, label: pack.name }));
-    if (route.framework && !list.some((option) => option.value === route.framework)) {
-      list.unshift({ value: route.framework, label: "Selected framework" });
+    // A framework shipped in parts (SOC 2) is one option, its first part's pack: the server's filter matches any part.
+    const list: { value: string; key: string; label: string; ids: string[] }[] = [];
+    for (const pack of frameworks) {
+      const group = pack.origin === "shipped" ? frameworkGroup(pack.slug, pack.name) : undefined;
+      const listed = group?.part ? list.find((option) => option.key === group.key) : undefined;
+      if (listed) listed.ids.push(pack.id);
+      else list.push({ value: pack.id, key: group?.key ?? `pack:${pack.id}`, label: group?.name ?? pack.name, ids: [pack.id] });
+    }
+    if (route.framework && !list.some((option) => option.ids.includes(route.framework!))) {
+      list.unshift({ value: route.framework, key: "selected", label: "Selected framework", ids: [route.framework] });
     }
     return list;
   }, [frameworks, route.framework]);
@@ -681,7 +690,8 @@ export default function ControlRegister({
 
   const rowMeta = (control: Control) => [
     ownerFact(control),
-    frameworkFact(control, frameworks.length),
+    // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
+    frameworkFact(control, frameworkNames(frameworks).length),
     nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
   ].filter((item) => Boolean(item));
 
@@ -721,8 +731,8 @@ export default function ControlRegister({
         <Selector
           label="Framework"
           isLabelHidden
-          options={frameworkOptions}
-          value={route.framework ?? null}
+          options={frameworkOptions.map(({ value, label }) => ({ value, label }))}
+          value={frameworkOptions.find((option) => route.framework && option.ids.includes(route.framework))?.value ?? null}
           placeholder="Framework"
           hasClear
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}

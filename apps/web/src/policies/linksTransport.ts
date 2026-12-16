@@ -1,4 +1,5 @@
 import type { WorkspaceAccess } from "../api";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { listPolicies, type Policy } from "./transport";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -191,8 +192,10 @@ export async function listPolicyChoices(access: WorkspaceAccess, signal: AbortSi
 export function requirementGroups(requirements: LinkedRequirement[]) {
   const groups = new Map<string, { packName: string; identifiers: string[] }>();
   for (const requirement of requirements) {
-    const key = `${requirement.framework}/${requirement.edition}`;
-    const group = groups.get(key) ?? { packName: requirement.packName, identifiers: [] };
+    // A framework shipped in parts (SOC 2) is one group under its family's name.
+    const framework = frameworkGroup(requirement.framework, requirement.packName);
+    const key = `${framework.key}/${requirement.edition}`;
+    const group = groups.get(key) ?? { packName: framework.name, identifiers: [] };
     group.identifiers.push(requirement.identifier);
     groups.set(key, group);
   }

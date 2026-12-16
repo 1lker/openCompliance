@@ -28349,7 +28349,7 @@
           {
             "name": "framework",
             "in": "query",
-            "description": "Only controls mapped to a requirement in this active framework pack ID",
+            "description": "Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2)",
             "required": false,
             "schema": {
               "type": "string"
@@ -97774,7 +97774,9 @@
         "description": "An active framework pack mapped to a control or offered by the controls register filter.",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -97782,6 +97784,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },
@@ -157007,7 +157016,9 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -157015,6 +157026,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin, as on a request's requirements."
           }
         }
       },
@@ -157220,6 +157238,8 @@
         "required": [
           "packId",
           "framework",
+          "slug",
+          "origin",
           "identifier"
         ],
         "properties": {
@@ -157230,8 +157250,15 @@
           "identifier": {
             "type": "string"
           },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
           "packId": {
             "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },
@@ -176097,6 +176124,8 @@
         "description": "An active framework with what the public page says about it, as operators see it.",
         "required": [
           "packId",
+          "origin",
+          "framework",
           "name",
           "status",
           "certificateId"
@@ -176109,8 +176138,15 @@
             ],
             "description": "Trust Center publication that proves the status; null when none is chosen."
           },
+          "framework": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "Where the pack comes from, with `framework`: the page shows the parts of a framework\nshipped in parts (SOC 2) as one framework."
           },
           "packId": {
             "type": "string"
