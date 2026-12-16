@@ -49449,6 +49449,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -49766,6 +49775,15 @@
             "name": "kind",
             "in": "query",
             "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the work title",
             "required": false,
             "schema": {
               "type": "string"
