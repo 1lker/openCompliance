@@ -4,7 +4,8 @@ import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { peopleJoinsQuery } from "../people-joins/queries";
-import { peopleJoinsSummary } from "../people-joins/transport";
+import type { PeopleJoinsStatus } from "../people-joins/transport";
+import { connectorText } from "./connectorText";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -59,6 +60,14 @@ function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (
 function summaryToneOf(outcomes: readonly string[]): SummaryTone | undefined {
   if (outcomes.includes("failed")) return "failure";
   return outcomes.includes("insufficient_evidence") ? "attention" : undefined;
+}
+
+function peopleJoinsSummary(status: PeopleJoinsStatus): string | undefined {
+  const parts: string[] = [];
+  if (status.hrRosterSources) parts.push(connectorText("connectors.rosterSource", { source: status.hrRosterSources.sourceLabel }));
+  if (status.latestScreeningImport) parts.push(connectorText("connectors.screeningImport"));
+  if (status.latestTrainingImport || status.apiTrainingSnapshots.length > 0) parts.push(connectorText("connectors.trainingRecords"));
+  return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
 const notEnabledRead: OwnRead = {

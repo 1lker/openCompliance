@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useId, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -13,6 +14,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
   onAccessError: (failure: unknown) => void;
   actions: (selection: Control | undefined, locked: boolean, describedBy?: string) => ReactNode;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [current, setCurrent] = useState<Control>();
   const [historical, setHistorical] = useState<Control>();
   const previewId = useId();
@@ -24,7 +26,7 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
     <ContentStack>
       <ControlPicker
         access={access}
-        label="Control"
+        label={t("control")}
         value={current ?? null}
         onChange={(control) => {
           setCurrent(control ?? undefined);
@@ -47,17 +49,17 @@ export default function ExactControlPicker({ access, disabled, onAccessError, ac
         />
       )}
       {selected && (
-        <ContentStack as="section" id={previewId} aria-label="Control preview">
+        <ContentStack as="section" id={previewId} aria-label={t("controlPreview")}>
           {viewingOlder && (
             <InlineFacts
               items={selected.title !== current?.title
-                ? [selected.title, `Revision ${selected.revision} of ${current?.revision}`]
-                : [`Earlier revision (Revision ${selected.revision} of ${current?.revision})`]}
+                ? [selected.title, t("revision1Of2", { value: selected.revision, second: current?.revision })]
+                : [t("earlierRevisionRevision1Of2", { value: selected.revision, second: current?.revision })]}
             />
           )}
           <Facts placement="stack">
-            <MetadataListItem label="Objective"><WrittenText>{selected.objective}</WrittenText></MetadataListItem>
-            <MetadataListItem label="Scope"><WrittenText>{selected.scope}</WrittenText></MetadataListItem>
+            <MetadataListItem label={t("objective")}><WrittenText>{selected.objective}</WrittenText></MetadataListItem>
+            <MetadataListItem label={t("scope")}><WrittenText>{selected.scope}</WrittenText></MetadataListItem>
           </Facts>
         </ContentStack>
       )}

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -39,6 +41,7 @@ export default function ProwlerEvidenceForm({
   onSubmit: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   function handleSubmit() {
     if (submitting || readingFile) return;
     onSubmit();
@@ -46,24 +49,24 @@ export default function ProwlerEvidenceForm({
 
   return (
     <FormDrawer
-      title="Attach Prowler report"
-      subtitle={`Target control revision ${revision}`}
+      title={t("attachProwlerReport")}
+      subtitle={t("targetControlRevision1", { value: revision })}
       size="wide"
       onClose={onCancel}
       onSubmit={handleSubmit}
-      submitLabel="Attach Prowler report"
+      submitLabel={t("attachProwlerReport")}
       isSubmitting={submitting}
       isSubmitDisabled={readingFile || Boolean(fileError)}
       isDirty={Boolean(file) || coverage !== "unknown"}
       error={submitError || undefined}
     >
       <Text as="p" color="secondary">
-        Configured AWS account <MachineText as="span" color="secondary">{configuredAccountId}</MachineText> · Prowler{" "}
+        {t("configuredAWSAccount")} <MachineText as="span" color="secondary">{configuredAccountId}</MachineText> {t("prowlerText")}{" "}
         {PROWLER_SCANNER_VERSION_RANGE} <MachineText as="span" color="secondary">{PROWLER_CHECK_ID}</MachineText>
       </Text>
       <FileInput
-        label="Prowler JSON-OCSF report file"
-        description="Choose one unmodified UTF-8 JSON-OCSF file up to 256 KiB (262,144 bytes). On AWS accounts with no S3 buckets, run Prowler with --scan-unused-services so Block Public Access is reported. Exact file bytes are preserved and hashed on import; raw report text is not stored."
+        label={t("prowlerJSONOCSFReportFile")}
+        description={t("chooseOneUnmodifiedUTF8JSONOCSFFile")}
         value={file}
         onChange={(selected) => {
           const single = Array.isArray(selected) ? (selected[0] ?? null) : selected;
@@ -72,20 +75,19 @@ export default function ProwlerEvidenceForm({
         accept=".json,application/json"
         isMultiple={false}
         mode="input"
-        placeholder="Choose Prowler JSON-OCSF file"
+        placeholder={t("chooseProwlerJSONOCSFFile")}
         isDisabled={submitting}
         isLoading={readingFile}
         status={fileError ? { type: "error", message: fileError } : undefined}
       />
       {prepared && !fileError && (
         <Text as="p" color="secondary" role="status">
-          UTF-8 file ready ({prepared.byteLength.toLocaleString("en-US")} bytes). Original file
-          bytes will be submitted unchanged.
+          {t("fileReady", { bytes: formatCount(prepared.byteLength) })}
         </Text>
       )}
       <RadioList
-        label="Operator-reported collection coverage"
-        description="State whether collection covered the full configured scope, or leave unknown. Recorded separately from scanner verdict, control readiness, and reviewer disposition."
+        label={t("operatorReportedCollectionCoverage")}
+        description={t("stateWhetherCollectionCoveredTheFullConfiguredScope")}
         value={coverage}
         onChange={(value) => {
           if (value === "complete" || value === "partial" || value === "unknown") {
@@ -96,18 +98,18 @@ export default function ProwlerEvidenceForm({
       >
         <RadioListItem
           value="unknown"
-          label="Unknown (omit completeness claim)"
-          description="Use when collection completeness was not verified."
+          label={t("unknownOmitCompletenessClaim")}
+          description={t("useWhenCollectionCompletenessWasNotVerified")}
         />
         <RadioListItem
           value="complete"
-          label="Complete"
-          description="Operator reports full configured scope was collected."
+          label={t("complete")}
+          description={t("operatorReportsFullConfiguredScopeWasCollected")}
         />
         <RadioListItem
           value="partial"
-          label="Partial"
-          description="Operator reports collection was partial or incomplete."
+          label={t("partial")}
+          description={t("operatorReportsCollectionWasPartialOrIncomplete")}
         />
       </RadioList>
     </FormDrawer>

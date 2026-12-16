@@ -1,3 +1,5 @@
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckLinkDrawer } from "../controls/CheckLinkDrawer";
@@ -41,6 +43,7 @@ export function ItemCheckLinkDrawer({
   onClose: () => void;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [stage, setStage] = useState<"choose" | "confirm">("choose");
   const [choices, setChoices] = useState<Choices>();
   const [preview, setPreview] = useState<EvidencePreview>();
@@ -69,7 +72,7 @@ export function ItemCheckLinkDrawer({
         nextCursor: next.nextCursor,
       } : next));
     } catch (failure) {
-      if (!signal.aborted && !onAccessError(failure)) setLoadError("Could not load checks.");
+      if (!signal.aborted && !onAccessError(failure)) setLoadError(t("evidence.couldNotLoadChecks"));
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -95,14 +98,14 @@ export function ItemCheckLinkDrawer({
       const selected = await previewEvidence(access, checkId, withRequestTimeout(signal));
       if (signal.aborted) return;
       if (selected.status === "not_applicable") {
-        setLoadError("A not applicable check cannot cover an evidence item.");
+        setLoadError(evidenceText("evidence.aNotApplicableCheckCannotCoverAn"));
         return;
       }
       setPreview(selected);
       setStage("confirm");
     } catch (failure) {
       if (!signal.aborted && !onAccessError(failure)) {
-        setLoadError("Could not load that check. Select it again to retry.");
+        setLoadError(evidenceText("evidence.couldNotLoadThatCheckSelectIt"));
       }
     } finally {
       if (!signal.aborted) setLoading(false);

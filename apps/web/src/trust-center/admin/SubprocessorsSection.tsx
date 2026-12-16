@@ -1,6 +1,5 @@
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { ToggleCard } from "../../ui/layout/SettingRow";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../../routes/paths";
@@ -10,7 +9,6 @@ import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
 import { processingRoleLabels } from "../../vendors/transport";
 import type { PublicSubprocessor } from "../types";
-import { TextLink } from "../../ui/layout/TextLink";
 
 type SubprocessorRow = PublicSubprocessor & { rowKey: string };
 
@@ -73,61 +71,36 @@ export default function SubprocessorsSection({
   ];
 
   return (
-    <Region
-      title="Subprocessor list"
-      meta={!enabled ? "Hidden" : undefined}
-      description={(
-        <>
-          In-use subprocessors from <TextLink href={workspaceHref("vendors")}>Vendors</TextLink>.
-        </>
-      )}
-      actions={!enabled ? (
-        <Button
-          label="Turn on"
-          variant="secondary"
-          isLoading={busy}
-          isDisabled={busy}
-          onClick={onTurnOn}
-        />
-      ) : undefined}
-      menu={enabled ? (
-        <MoreMenu
-          label="Subprocessor list actions"
-          alignment="end"
-          items={[
-            {
-              label: "Turn off",
-              ...(rows.length > 0 ? { variant: "destructive" as const } : {}),
-              isDisabled: busy,
-              onClick: onRequestTurnOff,
-            },
-          ]}
-        />
-      ) : undefined}
-    >
-      {rows.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No in-use subprocessors"
-          description={enabled
-            ? "Mark an in-use vendor as a subprocessor to list it on the public Trust Center."
-            : "Mark an in-use vendor as a subprocessor to list it here."}
-          actions={(
-            <ActionLink href={workspaceHref("vendors")} label="Open Vendors" />
-          )}
-        />
-      ) : (
-        <RegisterTable
-          kind="records"
-          aria-label="Subprocessors"
-          data={rows}
-          idKey="rowKey"
-          columns={columns}
-          narrowColumns={narrowColumns}
-          verticalAlign="middle"
-        />
-      )}
-    </Region>
+    <>
+      <ToggleCard title="Show subprocessors" description="List in-use subprocessors from Vendors on the public page."
+        checked={enabled} disabled={busy} onChange={(next) => next ? onTurnOn() : onRequestTurnOff()} />
+      <Region
+        title="Subprocessor list"
+      >
+        {rows.length === 0 ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title="No in-use subprocessors"
+            description={enabled
+              ? "Mark an in-use vendor as a subprocessor to list it on the public Trust Center."
+              : "Mark an in-use vendor as a subprocessor to list it here."}
+            actions={(
+              <ActionLink href={workspaceHref("vendors")} label="Open Vendors" />
+            )}
+          />
+        ) : (
+          <RegisterTable
+            kind="records"
+            aria-label="Subprocessors"
+            data={rows}
+            idKey="rowKey"
+            columns={columns}
+            narrowColumns={narrowColumns}
+            verticalAlign="middle"
+          />
+        )}
+      </Region>
+    </>
   );
 }

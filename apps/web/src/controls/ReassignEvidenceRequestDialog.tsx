@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -34,6 +36,7 @@ export default function ReassignEvidenceRequestDialog({
   onConfirm: (input: { assigneeMemberId: string; reason: string }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [reason, setReason] = useState("");
@@ -42,13 +45,13 @@ export default function ReassignEvidenceRequestDialog({
   const current = request.assigneeMemberIds ?? [request.assigneeMemberId];
   const count = request.count ?? current.length;
   const several = count > 1;
-  const assigneeError = !returned.has(assigneeMemberId) ? "Select an active operator or participant."
+  const assigneeError = !returned.has(assigneeMemberId) ? t("selectAnActiveOperatorOrParticipant")
     : current.length > 0 && current.every((held) => held === assigneeMemberId)
-      ? several ? "Select someone other than the member who holds them all." : "Select someone other than the current assignee."
+      ? several ? t("selectSomeoneOtherThanTheMemberWhoHolds") : t("selectSomeoneOtherThanTheCurrentAssignee")
       : "";
   const reasonError = !trimmed || trimmed.includes("\0")
-    ? several ? "Enter the reason for reassigning these requests." : "Enter the reason for reassigning this request."
-    : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.` : "";
+    ? several ? t("enterTheReasonForReassigningTheseRequests") : t("enterTheReasonForReassigningThisRequest")
+    : codePointLength(trimmed) > TEXT_MAX ? t("useUpTo1Characters", { value: formatCount(TEXT_MAX) }) : "";
 
   function submit() {
     setSubmitted(true);
@@ -57,19 +60,19 @@ export default function ReassignEvidenceRequestDialog({
 
   return (
     <FormDialog
-      title={several ? "Reassign evidence requests" : "Reassign evidence request"}
+      title={several ? t("reassignEvidenceRequests") : t("reassignEvidenceRequest")}
       subtitle={request.controlTitle}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel={resume ? "Continue" : several ? `Reassign ${count} requests` : "Reassign request"}
+      submitLabel={resume ? t("continue") : several ? t("reassign1Requests", { value: count }) : t("reassignRequest")}
       isSubmitting={busy}
       error={error || undefined}
     >
       <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
-        reach={ASSIGNABLE_OPERATOR_REACH} label="New assignee" value={assigneeMemberId}
+        reach={ASSIGNABLE_OPERATOR_REACH} label={t("newAssignee")} value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isDisabled={busy || resume}
         status={submitted && assigneeError ? { type: "error", message: assigneeError } : undefined} />
-      <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy || resume}
+      <TextArea label={t("reason")} value={reason} onChange={setReason} isDisabled={busy || resume}
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
       {progress}
     </FormDialog>

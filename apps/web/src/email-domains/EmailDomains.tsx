@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -14,7 +16,7 @@ import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDateTime } from "../ui/format";
+import { formatCount, formatDateTime } from "../ui/format";
 import {
   EmptyState,
   Facts,
@@ -47,8 +49,8 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
 const EMAIL_MARK = { kind: "connector", id: "email_domain" } as const;
-const EMPTY_DOMAINS_DESCRIPTION = "Add a domain to check its public DNS records. No credentials needed.";
-const SCHEDULE_SUBTITLE = "Every listed domain is read again after this many hours.";
+const emptyDomainsDescriptionText = () => connectorText("providers.emailDomains.addADomainToCheckItsPublicDNS");
+const scheduleSubtitleText = () => connectorText("providers.emailDomains.everyListedDomainIsReadAgainAfterThis");
 
 type TestRow = {
   id: string;
@@ -70,11 +72,11 @@ function domainOutcomeSummary(results: readonly EmailDomainResult[]): string | u
   const passed = results.filter((item) => item.outcome === "passed").length;
   const failed = results.filter((item) => item.outcome === "failed").length;
   const insufficient = results.filter((item) => item.outcome === "insufficient_evidence").length;
-  if (failed === 0 && insufficient === 0) return `${passed} of ${results.length} passed`;
+  if (failed === 0 && insufficient === 0) return connectorText("providers.emailDomains.ofPassed", { v0: passed, v1: results.length });
   const parts: string[] = [];
-  if (failed > 0) parts.push(`${failed} failed`);
-  if (insufficient > 0) parts.push(`${insufficient} insufficient`);
-  if (passed > 0) parts.push(`${passed} passed`);
+  if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
+  if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
+  if (passed > 0) parts.push(connectorText("providers.common.passed2", { v0: passed }));
   return parts.join(", ");
 }
 
@@ -84,15 +86,16 @@ function differsFromLatestRun(checkedAt: string, latestRunAt: string | null): bo
 }
 
 function DomainDetails({ domain, latestRunAt }: { domain: EmailDomain; latestRunAt: string | null }) {
-  const mailSummary = domain.sendsMail ? "Sends mail" : "Does not send mail (parked)";
-  const dnssecSummary = domain.dnssec ? `DNSSEC: ${dnssecText(domain.dnssec)}` : null;
+  const { t } = useTranslation("evidence-connectors");
+  const mailSummary = domain.sendsMail ? t("providers.emailDomains.sendsMail") : t("providers.emailDomains.doesNotSendMailParked");
+  const dnssecSummary = domain.dnssec ? t("providers.emailDomains.dnssec", { v0: dnssecText(domain.dnssec) }) : null;
   const dkimSummary = domain.sendsMail && domain.selectors.length > 0
-    ? `Signing keys (DKIM): ${domain.selectors.join(", ")}`
+    ? t("providers.emailDomains.signingKeysDKIM", { v0: domain.selectors.join(", ") })
     : null;
   const checkedSummary = !domain.lastCheckedAt
-    ? "Not checked yet"
+    ? t("providers.common.notCheckedYet2")
     : differsFromLatestRun(domain.lastCheckedAt, latestRunAt)
-      ? <Fragment key="checked">Checked <DateText value={domain.lastCheckedAt} withTime /></Fragment>
+      ? <Fragment key="checked">{t("providers.common.checked")} <DateText value={domain.lastCheckedAt} withTime /></Fragment>
       : null;
   return (
     <InlineFacts items={[mailSummary, dnssecSummary, dkimSummary, checkedSummary]} />
@@ -127,13 +130,14 @@ function PageNotice({
   lastRun: EmailDomainsState["lastRun"];
   onRetry: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (loadError) {
     return (
       <PageFailure
         kind="refresh"
         headingLevel={2}
         announcement="alert"
-        title="The latest results could not be loaded."
+        title={t("providers.emailDomains.theLatestResultsCouldNotBeLoaded")}
         onRetry={onRetry}
       />
     );
@@ -144,7 +148,7 @@ function PageNotice({
   if (lastRun && !lastRun.complete) {
     return (
       <Text as="p" color="secondary" role="status">
-        Some lookups of the last run failed or timed out. Affected checks read as insufficient evidence until a later run reads every record.
+        {t("providers.emailDomains.someLookupsOfTheLastRunFailedOr")}
       </Text>
     );
   }
@@ -162,6 +166,7 @@ function TestsTable({
   latestRunAt: string | null;
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const titleLink = (row: TestRow) => (
     <Link
       href={testHref(row.result.ruleId)}
@@ -179,11 +184,11 @@ function TestsTable({
   const rowMenu = (row: TestRow) => (
     <RowHoverActions>
       <MoreMenu
-        label={`Actions for ${row.result.title} on ${row.domain}`}
+        label={t("providers.emailDomains.actionsForOn", { v0: row.result.title, v1: row.domain })}
         alignment="end"
         items={[
-          { label: "View records", onClick: () => onOpen(row.domain, row.result) },
-          { label: "Open test in catalog", href: testHref(row.result.ruleId) },
+          { label: t("providers.emailDomains.viewRecords"), onClick: () => onOpen(row.domain, row.result) },
+          { label: t("providers.emailDomains.openTestInCatalog"), href: testHref(row.result.ruleId) },
         ]}
       />
     </RowHoverActions>
@@ -192,13 +197,13 @@ function TestsTable({
     const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
     const items = [
       multipleDomains ? row.domain : null,
-      showChecked ? <Fragment key="checked">Checked <DateText value={row.result.checkedAt} withTime /></Fragment> : null,
+      showChecked ? <Fragment key="checked">{t("providers.common.checked")} <DateText value={row.result.checkedAt} withTime /></Fragment> : null,
     ].filter(Boolean);
     return items.length > 0 ? <InlineFacts items={items} /> : undefined;
   };
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const showChecked = differsFromLatestRun(row.result.checkedAt, latestRunAt);
@@ -227,7 +232,7 @@ function TestsTable({
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(3, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
@@ -239,13 +244,13 @@ function TestsTable({
     },
     {
       key: "result",
-      header: "Result",
+      header: t("providers.common.result"),
       width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
     },
     {
       key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
       width: pixel(56),
       align: "end",
       renderCell: rowMenu,
@@ -254,7 +259,7 @@ function TestsTable({
   return (
     <RegisterTable
       kind="log"
-      aria-label="Email domain tests"
+      aria-label={t("providers.emailDomains.emailDomainTests")}
       data={rows}
       idKey="id"
       columns={columns}
@@ -280,6 +285,7 @@ function DomainsTable({
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const domainLink = (domain: EmailDomain) => (
     <Link
       color="inherit"
@@ -293,20 +299,20 @@ function DomainsTable({
   const menu = (domain: EmailDomain) => (
     <RowHoverActions>
       <MoreMenu
-        label={`Actions for ${domain.name}`}
+        label={t("providers.common.actionsFor", { v0: domain.name })}
         alignment="end"
         isDisabled={busy}
         items={[
-          { label: "Edit domain", onClick: () => onEdit(domain) },
+          { label: t("providers.emailDomains.editDomain"), onClick: () => onEdit(domain) },
           { type: "divider" as const },
-          { label: "Remove domain", variant: "destructive" as const, onClick: () => onRemove(domain.name) },
+          { label: t("providers.emailDomains.removeDomain"), variant: "destructive" as const, onClick: () => onRemove(domain.name) },
         ]}
       />
     </RowHoverActions>
   );
   const narrowColumns: TableColumn<EmailDomain>[] = [{
     key: "name",
-    header: "Domain",
+    header: t("providers.emailDomains.domain"),
     width: proportional(1),
     renderCell: (domain) => (
       <TightStack>
@@ -324,7 +330,7 @@ function DomainsTable({
   const columns: TableColumn<EmailDomain>[] = [
     {
       key: "name",
-      header: "Domain",
+      header: t("providers.emailDomains.domain"),
       width: proportional(3, { minWidth: 0 }),
       renderCell: (domain) => (
         <ItemLines
@@ -335,13 +341,13 @@ function DomainsTable({
     },
     {
       key: "state",
-      header: "Latest state",
+      header: t("providers.emailDomains.latestState"),
       width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (domain) => <DomainState domain={domain} />,
     },
     {
       key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
       width: pixel(56),
       align: "end",
       renderCell: menu,
@@ -350,7 +356,7 @@ function DomainsTable({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Email domains"
+      aria-label={t("providers.emailDomains.emailDomains")}
       data={domains}
       idKey="name"
       columns={columns}
@@ -365,6 +371,7 @@ export default function EmailDomains({ access }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const vm = useEmailDomains(access);
   const vmRef = useRef(vm);
   vmRef.current = vm;
@@ -382,7 +389,7 @@ export default function EmailDomains({ access }: {
   const hasDomains = (state?.domains.length ?? 0) > 0;
   const running = state?.running === true;
   const lastRun = state?.lastRun ?? null;
-  const runLabel = lastRun ? "Run again" : "Run now";
+  const runLabel = lastRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const openDrawer = useCallback((kind: "add" | "edit" | "schedule") => {
     toast.clearFailures();
@@ -406,11 +413,11 @@ export default function EmailDomains({ access }: {
   const disableSchedule = useCallback(async () => {
     const outcome = await vmRef.current.clearSchedule();
     if (isFailure(outcome)) {
-      if (outcome.message) toast.failed("The schedule could not be turned off. Try again.", { retry: () => void disableSchedule() });
+      if (outcome.message) toast.failed(t("providers.common.theScheduleCouldNotBeTurnedOffTry"), { retry: () => void disableSchedule() });
       return;
     }
     toast.clearFailures();
-    toast.done("Schedule turned off");
+    toast.done(t("providers.common.scheduleTurnedOff"));
   }, [toast]);
 
   async function add(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
@@ -422,7 +429,7 @@ export default function EmailDomains({ access }: {
     }
     setDrawer(undefined);
     markSaved(domain.name);
-    toast.done(`${domain.name} listed`);
+    toast.done(t("providers.emailDomains.listed", { v0: domain.name }));
   }
 
   async function update(domain: { name: string; sendsMail: boolean; selectors: string[] }) {
@@ -434,7 +441,7 @@ export default function EmailDomains({ access }: {
     }
     setDrawer(undefined);
     markSaved(domain.name);
-    toast.done(`${domain.name} saved`);
+    toast.done(t("providers.common.saved", { v0: domain.name }));
   }
 
   async function saveInterval(hours: number) {
@@ -444,7 +451,7 @@ export default function EmailDomains({ access }: {
       return;
     }
     setDrawer(undefined);
-    toast.done(schedule ? "Schedule saved" : "Schedule enabled");
+    toast.done(schedule ? t("providers.common.scheduleSaved") : t("providers.emailDomains.scheduleEnabled"));
   }
 
   async function remove(name: string) {
@@ -454,7 +461,7 @@ export default function EmailDomains({ access }: {
       return;
     }
     setRemoving(undefined);
-    toast.done(`${name} removed`);
+    toast.done(t("providers.emailDomains.removed2", { v0: name }));
   }
 
   if (vm.status === "unavailable") {
@@ -471,7 +478,7 @@ export default function EmailDomains({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Email domains could not be loaded."
+          title={t("providers.emailDomains.emailDomainsCouldNotBeLoaded")}
           onRetry={() => void vm.reload()}
         />
       </Page>
@@ -503,7 +510,7 @@ export default function EmailDomains({ access }: {
           intervalHours={schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
           busy={vm.busy}
           error={drawerError}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={scheduleSubtitleText()}
           onSave={(hours) => void saveInterval(hours)}
           onClose={() => setDrawer(undefined)}
         />
@@ -514,7 +521,7 @@ export default function EmailDomains({ access }: {
   const addDomainAction = (
     <Button
       id={ADD_DOMAIN_BUTTON_ID}
-      label="Add domain"
+      label={t("providers.emailDomains.addDomain")}
       variant="secondary"
       isDisabled={vm.busy}
       onClick={() => openDrawer("add")}
@@ -528,22 +535,22 @@ export default function EmailDomains({ access }: {
         mark={EMAIL_MARK}
         overlays={drawers}
       >
-        <Region title="Domains">
+        <Region title={t("providers.emailDomains.domains2")}>
           <EmptyState
             variant="first-use"
             placement="region"
-            hint={EMPTY_DOMAINS_DESCRIPTION}
+            hint={emptyDomainsDescriptionText()}
             action={(
               <Button
                 id={ADD_DOMAIN_BUTTON_ID}
-                label="Add domain"
+                label={t("providers.emailDomains.addDomain")}
                 variant="primary"
                 isDisabled={vm.busy}
                 onClick={() => openDrawer("add")}
               />
             )}
           >
-            No email domains yet
+            {t("providers.emailDomains.noEmailDomainsYet")}
           </EmptyState>
         </Region>
       </Page>
@@ -562,28 +569,28 @@ export default function EmailDomains({ access }: {
 
   const headerMenu = scheduleOn ? (
     <PageHeaderMenu
-      label="Email domains actions"
+      label={t("providers.emailDomains.emailDomainsActions")}
       items={[
-        { label: "Edit schedule", isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
-        { label: "Disable schedule", isDisabled: vm.busy, onClick: () => void disableSchedule() },
+        { label: t("providers.common.editSchedule"), isDisabled: vm.busy, onClick: () => openDrawer("schedule") },
+        { label: t("providers.common.disableSchedule"), isDisabled: vm.busy, onClick: () => void disableSchedule() },
       ]}
     />
   ) : undefined;
 
   const secondaryHeaderActions = !scheduleOn ? (
-    <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
+    <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
   ) : headerMenu;
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Schedule">
-        {schedule ? intervalText(schedule.intervalHours) : "Off"}
+      <MetadataListItem label={t("providers.common.schedule")}>
+        {schedule ? intervalText(schedule.intervalHours) : t("providers.common.off")}
       </MetadataListItem>
-      <MetadataListItem label="Latest run">
-        {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : "No run yet"}
+      <MetadataListItem label={t("providers.common.latestRun")}>
+        {lastRun ? <DateText value={lastRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
       </MetadataListItem>
       {schedule && (
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           <DateText value={schedule.nextRunAt} withTime />
         </MetadataListItem>
       )}
@@ -598,9 +605,9 @@ export default function EmailDomains({ access }: {
         {(activeRemoving) => (
           <ConfirmDialog
             onClose={() => setRemoving(undefined)}
-            title={`Remove ${activeRemoving.name}?`}
-            description="The domain is no longer checked. Results already recorded stay in the evidence."
-            actionLabel="Remove"
+            title={t("providers.emailDomains.remove", { v0: activeRemoving.name })}
+            description={t("providers.emailDomains.theDomainIsNoLongerCheckedResultsAlready")}
+            actionLabel={t("providers.emailDomains.remove2")}
             isBusy={vm.busy}
             error={activeRemoving.error || undefined}
             onConfirm={() => void remove(activeRemoving.name)}
@@ -624,7 +631,7 @@ export default function EmailDomains({ access }: {
       actions={lastRun ? (
         <>
           {!scheduleOn && (
-            <Button label="Enable schedule" variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
+            <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={vm.busy} onClick={() => openDrawer("schedule")} />
           )}
           {runButton}
           {headerMenu}
@@ -642,7 +649,7 @@ export default function EmailDomains({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       >
         {testRows.length === 0 ? (
@@ -650,10 +657,10 @@ export default function EmailDomains({ access }: {
             variant="first-use"
             placement="region"
             hint={running
-              ? "Results appear here when the run ends."
-              : "Choose Run now to read each listed domain."}
+              ? t("providers.emailDomains.resultsAppearHereWhenTheRunEnds")
+              : t("providers.emailDomains.chooseRunNowToReadEachListedDomain")}
           >
-            Not checked yet
+            {t("providers.common.notCheckedYet2")}
           </EmptyState>
         ) : (
           <TestsTable
@@ -666,8 +673,8 @@ export default function EmailDomains({ access }: {
       </Region>
 
       <Region
-        title="Domains"
-        meta={state.domains.length === 1 ? "1 domain" : `${state.domains.length} domains`}
+        title={t("providers.emailDomains.domains2")}
+        meta={t("providers.emailDomains.domainsCount", { count: state.domains.length, amount: formatCount(state.domains.length) })}
         actions={addDomainAction}
       >
         <DomainsTable

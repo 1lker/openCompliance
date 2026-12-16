@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
@@ -22,39 +25,36 @@ export type DataFailure = {
 
 const TOKEN_FILE_SETTING = "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE";
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 /** Why a run read nothing when the server did not record a more specific health reason. */
 const FAILURES: Record<KandjiRunFailure, { title: string; description: ReactNode }> = {
   secret_unreadable: {
-    title: "The API token file could not be read",
+    get title() { return connectorText("providers.kandji.theAPITokenFileCouldNotBeRead"); },
     description: (
       <>
-        Nothing was read. Check that <SettingCode value={TOKEN_FILE_SETTING} /> names a readable regular file
-        (64 KiB max) holding the Kandji (Iru) Bearer API token, then run again.
+        {connectorText("providers.common.nothingWasReadCheckThat")} <SettingCode value={TOKEN_FILE_SETTING} /> {connectorText("providers.kandji.namesAReadableRegularFile64KiBMax")}
       </>
     ),
   },
   token_refused: {
-    title: "Kandji (Iru) refused the API token",
+    get title() { return connectorText("providers.kandji.kandjiIruRefusedTheAPIToken"); },
     description: (
       <>
-        Nothing was read. The Bearer API token may have been revoked or its creator deleted: create a read-only token
-        under a dedicated service admin account, update <SettingCode value={TOKEN_FILE_SETTING} />, then run again.
+        {connectorText("providers.kandji.nothingWasReadTheBearerAPITokenMay")} <SettingCode value={TOKEN_FILE_SETTING} />{connectorText("providers.common.thenRunAgain")}
       </>
     ),
   },
   unavailable: {
-    title: "Kandji (Iru) could not be reached",
-    description:
-      "Nothing was read. Confirm the tenant API origin is reachable and that API and Prism access are enabled on your tenant (ask your Customer Success Manager if Prism endpoints are not available), then run again.",
+    get title() { return connectorText("providers.kandji.kandjiIruCouldNotBeReached"); },
+    get description() { return connectorText("providers.kandji.nothingWasReadConfirmTheTenantAPIOrigin"); },
   },
 };
 
 /** Parameter labels matching `apps/api/crates/kandji/src/kandji/rules.rs`. */
 export const PARAMETER_NAMES: Record<string, string> = {
-  maxDaysSinceLastCheckin: "Check-in age window",
-  excludedBlueprintIds: "Excluded blueprints",
+  get maxDaysSinceLastCheckin() { return connectorText("providers.common.checkInAgeWindow"); },
+  get excludedBlueprintIds() { return connectorText("providers.kandji.excludedBlueprints"); },
 };
 
 /**
@@ -66,15 +66,16 @@ export default function KandjiNotice({ connection, dataFailure }: {
   connection: KandjiConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="Kandji (Iru) data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.kandji.kandjiIruDataCouldNotBeRefreshedAnd")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt2")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -84,9 +85,9 @@ export default function KandjiNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Kandji (Iru) data and the tests catalog could not be refreshed"
+          title={t("providers.kandji.kandjiIruDataAndTheTestsCatalogCould")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -95,9 +96,9 @@ export default function KandjiNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Kandji (Iru) data could not be refreshed"
+          title={t("providers.kandji.kandjiIruDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -106,9 +107,9 @@ export default function KandjiNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -117,8 +118,8 @@ export default function KandjiNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Check links and catalog results for Kandji (Iru) tests could not be loaded. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.kandji.checkLinksAndCatalogResultsForKandjiIru")}
           onRetry={dataFailure.retry}
         />
       );
@@ -130,11 +131,11 @@ export default function KandjiNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Kandji (Iru) is disconnected"
+        title={t("providers.kandji.kandjiIruIsDisconnected2")}
         description={(
           <>
-            Scheduled runs are stopped and earlier results stay. Reconnect Kandji (Iru) on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the check again.
+            {t("providers.kandji.scheduledRunsAreStoppedAndEarlierResultsStay4")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheCheckAgain")}
           </>
         )}
       />
@@ -146,10 +147,10 @@ export default function KandjiNotice({ connection, dataFailure }: {
 
   if (run?.failure) {
     const fallback = FAILURES[run.failure];
-    const title = run.failure === "unavailable" && diagnostic ? "Kandji (Iru) could not be read" : fallback.title;
+    const title = run.failure === "unavailable" && diagnostic ? t("providers.kandji.kandjiIruCouldNotBeRead") : fallback.title;
     const description: ReactNode = diagnostic
       ? run.failure === "secret_unreadable" && !diagnostic.includes(TOKEN_FILE_SETTING)
-        ? <>{diagnostic} Check <SettingCode value={TOKEN_FILE_SETTING} /> and run again.</>
+        ? <>{diagnostic} {t("providers.common.check")} <SettingCode value={TOKEN_FILE_SETTING} /> {t("providers.common.andRunAgain")}</>
         : diagnostic
       : fallback.description;
     return <Banner status="error" role="alert" title={title} description={description} />;
@@ -163,10 +164,10 @@ export default function KandjiNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Kandji (Iru) did not grant ${missingPermissions.join(", ")}`}
+        title={t("providers.kandji.kandjiIruDidNotGrant", { v0: missingPermissions.join(", ") })}
         description={
           diagnostic
-            ?? "The FileVault check records insufficient evidence until the API token holds read-only GET permissions for Device information and FileVault (Prism). Never grant Device FileVault recovery key access."
+            ?? t("providers.kandji.theFileVaultCheckRecordsInsufficientEvidenceUntilThe")
         }
       />
     );
@@ -177,7 +178,7 @@ export default function KandjiNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={connection.health === "revoked" ? "Kandji (Iru) API token was refused" : "Kandji (Iru) needs attention"}
+        title={connection.health === "revoked" ? t("providers.kandji.kandjiIruAPITokenWasRefused") : t("providers.kandji.kandjiIruNeedsAttention")}
         description={diagnostic}
       />
     );
@@ -190,12 +191,11 @@ export default function KandjiNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`${listFormat.format(missingNames)} not set`}
+        title={t("providers.common.notSet2", { v0: listFormat().format(missingNames) })}
         description={(
           <>
-            Managed Macs stay undecided and the FileVault check records insufficient evidence until an operator sets the
-            required parameter on{" "}
-            <TextLink href={testRecordHref(FILEVAULT_RULE_ID, "settings")}>FileVault Settings</TextLink>.
+            {t("providers.kandji.managedMacsStayUndecidedAndTheFileVaultCheck")}{" "}
+            <TextLink href={testRecordHref(FILEVAULT_RULE_ID, "settings")}>{t("providers.common.filevaultSettings")}</TextLink>.
           </>
         )}
       />

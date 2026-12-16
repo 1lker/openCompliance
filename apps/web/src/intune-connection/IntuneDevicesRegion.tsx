@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -52,19 +54,20 @@ function deviceCell(device: {
 function userCell(userPrincipalName: string | null) {
   return userPrincipalName
     ? <BreakAtSeparators value={userPrincipalName} />
-    : <Text color="secondary">Not assigned</Text>;
+    : <Text color="secondary">{connectorText("providers.common.notAssigned")}</Text>;
 }
 
 function DiskEncryptionDevicesTable({ devices }: { devices: readonly IntuneDiskEncryptionDeviceResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const synced = (item: IntuneDiskEncryptionDeviceResult) => (
-    item.lastSyncDateTime ? <DateText value={item.lastSyncDateTime} withTime /> : <Text color="secondary">Never</Text>
+    item.lastSyncDateTime ? <DateText value={item.lastSyncDateTime} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>
   );
   const standing = (item: IntuneDiskEncryptionDeviceResult) => (
     <LifecycleText kind="intune_disk_encryption" state={item.standing} />
   );
   const narrowColumns: TableColumn<IntuneDiskEncryptionDeviceResult>[] = [{
     key: "device",
-    header: "Device",
+    header: t("providers.common.device"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -72,8 +75,8 @@ function DiskEncryptionDevicesTable({ devices }: { devices: readonly IntuneDiskE
         <InlineFacts
           items={[
             deviceOsLabel(item),
-            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
-            item.lastSyncDateTime ? <>Last sync <DateText value={item.lastSyncDateTime} withTime /></> : "Never synced",
+            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : t("providers.common.notAssigned"),
+            item.lastSyncDateTime ? <>{t("providers.common.lastSync")} <DateText value={item.lastSyncDateTime} withTime /></> : t("providers.common.neverSynced"),
           ]}
         />
         {standing(item)}
@@ -81,15 +84,15 @@ function DiskEncryptionDevicesTable({ devices }: { devices: readonly IntuneDiskE
     ),
   }];
   const columns: TableColumn<IntuneDiskEncryptionDeviceResult>[] = [
-    { key: "device", header: "Device", width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
-    { key: "user", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
-    { key: "time", header: "Last sync", width: proportional(1.1, { minWidth: 0 }), renderCell: synced },
-    { key: "standing", header: "Encryption", width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
+    { key: "device", header: t("providers.common.device"), width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
+    { key: "user", header: t("providers.common.user"), width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
+    { key: "time", header: t("providers.common.lastSync"), width: proportional(1.1, { minWidth: 0 }), renderCell: synced },
+    { key: "standing", header: t("providers.common.encryption"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Disk encryption devices"
+      aria-label={t("providers.intune.diskEncryptionDevices")}
       data={devices}
       idKey="id"
       columns={columns}
@@ -99,10 +102,11 @@ function DiskEncryptionDevicesTable({ devices }: { devices: readonly IntuneDiskE
 }
 
 function AntimalwareDevicesTable({ devices }: { devices: readonly IntuneAntimalwareDeviceResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const reportedAt = (item: IntuneAntimalwareDeviceResult) => item.lastReportedDateTime ?? item.lastSyncDateTime;
   const reported = (item: IntuneAntimalwareDeviceResult) => {
     const time = reportedAt(item);
-    return time ? <DateText value={time} withTime /> : <Text color="secondary">Never</Text>;
+    return time ? <DateText value={time} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>;
   };
   const standing = (item: IntuneAntimalwareDeviceResult) => (
     <LifecycleText
@@ -113,7 +117,7 @@ function AntimalwareDevicesTable({ devices }: { devices: readonly IntuneAntimalw
   );
   const narrowColumns: TableColumn<IntuneAntimalwareDeviceResult>[] = [{
     key: "device",
-    header: "Device",
+    header: t("providers.common.device"),
     width: proportional(1),
     renderCell: (item) => {
       const time = reportedAt(item);
@@ -123,8 +127,8 @@ function AntimalwareDevicesTable({ devices }: { devices: readonly IntuneAntimalw
           <InlineFacts
             items={[
               deviceOsLabel(item),
-              item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
-              time ? <>Reported <DateText value={time} withTime /></> : "Never reported",
+              item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : t("providers.common.notAssigned"),
+              time ? <>{t("providers.common.reported")} <DateText value={time} withTime /></> : t("providers.common.neverReported"),
             ]}
           />
           {standing(item)}
@@ -133,15 +137,15 @@ function AntimalwareDevicesTable({ devices }: { devices: readonly IntuneAntimalw
     },
   }];
   const columns: TableColumn<IntuneAntimalwareDeviceResult>[] = [
-    { key: "device", header: "Device", width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
-    { key: "user", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
-    { key: "time", header: "Last reported", width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
-    { key: "standing", header: "Policy status", width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
+    { key: "device", header: t("providers.common.device"), width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
+    { key: "user", header: t("providers.common.user"), width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
+    { key: "time", header: t("providers.intune.lastReported"), width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
+    { key: "standing", header: t("providers.intune.policyStatus"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Anti-malware policy devices"
+      aria-label={t("providers.intune.antiMalwarePolicyDevices")}
       data={devices}
       idKey="id"
       columns={columns}
@@ -151,15 +155,16 @@ function AntimalwareDevicesTable({ devices }: { devices: readonly IntuneAntimalw
 }
 
 function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDeviceResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const reported = (item: IntuneDefenderDeviceResult) => (
-    item.lastReportedDateTime ? <DateText value={item.lastReportedDateTime} withTime /> : <Text color="secondary">Never</Text>
+    item.lastReportedDateTime ? <DateText value={item.lastReportedDateTime} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>
   );
   const standing = (item: IntuneDefenderDeviceResult) => (
     <LifecycleText kind="intune_defender" state={item.standing} />
   );
   const narrowColumns: TableColumn<IntuneDefenderDeviceResult>[] = [{
     key: "device",
-    header: "Device",
+    header: t("providers.common.device"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -167,8 +172,8 @@ function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDev
         <InlineFacts
           items={[
             deviceOsLabel(item),
-            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
-            item.lastReportedDateTime ? <>Reported <DateText value={item.lastReportedDateTime} withTime /></> : "Never reported",
+            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : t("providers.common.notAssigned"),
+            item.lastReportedDateTime ? <>{t("providers.common.reported")} <DateText value={item.lastReportedDateTime} withTime /></> : t("providers.common.neverReported"),
           ]}
         />
         {standing(item)}
@@ -176,15 +181,15 @@ function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDev
     ),
   }];
   const columns: TableColumn<IntuneDefenderDeviceResult>[] = [
-    { key: "device", header: "Device", width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
-    { key: "user", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
-    { key: "time", header: "Last reported", width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
-    { key: "standing", header: "Protection", width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
+    { key: "device", header: t("providers.common.device"), width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
+    { key: "user", header: t("providers.common.user"), width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
+    { key: "time", header: t("providers.intune.lastReported"), width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
+    { key: "standing", header: t("providers.intune.protection"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Defender protection devices"
+      aria-label={t("providers.intune.defenderProtectionDevices")}
       data={devices}
       idKey="id"
       columns={columns}
@@ -194,15 +199,16 @@ function DefenderDevicesTable({ devices }: { devices: readonly IntuneDefenderDev
 }
 
 function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefenderTamperDeviceResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const reported = (item: IntuneDefenderTamperDeviceResult) => (
     <TightStack>
       {item.lastReportedDateTime
         ? <DateText value={item.lastReportedDateTime} withTime />
-        : <Text color="secondary">Never</Text>}
+        : <Text color="secondary">{t("providers.common.never")}</Text>}
       <Text type="supporting" color="secondary">
         {item.lastSyncDateTime
-          ? <>Last sync <DateText value={item.lastSyncDateTime} withTime /></>
-          : "Never synced"}
+          ? <>{t("providers.common.lastSync")} <DateText value={item.lastSyncDateTime} withTime /></>
+          : t("providers.common.neverSynced")}
       </Text>
     </TightStack>
   );
@@ -211,7 +217,7 @@ function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefen
   );
   const narrowColumns: TableColumn<IntuneDefenderTamperDeviceResult>[] = [{
     key: "device",
-    header: "Device",
+    header: t("providers.common.device"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -219,9 +225,9 @@ function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefen
         <InlineFacts
           items={[
             deviceOsLabel(item),
-            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : "Not assigned",
-            item.lastReportedDateTime ? <>Reported <DateText value={item.lastReportedDateTime} withTime /></> : "Never reported",
-            item.lastSyncDateTime ? <>Last sync <DateText value={item.lastSyncDateTime} withTime /></> : "Never synced",
+            item.userPrincipalName ? <BreakAtSeparators value={item.userPrincipalName} /> : t("providers.common.notAssigned"),
+            item.lastReportedDateTime ? <>{t("providers.common.reported")} <DateText value={item.lastReportedDateTime} withTime /></> : t("providers.common.neverReported"),
+            item.lastSyncDateTime ? <>{t("providers.common.lastSync")} <DateText value={item.lastSyncDateTime} withTime /></> : t("providers.common.neverSynced"),
           ]}
         />
         {standing(item)}
@@ -229,15 +235,15 @@ function DefenderTamperDevicesTable({ devices }: { devices: readonly IntuneDefen
     ),
   }];
   const columns: TableColumn<IntuneDefenderTamperDeviceResult>[] = [
-    { key: "device", header: "Device", width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
-    { key: "user", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
-    { key: "time", header: "Last reported", width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
-    { key: "standing", header: "Tamper Protection", width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
+    { key: "device", header: t("providers.common.device"), width: proportional(1.3, { minWidth: 0 }), renderCell: deviceCell },
+    { key: "user", header: t("providers.common.user"), width: proportional(1.4, { minWidth: 0 }), renderCell: (item) => userCell(item.userPrincipalName) },
+    { key: "time", header: t("providers.intune.lastReported"), width: proportional(1.1, { minWidth: 0 }), renderCell: reported },
+    { key: "standing", header: t("providers.intune.tamperProtection"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Defender Tamper Protection devices"
+      aria-label={t("providers.intune.defenderTamperProtectionDevices")}
       data={devices}
       idKey="id"
       columns={columns}
@@ -256,6 +262,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
   runLabel: string;
   disconnected: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const {
     diskEncryption,
@@ -267,39 +274,39 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
   const parameterRows = [
     {
       ruleId: DISK_ENCRYPTION_RULE_ID,
-      label: "Disk encryption",
+      label: t("providers.common.diskEncryption"),
       facts: [
-        `Platforms: ${formatPlatforms(diskEncryption.includedPlatforms)}`,
-        `Owners: ${formatOwnerTypes(diskEncryption.includedOwnerTypes)}`,
-        `Last-sync window: ${formatSyncWindow(diskEncryption.maxDaysSinceLastSync)}`,
+        t("providers.intune.platforms", { v0: formatPlatforms(diskEncryption.includedPlatforms) }),
+        t("providers.intune.owners", { v0: formatOwnerTypes(diskEncryption.includedOwnerTypes) }),
+        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(diskEncryption.maxDaysSinceLastSync) }),
         formatExcludedDevices(diskEncryption.excludedDeviceIds),
       ],
     },
     {
       ruleId: ANTIMALWARE_POLICY_RULE_ID,
-      label: "Anti-malware policy",
+      label: t("providers.intune.antiMalwarePolicy"),
       facts: [
-        <>Policies: <BreakAtSeparators value={formatPolicyIds(antimalwarePolicy.selectedCompliancePolicyIds)} /></>,
-        `Owners: ${formatOwnerTypes(antimalwarePolicy.includedOwnerTypes)}`,
-        `Last-sync window: ${formatSyncWindow(antimalwarePolicy.maxDaysSinceLastSync)}`,
+        <>{t("providers.intune.policies")} <BreakAtSeparators value={formatPolicyIds(antimalwarePolicy.selectedCompliancePolicyIds)} /></>,
+        t("providers.intune.owners", { v0: formatOwnerTypes(antimalwarePolicy.includedOwnerTypes) }),
+        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(antimalwarePolicy.maxDaysSinceLastSync) }),
         formatExcludedDevices(antimalwarePolicy.excludedDeviceIds),
       ],
     },
     {
       ruleId: DEFENDER_PROTECTION_RULE_ID,
-      label: "Defender protection state",
+      label: t("providers.intune.defenderProtectionState"),
       facts: [
-        `Owners: ${formatOwnerTypes(defenderProtectionState.includedOwnerTypes)}`,
-        `Last-sync window: ${formatSyncWindow(defenderProtectionState.maxDaysSinceLastSync)}`,
+        t("providers.intune.owners", { v0: formatOwnerTypes(defenderProtectionState.includedOwnerTypes) }),
+        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(defenderProtectionState.maxDaysSinceLastSync) }),
         formatExcludedDevices(defenderProtectionState.excludedDeviceIds),
       ],
     },
     {
       ruleId: DEFENDER_TAMPER_RULE_ID,
-      label: "Defender Tamper Protection",
+      label: t("providers.intune.defenderTamperProtection"),
       facts: [
-        `Owners: ${formatOwnerTypes(defenderTamperProtection.includedOwnerTypes)}`,
-        `Last-sync window: ${formatSyncWindow(defenderTamperProtection.maxDaysSinceLastSync)}`,
+        t("providers.intune.owners", { v0: formatOwnerTypes(defenderTamperProtection.includedOwnerTypes) }),
+        t("providers.intune.lastSyncWindow2", { v0: formatSyncWindow(defenderTamperProtection.maxDaysSinceLastSync) }),
         formatExcludedDevices(defenderTamperProtection.excludedDeviceIds),
       ],
     },
@@ -323,10 +330,10 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
     || tamperDevices.length > 0;
 
   return (
-    <Region title="Devices">
-      <Rows aria-label="Microsoft Intune parameters by check">
+    <Region title={t("providers.common.devices")}>
+      <Rows aria-label={t("providers.intune.microsoftIntuneParametersByCheck")}>
         {parameterRows.map((row) => {
-          const settingsLink = <ActionLink isFlush href={testRecordHref(row.ruleId, "settings")} label="Settings" />;
+          const settingsLink = <ActionLink isFlush href={testRecordHref(row.ruleId, "settings")} label={t("providers.intune.settings")} />;
           return (
             <ListItem
               key={row.ruleId}
@@ -346,32 +353,32 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
       {!run ? (
         <Text color="secondary">
           {disconnected
-            ? "No run yet. Reconnect Microsoft Intune to read managed devices."
-            : `No run yet. Choose ${runLabel} to read managed devices from Microsoft Intune.`}
+            ? t("providers.intune.noRunYetReconnectMicrosoftIntuneToRead")
+            : t("providers.intune.noRunYetChooseToReadManagedDevices", { v0: runLabel })}
         </Text>
       ) : run.failure ? (
-        <Text color="secondary">The latest run could not read managed devices from Microsoft Graph.</Text>
+        <Text color="secondary">{t("providers.intune.theLatestRunCouldNotReadManagedDevices")}</Text>
       ) : !hasAnyDevices ? (
-        <Text color="secondary">No managed devices were in scope in the latest run.</Text>
+        <Text color="secondary">{t("providers.intune.noManagedDevicesWereInScopeInThe")}</Text>
       ) : (
         <>
           {diskDevices.length > 0 && (
-            <Region level={3} title="Disk encryption devices">
+            <Region level={3} title={t("providers.intune.diskEncryptionDevices")}>
               <DiskEncryptionDevicesTable devices={diskDevices} />
             </Region>
           )}
           {antimalwareDevices.length > 0 && (
-            <Region level={3} title="Anti-malware policy devices">
+            <Region level={3} title={t("providers.intune.antiMalwarePolicyDevices")}>
               <AntimalwareDevicesTable devices={antimalwareDevices} />
             </Region>
           )}
           {defenderDevices.length > 0 && (
-            <Region level={3} title="Defender protection devices">
+            <Region level={3} title={t("providers.intune.defenderProtectionDevices")}>
               <DefenderDevicesTable devices={defenderDevices} />
             </Region>
           )}
           {tamperDevices.length > 0 && (
-            <Region level={3} title="Defender Tamper Protection devices">
+            <Region level={3} title={t("providers.intune.defenderTamperProtectionDevices")}>
               <DefenderTamperDevicesTable devices={tamperDevices} />
             </Region>
           )}

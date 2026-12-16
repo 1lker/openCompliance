@@ -39212,6 +39212,7 @@ export interface components {
             faviconUrl: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
+            indexingEnabled: boolean;
             /** @description The organisation's own links, in the order the page lists them. */
             links: components["schemas"]["TrustCenterLink"][];
             /** @description Addresses and work domains whose grants open without the confidentiality terms. */
@@ -39230,6 +39231,7 @@ export interface components {
              *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
              */
             publicUrl: string;
+            publicVisible: boolean;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;
@@ -39648,6 +39650,7 @@ export interface components {
             frameworks?: components["schemas"]["FrameworkSetting"][] | null;
             /** @description Whether the public page lists active frameworks; omitted preserves the current choice. */
             frameworksEnabled?: boolean | null;
+            indexingEnabled?: boolean | null;
             /** @description The full list of links, in order; omitted preserves it. */
             links?: components["schemas"]["TrustCenterLink"][] | null;
             memberId: string;
@@ -39660,6 +39663,7 @@ export interface components {
             ndaText?: string | null;
             /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
             privacyUrl?: string | null;
+            publicVisible?: boolean | null;
             subprocessorsEnabled: boolean;
             /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             summary?: string | null;
@@ -80981,6 +80985,8 @@ export interface operations {
                 scope?: components["schemas"]["WorkScope"];
                 /** @description Comma-separated WorkKind values to include */
                 kind?: string;
+                /** @description Case-insensitive substring of the work title */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -81236,6 +81242,8 @@ export interface operations {
                 scope?: components["schemas"]["WorkScope"];
                 /** @description Comma-separated WorkKind values to include */
                 kind?: string;
+                /** @description Case-insensitive substring of the work title */
+                q?: string;
             };
             header?: never;
             path: {

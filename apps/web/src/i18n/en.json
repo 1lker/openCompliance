@@ -254,6 +254,17 @@
       "activity": "Activity log"
     }
   },
+  "awsInventory": {
+    "service": "AWS {{service}}",
+    "cluster": "RDS cluster",
+    "owner": "Owner tag “{{owner}}”",
+    "unassigned": "No member assigned",
+    "unreadable": "Owner tag unavailable",
+    "untagged": "No owner tag",
+    "partial": "Some AWS listings are incomplete.",
+    "retry": "Check the connector’s read permissions and run it again. Affected resources still show their last complete listing.",
+    "empty": "Connect a source to discover assets, or add a system by hand."
+  },
   "governance": {
     "title": "Governance",
     "loading": "Loading governance records",

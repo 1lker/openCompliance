@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatNumber } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { DOMAIN_MAX, TEXT_MAX } from "../shared/limits";
@@ -23,64 +25,64 @@ export const EMERGENCY_RULE_ID = "ado-merged-pr-approved";
 export const EMERGENCY_SETTING_KEYS = ["emergency_label", "retrospective_approval_days"] as const;
 
 export const AUTH_KIND_LABELS: Record<AzureDevopsAuthKind, string> = {
-  entra_client_secret: "Entra client secret",
-  entra_client_certificate: "Entra certificate",
-  entra_managed_identity: "Entra managed identity",
-  pat: "Personal access token",
-  delegated_token: "Entra delegated token",
+  get entra_client_secret() { return connectorText("providers.azureDevops.entraClientSecret"); },
+  get entra_client_certificate() { return connectorText("providers.azureDevops.entraCertificate"); },
+  get entra_managed_identity() { return connectorText("providers.azureDevops.entraManagedIdentity"); },
+  get pat() { return connectorText("providers.azureDevops.personalAccessToken"); },
+  get delegated_token() { return connectorText("providers.azureDevops.entraDelegatedToken"); },
 };
 
 export const RUN_FAILURES: Record<string, { title: string; description: string }> = {
   credential_unreadable: {
-    title: "The Azure DevOps credential could not be read",
-    description: "Nothing was read. Check the server's configured credential file, then run again.",
+    get title() { return connectorText("providers.azureDevops.theAzureDevOpsCredentialCouldNotBeRead"); },
+    get description() { return connectorText("providers.azureDevops.nothingWasReadCheckTheServerSConfigured"); },
   },
   credential_refused: {
-    title: "Azure DevOps refused the credential",
-    description: "Nothing was read. The credential may have expired or been revoked: update the server credential, then run again.",
+    get title() { return connectorText("providers.azureDevops.azureDevOpsRefusedTheCredential"); },
+    get description() { return connectorText("providers.azureDevops.nothingWasReadTheCredentialMayHaveExpired"); },
   },
   missing_permission: {
-    title: "Azure DevOps refused required permissions",
-    description: "Nothing was read. Grant the read-only scopes listed under Access, then run again.",
+    get title() { return connectorText("providers.azureDevops.azureDevOpsRefusedRequiredPermissions"); },
+    get description() { return connectorText("providers.azureDevops.nothingWasReadGrantTheReadOnlyScopes"); },
   },
   rate_limited: {
-    title: "Azure DevOps rate limited the run",
-    description: "The run stopped before reading the full organisation. Run again after a short wait.",
+    get title() { return connectorText("providers.azureDevops.azureDevOpsRateLimitedTheRun"); },
+    get description() { return connectorText("providers.azureDevops.theRunStoppedBeforeReadingTheFullOrganisation"); },
   },
   run_budget_reached: {
-    title: "The Azure DevOps run stopped at its time budget",
-    description: "The run stopped before reading the full organisation. Run again to continue collection.",
+    get title() { return connectorText("providers.azureDevops.theAzureDevOpsRunStoppedAtItsTime"); },
+    get description() { return connectorText("providers.azureDevops.theRunStoppedBeforeReadingTheFullOrganisation2"); },
   },
   unavailable: {
-    title: "Azure DevOps could not be reached",
-    description: "Nothing was read. Run again; connection health shows when Azure DevOps answers.",
+    get title() { return connectorText("providers.azureDevops.azureDevOpsCouldNotBeReached"); },
+    get description() { return connectorText("providers.azureDevops.nothingWasReadRunAgainConnectionHealthShows"); },
   },
 };
 
 export const NOT_COVERED_REASON_LABELS: Record<AzureDevopsNotCoveredReason, string> = {
-  undecided: "Not decided",
-  no_longer_accessible: "No longer accessible",
-  disabled: "Disabled",
-  in_maintenance: "In maintenance",
-  renamed: "Renamed",
-  no_production_branch: "No production branch",
+  get undecided() { return connectorText("providers.common.notDecided"); },
+  get no_longer_accessible() { return connectorText("providers.azureDevops.noLongerAccessible"); },
+  get disabled() { return connectorText("providers.azureDevops.disabled"); },
+  get in_maintenance() { return connectorText("providers.azureDevops.inMaintenance"); },
+  get renamed() { return connectorText("providers.azureDevops.renamed"); },
+  get no_production_branch() { return connectorText("providers.common.noProductionBranch"); },
 };
 
 export const PR_VERDICT_LABELS: Record<AzureDevopsPrVerdict, string> = {
-  approved: "Approved by an independent reviewer",
-  emergency_retro_approved: "Emergency change retrospectively approved in time",
-  creator_only_approval: "Approved only by its creator",
-  group_only_approval: "Approved only by a group reviewer",
-  unapproved: "Completed without an independent approval",
-  rejected_by_reviewer: "Completed despite a reviewer rejection",
-  emergency_past_deadline: "Emergency change missed its retrospective approval deadline",
-  emergency_inside_window: "Emergency change awaiting retrospective approval",
-  retro_approver_unverifiable: "Retrospective approver independence could not be verified",
-  missing_emergency_label_setting: "Emergency change label is not set yet",
-  missing_retro_approval_time_setting: "Retrospective approval window is not set yet",
-  labels_unreadable: "Pull request labels could not be read",
-  invalid_status_or_target_branch: "Pull request status or target branch did not match",
-  missing_required_fields: "Required pull request fields were missing",
+  get approved() { return connectorText("providers.azureDevops.approvedByAnIndependentReviewer"); },
+  get emergency_retro_approved() { return connectorText("providers.azureDevops.emergencyChangeRetrospectivelyApprovedInTime"); },
+  get creator_only_approval() { return connectorText("providers.azureDevops.approvedOnlyByItsCreator"); },
+  get group_only_approval() { return connectorText("providers.azureDevops.approvedOnlyByAGroupReviewer"); },
+  get unapproved() { return connectorText("providers.azureDevops.completedWithoutAnIndependentApproval"); },
+  get rejected_by_reviewer() { return connectorText("providers.azureDevops.completedDespiteAReviewerRejection"); },
+  get emergency_past_deadline() { return connectorText("providers.azureDevops.emergencyChangeMissedItsRetrospectiveApprovalDeadline"); },
+  get emergency_inside_window() { return connectorText("providers.azureDevops.emergencyChangeAwaitingRetrospectiveApproval"); },
+  get retro_approver_unverifiable() { return connectorText("providers.azureDevops.retrospectiveApproverIndependenceCouldNotBeVerified"); },
+  get missing_emergency_label_setting() { return connectorText("providers.azureDevops.emergencyChangeLabelIsNotSetYet"); },
+  get missing_retro_approval_time_setting() { return connectorText("providers.azureDevops.retrospectiveApprovalWindowIsNotSetYet"); },
+  get labels_unreadable() { return connectorText("providers.azureDevops.pullRequestLabelsCouldNotBeRead"); },
+  get invalid_status_or_target_branch() { return connectorText("providers.azureDevops.pullRequestStatusOrTargetBranchDidNot"); },
+  get missing_required_fields() { return connectorText("providers.azureDevops.requiredPullRequestFieldsWereMissing"); },
 };
 
 const EMERGENCY_VERDICTS: ReadonlySet<AzureDevopsPrVerdict> = new Set([
@@ -165,7 +167,7 @@ export function notCoveredReasonText(reasons: readonly AzureDevopsNotCoveredReas
 
 /** Shows unset emergency-change settings explicitly as "Not set yet", never as a default. */
 export function emergencySettingValueText(setting: TestSetting): string {
-  if (setting.current.state === "unset") return "Not set yet";
+  if (setting.current.state === "unset") return connectorText("providers.common.notSetYet");
   return stateValueText(setting.current);
 }
 
@@ -280,119 +282,119 @@ export function distinctProjectCount(repositories: readonly AzureDevopsRepositor
 export function runFailureDetails(failure: string | null): { title: string; description: string } | null {
   if (!failure) return null;
   return RUN_FAILURES[failure] ?? {
-    title: "The latest Azure DevOps run failed",
-    description: "Nothing was read. Check Workspace settings and run again.",
+    title: connectorText("providers.azureDevops.theLatestAzureDevOpsRunFailed"),
+    description: connectorText("providers.azureDevops.nothingWasReadCheckWorkspaceSettingsAndRun"),
   };
 }
 
 export function connectErrorMessage(error: unknown): string {
   const conflict = parseOrganizationConflict(error);
   if (conflict) {
-    return `This workspace is already connected to organisation ${conflict.connectedOrganization}. Disconnect it before connecting ${conflict.requestedOrganization}.`;
+    return connectorText("providers.azureDevops.thisWorkspaceIsAlreadyConnectedToOrganisationDisconnect", { v0: conflict.connectedOrganization, v1: conflict.requestedOrganization });
   }
   if (error instanceof ApiError) {
     switch (error.code) {
       case "azure_devops_not_configured":
-        return "Azure DevOps credentials are not configured on this server.";
+        return connectorText("providers.azureDevops.azureDevOpsCredentialsAreNotConfiguredOnThis");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       case "credential_unreadable":
-        return "The server could not read the configured Azure DevOps credential file.";
+        return connectorText("providers.azureDevops.theServerCouldNotReadTheConfiguredAzure");
       case "invalid_credential_secret":
       case "credential_refused":
-        return "Azure DevOps refused the server's configured credential.";
+        return connectorText("providers.azureDevops.azureDevOpsRefusedTheServerSConfiguredCredential");
       case "missing_permission":
-        return "The Azure DevOps credential lacks permission to list projects in this organisation.";
+        return connectorText("providers.azureDevops.theAzureDevOpsCredentialLacksPermissionToList");
       case "invalid_organization":
-        return "Enter a valid Azure DevOps organisation name (letters, numbers and hyphens, up to 49 characters).";
+        return connectorText("providers.azureDevops.enterAValidAzureDevOpsOrganisationNameLetters");
       case "tenant_and_client_required":
-        return "Enter both the Microsoft Entra tenant ID and application (client) ID.";
+        return connectorText("providers.azureDevops.enterBothTheMicrosoftEntraTenantIDAnd");
       case "invalid_tenant_id":
-        return "Enter a valid Microsoft Entra tenant GUID or verified domain name.";
+        return connectorText("providers.azureDevops.enterAValidMicrosoftEntraTenantGUIDOr");
       case "invalid_client_id":
-        return "Enter a valid Microsoft Entra application (client) ID GUID.";
+        return connectorText("providers.azureDevops.enterAValidMicrosoftEntraApplicationClientID");
       case "managed_identity_config_is_operator_only":
-        return "Managed identity settings come from the server environment and cannot be overridden here.";
+        return connectorText("providers.azureDevops.managedIdentitySettingsComeFromTheServerEnvironment");
       case "invalid_schedule_interval":
-        return "Enter a whole number of hours from 1 to 168.";
+        return connectorText("providers.common.enterAWholeNumberOfHoursFrom12");
       case "invalid_auditing_policy_confirmed":
-        return "Auditing confirmation was not accepted by the server.";
+        return connectorText("providers.azureDevops.auditingConfirmationWasNotAcceptedByTheServer");
       case "azure_devops_rate_limited":
-        return "Azure DevOps rate limited the verification request. Wait a moment and try again.";
+        return connectorText("providers.azureDevops.azureDevOpsRateLimitedTheVerificationRequestWait");
       case "azure_devops_unavailable":
-        return "Azure DevOps could not be reached. Try again.";
+        return connectorText("providers.azureDevops.azureDevOpsCouldNotBeReachedTryAgain");
       case "connector_disconnected":
-        return "The connection changed while verifying. Refresh and try again.";
+        return connectorText("providers.azureDevops.theConnectionChangedWhileVerifyingRefreshAndTry");
       default:
         break;
     }
-    if (error.status === 404) return "Azure DevOps cannot be connected in this workspace.";
-    if (error.status === 429) return "Azure DevOps rate limited the verification request. Try again shortly.";
-    if (error.status === 502) return "Azure DevOps could not be reached. Try again.";
+    if (error.status === 404) return connectorText("providers.azureDevops.azureDevOpsCannotBeConnectedInThisWorkspace");
+    if (error.status === 429) return connectorText("providers.azureDevops.azureDevOpsRateLimitedTheVerificationRequestTry");
+    if (error.status === 502) return connectorText("providers.azureDevops.azureDevOpsCouldNotBeReachedTryAgain");
   }
-  return "Azure DevOps could not be connected. Try again.";
+  return connectorText("providers.azureDevops.azureDevOpsCouldNotBeConnectedTryAgain");
 }
 
 export function runNowErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "azure_devops_run_in_progress":
-        return "A run is already in progress.";
+        return connectorText("providers.common.aRunIsAlreadyInProgress");
       case "connector_disconnected":
-        return "Azure DevOps is disconnected.";
+        return connectorText("providers.azureDevops.azureDevOpsIsDisconnected");
       case "azure_devops_not_configured":
-        return "Azure DevOps is not configured on this server.";
+        return connectorText("providers.azureDevops.azureDevOpsIsNotConfiguredOnThisServer");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       default:
         break;
     }
-    if (error.status === 404) return "No Azure DevOps connection exists for this workspace.";
+    if (error.status === 404) return connectorText("providers.azureDevops.noAzureDevOpsConnectionExistsForThisWorkspace");
   }
-  return "The Azure DevOps check could not run.";
+  return connectorText("providers.azureDevops.theAzureDevOpsCheckCouldNotRun");
 }
 
 export function scheduleErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "connector_disconnected":
-        return "Azure DevOps is disconnected.";
+        return connectorText("providers.azureDevops.azureDevOpsIsDisconnected");
       case "invalid_schedule_interval":
-        return "Enter a whole number of hours from 1 to 168.";
+        return connectorText("providers.common.enterAWholeNumberOfHoursFrom12");
       case "invalid_auditing_policy_confirmed":
-        return "The auditing confirmation could not be saved.";
+        return connectorText("providers.azureDevops.theAuditingConfirmationCouldNotBeSaved");
       default:
         break;
     }
-    if (error.status === 404) return "No Azure DevOps connection exists for this workspace.";
+    if (error.status === 404) return connectorText("providers.azureDevops.noAzureDevOpsConnectionExistsForThisWorkspace");
   }
-  return "The schedule could not be saved. Try again.";
+  return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
 }
 
 export function disconnectErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) {
-    return "Azure DevOps is already disconnected.";
+    return connectorText("providers.azureDevops.azureDevOpsIsAlreadyDisconnected");
   }
-  return "Azure DevOps could not be disconnected. Try again.";
+  return connectorText("providers.azureDevops.azureDevOpsCouldNotBeDisconnectedTryAgain");
 }
 
 export function repositoryDecisionErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_production_branch":
-        return "Enter a valid Git branch name or refs/heads/ ref.";
+        return connectorText("providers.azureDevops.enterAValidGitBranchNameOrRefs");
       case "out_of_scope_reason_required":
-        return "Enter a reason for marking this repository out of scope.";
+        return connectorText("providers.common.enterAReasonForMarkingThisRepositoryOut");
       case "out_of_scope_reason_too_long":
-        return `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`;
+        return connectorText("providers.common.useUpToCharacters", { v0: formatNumber(TEXT_MAX) });
       case "connector_disconnected":
-        return "Azure DevOps is disconnected. Reconnect before changing repository decisions.";
+        return connectorText("providers.azureDevops.azureDevOpsIsDisconnectedReconnectBeforeChangingRepository");
       default:
         break;
     }
-    if (error.status === 404) return "This repository was not found in the workspace.";
+    if (error.status === 404) return connectorText("providers.azureDevops.thisRepositoryWasNotFoundInTheWorkspace");
   }
-  return "The repository decision could not be saved. Try again.";
+  return connectorText("providers.common.theRepositoryDecisionCouldNotBeSavedTry");
 }
 
 export type RetroApprovalError = {
@@ -408,17 +410,17 @@ export function retrospectiveApprovalError(error: unknown): RetroApprovalError {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_retrospective_approval":
-        return { field: "pullRequestId", message: "Choose a repository and enter a positive pull request number." };
+        return { field: "pullRequestId", message: connectorText("providers.azureDevops.chooseARepositoryAndEnterAPositivePull") };
       case "invalid_retrospective_approval_reason":
-        return { field: "reason", message: `Enter a reason up to ${TEXT_MAX.toLocaleString("en-US")} characters.` };
+        return { field: "reason", message: connectorText("providers.azureDevops.enterAReasonUpToCharacters", { v0: formatNumber(TEXT_MAX) }) };
       case "connector_disconnected":
-        return { message: "Azure DevOps is disconnected. Reconnect before recording retrospective approvals." };
+        return { message: connectorText("providers.azureDevops.azureDevOpsIsDisconnectedReconnectBeforeRecordingRetrospective") };
       default:
         break;
     }
     if (error.status === 404) {
-      return { message: "The repository or connection was not found in this workspace." };
+      return { message: connectorText("providers.azureDevops.theRepositoryOrConnectionWasNotFoundIn") };
     }
   }
-  return { message: "The retrospective approval could not be recorded. Try again." };
+  return { message: connectorText("providers.common.theRetrospectiveApprovalCouldNotBeRecordedTry") };
 }

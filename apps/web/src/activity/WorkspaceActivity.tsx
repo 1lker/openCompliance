@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -351,13 +352,11 @@ export default function WorkspaceActivity({
       : actorChoices.filter((choice) => parsed.actors.includes(choice.value))),
     [actorChoices, actorMenuOpen, parsed.actors],
   );
+  const { i18n } = useTranslation("controls-frameworks");
+  const eventTypes = useMemo(() => activityEventTypeOptions(i18n.language), [i18n.language]);
   const visibleEventTypeOptions = useMemo(
-    () => (eventTypeMenuOpen
-      ? activityEventTypeOptions.map((option) => ({ value: option.value, label: option.label }))
-      : activityEventTypeOptions
-          .filter((option) => parsed.kinds.includes(option.value))
-          .map((option) => ({ value: option.value, label: option.label }))),
-    [eventTypeMenuOpen, parsed.kinds],
+    () => eventTypeMenuOpen ? eventTypes : eventTypes.filter((option) => parsed.kinds.includes(option.value)),
+    [eventTypeMenuOpen, eventTypes, parsed.kinds],
   );
   const selectedRecordLabel = useMemo(() => {
     if (!parsed.recordId) return null;
