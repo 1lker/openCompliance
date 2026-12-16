@@ -72498,6 +72498,40 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/task-sync/{provider}": {
+      "post": {
+        "tags": [
+          "crate::task_sync"
+        ],
+        "operationId": "receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "linear, asana or slack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider delivery processed"
+          },
+          "401": {
+            "description": "Invalid signature or timestamp"
+          },
+          "404": {
+            "description": "Integration disabled"
+          },
+          "503": {
+            "description": "Retry delivery"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/test-catalog": {
       "get": {
         "tags": [
@@ -83296,6 +83330,12 @@
               "null"
             ],
             "description": "Title of the applicability statement the event is about."
+          },
+          "syncRecord": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "testRuleId": {
             "type": [
