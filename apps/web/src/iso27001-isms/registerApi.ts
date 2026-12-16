@@ -11,12 +11,12 @@ import { iso27001IsmsKeys } from "./queries";
 import { Iso27001ScopeError, requestScopedJson } from "./transport";
 
 export const registers = {
-  context: { label: "Context issues (4.1)", noun: "issue", title: "Internal or external issue", details: "How it affects the business", response: "How we plan to respond" },
-  parties: { label: "Interested parties (4.2)", noun: "party", title: "Person or group", details: "What they require", response: "Commitments we will meet and how" },
-  roles: { label: "Roles and competence (5.3 and 7.2)", noun: "role", title: "Role", details: "Responsibilities and decision authority", response: "Skills needed and how we verify them" },
-  metrics: { label: "Measurement metrics (9.1)", noun: "metric", title: "Metric", details: "Data source, calculation and frequency", response: "Target and how results are evaluated" },
-  software: { label: "Approved software (5.9, 5.23 and 8.19)", noun: "software", title: "Software or service", details: "What it is used for", response: "Approval conditions and the data it holds" },
-  continuity: { label: "Continuity dependencies (5.29 and 5.30)", noun: "dependency", title: "Dependency", details: "What stops when it is unavailable", response: "Fallback and recovery target" },
+  context: { label: "Context issues (4.1)", noun: "issue", plural: "issues", title: "Internal or external issue", details: "How it affects the business", response: "How we plan to respond" },
+  parties: { label: "Interested parties (4.2)", noun: "party", plural: "parties", title: "Person or group", details: "What they require", response: "Commitments we will meet and how" },
+  roles: { label: "Roles and competence (5.3 and 7.2)", noun: "role", plural: "roles", title: "Role", details: "Responsibilities and decision authority", response: "Skills needed and how we verify them" },
+  metrics: { label: "Measurement metrics (9.1)", noun: "metric", plural: "metrics", title: "Metric", details: "Data source, calculation and frequency", response: "Target and how results are evaluated" },
+  software: { label: "Approved software (Annex A 5.9, 5.23 and 8.19)", noun: "software", plural: "software", title: "Software or service", details: "What it is used for", response: "Approval conditions and the data it holds" },
+  continuity: { label: "Continuity dependencies (Annex A 5.29 and 5.30)", noun: "dependency", plural: "dependencies", title: "Dependency", details: "What stops when it is unavailable", response: "Fallback and recovery target" },
 };
 export type Kind = keyof typeof registers;
 export const kinds = Object.keys(registers) as Kind[];

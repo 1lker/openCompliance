@@ -28,7 +28,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import RegisterDrawer from "./RegisterDrawer";
 import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
-import { kinds, refreshRegister, registerPage, registers, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
+import { kinds, refreshRegister, registerPage, registerSuggestions, registers, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
 import type { Iso27001NavigateOptions, Iso27001Route } from "./route";
 
 type Props = {
@@ -163,6 +163,8 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
     ...(route.q ? { q: route.q } : {}), ...(status ? { status } : {}),
   });
   const query = useQuery(options);
+  const suggested = useQuery({ ...registerSuggestions(access, kind), enabled: suggestingKinds.includes(kind) });
+  const hasSuggestions = Boolean(suggested.data?.some(s => !s.dismissed));
   const retain = query.data && isTransientFailure(query.error);
   const labels = registers[kind];
   const filtered = Boolean(route.q || status);
@@ -212,7 +214,9 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
           <RegisterTable kind="records" aria-label={labels.label} data={query.data.records} idKey="id"
             columns={columns} narrowColumns={narrow} emptyState={(
               <EmptyState isCompact headingLevel={3} title={filtered ? "No matching records" : "No records yet"}
-                description={filtered ? "Try a different title or status." : "Use Add " + labels.noun + " to set a review date."}
+                description={filtered ? "Try a different title or status."
+                  : hasSuggestions ? "Start from a suggestion below, or use Add " + labels.noun + "."
+                  : "Use Add " + labels.noun + " to set a review date."}
                 actions={filtered ? <Button label="Clear filters" onClick={() => filter({ q: null, state: null })} /> : undefined} />
             )} />
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />

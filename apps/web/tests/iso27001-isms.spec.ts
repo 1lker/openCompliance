@@ -3407,7 +3407,7 @@ test("register suggestions start a prefilled record and can be set aside and res
   });
 
   await page.goto("/iso-27001?section=clauses&tab=software");
-  const region = page.getByRole("region", { name: "Suggestions" });
+  const region = page.getByRole("region", { name: "Suggested software" });
   const mailer = region.getByRole("button", { name: "Mailer — add to the register" });
   await mailer.click();
   const form = page.getByRole("dialog", { name: "Add software" });

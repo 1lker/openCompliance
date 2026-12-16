@@ -87,7 +87,9 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
   return (
     <FormDrawer
       isOpen size="wide" title={(review ? "Review " : existing ? "Edit " : "Add ") + labels.noun}
-      subtitle={existing ? "Revision " + existing.revision : labels.label}
+      subtitle={existing ? "Revision " + existing.revision
+        : suggestion ? (suggestion.vendor ? "Prefilled from the vendor register" : "Prefilled from the company profile")
+        : labels.label}
       onClose={onClose} onSubmit={submit} isSubmitting={busy}
       isDirty={JSON.stringify(draft) !== JSON.stringify(initial)}
       submitLabel={review ? "Record review" : existing ? "Save changes" : "Add " + labels.noun}

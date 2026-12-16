@@ -4,7 +4,10 @@ import type { WorkspaceAccess } from "../api";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { FoldedRows, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
-import { registerSuggestions, setSuggestionDismissed, suggestionsKey, type Kind, type Suggestion } from "./registerApi";
+import { registers, registerSuggestions, setSuggestionDismissed, suggestionsKey, type Kind, type Suggestion } from "./registerApi";
+
+/** Suggestions shown before the rest fold behind "Show N more". */
+const VISIBLE = 5;
 
 /** Registers that take suggestions: the company profile suggests issues and parties, the vendor register the rest. */
 export const suggestingKinds: readonly Kind[] = ["context", "parties", "software", "continuity"];
@@ -48,6 +51,10 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   const open = suggestions.filter(s => !s.dismissed);
   const dismissed = suggestions.filter(s => s.dismissed);
   if (!open.length && !dismissed.length) return null;
+  const labels = registers[kind];
+  // One source per register is named once beside the heading; interested parties mix both, so each row names its own.
+  const mixed = kind === "parties";
+  const source = (suggestion: Suggestion) => suggestion.vendor ? "From the vendor register" : "From the company profile";
   const busy = (suggestion: Suggestion) => mutation.isPending && mutation.variables?.suggestion.source === suggestion.source;
   const row = (suggestion: Suggestion, action: "Dismiss" | "Restore") => (
     <ListRow
@@ -55,7 +62,8 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
       title={suggestion.title}
       activateHint="add to the register"
       onActivate={() => onAdd(suggestion)}
-      meta={<InlineFacts items={[suggestion.vendor ? "From the vendor register" : "From the company profile"]} />}
+      meta={<InlineFacts items={[mixed ? source(suggestion) : null, suggestion.details]} />}
+      metaTitle={suggestion.details}
       menu={(
         <Button variant="ghost" label={action + " " + suggestion.title} isLoading={busy(suggestion)}
           onClick={() => mutation.mutate({ suggestion, dismissed: action === "Dismiss" })}>
@@ -64,10 +72,17 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
       )}
     />
   );
+  const shown = open.slice(0, VISIBLE);
+  const more = open.slice(VISIBLE);
 
   return (
-    <Region level={3} title="Suggestions">
-      {open.length > 0 && <Rows aria-label="Suggestions">{open.map(s => row(s, "Dismiss"))}</Rows>}
+    <Region level={3} title={"Suggested " + labels.plural} meta={mixed || !open[0] ? undefined : source(open[0])}>
+      {shown.length > 0 && <Rows aria-label={"Suggested " + labels.plural}>{shown.map(s => row(s, "Dismiss"))}</Rows>}
+      {more.length > 0 && (
+        <FoldedRows label={"Show " + more.length + " more"}>
+          <Rows aria-label={"More suggested " + labels.plural}>{more.map(s => row(s, "Dismiss"))}</Rows>
+        </FoldedRows>
+      )}
       {dismissed.length > 0 && (
         <FoldedRows label={dismissed.length + " dismissed"}>
           <Rows aria-label="Dismissed suggestions">{dismissed.map(s => row(s, "Restore"))}</Rows>
