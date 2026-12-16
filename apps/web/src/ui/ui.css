@@ -2062,6 +2062,96 @@ a:has(.oc-break-at-separators) {
   opacity: 1;
 }
 
+/*
+ * Home's two columns and its facts blocks (ui/layout/HomeColumns.tsx, DESIGN.md pattern 4). A grid area is named only
+ * when its block exists: an area with no block is an empty row, and the grid's gap would still be drawn around it.
+ */
+.oc-home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main" "aside";
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-home-columns[data-has-lead="true"] {
+  grid-template-areas: "lead" "main" "aside";
+}
+
+/* The work has nothing to show: the facts follow the lead, or stand first. */
+.oc-home-columns:has(> .oc-home-main:empty) {
+  grid-template-areas: "aside";
+}
+
+.oc-home-columns[data-has-lead="true"]:has(> .oc-home-main:empty) {
+  grid-template-areas: "lead" "aside";
+}
+
+.oc-home-lead {
+  grid-area: lead;
+  min-inline-size: 0;
+}
+
+.oc-home-main,
+.oc-home-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-home-main {
+  grid-area: main;
+}
+
+.oc-home-main:empty {
+  display: none;
+}
+
+.oc-home-aside {
+  grid-area: aside;
+}
+
+@media (width >= 64rem) {
+  .oc-home-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "main aside";
+    column-gap: var(--spacing-12);
+    align-items: start;
+  }
+
+  .oc-home-columns[data-has-lead="true"] {
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "main lead" "main aside";
+  }
+
+  .oc-home-columns:has(> .oc-home-main:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "aside";
+  }
+
+  .oc-home-columns[data-has-lead="true"]:has(> .oc-home-main:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "lead" "aside";
+  }
+}
+
+.oc-aside-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-aside-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-2);
+}
+
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
 .oc-segment-key {
   display: inline-block;
@@ -2070,9 +2160,47 @@ a:has(.oc-break-at-separators) {
   overflow: hidden;
 }
 
-/* A segmented bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+/* A solid bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
 .oc-segment-fill {
   min-inline-size: 0;
+}
+
+/*
+ * A muted segmented bar: the parts side by side, rounded at the two ends of the bar, each a plain fill. A state's part
+ * takes the muted fill of that state's badge, so the bar and the badges beside it match.
+ */
+.oc-segment-bar {
+  overflow: hidden;
+  border-radius: var(--radius-full);
+}
+
+.oc-segment {
+  display: block;
+  block-size: var(--spacing-2);
+}
+
+.oc-segment-key > .oc-segment {
+  border-radius: var(--radius-full);
+}
+
+.oc-segment[data-variant="accent"] {
+  background-color: var(--color-accent);
+}
+
+.oc-segment[data-variant="error"] {
+  background-color: var(--color-error-muted);
+}
+
+.oc-segment[data-variant="warning"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-segment[data-variant="success"] {
+  background-color: var(--color-success-muted);
+}
+
+.oc-segment[data-variant="neutral"] {
+  background-color: var(--color-background-gray);
 }
 
 /* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */
