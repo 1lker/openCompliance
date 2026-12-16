@@ -148,6 +148,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         "publish_policy",
         "approve_vendor",
         "review_evidence_request",
+        "review_corrective_action",
         "update_access_review",
         "sign_off_access_review",
         "release_audit",

@@ -77,7 +77,6 @@ const NONCONFORMITY_SOURCE_KIND: Kind = OneOf(&[
     "review",
 ]);
 const NONCONFORMITY_STATUS: Kind = OneOf(&["open", "action_completed"]);
-const EFFECTIVENESS_OUTCOME: Kind = OneOf(&["effective", "not_effective"]);
 const CSF_FUNCTION: Kind = OneOf(&[
     "govern", "identify", "protect", "detect", "respond", "recover",
 ]);
@@ -571,7 +570,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_corrective_action",
         title: "Update corrective action",
-        description: "Revise the full action and its status. Mark action_completed when work is done. Closure requires effectiveness review.",
+        description: "Revise the full action and its status. Mark action_completed when work is done. Closure requires an effectiveness review in the app.",
         path: "/nonconformities/{action_id}/revisions",
         arguments: &[
             path("action_id"),
@@ -589,29 +588,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         ],
         filled: REQUEST,
         admits: &route_guard::ASSIGNED_WORK,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "review_corrective_action",
-        title: "Review corrective action",
-        description: "Record effectiveness to close the action or return it for further work.",
-        path: "/nonconformities/{action_id}/effectiveness-reviews",
-        arguments: &[
-            path("action_id"),
-            optional("evidence_document_id", "evidenceDocumentId", Line(LINE_MAX)),
-            optional(
-                "evidence_document_version",
-                "evidenceDocumentVersion",
-                Integer,
-            ),
-            required("notes", "notes", Text(TEXT_MAX)),
-            required("outcome", "outcome", EFFECTIVENESS_OUTCOME),
-            required("reviewed_on", "reviewedOn", Date),
-        ],
-        filled: REQUEST,
-        admits: &route_guard::MANAGE_PROGRAM,
         put: false,
         record_change: true,
         idempotent: false,

@@ -51,7 +51,7 @@ Existing connections retain their original permissions through refresh. To grant
 
 Use `tools/list` for the arguments and available transitions. Controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews support list, get and create. Access reviews support recording a completed removal. Other records also have update tools. Tasks are ad hoc work items, corrective actions belong to nonconformities, evidence requests are scoped to a control, and audits are engagements. For example, read a task with `get_task`, pass its version as `expected_version` to `update_task`, then use `complete_task` when the work is done.
 
-Use the app to review or publish policies, approve vendors, decide evidence submissions, keep or revoke account access, sign off access reviews, release or complete audits, and close incidents. MCP does not expose those actions.
+Use the app to review or publish policies, approve vendors, review corrective action effectiveness, decide evidence submissions, keep or revoke account access, sign off access reviews, release or complete audits, and close incidents. MCP does not expose those actions.
 
 Confirm the intended change with the member before calling a write tool. Each call uses the browser route’s role and record checks. The server supplies the workspace, acting member and any request ID. Activity records the tool and token in the same transaction as the change.
 
