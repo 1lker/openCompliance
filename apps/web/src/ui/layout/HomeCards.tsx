@@ -8,7 +8,7 @@ import "./home-cards.css";
 
 /**
  * Home's cards (DESIGN.md pattern 4, card direction of 16 Dec 2026). They share the record page's section card: a
- * hairline frame, a tinted title bar with the title at 15 px semibold, and an 18 px inset, so Home and a record read as
+ * hairline frame, a tinted title bar with the title semibold, and the same insets (tokens only), so Home and a record read as
  * one product. Screens pass content only; every space and frame lives here and in `home-cards.css`.
  */
 
@@ -31,7 +31,6 @@ export function HomeCard({
   meta,
   actions,
   footer,
-  "aria-busy": ariaBusy,
   children,
 }: {
   title: string;
@@ -40,13 +39,12 @@ export function HomeCard({
   meta?: ReactNode;
   actions?: ReactNode;
   footer?: ReactNode;
-  "aria-busy"?: boolean;
   children?: ReactNode;
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
   return (
-    <section className="oc-home-card" aria-labelledby={id} aria-busy={ariaBusy || undefined}>
+    <section className="oc-home-card" aria-labelledby={id}>
       <div className="oc-home-card-head">
         <span className="oc-home-card-title">
           <Text as={level === 2 ? "h2" : "h3"} id={id} type="label" weight="semibold" display="block">{title}</Text>

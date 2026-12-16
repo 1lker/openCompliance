@@ -7,6 +7,7 @@ import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, typ
 import { dayBefore } from "../audit-engagements/assurance";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
+import { entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { readinessWords } from "../framework-packs/Readiness";
@@ -103,17 +104,19 @@ function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
 }
 
 /**
- * One active framework in the Frameworks card: its mark and name (the link to the framework) with the percentage at
- * the end, its readiness bar, and the count the percentage stands for; at 0% what most of its unmet requirements lack.
+ * One active framework in the Frameworks card, as the Frameworks page lists it (SOC 2 once, over its active
+ * categories): its mark and name (the link to the framework) with the percentage at the end, its readiness bar, and the
+ * count the percentage stands for; at 0% what most of its unmet requirements lack.
  */
-function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
-  const figure = pack.readiness;
+function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry: FrameworkEntry; pack: PackSummary }) {
+  const figure = entryReadiness(entry);
+  const label = entryName(entry);
   const explain = figure?.percent === 0 && figure.notMet > 0;
   const detail = useQuery({
     ...readinessQuery(access, pack, null),
     enabled: explain && pack.mappedRequirementCount > 0,
   });
-  const name = <Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>;
+  const name = <Mark kind="framework" id={pack.framework}><Text>{label}</Text></Mark>;
   const hasPercent = Boolean(figure && figure.percent !== null && figure.percent !== undefined);
   const gap = hasPercent && explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   const words = figure ? readinessWords(figure, hasPercent ? "long" : "short") : "No requirement applies";
@@ -126,7 +129,7 @@ function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSu
         <Link
           color="inherit"
           href={hasPercent ? packHref(pack, undefined, gap ? "requirements" : undefined) : workspaceHref("frameworks", { pack: packKey(pack) })}
-          label={`${pack.name} readiness: ${words}${gap ? `. ${gap}` : ""}`}
+          label={`${label} readiness: ${words}${gap ? `. ${gap}` : ""}`}
         >
           {name}
         </Link>
@@ -297,7 +300,7 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
   const { refetch } = packs;
   const retry = useCallback(() => void refetch(), [refetch]);
   const loaded = Boolean(packs.data);
-  const activeCount = active.length;
+  const activeCount = frameworkEntries(active).filter(isEntryActive).length;
   useEffect(() => {
     if (loaded) rememberFrameworkRows(access, activeCount);
   }, [access, loaded, activeCount]);
@@ -353,7 +356,10 @@ export function HomeFrameworks({ access, onAccessChange }: {
       )}
       {loaded && active.length > 0 && (
         <MeterList label="Readiness">
-          {active.map((pack) => <FrameworkLine key={packKey(pack)} access={access} pack={pack} />)}
+          {frameworkEntries(active).filter(isEntryActive).map((entry) => {
+            const pack = entryPack(entry);
+            return pack && <FrameworkLine key={entry.key} access={access} entry={entry} pack={pack} />;
+          })}
         </MeterList>
       )}
     </HomeCard>
