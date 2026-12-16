@@ -181,7 +181,7 @@ function receiptPeople<K extends string>(value: Record<string, unknown>, fields:
   return people;
 }
 
-function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
+export function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   const raw = record(value);
   const {
     policyId, revision, title, content, createdAt, createdByMemberId, editedByMemberIds, state, change, submission, review, publication,
@@ -193,6 +193,14 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   if (editedByMemberIds !== undefined && (!Array.isArray(editedByMemberIds) || !editedByMemberIds.every(isValidMemberId))) {
     throw new ControlScopeError();
   }
+  const participants = raw.participants;
+  if (participants !== undefined && (!Array.isArray(participants) || !participants.every((entry) =>
+    isRecord(entry) && isRecord(entry.person) && isValidMemberId(entry.person.id)
+    && typeof entry.person.displayName === "string" && ["approver", "signatory"].includes(String(entry.duty))
+    && (entry.requestId === null || isProgramRecordId(entry.requestId))
+    && (entry.signedAt === null || isTimestamp(entry.signedAt))
+    && (entry.decision === null || entry.decision === "approved" || entry.decision === "changes_requested")
+  ))) throw new ControlScopeError();
   let changeReceipt: PolicyRevision["change"] = null;
   let submissionReceipt: PolicyRevision["submission"] = null;
   let reviewReceipt: PolicyRevision["review"] = null;
@@ -234,6 +242,7 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
     content,
     createdAt,
     createdByMemberId,
+    ...(participants ? { participants: participants as PolicyRevision["participants"] } : {}),
     ...(editedByMemberIds !== undefined ? { editedByMemberIds: editedByMemberIds as string[] } : {}),
     state,
     change: changeReceipt,
@@ -491,8 +500,10 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
   } else if (write.kind === "submit") {
     if (saved.submission?.submittedByMemberId !== access.memberId) throw new ControlScopeError();
   } else if (write.kind === "review") {
-    if (saved.review?.decision !== write.review.decision || saved.review.reason !== write.review.reason
-      || saved.review.reviewedByMemberId !== access.memberId
+    const vote = saved.participants?.find((p) => p.duty === "approver" && p.person.id === access.memberId);
+    const decision = vote ?? saved.review;
+    if (decision?.decision !== write.review.decision || decision.reason !== write.review.reason
+      || (!vote && saved.review?.reviewedByMemberId !== access.memberId)
       || (write.review.effectiveFrom ? saved.publication?.effectiveFrom !== write.review.effectiveFrom : status === 201 && saved.publication !== null)) throw new ControlScopeError();
   } else if (
     !sameReview(write.base, saved)

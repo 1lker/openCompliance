@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 213] {
+fn writers() -> [Writer; 215] {
     [
         Writer {
             name: "add a comment",
@@ -367,6 +367,22 @@ fn writers() -> [Writer; 213] {
                 })
             },
             event: Some("policy_acknowledged"),
+        },
+        Writer {
+            name: "assign a policy approver",
+            method: Method::POST,
+            path: "/api/program/policies/1/revisions/1/participants",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"target":member,"duty":"approver","add":true})
+            },
+            event: None,
+        },
+        Writer {
+            name: "view a document for signing",
+            method: Method::POST,
+            path: "/api/document-signatures/1",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: None,
         },
         Writer {
             name: "change a policy owner",

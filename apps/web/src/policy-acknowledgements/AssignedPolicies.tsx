@@ -38,6 +38,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { SignatureInbox } from "../policies/DocumentSigning";
 import AcknowledgeAllDialog from "./AcknowledgeAllDialog";
 import {
   downloadAssignedPolicyPdf,
@@ -364,6 +365,7 @@ export default function AssignedPolicies({
         )}
       >
         <ContentStack>
+          <SignatureInbox access={access} />
           <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
             Assigned policy revisions
           </Heading>
