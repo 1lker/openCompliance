@@ -364,8 +364,9 @@ export function WorkRows({
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
+        // Home lists each check on its own, so it names the check's source from the item itself.
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
-          ? account : undefined;
+          ? account ?? (isHome ? item.checkAccount ?? undefined : undefined) : undefined;
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: generatedDetail(item, item.detail), selfReported: item.selfReported })
           : null;
@@ -413,9 +414,12 @@ export function WorkRows({
         const participantStep = access.role === "participant" && participantSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
-        const metaFacts: ReactNode[] = [kindLabel];
-        const metaText: string[] = [kindLabel];
-        if (showOwner) {
+        // Home's group already names a connection, and a check or a connection belongs to the workspace, not a person.
+        const isIssue = item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention";
+        const namesKind = item.kind !== "connector_attention";
+        const metaFacts: ReactNode[] = namesKind ? [kindLabel] : [];
+        const metaText: string[] = namesKind ? [kindLabel] : [];
+        if (showOwner && !(isIssue && !item.owner && item.ownerActive !== false)) {
           metaFacts.push(ownerFact(item));
           metaText.push(ownerFact(item));
         }
@@ -435,8 +439,8 @@ export function WorkRows({
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
             date={date}
-            meta={<InlineFacts items={metaFacts} />}
-            metaTitle={metaText.join(" · ")}
+            meta={metaFacts.length > 0 ? <InlineFacts items={metaFacts} /> : undefined}
+            metaTitle={metaFacts.length > 0 ? metaText.join(" · ") : undefined}
             href={href}
             onActivate={onActivate}
             isCurrent={isCurrent}

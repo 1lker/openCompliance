@@ -76593,6 +76593,654 @@
         "x-required-capability": "api_token:ai_assistant"
       }
     },
+    "/api/v1/scim/v2/{workspace}/Groups": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "list_groups",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "post": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "create_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Groups/{id}": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "read_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "put": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "replace_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "delete": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "delete_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "patch": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "patch_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Users": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "list_users",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "post": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "create_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Users/{id}": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "read_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "put": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "replace_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "delete": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "delete_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "patch": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "patch_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
     "/api/v1/status": {
       "get": {
         "tags": [
@@ -84675,6 +85323,105 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/scim": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "scimSettings",
+        "responses": {
+          "200": {
+            "description": "Provisioning tokens without secrets, mappings and recent changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScimSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "mapScimGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScimMapping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated provisioning settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScimSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mapping or administrator preset"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown group"
+          },
+          "409": {
+            "description": "Request ID reused"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/setup-check": {
       "get": {
         "tags": [
@@ -87932,7 +88679,8 @@
           "push_results",
           "upload_evidence",
           "record_changes",
-          "ai_assistant"
+          "ai_assistant",
+          "scim"
         ]
       },
       "ApiTokenState": {
@@ -112021,6 +112769,16 @@
           },
           "tls": {
             "$ref": "#/components/schemas/TlsSignal"
+          },
+          "website": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WebsiteFinding"
+            },
+            "description": "Links and certification mentions found at readAt. Absent for legacy or failed reads."
           }
         }
       },
@@ -168994,6 +169752,169 @@
           }
         }
       },
+      "ScimEvent": {
+        "type": "object",
+        "required": [
+          "action",
+          "at",
+          "token",
+          "actor",
+          "person",
+          "groupName",
+          "previousPresets",
+          "presets"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "groupName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "previousPresets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ScimGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "preset"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ScimMapping": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "groupId",
+          "preset"
+        ],
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset",
+                "description": "Null clears this group's grant."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScimSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "groups",
+          "events",
+          "tokens",
+          "expiry"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScimEvent"
+            }
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/ApiTokenExpiryChoice"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScimGroup"
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenRow"
+            }
+          }
+        }
+      },
       "ScopeAssignment": {
         "type": "object",
         "required": [
@@ -185304,6 +186225,41 @@
           "late",
           "accepted",
           "false_positive"
+        ]
+      },
+      "WebsiteFinding": {
+        "type": "object",
+        "required": [
+          "kind",
+          "sourceUrl",
+          "url"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WebsiteKind"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The page containing the link or mention."
+          },
+          "url": {
+            "type": "string",
+            "description": "The linked document, or the page itself for a certification mention."
+          }
+        }
+      },
+      "WebsiteKind": {
+        "type": "string",
+        "enum": [
+          "security",
+          "subprocessors",
+          "dpa",
+          "iso27001",
+          "iso27701",
+          "iso42001",
+          "soc2_type1",
+          "soc2_type2",
+          "pci_dss"
         ]
       },
       "WindowReplyBody": {
