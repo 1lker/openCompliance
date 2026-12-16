@@ -163,14 +163,15 @@ export function FoldedRows({ label, defaultIsOpen = false, children }: { label: 
 /**
  * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
  * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
- * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
+ * nothing start folded, so the first screen shows what to do (Linear's grouped lists). A group whose exact count is
+ * not known leaves `count` out and shows its label alone, never a count that may be wrong.
  */
-export function RowSection({ label, count, defaultIsOpen = true, children }: { label: ReactNode; count: number; defaultIsOpen?: boolean; children?: ReactNode }) {
+export function RowSection({ label, count, defaultIsOpen = true, children }: { label: ReactNode; count?: number; defaultIsOpen?: boolean; children?: ReactNode }) {
   return (
     <Collapsible
       defaultIsOpen={defaultIsOpen}
       chevronPosition="start"
-      trigger={<Text weight="medium">{label} <Text color="secondary">{count}</Text></Text>}
+      trigger={<Text weight="medium">{label}{count !== undefined && <> <Text color="secondary" hasTabularNumbers>{count}</Text></>}</Text>}
     >
       {children}
     </Collapsible>

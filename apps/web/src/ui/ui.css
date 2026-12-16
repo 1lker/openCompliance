@@ -2024,3 +2024,101 @@ a:has(.oc-break-at-separators) {
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
   opacity: 1;
 }
+
+/* Home's two columns, its facts blocks and the result bar (ui/layout/HomeColumns.tsx, DESIGN.md pattern 4). */
+.oc-home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "lead" "main" "aside";
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-home-lead {
+  grid-area: lead;
+  min-inline-size: 0;
+}
+
+.oc-home-main,
+.oc-home-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-home-main {
+  grid-area: main;
+}
+
+.oc-home-main:empty {
+  display: none;
+}
+
+.oc-home-aside {
+  grid-area: aside;
+}
+
+@media (width >= 64rem) {
+  .oc-home-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "main aside";
+    column-gap: var(--spacing-12);
+    align-items: start;
+  }
+
+  .oc-home-columns[data-has-lead="true"] {
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "main lead" "main aside";
+  }
+
+  /* The work has nothing to show: the facts take the whole width. */
+  .oc-home-columns:has(> .oc-home-main:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "lead" "aside";
+  }
+}
+
+.oc-aside-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-aside-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-2);
+}
+
+.oc-segment-bar {
+  display: block;
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.oc-segment-bar > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.oc-segment-bar rect[data-tone="error"] {
+  fill: var(--color-error-muted);
+}
+
+.oc-segment-bar rect[data-tone="warning"] {
+  fill: var(--color-warning-muted);
+}
+
+.oc-segment-bar rect[data-tone="success"] {
+  fill: var(--color-success-muted);
+}
+
+.oc-segment-bar rect[data-tone="neutral"] {
+  fill: var(--color-neutral);
+}
