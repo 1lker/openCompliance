@@ -1,6 +1,6 @@
 name: Release draft (weekly)
 # Every Monday: drafts the notes for the next release from what merged to main since the last
-# release tag, and posts them on the issue "Release vX.Y.Z" (opened here when a maintainer has not opened one).
+# release tag, and posts them on the issue "Release vX.Y.Z" (opened here when neither a maintainer nor an earlier run has opened one).
 # It never tags and never publishes: a maintainer reads the draft, writes the changelog and pushes
 # the tag by hand (docs/maintainers.md, "Make a release"). A week with no change posts nothing.
 on:
@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           title="Release $VERSION"
           issue="$(gh api -X GET search/issues -f q="repo:$REPO is:issue is:open in:title \"$title\"" \
-            --jq "[.items[] | select(.title == \"$title\" and (.author_association | IN(\"OWNER\", \"MEMBER\", \"COLLABORATOR\")))][0].number // empty")"
+            --jq "[.items[] | select(.title == \"$title\" and ((.author_association | IN(\"OWNER\", \"MEMBER\", \"COLLABORATOR\")) or .user.login == \"github-actions[bot]\"))][0].number // empty")"
           if [ -z "$issue" ]; then
             cat > "$RUNNER_TEMP/issue.md" <<'BODY'
           The weekly draft for the next release. The comment below lists what merged to `main` since the last release; it is rewritten every Monday until the release is tagged.
