@@ -2534,8 +2534,9 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * Solid: the part's full ink, except neutral, the part nobody acts on here (manual evidence only), which is the quiet
- * gray of an emphasis chart, never the near-black of the monochrome accent beside it.
+ * Solid: the part's solid step (9) of its scale, except accent, the accent itself, and neutral, the part nobody acts on
+ * here (manual evidence only), which is gray 9, the quiet mid gray of an emphasis chart, never the near-black of the
+ * monochrome accent beside it.
  */
 .oc-segment[data-variant="rest"] {
   background-color: var(--color-background-muted);
@@ -2548,42 +2549,42 @@ a:has(.oc-break-at-separators) {
 
 [data-tone="solid"] .oc-segment[data-variant="success"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="success"] {
-  background-color: var(--color-text-success);
+  background-color: var(--oc-green-9);
 }
 
 [data-tone="solid"] .oc-segment[data-variant="warning"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="warning"] {
-  background-color: var(--color-text-warning);
+  background-color: var(--oc-amber-9);
 }
 
 [data-tone="solid"] .oc-segment[data-variant="error"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="error"] {
-  background-color: var(--color-text-error);
+  background-color: var(--oc-red-9);
 }
 
 [data-tone="solid"] .oc-segment[data-variant="neutral"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="neutral"] {
-  background-color: color-mix(in srgb, var(--color-text-disabled) 60%, transparent);
+  background-color: var(--oc-gray-9);
 }
 
 /*
- * Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. In the dark
- * theme those fills are near-black and a failed or insufficient part disappeared into the track, so the two parts that
- * need action take their solid status colour there.
+ * Muted: the selected component background (step 5) of the state's scale, one step stronger than the badge fill of
+ * the same state beside it, so a part keeps its length against the track. In the dark theme step 5 sits near the
+ * track, so the two parts that need action take their solid step (9) there.
  */
 [data-tone="muted"] .oc-segment[data-variant="error"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="error"] {
-  background-color: light-dark(var(--color-error-muted), var(--color-error));
+  background-color: light-dark(var(--oc-red-5), var(--oc-red-9));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="warning"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
-  background-color: light-dark(var(--color-warning-muted), var(--color-warning));
+  background-color: light-dark(var(--oc-amber-5), var(--oc-amber-9));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="success"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="success"] {
-  background-color: var(--color-success-muted);
+  background-color: var(--oc-green-5);
 }
 
 [data-tone="muted"] .oc-segment[data-variant="neutral"],
@@ -2592,16 +2593,17 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. An
- * empty cell is the faintest neutral, so the grid's shape shows without competing with the cells that hold risks; low
- * is one gray step stronger than empty, so a low cell and its legend swatch never read as nothing.
- * Dark theme: the muted fills are near-black there and the grid read as one dark slab, so an empty cell is only its
- * 1 px outline on the surface, and medium and high take their status colour at 40 % over the surface.
+ * Severity ramp (SeverityCell): low is gray 5, medium amber and high red, each a component-background or subtle-border
+ * step of its scale chosen so the ramp also climbs by lightness: high is the darkest cell in light (amber 4, red 6)
+ * and the brightest in dark (amber 6, red 7), and body ink keeps 9:1 or more on every cell. An empty cell is the subtle
+ * background (gray 2), so the grid's shape shows without competing with the cells that hold risks. Dark theme: gray 2
+ * is the page itself, so an empty cell is only its hairline on the surface.
  */
 .oc-severity-cell,
 .oc-severity-swatch {
-  --oc-severity-medium: light-dark(var(--color-warning-muted), color-mix(in srgb, var(--color-warning) 40%, transparent));
-  --oc-severity-high: light-dark(var(--color-error-muted), color-mix(in srgb, var(--color-error) 40%, transparent));
+  --oc-severity-low: var(--oc-gray-5);
+  --oc-severity-medium: light-dark(var(--oc-amber-4), var(--oc-amber-6));
+  --oc-severity-high: light-dark(var(--oc-red-6), var(--oc-red-7));
 }
 
 .oc-severity-cell {
@@ -2609,7 +2611,7 @@ a:has(.oc-break-at-separators) {
   place-items: center;
   min-block-size: var(--size-element-lg);
   border-radius: var(--radius-inner);
-  background-color: light-dark(color-mix(in srgb, var(--color-background-muted) 55%, transparent), transparent);
+  background-color: light-dark(var(--oc-gray-2), transparent);
   box-shadow: inset 0 0 0 var(--border-width) light-dark(transparent, var(--color-border));
 }
 
@@ -2618,7 +2620,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-cell[data-severity="low"] {
-  background-color: var(--color-background-gray);
+  background-color: var(--oc-severity-low);
 }
 
 .oc-severity-cell[data-severity="medium"] {
@@ -2699,7 +2701,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-swatch[data-severity="low"] {
-  background-color: var(--color-background-gray);
+  background-color: var(--oc-severity-low);
 }
 
 .oc-severity-swatch[data-severity="medium"] {

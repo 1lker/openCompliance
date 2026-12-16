@@ -44,7 +44,7 @@
  */
 .oc-filter-bar,
 .oc-filter-popover {
-  --oc-filter-edge: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+  --oc-filter-edge: var(--oc-gray-a7);
 }
 
 .oc-filter-overflow-trigger {

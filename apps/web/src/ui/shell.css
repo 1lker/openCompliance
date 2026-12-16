@@ -1,8 +1,6 @@
 .signed-workspace {
-  --oc-rail-bg: light-dark(
-    color-mix(in srgb, var(--color-background-body) 72%, var(--color-background-surface) 28%),
-    color-mix(in srgb, var(--color-background-body) 88%, var(--color-background-surface) 12%)
-  );
+  /* The canvas behind the page panel: gray 2 in light, gray 1 in dark (`--color-background-body`, appearance.tsx). */
+  --oc-rail-bg: var(--color-background-body);
   --oc-canvas-bg: var(--color-background-surface);
   --oc-card-bg: var(--color-background-surface);
   background-color: var(--oc-rail-bg);
