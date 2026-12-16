@@ -16,7 +16,7 @@ Browse the [open issues](https://github.com/1lker/openCompliance/issues). Issues
 ## How a change reaches `main`
 
 1. Fork the repository and create a branch from `main`.
-2. Make the change, with tests (see [Run the checks](#run-the-checks)).
+2. Make the change. Add a test only where [TESTING.md](TESTING.md) asks for one, and run the checks (see [Run the checks](#run-the-checks)).
 3. Sign off every commit (see [Developer Certificate of Origin](#developer-certificate-of-origin)).
 4. Open a pull request and fill in the template.
 5. The required checks run on your pull request. For a first-time contributor a maintainer starts them after a quick look at the change.
@@ -53,6 +53,7 @@ cargo test --locked --workspace
 pnpm --dir apps/web lint
 pnpm --dir apps/web build
 pnpm --dir apps/web test
+node scripts/test-budget.mjs
 ```
 
 Run the database-backed tests before you push a change to routes, access checks or queries:
@@ -73,7 +74,7 @@ pnpm --dir apps/web generate:api
 ## What reviewers look for
 
 - The change does one thing, and the pull request says what and why in plain words.
-- Tests cover the behaviour, including refusal paths: a role that may not do it gets 403, another workspace's record reads like a missing one.
+- Tests follow [TESTING.md](TESTING.md): only for data integrity, access boundaries, sign-in, security, migrations or a critical journey (including refusal paths: a role that may not do it gets 403, another workspace's record reads like a missing one), never for layout or wording, and each added test is justified in one line in the pull request. CI fails when a test count goes above its ceiling in `tests-budget.json`.
 - No secrets, real customer data or personal data anywhere: code, fixtures, screenshots, logs or the pull request text. Use made-up data or the example workspace (docs/approval-example.md).
 - Connector inputs are treated as untrusted, and a connector asks only for the read access its checks need.
 - Interface changes show screenshots at 1440 and 360 CSS px, light and dark, and follow [DESIGN.md](DESIGN.md).

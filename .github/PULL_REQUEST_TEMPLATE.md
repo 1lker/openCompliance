@@ -10,8 +10,15 @@
 
 - [ ] `cargo fmt`, `cargo clippy` and `cargo test --workspace` pass
 - [ ] `pnpm --dir apps/web lint` and `pnpm --dir apps/web test` pass (web changes)
+- [ ] `node scripts/test-budget.mjs` passes, and any ceiling it says to lower is lowered
 - [ ] `scripts/test-database.sh` passes (route, access check or query changes)
 - [ ] `apps/web/openapi.json` and `src/generated` are regenerated (API contract changes)
+
+## Tests added
+
+<!-- One line each, why (TESTING.md): "Test added: <name> - guards <what>". Write "None" if you added none. -->
+
+- Tests added (one line each, why):
 
 ## Design
 
