@@ -740,3 +740,29 @@ test("coming back from a policy's record shows and focuses its row, past its gro
   await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
   await expect(drafted.getByRole("link", { name: draftPolicy.title, exact: true })).toBeFocused();
 });
+
+test("a bulk decision the server did not answer is reported as not confirmed, not as failed", async ({ page }) => {
+  const gateway: Policy = { ...draftPolicy, id: "63", title: "Remote work policy", currentState: "approved" };
+  const offline: Policy = { ...draftPolicy, id: "62", title: "Clean desk policy", currentState: "approved" };
+  const decided: string[] = [];
+  await page.route(/\/api\/program\/policies\/(62|63)\/revisions\/1\/publish$/, (route) => {
+    const policyId = new URL(route.request().url()).pathname.split("/")[4]!;
+    decided.push(policyId);
+    return policyId === gateway.id
+      ? route.fulfill({ status: 504, json: { error: "gateway_timeout" } })
+      : route.abort("failed");
+  });
+  await fixture(page, [gateway, offline, inForcePolicy]);
+
+  const list = policyList(page);
+  await list.getByRole("checkbox", { name: gateway.title }).check();
+  await list.getByRole("checkbox", { name: offline.title }).check();
+  await page.getByRole("region", { name: "Bulk policy actions", exact: true }).getByRole("button", { name: "Put in force", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Put 2 policies in force?", exact: true })
+    .getByRole("button", { name: "Put 2 policies in force", exact: true }).click();
+
+  const notice = page.getByRole("status").filter({ hasText: gateway.title });
+  await expect(notice).toContainText(offline.title);
+  await expect(notice).toContainText(/not confirmed/i);
+  expect(decided.sort()).toEqual([offline.id, gateway.id]);
+});
