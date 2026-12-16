@@ -80,6 +80,7 @@ export const CATALOGUE: readonly CatalogueCategory[] = [
     title: "Forms and pickers",
     entries: [
       { id: "gallery-fields", title: "Fields" },
+      { id: "gallery-choices", title: "Choices and numbers" },
       { id: "gallery-pickers", title: "Pickers" },
       { id: "gallery-form-errors", title: "Form errors" },
     ],
