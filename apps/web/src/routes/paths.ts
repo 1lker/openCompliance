@@ -17,6 +17,7 @@ export const viewPaths = {
   "program-scope": "/settings/program-scope",
   responsibilities: "/settings/responsibilities",
   "program-profile": "/settings/company",
+  governance: "/governance",
   "risk-register": "/risk-register",
   people: "/people",
   incidents: "/incidents",

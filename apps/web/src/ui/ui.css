@@ -1422,17 +1422,6 @@ a:has(.oc-break-at-separators) {
   align-self: center;
 }
 
-/*
- * Decision D1 (12 Dec 2026): a region's controls are `--size-element-sm` (28) at a fine pointer from 640 px, the same
- * height as the page header's; touch and narrow screens keep `md`. Every Astryx control reads `--size-element-md`, so
- * the heading row's tools point that token at the `sm` one.
- */
-@media (width >= 40rem) and (not (pointer: coarse)) {
-  .oc-region-tools {
-    --size-element-md: var(--size-element-sm);
-  }
-}
-
 @media (width >= 40rem) {
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
     display: flex;
@@ -1629,8 +1618,11 @@ a:has(.oc-break-at-separators) {
     align-items: center;
   }
 
+  /* An `ActionLink` that goes somewhere is a link inside the span that carries its mark, which the rule above leaves at
+   * its line; it is a button-shaped step, so it takes the touch target as its `onClick` twin does. */
   .oc-row-trigger,
-  .oc-wrap-button {
+  .oc-wrap-button,
+  .oc-action-link > a[href] {
     min-block-size: var(--spacing-11);
   }
 }
@@ -1656,14 +1648,29 @@ a:has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
 
+  /*
+   * The search and the facet chips are 44 px boxes like the row's buttons: the control inside fills the box inside its
+   * 1 px edge, so the edge does not make the box 46 and the row keeps one height (DESIGN.md §4.8 "Control sizes").
+   */
   .oc-filter-bar div:has(> :is(input, [role="combobox"], button[aria-haspopup="listbox"])) {
+    box-sizing: border-box;
     block-size: auto;
     min-block-size: var(--spacing-11);
     padding-block: 0;
   }
 
+  .oc-filter-bar div:has(> :is(input, [role="combobox"], button[aria-haspopup="listbox"])) > :is(input, [role="combobox"], button[aria-haspopup="listbox"]),
   .oc-filter-bar input {
-    min-block-size: var(--spacing-11);
+    min-block-size: calc(var(--spacing-11) - 2 * var(--border-width));
+  }
+
+  /*
+   * A segmented control is one 44 px track like the buttons beside it: its segments are 36 px inside the track's 4 px
+   * inset (`--spacing-1`), still a touch target in the 36–44 px range Neutral's touch adaptation keeps, instead of
+   * 44 px segments in a 52 px track.
+   */
+  .astryx-segmented-control-item {
+    min-block-size: calc(var(--spacing-11) - 2 * var(--spacing-1));
   }
 
   /*

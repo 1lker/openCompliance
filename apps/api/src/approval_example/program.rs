@@ -96,6 +96,7 @@ pub(super) async fn seed(
         (access_control, access_revision),
     )
     .await?;
+    let mut risk_ids = Vec::new();
     for (risk_text, scope, entry) in [
         (
             &text::SUPPLY_CHAIN,
@@ -115,7 +116,91 @@ pub(super) async fn seed(
     ] {
         let treatment = control(&controls, entry)?;
         let revision = current_revision(app, operator, treatment).await?;
-        risk(app, operator, risk_text, &scope, (treatment, revision)).await?;
+        risk_ids.push(risk(app, operator, risk_text, &scope, (treatment, revision)).await?);
+    }
+    for (request, title, source, requirement, linked) in [
+        (
+            "gov-access",
+            "Review production access",
+            "Customer security addendum §4.2",
+            "Review privileged accounts quarterly and retain the signed access list for one year.",
+            access_control,
+        ),
+        (
+            "gov-change",
+            "Approve production changes",
+            "Hosting agreement §7",
+            "Require an independent approval before deploying changes to customer environments.",
+            change_control,
+        ),
+        (
+            "gov-privacy",
+            "Restrict access to personal data",
+            "GDPR Article 32",
+            "Limit access to personal data to authorized staff and regularly verify access rights.",
+            access_control,
+        ),
+    ] {
+        send(
+            app,
+            operator,
+            "/api/governance",
+            write(
+                operator,
+                request,
+                json!({
+                    "kind": "obligation", "title": title, "source": source,
+                    "requirement": requirement, "ownerMemberId": roster::OPERATOR,
+                    "linkedIds": [linked],
+                }),
+            ),
+        )
+        .await?;
+    }
+    for (request, title, provider, purpose, data, category, risk) in [
+        (
+            "gov-code",
+            "Code review assistant",
+            "GitHub",
+            "Flag possible regressions for a human reviewer before merge.",
+            "Pull request descriptions and source code changes",
+            "Limited",
+            &risk_ids[0],
+        ),
+        (
+            "gov-docs",
+            "Runbook search",
+            "Internal",
+            "Find recovery procedures for the on-call engineer.",
+            "Approved runbooks and service names",
+            "Minimal",
+            &risk_ids[1],
+        ),
+        (
+            "gov-support",
+            "Support ticket triage",
+            "Azure OpenAI",
+            "Suggest a queue and priority for incoming support requests.",
+            "Redacted ticket subjects and message bodies",
+            "Under review",
+            &risk_ids[2],
+        ),
+    ] {
+        send(
+            app,
+            operator,
+            "/api/governance",
+            write(
+                operator,
+                request,
+                json!({
+                    "kind": "ai_system", "title": title, "provider": provider,
+                    "purpose": purpose, "dataUsed": data, "riskCategory": category,
+                    "ownerMemberId": roster::OPERATOR, "linkedIds": [risk],
+                }),
+            ),
+        )
+        .await?;
     }
     vendors(app, operator, first_day).await?;
     responsibilities(app, operator).await?;
@@ -493,7 +578,7 @@ async fn risk(
     risk: &Risk,
     scope: &[&String],
     (treatment_control, control_revision): (&str, i64),
-) -> Result<(), Box<dyn Error>> {
+) -> Result<String, Box<dyn Error>> {
     let mut body = write(operator, risk.request_id, text::risk_body(risk));
     body["ownerMemberId"] = json!(roster::OPERATOR);
     body["scopeEntryIds"] = json!(scope);
@@ -510,7 +595,7 @@ async fn risk(
         }),
     )
     .await?;
-    Ok(())
+    Ok(id.to_owned())
 }
 
 /// The vendors the project relies on, each from the starter vendor catalog and owned by the
