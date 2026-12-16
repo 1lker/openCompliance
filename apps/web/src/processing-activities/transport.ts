@@ -829,6 +829,45 @@ export async function downloadSavedProcessingExport(
   };
 }
 
+function engagementExportsPath(engagementId: string): string {
+  return `/api/audit-engagements/${encodeURIComponent(engagementId)}/processing-activity-exports`;
+}
+
+/** Downloads a saved export through the engagement it is attached to, so the engagement's auditor can read it too. */
+export async function downloadEngagementProcessingExport(
+  engagementId: string,
+  exportSummary: Pick<ProcessingActivityExportSummary, "id" | "role" | "format">,
+  signal: AbortSignal,
+): Promise<DownloadedExport> {
+  const response = await fetch(
+    `${engagementExportsPath(engagementId)}/${encodeURIComponent(exportSummary.id)}/download`,
+    { method: "GET", cache: "no-store", signal: withRequestTimeout(signal) },
+  );
+  if (!response.ok) throw await parseError(response);
+  const blob = await response.blob();
+  const articleTag = exportSummary.role === "controller" ? "art30-1-controller" : "art30-2-processor";
+  const fallback = `processing-activities-${articleTag}-${exportSummary.id}.${exportSummary.format}`;
+  return {
+    blob,
+    filename: parseFilename(response.headers.get("content-disposition"), fallback),
+    contentDigest: response.headers.get("x-content-digest"),
+  };
+}
+
+/** Takes a saved export out of the engagement; the saved export itself stays in Records of processing. */
+export async function removeProcessingExportFromEngagement(
+  engagementId: string,
+  exportId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${engagementExportsPath(engagementId)}/${encodeURIComponent(exportId)}`, {
+    method: "DELETE",
+    cache: "no-store",
+    signal: withRequestTimeout(signal),
+  });
+  if (!response.ok) throw await parseError(response);
+}
+
 export async function listEngagementProcessingExports(
   access: WorkspaceAccess,
   engagementId: string,
