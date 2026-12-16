@@ -1,6 +1,5 @@
 {
   "account": {
-    "title": "Account",
     "language": "Interface language",
     "local": "Applies only to this browser.",
     "temporary": "This browser couldn’t save your choice. It applies until you reload.",
@@ -173,5 +172,37 @@
     "tagline": "Compliance, automated, on your own servers.",
     "detail": "Evidence from the systems you already use, checked against SOC 2, ISO 27001, GDPR and more.",
     "footer": "Open source · Self-hosted · Apache 2.0"
+  },
+  "date": {
+    "unavailable": "Not available"
+  },
+  "settings": {
+    "title": "Settings",
+    "close": "Close settings",
+    "navigation": "Settings sections",
+    "search": "Search settings",
+    "placeholder": "Search",
+    "empty": "No settings match",
+    "groups": {
+      "workspace": "Workspace and members",
+      "program": "Program",
+      "data": "Records and access"
+    },
+    "sections": {
+      "workspace": "Workspace",
+      "members": "Members",
+      "server-health": "Server health",
+      "program-scope": "Program scope",
+      "responsibilities": "Responsibilities",
+      "audits": "Audits",
+      "notifications": "Notifications",
+      "evidence-retention": "Evidence retention",
+      "api-tokens": "API tokens",
+      "ai-assistants": "AI assistants",
+      "company-profile": "Company profile",
+      "account": "Account",
+      "import": "Import",
+      "activity": "Activity log"
+    }
   }
 }

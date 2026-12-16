@@ -28,9 +28,18 @@ const SCANNED = [
 ];
 const SKIPPED = [/\/generated\//, /\/tests?\//, /(^|\/)tests?\.rs$/, /\.test\.tsx?$/, /\.spec\.tsx?$/];
 const EXTENSIONS = /\.(tsx?|rs|md|html)$/;
+const CATALOGUE = /^apps\/web\/src\/i18n\/.*\.json$/;
 
 /** Each rule names a verdict the product never gives. */
 export const RULES = [
+  {
+    name: "Turkish compliance or certification verdict",
+    pattern: /(?<!\p{L})(?:uyumlu|sertifikalı)(?:dur|dır|sunuz|sınız|yız|yuz)?(?!\p{L})/iu,
+  },
+  {
+    name: "Turkish readiness or score verdict",
+    pattern: /(?<!\p{L})(?:(?:denetime|sertifikasyona|belgelendirmeye)\s+hazır|(?:uyum|uygunluk|hazırlık)\s+(?:puanı|skoru))/iu,
+  },
   { name: "audit readiness verdict", pattern: /\baudit[- ]ready\b|\bready for (?:the |an |your )?audit\b/i },
   { name: "certification readiness verdict", pattern: /\bcertification[- ]ready\b|\bready for certification\b/i },
   { name: "single compliance or readiness score", pattern: /\b(?:compliance|readiness|audit) score\b/i },
@@ -80,12 +89,19 @@ function selfTest() {
     "You are fully compliant with SOC 2.",
     "<Heading>Auditor attestation</Heading>",
     "The organisation is certified.",
+    "Şirketiniz uyumlu.",
+    "Sertifikalısınız.",
+    "Denetime hazır",
+    "Uygunluk puanı",
+    "Uyum skoru",
   ];
   const accepted = [
     "The audit opinion or certification decision belongs to the independent auditor or certification body.",
     "77% · 24 of 31 requirements met",
     "Every Windows computer in scope is compliant with at least one selected policy.",
     "American Institute of Certified Public Accountants",
+    "Bağlantınız hazır.",
+    "Uyum süreçlerinizi otomatikleştirin.",
   ];
   const failures = [
     ...refused.filter((line) => findings("self-test", line).length === 0).map((line) => `not refused: ${line}`),
@@ -108,7 +124,7 @@ if (process.argv.includes("--self-test")) {
 
 const all = SCANNED.flatMap(files)
   .map((path) => path.split(sep).join("/"))
-  .filter((path) => EXTENSIONS.test(path) && !SKIPPED.some((pattern) => pattern.test(`/${path}`)))
+  .filter((path) => (EXTENSIONS.test(path) || CATALOGUE.test(path)) && !SKIPPED.some((pattern) => pattern.test(`/${path}`)))
   .flatMap((path) => findings(relative(root, join(root, path)).split(sep).join("/"), readFileSync(join(root, path), "utf8")));
 
 if (all.length > 0) {

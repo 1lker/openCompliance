@@ -1,6 +1,5 @@
 {
   "account": {
-    "title": "Hesap",
     "language": "Arayüz dili",
     "local": "Bu seçim yalnızca bu tarayıcıda geçerlidir.",
     "temporary": "Tercihiniz kaydedilemedi. Sayfayı yenileyene kadar bu dil kullanılacak.",
@@ -173,5 +172,37 @@
     "tagline": "Uyum süreçlerinizi kendi sunucularınızda otomatikleştirin.",
     "detail": "Kullandığınız sistemlerden kanıt toplayın ve bunları SOC 2, ISO 27001, GDPR ve diğer gerekliliklere göre değerlendirin.",
     "footer": "Açık kaynak · Kendi sunucunuzda · Apache 2.0"
+  },
+  "date": {
+    "unavailable": "Tarih bilinmiyor"
+  },
+  "settings": {
+    "title": "Ayarlar",
+    "close": "Ayarları kapat",
+    "navigation": "Ayar bölümleri",
+    "search": "Ayarlarda ara",
+    "placeholder": "Ara",
+    "empty": "Eşleşen ayar bulunamadı",
+    "groups": {
+      "workspace": "Çalışma alanı ve üyeler",
+      "program": "Program",
+      "data": "Kayıtlar ve erişim"
+    },
+    "sections": {
+      "workspace": "Çalışma alanı",
+      "members": "Üyeler",
+      "server-health": "Sunucu durumu",
+      "program-scope": "Program kapsamı",
+      "responsibilities": "Sorumluluklar",
+      "audits": "Denetimler",
+      "notifications": "Bildirimler",
+      "evidence-retention": "Kanıt saklama",
+      "api-tokens": "API anahtarları",
+      "ai-assistants": "Yapay zekâ asistanları",
+      "company-profile": "Şirket profili",
+      "account": "Hesap",
+      "import": "İçe aktar",
+      "activity": "Etkinlik kaydı"
+    }
   }
 }

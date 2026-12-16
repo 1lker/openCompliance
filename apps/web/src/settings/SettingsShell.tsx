@@ -45,14 +45,17 @@ function settingsItem(): HTMLElement | null {
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const { t } = useTranslation();
   const currentSection = view === "settings" && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
+  // Keep the entire dialog in English when it hosts a section awaiting translation.
+  const language = currentSection?.id === "account" ? undefined : "en";
+  const { t } = useTranslation(undefined, { lng: language });
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 
   const visibleSections = useMemo(
-    () => (access ? visibleSettingsSections(access) : []).map((section) =>
-      section.id === "account" ? { ...section, label: t("account.title") } : section),
+    () => (access ? visibleSettingsSections(access) : []).map((section) => ({
+      ...section, label: t(`settings.sections.${section.id}`),
+    })),
     [access, t],
   );
 
@@ -85,7 +88,8 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
   return (
     <SettingsDialog
       sections={visibleSections}
-      groups={SETTINGS_GROUPS}
+      language={language}
+      groups={SETTINGS_GROUPS.map((id) => ({ id, label: t(`settings.groups.${id}`) }))}
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
       liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}
