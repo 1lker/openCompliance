@@ -2603,15 +2603,19 @@ a:has(.oc-break-at-separators) {
   background-color: color-mix(in srgb, var(--color-text-disabled) 60%, transparent);
 }
 
-/* Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. */
+/*
+ * Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. In the dark
+ * theme those fills are near-black and a failed or insufficient part disappeared into the track, so the two parts that
+ * need action take their solid status colour there.
+ */
 [data-tone="muted"] .oc-segment[data-variant="error"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="error"] {
-  background-color: var(--color-error-muted);
+  background-color: light-dark(var(--color-error-muted), var(--color-error));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="warning"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
-  background-color: var(--color-warning-muted);
+  background-color: light-dark(var(--color-warning-muted), var(--color-warning));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="success"],
@@ -2628,13 +2632,26 @@ a:has(.oc-break-at-separators) {
  * Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. An
  * empty cell is the faintest neutral, so the grid's shape shows without competing with the cells that hold risks; low
  * is one gray step stronger than empty, so a low cell and its legend swatch never read as nothing.
+ * Dark theme: the muted fills are near-black there and the grid read as one dark slab, so an empty cell is only its
+ * 1 px outline on the surface, and medium and high take their status colour at 40 % over the surface.
  */
+.oc-severity-cell,
+.oc-severity-swatch {
+  --oc-severity-medium: light-dark(var(--color-warning-muted), color-mix(in srgb, var(--color-warning) 40%, transparent));
+  --oc-severity-high: light-dark(var(--color-error-muted), color-mix(in srgb, var(--color-error) 40%, transparent));
+}
+
 .oc-severity-cell {
   display: grid;
   place-items: center;
   min-block-size: var(--size-element-lg);
   border-radius: var(--radius-inner);
-  background-color: color-mix(in srgb, var(--color-background-muted) 55%, transparent);
+  background-color: light-dark(color-mix(in srgb, var(--color-background-muted) 55%, transparent), transparent);
+  box-shadow: inset 0 0 0 var(--border-width) light-dark(transparent, var(--color-border));
+}
+
+.oc-severity-cell[data-severity] {
+  box-shadow: none;
 }
 
 .oc-severity-cell[data-severity="low"] {
@@ -2642,11 +2659,11 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-cell[data-severity="medium"] {
-  background-color: var(--color-warning-muted);
+  background-color: var(--oc-severity-medium);
 }
 
 .oc-severity-cell[data-severity="high"] {
-  background-color: var(--color-error-muted);
+  background-color: var(--oc-severity-high);
 }
 
 .oc-severity-grid {
@@ -2709,10 +2726,12 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-1);
 }
 
+/* A 12 px swatch with a 3 px corner: large enough to read its colour against the label beside it in both themes. */
 .oc-severity-swatch {
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--spacing-0-5);
+  flex: none;
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: 3px;
   background-color: var(--color-background-muted);
 }
 
@@ -2721,11 +2740,11 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-swatch[data-severity="medium"] {
-  background-color: var(--color-warning-muted);
+  background-color: var(--oc-severity-medium);
 }
 
 .oc-severity-swatch[data-severity="high"] {
-  background-color: var(--color-error-muted);
+  background-color: var(--oc-severity-high);
 }
 
 /*
