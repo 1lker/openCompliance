@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
 import type { components } from "../generated/schema";
 
@@ -19,11 +20,11 @@ const SAFE_UNQUOTED_SHELL_ARG = /^[A-Za-z0-9._/+][A-Za-z0-9._/+-]*$/;
 export function accountSourceLabel(source: ProwlerAccountSource): string {
   switch (source) {
     case "aws_connector":
-      return "AWS connector";
+      return translate("prowler.awsConnector");
     case "prowler_settings":
-      return "Prowler settings";
+      return translate("prowler.settings");
     case "unconfigured":
-      return "Not set";
+      return translate("prowler.notSet");
   }
 }
 

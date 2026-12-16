@@ -1,8 +1,13 @@
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { providerDisplay } from "../connectors/providerDisplay";
+import type { ConnectorProvider } from "../connectors/transport";
+import { localizedProbeHint } from "./probeHints";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
@@ -20,92 +25,6 @@ import { workspaceHref } from "../routes/paths";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
-
-const probeLabels: Record<ProbeId, string> = {
-  oidc_discovery: "Identity provider",
-  oidc_acr: "Required sign-in assurance level",
-  active_operator: "Operator access",
-  github_app: "GitHub connection",
-  github_workspace: "GitHub connector workspace",
-  google_client: "Google Workspace connection",
-  google_workspace: "Google Workspace connector workspace",
-  google_cloud: "Google Cloud connection",
-  prowler_workspace: "Prowler import workspace",
-  azure_connection: "Azure connection",
-  azure_workspace: "Azure connector workspace",
-  aws_account: "AWS connection",
-  entra_connection: "Microsoft Entra ID connection",
-  entra_workspace: "Microsoft Entra ID connector workspace",
-  okta_connection: "Okta connection",
-  okta_workspace: "Okta connector workspace",
-  rippling_connection: "Rippling connection",
-  rippling_workspace: "Rippling connector workspace",
-  jumpcloud_connection: "JumpCloud connection",
-  jumpcloud_workspace: "JumpCloud connector workspace",
-  supabase_connection: "Supabase connection",
-  supabase_workspace: "Supabase connector workspace",
-  vercel_connection: "Vercel connection",
-  vercel_workspace: "Vercel connector workspace",
-  cloudflare_connection: "Cloudflare connection",
-  cloudflare_workspace: "Cloudflare connector workspace",
-  netlify_connection: "Netlify connection",
-  netlify_workspace: "Netlify connector workspace",
-  heroku_connection: "Heroku connection",
-  heroku_workspace: "Heroku connector workspace",
-  render_connection: "Render connection",
-  render_workspace: "Render connector workspace",
-  digitalocean_connection: "DigitalOcean connection",
-  digitalocean_workspace: "DigitalOcean connector workspace",
-  mongodb_atlas_connection: "MongoDB Atlas connection",
-  mongodb_atlas_workspace: "MongoDB Atlas connector workspace",
-  intune_connection: "Microsoft Intune connection",
-  intune_workspace: "Microsoft Intune connector workspace",
-  jamf_pro_connection: "Jamf Pro connection",
-  jamf_pro_workspace: "Jamf Pro connector workspace",
-  kandji_connection: "Kandji (Iru) connection",
-  kandji_workspace: "Kandji (Iru) connector workspace",
-  azure_devops_connection: "Azure DevOps connection",
-  azure_devops_workspace: "Azure DevOps connector workspace",
-  bitbucket_connection: "Bitbucket Cloud connection",
-  bitbucket_workspace: "Bitbucket Cloud connector workspace",
-  gitlab_connection: "GitLab connection",
-  gitlab_workspace: "GitLab connector workspace",
-  crowdstrike_falcon_connection: "CrowdStrike Falcon connection",
-  crowdstrike_falcon_workspace: "CrowdStrike Falcon connector workspace",
-  microsoft_defender_endpoint_connection: "Microsoft Defender for Endpoint connection",
-  microsoft_defender_endpoint_workspace: "Microsoft Defender for Endpoint connector workspace",
-  datadog_connection: "Datadog connection",
-  datadog_workspace: "Datadog connector workspace",
-  knowbe4_connection: "KnowBe4 connection",
-  knowbe4_workspace: "KnowBe4 connector workspace",
-  onepassword_connection: "1Password connection",
-  onepassword_workspace: "1Password connector workspace",
-  pagerduty_connection: "PagerDuty connection",
-  pagerduty_workspace: "PagerDuty connector workspace",
-  bamboohr_connection: "BambooHR connection",
-  bamboohr_workspace: "BambooHR connector workspace",
-  deel_connection: "Deel connection",
-  deel_workspace: "Deel connector workspace",
-  jira_connection: "Jira Cloud connection",
-  jira_workspace: "Jira Cloud connector workspace",
-  linear_connection: "Linear connection",
-  linear_workspace: "Linear connector workspace",
-  snyk_connection: "Snyk connection",
-  snyk_workspace: "Snyk connector workspace",
-  sophos_central_connection: "Sophos Central connection",
-  sophos_central_workspace: "Sophos Central connector workspace",
-  snowflake_connection: "Snowflake connection",
-  snowflake_workspace: "Snowflake connector workspace",
-  tenable_vm_connection: "Tenable VM connection",
-  tenable_vm_workspace: "Tenable VM connector workspace",
-  qualys_vmdr_connection: "Qualys VMDR connection",
-  qualys_vmdr_workspace: "Qualys VMDR connector workspace",
-  fleet_connection: "Fleet connection",
-  fleet_workspace: "Fleet connector workspace",
-  tls_certificate: "HTTPS certificate",
-  evidence_directory: "Document storage",
-  clock_skew: "Database clock",
-};
 
 const connectorIds: readonly ProbeId[] = [
   "github_app", "github_workspace", "google_client", "google_workspace", "google_cloud", "azure_connection", "azure_workspace", "aws_account",
@@ -133,7 +52,7 @@ const connectorIds: readonly ProbeId[] = [
 ];
 
 // The connector each row is about, by the id its mark is under. An id the mark manifest does not know draws the neutral tile.
-const connectorMarkIds: Partial<Record<ProbeId, string>> = {
+const connectorMarkIds: Partial<Record<ProbeId, ConnectorProvider | "prowler">> = {
   github_app: "github",
   github_workspace: "github",
   google_client: "google_workspace",
@@ -214,18 +133,18 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
 };
 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
-  { title: "Sign-in", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
-  { title: "Connectors", ids: connectorIds },
-  { title: "Endpoint and storage", ids: ["tls_certificate", "evidence_directory", "clock_skew"] },
+  { title: "setup.signIn", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
+  { title: "setup.connectors", ids: connectorIds },
+  { title: "setup.endpoint", ids: ["tls_certificate", "evidence_directory", "clock_skew"] },
 ];
 
 // Deployment items are not compliance checks, so a broken one reads as needing work, never as a failed check.
-const itemStatus: Record<ProbeStatus, { label: string; form: "done" | "plain" | "attention" | "failure" }> = {
-  ok: { label: "Working", form: "done" },
-  warning: { label: "Needs attention", form: "attention" },
-  failed: { label: "Not working", form: "failure" },
-  skipped: { label: "Skipped", form: "plain" },
-};
+const itemForms = {
+  ok: "done",
+  warning: "attention",
+  failed: "failure",
+  skipped: "plain",
+} as const satisfies Record<ProbeStatus, "done" | "plain" | "attention" | "failure">;
 
 // Connector rows use the connector health family; a broken probe is a failing connection, never a failed check.
 const connectorHealth: Record<ProbeStatus, ConnectionHealthState> = {
@@ -247,17 +166,17 @@ function withSettingNames(text: string): ReactNode[] {
 
 function formatFreeMebibytes(mebibytes: number): string {
   if (mebibytes >= 1024 * 1024) {
-    return `${(mebibytes / (1024 * 1024)).toLocaleString("en-GB", { maximumFractionDigits: 1 })} TB free`;
+    return translate("setup.freeTB", { size: formatNumber(mebibytes / (1024 * 1024), { maximumFractionDigits: 1 }) });
   }
   if (mebibytes >= 1024) {
-    return `${(mebibytes / 1024).toLocaleString("en-GB", { maximumFractionDigits: 1 })} GB free`;
+    return translate("setup.freeGB", { size: formatNumber(mebibytes / 1024, { maximumFractionDigits: 1 }) });
   }
-  return `${mebibytes.toLocaleString("en-GB")} MB free`;
+  return translate("setup.freeMB", { size: formatNumber(mebibytes) });
 }
 
 function formatProbeHint(probe: SetupProbe, isExampleWorkspace: boolean): string | undefined {
   if (probe.id === "oidc_acr" && probe.code === "preview_sign_in") {
-    return "Requires single sign-on to check.";
+    return translate("setup.requiresSso");
   }
   if (!probe.hint) return undefined;
   let text = probe.hint;
@@ -268,42 +187,51 @@ function formatProbeHint(probe: SetupProbe, isExampleWorkspace: boolean): string
       .join(" ")
       .trim();
   }
+  const localized = localizedProbeHint(probe, text, isExampleWorkspace);
+  if (localized) return localized;
   if (isExampleWorkspace) {
-    text = text.replace(/Sign-in uses preview access/g, "Sign-in uses the example roster (preview)");
+    text = text.replace(/Sign-in uses preview access/g, translate("setup.exampleSignIn"));
   }
   text = text
-    .replace(/Shared installs need OIDC sign-in\./g, "Shared workspaces require single sign-on.")
-    .replace(/Shared installs\b/g, "Shared workspaces")
-    .replace(/shared OIDC sign-in/g, "shared single sign-on")
-    .replace(/\bOIDC sign-in\b/g, "single sign-on")
-    .replace(/\bOIDC\b/g, "single sign-on");
+    .replace(/Shared installs need OIDC sign-in\./g, translate("setup.requireSso"))
+    .replace(/Shared installs\b/g, translate("setup.sharedWorkspaces"))
+    .replace(/shared OIDC sign-in/g, translate("setup.sharedSignIn"))
+    .replace(/\bOIDC sign-in\b/g, translate("setup.singleSignOn"))
+    .replace(/\bOIDC\b/g, translate("setup.singleSignOn"));
   return text || undefined;
 }
 
 function Measurement({ probe }: { probe: SetupProbe }) {
-  if (probe.expiresAt) return <>Expires <DateText value={probe.expiresAt} /></>;
+  const { t } = useTranslation("security-operations");
+  if (probe.expiresAt) return <Trans ns="security-operations" i18nKey="setup.expiry" components={{ date: <DateText value={probe.expiresAt} /> }} />;
   if (probe.clockSkewSeconds != null) {
     const seconds = Math.abs(probe.clockSkewSeconds);
-    if (seconds === 0) return <>In step with the application server</>;
-    return <>{seconds} s {probe.clockSkewSeconds > 0 ? "ahead of" : "behind"} the application server</>;
+    if (seconds === 0) return <>{t("setup.inStep")}</>;
+    return t(probe.clockSkewSeconds > 0 ? "setup.ahead" : "setup.behind", { seconds: formatInlineCount(seconds) });
   }
   if (probe.freeMebibytes != null) return <>{formatFreeMebibytes(probe.freeMebibytes)}</>;
   return null;
 }
 
 function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactNode }) {
+  const { t } = useTranslation("security-operations");
   // Document storage reads Not connected while it is off, as on every page that needs it, not Skipped.
   if (connectorIds.includes(probe.id) || probe.id === "evidence_directory") {
     return <ConnectorHealthText state={connectorHealth[probe.status]} reason={detail} />;
   }
-  const status = itemStatus[probe.status];
-  return <StatusMark form={status.form} label={status.label} detail={detail} />;
+  return <StatusMark form={itemForms[probe.status]} label={t(`setup.status.${probe.status}`)} detail={detail} />;
 }
 
 function ProbeRow({ probe, isExampleWorkspace }: { probe: SetupProbe; isExampleWorkspace: boolean }) {
   const measured = probe.expiresAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
   const markId = connectorMarkIds[probe.id];
-  const label = <Text weight="semibold">{probeLabels[probe.id]}</Text>;
+  const { t } = useTranslation("security-operations");
+  const name = markId && markId !== "prowler"
+    ? t(probe.id.endsWith("_workspace") ? "setup.connectorWorkspace" : "setup.connection", {
+      provider: providerDisplay[markId].label,
+    })
+    : t(`setup.probe.${probe.id}`);
+  const label = <Text weight="semibold">{name}</Text>;
   const hint = formatProbeHint(probe, isExampleWorkspace);
   return (
     <ListItem
@@ -327,11 +255,11 @@ function summary(probes: readonly SetupProbe[]) {
   const attention = probes.filter(needsAttention).length;
   const notSetUp = probes.filter((probe) => probe.status === "skipped").length;
   const parts: string[] = [];
-  if (working > 0) parts.push(`${working} working`);
-  if (attention > 0) parts.push(`${attention} ${attention === 1 ? "needs" : "need"} attention`);
-  if (notSetUp > 0) parts.push(`${notSetUp} not set up`);
-  if (parts.length === 0) return "No items checked.";
-  return `${parts.join(", ")}.`;
+  if (working > 0) parts.push(translate("setup.working", { number: formatInlineCount(working) }));
+  if (attention > 0) parts.push(translate("setup.needsAttention", { count: attention, number: formatInlineCount(attention) }));
+  if (notSetUp > 0) parts.push(translate("setup.notSetUp", { number: formatInlineCount(notSetUp) }));
+  if (parts.length === 0) return translate("setup.noItems");
+  return translate("setup.summary", { items: parts.join(", ") });
 }
 
 function serverCredentialSummary(probes: readonly SetupProbe[]): string {
@@ -339,41 +267,45 @@ function serverCredentialSummary(probes: readonly SetupProbe[]): string {
   const credentials = probes.filter((probe) => connectorIds.includes(probe.id) && !probe.id.endsWith("_workspace"));
   const working = credentials.filter((probe) => probe.status === "ok").length;
   const attention = credentials.filter(needsAttention).length;
-  if (attention === 0) return working === 0 ? "Not checked" : `${working} working`;
-  const attentionText = `${attention} ${attention === 1 ? "needs" : "need"} attention`;
-  return working === 0 ? attentionText : `${working} working, ${attentionText}`;
+  if (attention === 0) return working === 0 ? translate("setup.notChecked") : translate("setup.working", { number: formatInlineCount(working) });
+  const attentionText = translate("setup.needsAttention", { count: attention, number: formatInlineCount(attention) });
+  return working === 0 ? attentionText : translate("setup.credentialsSummary", {
+    working: translate("setup.working", { number: formatInlineCount(working) }),
+    attention: attentionText,
+  });
 }
 
 // An item that needs attention comes before any other step, so "working" is only claimed when nothing needs it.
 function NextStep({ result }: { result: SetupCheckResult }) {
+  const { t } = useTranslation("security-operations");
   const attention = result.probes.filter(needsAttention);
   const expiring = attention.find((probe) => probe.id === "tls_certificate" && probe.status === "warning" && probe.expiresAt);
   const others = attention.filter((probe) => probe !== expiring);
   const fixFirst = attention.length > 0 || result.nextStep === "fix_failed_probes";
   if (!fixFirst && result.nextStep === "open_evidence") return null;
   return (
-    <Region title="Next step" headingId="setup-check-next-step" level={3}>
+    <Region title={t("setup.nextStep")} headingId="setup-check-next-step" level={3}>
       {fixFirst && (
         <>
           {expiring?.expiresAt && (
-            <Text>Renew the HTTPS certificate before it expires on <DateText value={expiring.expiresAt} />.</Text>
+            <Text><Trans ns="security-operations" i18nKey="setup.renew" components={{ date: <DateText value={expiring.expiresAt} /> }} /></Text>
           )}
           {(!expiring || others.length > 0) && (
-            <Text>Fix the {expiring ? "other " : ""}items above that are not working or need attention.</Text>
+            <Text>{t(expiring ? "setup.fixOthers" : "setup.fix")}</Text>
           )}
-          <Text>Then run the setup check again.</Text>
+          <Text>{t("setup.rerunCheck")}</Text>
         </>
       )}
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
-          <Text>Everything this workspace needs is working. Connect GitHub and run its tests to record your first check.</Text>
-          <ActionLink isFlush href={workspaceHref("github")} label="Open the GitHub connection" />
+          <Text>{t("setup.connectGitHub")}</Text>
+          <ActionLink isFlush href={workspaceHref("github")} label={t("setup.openGitHub")} />
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (
         <>
-          <Text>GitHub is not turned on on this server yet. Its page lists the steps to turn it on. Then run the setup check again.</Text>
-          <ActionLink isFlush href={workspaceHref("github")} label="Open the GitHub connection" />
+          <Text>{t("setup.enableGitHub")}</Text>
+          <ActionLink isFlush href={workspaceHref("github")} label={t("setup.openGitHub")} />
         </>
       )}
     </Region>
@@ -381,12 +313,13 @@ function NextStep({ result }: { result: SetupCheckResult }) {
 }
 
 function Results({ result, isExampleWorkspace }: { result: SetupCheckResult; isExampleWorkspace: boolean }) {
+  const { t } = useTranslation("security-operations");
   const attention = result.probes.filter(needsAttention);
   return (
     <>
       {attention.length > 0 && (
-        <Region title="Needs attention" level={3}>
-          <Rows aria-label="Items needing attention">
+        <Region title={t("setup.attention")} level={3}>
+          <Rows aria-label={t("setup.attentionItems")}>
             {attention.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
           </Rows>
         </Region>
@@ -433,39 +366,39 @@ function FullCheckContent({
   result: SetupCheckResult;
   isExampleWorkspace: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("security-operations");
   const [showUnconfigured, setShowUnconfigured] = useState(false);
   return (
     <ContentStack id={id}>
       {groups.map((group) => {
         const probes = group.ids.flatMap((probeId) => result.probes.filter((probe) => probe.id === probeId));
         if (probes.length === 0) return null;
-        if (group.title === "Connectors") {
+        if (group.ids === connectorIds) {
           const { active, unconfigured, unconfiguredConnectorCount } = partitionConnectorProbes(probes);
           return (
             <Region
               key={group.title}
-              title={group.title}
+              title={t(group.title)}
               level={3}
-              actions={<ActionLink href={views.connectors.href} label="Manage connectors" />}
+              actions={<ActionLink href={views.connectors.href} label={t("setup.manageConnectors")} />}
             >
-              <Text color="secondary">{t("setupCheck.coverage")}</Text>
-              <Rows aria-label="Connectors items">
+              <Text color="secondary">{t("translation:setupCheck.coverage")}</Text>
+              <Rows aria-label={t("setup.connectorItems")}>
                 {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
                 {unconfiguredConnectorCount > 0 && (
                   <ListItem
                     key="unconfigured-connectors"
                     label={(
                       <Text weight="semibold">
-                        {unconfiguredConnectorCount === 1
-                          ? "1 connector not enabled"
-                          : `${unconfiguredConnectorCount} connectors not enabled`}
+                        {t("setup.notEnabled", {
+                          count: unconfiguredConnectorCount, number: formatInlineCount(unconfiguredConnectorCount),
+                        })}
                       </Text>
                     )}
                     description={<ConnectorHealthText state="not_configured" />}
                     endContent={(
                       <Button
-                        label={showUnconfigured ? "Hide list" : "Show list"}
+                        label={showUnconfigured ? t("setup.hideList") : t("setup.showList")}
                         variant="ghost"
                         aria-expanded={showUnconfigured}
                         onClick={() => setShowUnconfigured((open) => !open)}
@@ -481,8 +414,8 @@ function FullCheckContent({
           );
         }
         return (
-          <Region key={group.title} title={group.title} level={3}>
-            <Rows aria-label={`${group.title} items`}>
+          <Region key={group.title} title={t(group.title)} level={3}>
+            <Rows aria-label={t("setup.groupItems", { group: t(group.title) })}>
               {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
             </Rows>
           </Region>
@@ -493,8 +426,9 @@ function FullCheckContent({
 }
 
 export function SetupCheckAction({ state, onRerun }: { state: SetupCheckState; onRerun: () => void }) {
+  const { t } = useTranslation("security-operations");
   if (state.kind === "unavailable") return null;
-  return <Button label="Run again" variant="secondary" isLoading={state.kind === "loading"} onClick={onRerun} />;
+  return <Button label={t("setup.runAgain")} variant="secondary" isLoading={state.kind === "loading"} onClick={onRerun} />;
 }
 
 export default function SetupCheck({
@@ -510,8 +444,8 @@ export default function SetupCheck({
   leading?: ReactNode;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("security-operations");
   const { isExampleWorkspace } = useExampleIdentity(access);
-  const { t } = useTranslation();
   const [showFullCheck, setShowFullCheck] = useState(false);
   const fullCheckId = useId();
   const shown = state.kind === "ready" ? state.result : state.kind === "unavailable" ? undefined : state.last;
@@ -537,8 +471,8 @@ export default function SetupCheck({
     return (
       <Page type="settings" notice={<WorkspaceReadsBanner />}>
         {leading}
-        <Region title="Setup check">
-          <Text color="secondary">Not available</Text>
+        <Region title={t("setup.title")}>
+          <Text color="secondary">{t("setup.unavailable")}</Text>
         </Region>
         {children}
       </Page>
@@ -554,11 +488,11 @@ export default function SetupCheck({
     >
       {leading}
       <Region
-        title="Setup check"
+        title={t("setup.title")}
         actions={(
           <>
             <Button
-              label={showFullCheck ? "Hide full check" : "Show full check"}
+              label={showFullCheck ? t("setup.hideFull") : t("setup.showFull")}
               variant="secondary"
               isDisabled={!shown}
               aria-expanded={showFullCheck}
@@ -574,14 +508,14 @@ export default function SetupCheck({
             <Facts
               placement="page"
               items={[
-                { label: "Tested live", value: <DateText value={shown.checkedAt} withTime /> },
-                { label: t("setupCheck.result"), value: <Text>{summary(shown.probes)}</Text> },
+                { label: t("setup.testedLive"), value: <DateText value={shown.checkedAt} withTime /> },
+                { label: t("translation:setupCheck.result"), value: <Text>{summary(shown.probes)}</Text> },
                 ...(evidenceProbe?.freeMebibytes != null
-                  ? [{ label: "Storage", value: <Text>{formatFreeMebibytes(evidenceProbe.freeMebibytes)}</Text> }]
+                  ? [{ label: t("setup.storage"), value: <Text>{formatFreeMebibytes(evidenceProbe.freeMebibytes)}</Text> }]
                   : []),
                 ...(hasConnectorProbes
                   ? [{
-                    label: "Server credentials",
+                    label: t("setup.credentials"),
                     value: (
                       <TextLink href={views.connectors.href}>
                         {serverCredentialSummary(shown.probes)}
@@ -597,7 +531,7 @@ export default function SetupCheck({
             )}
           </>
         ) : (
-          <RegionSkeleton label="Running the setup check" rows={6} />
+          <RegionSkeleton label={t("setup.running")} rows={6} />
         )}
       </Region>
       {children}

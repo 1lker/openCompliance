@@ -1,3 +1,4 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import type { MultiSelectorOptionData, MultiSelectorSection } from "@astryxdesign/core/MultiSelector";
 import type { ProwlerCatalogCheckView } from "./prowlerRegisterTransport";
 
@@ -188,16 +189,21 @@ export function buildProwlerCheckOptionGroups(
   options: MultiSelectorSection[];
   displayById: Map<string, ProwlerCheckDisplay>;
 } {
+  const other = translate("prowler.editSettings.other");
   const displayById = new Map<string, ProwlerCheckDisplay>();
   const byService = new Map<string, Array<{ title: string; option: MultiSelectorOptionData }>>();
 
   for (const check of checks) {
     const title = formatProwlerCheckTitle(check.prowlerCheckId);
     const serviceLabel = formatAwsServiceName(check.service);
-    const controlSummary = check.matchedControls.length > 0
-      ? ` · ${check.matchedControls.length} ${check.matchedControls.length === 1 ? "control" : "controls"}`
-      : "";
-    const detail = `${check.prowlerCheckId} · ${check.scopeKind}${controlSummary}`;
+    const id = check.prowlerCheckId;
+    const scope = check.scopeKind === "global"
+      ? translate("prowler.editSettings.global")
+      : translate("prowler.editSettings.regional");
+    const count = check.matchedControls.length;
+    const detail = count > 0
+      ? translate("prowler.editSettings.checkControls", { id, scope, count, value: formatInlineCount(count) })
+      : translate("prowler.editSettings.checkDetail", { id, scope });
 
     displayById.set(check.prowlerCheckId, {
       checkId: check.prowlerCheckId,
@@ -211,7 +217,7 @@ export function buildProwlerCheckOptionGroups(
       title,
       option: {
         value: check.prowlerCheckId,
-        label: `${title} (${check.prowlerCheckId})`,
+        label: translate("prowler.editSettings.checkOption", { title, id }),
       },
     });
     byService.set(serviceLabel, list);
@@ -220,7 +226,7 @@ export function buildProwlerCheckOptionGroups(
   for (const checkId of expectedChecks) {
     if (displayById.has(checkId)) continue;
     const title = formatProwlerCheckTitle(checkId);
-    const serviceLabel = "Other";
+    const serviceLabel = other;
     displayById.set(checkId, {
       checkId,
       title,
@@ -232,7 +238,7 @@ export function buildProwlerCheckOptionGroups(
       title,
       option: {
         value: checkId,
-        label: `${title} (${checkId})`,
+        label: translate("prowler.editSettings.checkOption", { title, id: checkId }),
       },
     });
     byService.set(serviceLabel, list);
@@ -240,8 +246,8 @@ export function buildProwlerCheckOptionGroups(
 
   const options: MultiSelectorSection[] = [...byService.entries()]
     .sort(([a], [b]) => {
-      if (a === "Other") return 1;
-      if (b === "Other") return -1;
+      if (a === other) return 1;
+      if (b === other) return -1;
       return a.localeCompare(b);
     })
     .map(([serviceLabel, items]) => ({

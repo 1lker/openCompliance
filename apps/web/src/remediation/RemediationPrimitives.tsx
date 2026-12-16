@@ -1,6 +1,6 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
-import { useMemo } from "react";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { ContentStack, DividerRows, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -54,24 +54,22 @@ export function RemediationTimeline({
   failureDetail,
   headingId = "remediation-timeline-heading",
 }: RemediationTimelineProps) {
+  const { t } = useTranslation("security-operations");
   const people = useMemberPeople(viewer);
-  const entries = useMemo(
-    () => buildTimelineFromHistory(failureCheckId, failureRunId, observedAt, task, failureDetail),
-    [failureCheckId, failureDetail, failureRunId, observedAt, task],
-  );
+  const entries = buildTimelineFromHistory(failureCheckId, failureRunId, observedAt, task, failureDetail);
   const historyTruncated = task?.historyTruncated === true;
 
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <TightStack>
         <InlineRow justify="between">
-          <Text type="label" id={headingId}>Remediation timeline</Text>
+          <Text type="label" id={headingId}>{t("remediation.timeline")}</Text>
           {historyTruncated && (
-            <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
+            <Text type="supporting" color="secondary">{t("remediation.latestEntries")}</Text>
           )}
         </InlineRow>
         <Text as="p" color="secondary">
-          Recorded state changes, newest first.
+          {t("remediation.stateChanges")}
         </Text>
       </TightStack>
 
@@ -94,20 +92,18 @@ export function RemediationTimeline({
                 items={[
                   <CheckTimestamp key="at" value={entry.occurredAt} />,
                   isFailure && failureRun && (
-                    <>
-                      Window <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                      <CheckTimestamp value={failureRun.windowUntil} />
-                    </>
+                    <Trans ns="security-operations" i18nKey="remediation.window" components={{
+                      start: <CheckTimestamp value={failureRun.windowFrom} />,
+                      end: <CheckTimestamp value={failureRun.windowUntil} />,
+                    }} />
                   ),
                   isVerified && entry.proofCheckId && (
                     <TextLink key="proof" href={evidenceHref(entry.proofCheckId)} type="inherit">
-                      Later passing check
+                      {t("remediation.laterCheck")}
                     </TextLink>
                   ),
                   isVerified && entry.proofCheckId && entry.proofObservedAt && (
-                    <>
-                      observed <CheckTimestamp value={entry.proofObservedAt} />
-                    </>
+                    <Trans ns="security-operations" i18nKey="remediation.observedAt" components={{ date: <CheckTimestamp value={entry.proofObservedAt} /> }} />
                   ),
                 ]}
               />
@@ -120,12 +116,12 @@ export function RemediationTimeline({
 
               {entry.kind === "assigned" && (entry.actor || entry.owner) && (
                 <InlineRow>
-                  {entry.actor && people(entry.actor, "Assigned by")}
-                  {entry.owner && people(entry.owner, "Owner")}
+                  {entry.actor && people(entry.actor, t("remediation.assignedBy"))}
+                  {entry.owner && people(entry.owner, t("common.owner"))}
                 </InlineRow>
               )}
 
-              {isVerified && entry.actor && people(entry.actor, "Verified by")}
+              {isVerified && entry.actor && people(entry.actor, t("remediation.verifiedBy"))}
             </TightStack>
           );
         })}

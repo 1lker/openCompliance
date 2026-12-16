@@ -48,6 +48,8 @@ const directories = new Set([
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
+  "vulnerabilities", "prowler-scans", "change-records", "test-catalog", "remediation",
+  "scoped-control-evidence", "setup-check",
 ]);
 function migrated(file) {
   if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",

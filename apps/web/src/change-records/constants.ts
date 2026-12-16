@@ -12,11 +12,11 @@ import type {
 } from "./types";
 
 /** Plain 404 / not_found messages for change-record actions that do not target an existing record. */
-export const CHANGE_ACTION_NOT_FOUND_MESSAGES = {
-  create: "Creating change records is not available in this workspace. Refresh and try again.",
-  csvPreview: "CSV import preview is not available in this workspace. Refresh and try again.",
-  csvImport: "CSV import is not available in this workspace. Refresh and try again.",
-  emergencyWindow: "Emergency approval window settings are not available in this workspace. Refresh and try again.",
+export const CHANGE_ACTION_NOT_FOUND_KEYS = {
+  create: "changes.createUnavailable",
+  csvPreview: "changes.previewUnavailable",
+  csvImport: "changes.importUnavailable",
+  emergencyWindow: "changes.windowUnavailable",
 } as const;
 
 export const EMERGENCY_WINDOW_MIN_HOURS = 1;
@@ -29,39 +29,39 @@ export const CHANGE_SOURCE_NAME_MAX = TITLE_MAX;
 
 export const CHANGE_TYPES: readonly ChangeType[] = ["standard", "normal", "emergency"];
 
-export const CHANGE_TYPE_LABELS: Record<ChangeType, string> = {
-  standard: "Standard",
-  normal: "Normal",
-  emergency: "Emergency",
+export const CHANGE_TYPE_LABEL_KEYS: Record<ChangeType, string> = {
+  standard: "changes.standard",
+  normal: "changes.normal",
+  emergency: "changes.emergency",
 };
 
-export const CHANGE_TYPE_DESCRIPTIONS: Record<ChangeType, string> = {
-  standard: "Pre-approved low-risk change.",
-  normal: "Requires approval from another operator before running.",
-  emergency: "Urgent change approved after running.",
+export const CHANGE_TYPE_DESCRIPTION_KEYS: Record<ChangeType, string> = {
+  standard: "changes.standardHelp",
+  normal: "changes.normalHelp",
+  emergency: "changes.emergencyTypeHelp",
 };
 
 /** Exact category titles from the 5 Dec non-code change management playbook. */
-export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
-  "cloud-console-and-iam": "Cloud console, IAM, KMS, and network/firewall edits",
-  "idp-and-sso-policies": "Identity provider, SSO, MFA, and session policy changes",
-  "saas-security-configuration": "Core SaaS security and data-sharing settings",
-  "dns-tls-and-email-auth": "DNS, TLS, and email domain authentication records",
-  "production-database-manual": "Manual production database schema or data updates",
-  "endpoint-mdm-and-edr-policies": "MDM, EDR, and endpoint security policy changes",
+export const CHANGE_CATEGORY_LABEL_KEYS: Record<ChangeCategory, string> = {
+  "cloud-console-and-iam": "changes.cloudCategory",
+  "idp-and-sso-policies": "changes.identityCategory",
+  "saas-security-configuration": "changes.saasCategory",
+  "dns-tls-and-email-auth": "changes.dnsCategory",
+  "production-database-manual": "changes.databaseCategory",
+  "endpoint-mdm-and-edr-policies": "changes.endpointCategory",
 };
 
-/** Every category, in the order of its labels: `CHANGE_CATEGORY_LABELS` has to name each category of the generated type, so this list cannot drift from the API. */
-export const CHANGE_CATEGORIES: readonly ChangeCategory[] = Object.keys(CHANGE_CATEGORY_LABELS) as ChangeCategory[];
+/** Every category, in the order of its labels: `CHANGE_CATEGORY_LABEL_KEYS` has to name each category of the generated type, so this list cannot drift from the API. */
+export const CHANGE_CATEGORIES: readonly ChangeCategory[] = Object.keys(CHANGE_CATEGORY_LABEL_KEYS) as ChangeCategory[];
 
 /** Concise column labels for dense register tables so rows stay scannable. */
-export const CHANGE_CATEGORY_SHORT_LABELS: Record<ChangeCategory, string> = {
-  "cloud-console-and-iam": "Cloud console & IAM",
-  "idp-and-sso-policies": "Identity provider & SSO",
-  "saas-security-configuration": "SaaS security settings",
-  "dns-tls-and-email-auth": "DNS, TLS & email auth",
-  "production-database-manual": "Database & backup",
-  "endpoint-mdm-and-edr-policies": "Endpoint & MDM",
+export const CHANGE_CATEGORY_SHORT_LABEL_KEYS: Record<ChangeCategory, string> = {
+  "cloud-console-and-iam": "changes.cloudShort",
+  "idp-and-sso-policies": "changes.identityShort",
+  "saas-security-configuration": "changes.saasShort",
+  "dns-tls-and-email-auth": "changes.dnsShort",
+  "production-database-manual": "changes.databaseShort",
+  "endpoint-mdm-and-edr-policies": "changes.endpointShort",
 };
 
 export const CHANGE_STATES: readonly ChangeState[] = [
@@ -74,61 +74,61 @@ export const CHANGE_STATES: readonly ChangeState[] = [
   "rejected",
 ];
 
-export const CHANGE_STATE_LABELS: Record<ChangeState, string> = {
-  draft: "Draft",
-  awaiting_approval: "Awaiting approval",
-  approved: "Approved",
-  implemented: "Implemented",
-  implemented_without_approval: "Implemented without approval",
-  closed: "Closed",
-  rejected: "Rejected",
+export const CHANGE_STATE_LABEL_KEYS: Record<ChangeState, string> = {
+  draft: "changes.draft",
+  awaiting_approval: "changes.awaitingApproval",
+  approved: "changes.approved",
+  implemented: "changes.implemented",
+  implemented_without_approval: "changes.implementedWithoutApproval",
+  closed: "changes.closed",
+  rejected: "changes.rejected",
 };
 
 export const CHANGE_OUTCOMES: readonly ChangeOutcome[] = ["successful", "rolled_back", "failed"];
 
-export const CHANGE_OUTCOME_LABELS: Record<ChangeOutcome, string> = {
-  successful: "Successful",
-  rolled_back: "Rolled back",
-  failed: "Failed",
+export const CHANGE_OUTCOME_LABEL_KEYS: Record<ChangeOutcome, string> = {
+  successful: "changes.successful",
+  rolled_back: "changes.rolledBack",
+  failed: "changes.failed",
 };
 
 export const CHANGE_SOURCES: readonly ChangeSource[] = ["manual", "csv_import", "automation_api"];
 
-export const CHANGE_SOURCE_LABELS: Record<ChangeSource, string> = {
-  manual: "Manual",
-  csv_import: "CSV import",
-  automation_api: "Automation API",
+export const CHANGE_SOURCE_LABEL_KEYS: Record<ChangeSource, string> = {
+  manual: "changes.manual",
+  csv_import: "changes.csvImport",
+  automation_api: "changes.automationApi",
 };
 
-export const EMERGENCY_APPROVAL_STATUS_LABELS: Record<EmergencyApprovalStatus, string> = {
-  not_applicable: "Not applicable",
-  pending: "Waiting for review",
-  overdue: "Follow-up approval overdue",
-  approved: "Approved",
-  approved_on_time: "Approved within window",
-  approved_late: "Approved after window",
-  rejected: "Follow-up review rejected",
+export const EMERGENCY_APPROVAL_STATUS_LABEL_KEYS: Record<EmergencyApprovalStatus, string> = {
+  not_applicable: "changes.notApplicable",
+  pending: "changes.waitingForReview",
+  overdue: "changes.approvalOverdue",
+  approved: "changes.approved",
+  approved_on_time: "changes.approvedOnTime",
+  approved_late: "changes.approvedLate",
+  rejected: "changes.followUpRejected",
 };
 
-export const CHANGE_HISTORY_ACTION_LABELS: Record<ChangeHistoryAction, string> = {
-  created: "Created change record",
-  edited: "Updated change details",
-  submitted: "Submitted for approval",
-  returned_to_draft: "Returned to draft",
-  approved: "Approved change",
-  rejected: "Rejected change",
-  implemented: "Recorded implementation",
-  implemented_without_approval: "Implemented without approval",
-  closed: "Closed change",
-  closed_without_approval: "Closed without approval",
-  imported: "Imported from CSV",
-  api_recorded: "Recorded via automation API",
+export const CHANGE_HISTORY_ACTION_LABEL_KEYS: Record<ChangeHistoryAction, string> = {
+  created: "changes.createdRecord",
+  edited: "changes.updatedDetails",
+  submitted: "changes.submitted",
+  returned_to_draft: "changes.returned",
+  approved: "changes.approvedChange",
+  rejected: "changes.rejectedChange",
+  implemented: "changes.recordedImplementation",
+  implemented_without_approval: "changes.implementedWithoutApproval",
+  closed: "changes.closedChange",
+  closed_without_approval: "changes.closedWithoutApproval",
+  imported: "changes.importedCsv",
+  api_recorded: "changes.recordedApi",
 };
 
-export const CHANGE_SYSTEM_KIND_LABELS: Record<ChangeSystemKind, string> = {
-  system: "System",
-  entity: "Organizational entity",
-  environment: "Environment",
+export const CHANGE_SYSTEM_KIND_LABEL_KEYS: Record<ChangeSystemKind, string> = {
+  system: "changes.system",
+  entity: "changes.entity",
+  environment: "changes.environment",
 };
 
 /**
@@ -137,17 +137,17 @@ export const CHANGE_SYSTEM_KIND_LABELS: Record<ChangeSystemKind, string> = {
  * risk/impact note; testing note and rollback plan);
  * steps 4–6 reflect recorded approval, implementation and closure stages on the record.
  */
-export const CHANGE_CHECKLIST_STEPS: readonly string[] = [
-  "1. Record the title, category, affected system, business reason and change type.",
-  "2. Note security and privacy impact, and trigger a risk or privacy review if needed.",
-  "3. Record pre-change testing or validation results and a rollback plan.",
-  "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
-  "5. Record implementation, post-change verification and supporting evidence.",
-  "6. Close the change record once review and verification are complete.",
+export const CHANGE_CHECKLIST_KEYS: readonly string[] = [
+  "changes.checklistStep1",
+  "changes.checklistStep2",
+  "changes.checklistStep3",
+  "changes.checklistStep4",
+  "changes.checklistStep5",
+  "changes.checklistStep6",
 ];
 
 export function emptyChecklist(): boolean[] {
-  return CHANGE_CHECKLIST_STEPS.map(() => false);
+  return CHANGE_CHECKLIST_KEYS.map(() => false);
 }
 
 /**

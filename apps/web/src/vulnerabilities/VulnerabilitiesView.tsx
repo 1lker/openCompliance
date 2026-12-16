@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -116,18 +118,35 @@ function dateInputValue(value: string | undefined): DateInputProps["value"] {
   return value && ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
 }
 
-const STATUS_OPTIONS = VULNERABILITY_STATUSES.map((value) => ({ value, label: statusLabels[value] }));
-const SEVERITY_OPTIONS = VULNERABILITY_SEVERITIES.map((value) => ({ value, label: severityLabels[value] }));
-const SOURCE_OPTIONS = VULNERABILITY_SOURCES.map((value) => ({ value, label: sourceLabels[value] }));
-const TIMELINESS_OPTIONS = VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ value, label: timelinessLabels[value] }));
-const VULNERABILITY_NOUN = { one: "vulnerability", many: "vulnerabilities" };
+function statusOptions() {
+  return VULNERABILITY_STATUSES.map((value) => ({ value, label: statusLabels[value] }));
+}
+
+function severityOptions() {
+  return VULNERABILITY_SEVERITIES.map((value) => ({ value, label: severityLabels[value] }));
+}
+
+function sourceOptions() {
+  return VULNERABILITY_SOURCES.map((value) => ({ value, label: sourceLabels[value] }));
+}
+
+function timelinessOptions() {
+  return VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ value, label: timelinessLabels[value] }));
+}
+
+const VULNERABILITY_NOUN = {
+  get one() { return translate("vulnerabilities.noun", { count: 1 }); },
+  get many() { return translate("vulnerabilities.noun", { count: 2 }); },
+};
 
 type BulkTarget = { id: string; title: string };
 
 function bulkToast(count: number, outcome: "reassigned" | VulnerabilityEditableStatus): string {
-  const noun = count === 1 ? "vulnerability" : "vulnerabilities";
-  const what = outcome === "reassigned" ? "reassigned" : outcome === "in_progress" ? "marked in progress" : "returned to open";
-  return `${count} ${noun} ${what}.`;
+  const options = { count, number: formatInlineCount(count) };
+  if (outcome === "reassigned") return translate("vulnerabilities.reassigned", options);
+  return outcome === "in_progress"
+    ? translate("vulnerabilities.markedInProgress", options)
+    : translate("vulnerabilities.returnedOpen", options);
 }
 
 /**
@@ -145,6 +164,7 @@ export default function VulnerabilitiesView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const stacked = useIsNarrow();
   const operator = access.role === "operator";
   const route = useMemo(() => parseVulnerabilityRegisterRoute(search), [search]);
@@ -202,12 +222,10 @@ export default function VulnerabilitiesView({
   const ownerBatch = useMemo<OwnerBatchRegister<BulkVulnerabilityResult>>(() => ({
     noun: VULNERABILITY_NOUN,
     requestPrefix: "vuln-owner",
-    describe: (count) => count === 1
-      ? "Choose a new owner for 1 selected vulnerability."
-      : `Choose a new owner for ${count} selected vulnerabilities.`,
+    describe: (count) => t("vulnerabilities.chooseBulkOwner", { count, number: formatInlineCount(count) }),
     reassign: (_access, ids, ownerMemberId, requestId, signal) =>
       changeOwners({ ids, ownerMemberId, requestId, signal }),
-  }), [changeOwners]);
+  }), [changeOwners, t]);
   // Read workspace policy on demand when the create or policy drawer opens.
   const [formModal, setFormModal] = useState<"create" | Vulnerability | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
@@ -324,7 +342,7 @@ export default function VulnerabilitiesView({
             updatedCount: result.updated.length,
             skipped: result.skipped.map((item) => ({
               id: item.id,
-              title: titleById.get(item.id) ?? "A vulnerability",
+              title: titleById.get(item.id) ?? t("vulnerabilities.unnamedVulnerability"),
               reason: item.reason,
             })),
           },
@@ -447,12 +465,12 @@ export default function VulnerabilitiesView({
 
   const searchInput = (
     <TextInput
-      label="Search"
+      label={t("vulnerabilities.search")}
       isLabelHidden
       type="search"
       startIcon="search"
       hasClear
-      placeholder="Search title or CVE"
+      placeholder={t("vulnerabilities.searchPlaceholder")}
       value={searchDraft}
       onChange={(value) => {
         setSearchDraft(value);
@@ -465,38 +483,38 @@ export default function VulnerabilitiesView({
   const facetSelectors = (
     <>
       <Selector
-        label="Status"
+        label={t("vulnerabilities.status")}
         isLabelHidden
         value={route.filters.status ?? null}
-        options={STATUS_OPTIONS}
-        placeholder="Status"
+        options={statusOptions()}
+        placeholder={t("vulnerabilities.status")}
         hasClear
         onChange={(value) => updateFilters({ status: (value as VulnerabilityStatus | null) ?? undefined })}
       />
       <Selector
-        label="Severity"
+        label={t("vulnerabilities.severity")}
         isLabelHidden
         value={route.filters.severity ?? null}
-        options={SEVERITY_OPTIONS}
-        placeholder="Severity"
+        options={severityOptions()}
+        placeholder={t("vulnerabilities.severity")}
         hasClear
         onChange={(value) => updateFilters({ severity: (value as VulnerabilitySeverity | null) ?? undefined })}
       />
       <Selector
-        label="Source"
+        label={t("vulnerabilities.source")}
         isLabelHidden
         value={route.filters.source ?? null}
-        options={SOURCE_OPTIONS}
-        placeholder="Source"
+        options={sourceOptions()}
+        placeholder={t("vulnerabilities.source")}
         hasClear
         onChange={(value) => updateFilters({ source: (value as VulnerabilitySource | null) ?? undefined })}
       />
       <Selector
-        label="Timeliness"
+        label={t("vulnerabilities.timeliness")}
         isLabelHidden
         value={route.filters.timeliness ?? null}
-        options={TIMELINESS_OPTIONS}
-        placeholder="Timeliness"
+        options={timelinessOptions()}
+        placeholder={t("vulnerabilities.timeliness")}
         hasClear
         onChange={(value) => updateFilters({ timeliness: (value as VulnerabilityTimeliness | null) ?? undefined })}
       />
@@ -506,13 +524,13 @@ export default function VulnerabilitiesView({
   const foundDateFields = (
     <>
       <DateField
-        label="Found from (UTC)"
+        label={t("vulnerabilities.foundFrom")}
         hasClear
         value={dateInputValue(route.filters.foundFrom)}
         onChange={(value) => updateFilters({ foundFrom: value || undefined })}
       />
       <DateField
-        label="Found to (UTC)"
+        label={t("vulnerabilities.foundTo")}
         hasClear
         value={dateInputValue(route.filters.foundTo)}
         onChange={(value) => updateFilters({ foundTo: value || undefined })}
@@ -526,8 +544,8 @@ export default function VulnerabilitiesView({
     : rows.length;
   const countText = pageData && (currentData || rows.length > 0)
     ? (listedCount === pageData.summary.total
-      ? `${listedCount} ${listedCount === 1 ? "vulnerability" : "vulnerabilities"}`
-      : `${listedCount} of ${pageData.summary.total} vulnerabilities`)
+      ? t("vulnerabilities.listed", { count: listedCount, number: formatInlineCount(listedCount) })
+      : t("vulnerabilities.listedOfTotal", { number: formatInlineCount(listedCount), total: formatInlineCount(pageData.summary.total) }))
     : undefined;
   // An open vulnerability past its policy deadline is counted across every page, in ink, when there is one; the link
   // narrows the list to them.
@@ -548,7 +566,7 @@ export default function VulnerabilitiesView({
                 updateFilters({ timeliness: "open_past_due" });
               }}
             >
-              <Text as="span" type="supporting" color="primary">{`${openPastDue} open past due`}</Text>
+              <Text as="span" type="supporting" color="primary">{t("vulnerabilities.overdueCount", { number: formatInlineCount(openPastDue) })}</Text>
             </Link>,
           ]}
         />
@@ -596,7 +614,7 @@ export default function VulnerabilitiesView({
   // status, and an operator's actions in the row's "…".
   const columns: TableColumn<Vulnerability>[] = [{
     key: "vulnerability",
-    header: "Vulnerability",
+    header: t("vulnerabilities.vulnerability"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => (
       <RowSummary
@@ -626,7 +644,7 @@ export default function VulnerabilitiesView({
         date={<VulnerabilityDeadlineFact vulnerability={item} />}
         menu={operator ? (
           <MoreMenu
-            label={`More actions for ${item.title}`}
+            label={t("vulnerabilities.actionsFor", { title: item.title })}
             alignment="end"
             items={rowMenuItems(item)}
           />
@@ -668,13 +686,19 @@ export default function VulnerabilitiesView({
               // The list that holds the whole group reads in the order the group did: a group that ranked by urgency by
               // default keeps ranking by it.
               const listed = { ...part, ...(section.needsAction && !sort ? { sort: "urgency" as const } : {}) };
-              const text = ["Show all", count, name].filter((word) => word !== null).join(" ");
+              const text = name !== null
+                ? count !== null
+                  ? t("vulnerabilities.showGroupCount", { group: name, number: formatInlineCount(count) })
+                  : t("vulnerabilities.showGroup", { group: name })
+                : count !== null
+                  ? t("vulnerabilities.showCount", { number: formatInlineCount(count) })
+                  : t("vulnerabilities.showAll");
               return (
                 <ActionLink
                   key={part.timeliness ?? part.status}
                   href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
                   label={text}
-                  aria-label={`${text} in ${section.label}`}
+                  aria-label={t("vulnerabilities.inSection", { action: text, section: section.label })}
                   onClick={(event) => {
                     if (!isPlainLinkClick(event)) return;
                     event.preventDefault();
@@ -697,7 +721,7 @@ export default function VulnerabilitiesView({
     && page === 1
     && hasFilters;
   const clearFiltersButton = hasFilters && !showFilteredEmpty
-    ? <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+    ? <Button label={t("vulnerabilities.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
     : undefined;
 
   // The menu names the order the list reads: with none in the address that is the register's default, which in
@@ -714,7 +738,7 @@ export default function VulnerabilitiesView({
 
   const filterToolbar = stacked ? (
     <FilterBar
-      label="Filter vulnerabilities"
+      label={t("vulnerabilities.filter")}
       count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
       endContent={sortControl}
     >
@@ -726,7 +750,7 @@ export default function VulnerabilitiesView({
       {clearFiltersButton}
     </FilterBar>
   ) : (
-    <FilterBar label="Filter vulnerabilities" count={countFacts} endContent={sortControl}>
+    <FilterBar label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
       <ContentStack>{foundDateFields}</ContentStack>
@@ -735,16 +759,16 @@ export default function VulnerabilitiesView({
   );
 
   const selectionToolbar = canBulk && !stacked && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label="Bulk vulnerability actions">
+    <SelectionToolbarFrame aria-label={t("vulnerabilities.bulkActions")}>
       <TableSelectionToolbar
         selection={bulkSelection.state}
-        label="Selected vulnerabilities"
-        clearLabel="Unselect all"
+        label={t("vulnerabilities.selected")}
+        clearLabel={t("vulnerabilities.unselectAll")}
         renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
         startContent={(
           <Actions>
-            <Button label="Reassign owner" variant="secondary" onClick={openBulkOwner} />
-            <Button label="Change status" variant="secondary" onClick={openBulkStatus} />
+            <Button label={t("vulnerabilities.reassignOwner")} variant="secondary" onClick={openBulkOwner} />
+            <Button label={t("vulnerabilities.changeStatus")} variant="secondary" onClick={openBulkStatus} />
           </Actions>
         )}
       />
@@ -772,17 +796,17 @@ export default function VulnerabilitiesView({
 
   const addButton = (
     <Button
-      label="Add vulnerability"
+      label={t("vulnerabilities.add")}
       variant="primary"
       onClick={() => setFormModal("create")}
     />
   );
   const registerMenu = (
     <PageHeaderMenu
-      label="More vulnerability register actions"
+      label={t("vulnerabilities.moreActions")}
       items={[
-        { label: "Import CSV", onClick: () => setImportOpen(true) },
-        { label: "Deadline policy", onClick: () => setPolicyOpen(true) },
+        { label: t("vulnerabilities.importCsv"), onClick: () => setImportOpen(true) },
+        { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
       ]}
     />
   );
@@ -790,8 +814,8 @@ export default function VulnerabilitiesView({
     <PageFailure
       kind="refresh"
       headingLevel={2}
-      title="Could not refresh vulnerabilities"
-      description={shown.loadedAt ? undefined : "Showing the last loaded list."}
+      title={t("vulnerabilities.refreshFailed")}
+      description={shown.loadedAt ? undefined : t("vulnerabilities.lastList")}
       loadedAt={shown.loadedAt || undefined}
       onRetry={shown.retry}
     />
@@ -922,26 +946,26 @@ export default function VulnerabilitiesView({
       {isEmptyRegister ? (
         <EmptyState
           headingLevel={2}
-          title="No vulnerabilities recorded"
+          title={t("vulnerabilities.empty")}
           description={operator
-            ? "Connect a scanner or add a vulnerability."
-            : "Vulnerabilities selected in your audit engagements appear here."}
+            ? t("vulnerabilities.addOrConnect")
+            : t("vulnerabilities.auditEmpty")}
           actions={operator ? (
-            <InlineRow justify="center" role="group" aria-label="Scanner connectors">
+            <InlineRow justify="center" role="group" aria-label={t("vulnerabilities.scannerConnectors")}>
               <InlineFacts tone="body">
                 <InlineFact>
                   <Mark kind="connector" id="snyk" inline>
-                    <TextLink href={workspaceHref("snyk")} color="inherit">Snyk</TextLink>
+                    <TextLink href={workspaceHref("snyk")} color="inherit">{t("vulnerabilities.snyk")}</TextLink>
                   </Mark>
                 </InlineFact>
                 <InlineFact>
                   <Mark kind="connector" id="crowdstrike_falcon" inline>
-                    <TextLink href={workspaceHref("crowdstrike-falcon")} color="inherit">CrowdStrike Falcon</TextLink>
+                    <TextLink href={workspaceHref("crowdstrike-falcon")} color="inherit">{t("vulnerabilities.crowdStrike")}</TextLink>
                   </Mark>
                 </InlineFact>
                 <InlineFact>
                   <Mark kind="connector" id="microsoft_defender_endpoint" inline>
-                    <TextLink href={workspaceHref("microsoft-defender-endpoint")} color="inherit">Defender for Endpoint</TextLink>
+                    <TextLink href={workspaceHref("microsoft-defender-endpoint")} color="inherit">{t("vulnerabilities.defender")}</TextLink>
                   </Mark>
                 </InlineFact>
               </InlineFacts>
@@ -956,12 +980,12 @@ export default function VulnerabilitiesView({
             <PageFailure
               kind="load"
               headingLevel={2}
-              title="Could not load vulnerabilities"
-              description="Try loading the vulnerability register again."
+              title={t("vulnerabilities.loadFailed")}
+              description={t("vulnerabilities.retryRegister")}
               onRetry={shown.retry}
             />
           ) : !pageData || (!currentData && rows.length === 0) ? (
-            <RegionSkeleton label="Loading vulnerabilities" rows={4} />
+            <RegionSkeleton label={t("vulnerabilities.loading")} rows={4} />
           ) : rows.length > 0 && sectioned ? (
             <ContentStack>
               {tablePlugins && <SelectAllRow selectAll={bulkSelection.selectAll} />}
@@ -970,7 +994,7 @@ export default function VulnerabilitiesView({
           ) : rows.length > 0 ? (
             <RegisterTable
               kind="records"
-              aria-label="Vulnerabilities"
+              aria-label={t("vulnerabilities.heading")}
               tableRef={tableRef}
               data={rows}
               idKey="id"
@@ -981,7 +1005,7 @@ export default function VulnerabilitiesView({
               onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || hasMore) ? (
                 <Pager
-                  label="Vulnerability pages"
+                  label={t("vulnerabilities.pages")}
                   page={route.page}
                   pageSize={VULNERABILITY_PAGE_SIZE}
                   itemCount={rows.length}
@@ -995,25 +1019,25 @@ export default function VulnerabilitiesView({
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No vulnerabilities on this page"
-              description="The list changed since this page was opened."
-              actions={<Button label="Go to the first page" variant="secondary" onClick={goToFirstPage} />}
+              title={t("vulnerabilities.emptyPage")}
+              description={t("vulnerabilities.listChanged")}
+              actions={<Button label={t("vulnerabilities.firstPage")} variant="secondary" onClick={goToFirstPage} />}
             />
           ) : hasFilters ? (
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No vulnerabilities match"
-              description="Adjust or clear the active filters to see recorded vulnerabilities."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+              title={t("vulnerabilities.noMatch")}
+              description={t("vulnerabilities.adjustFilters")}
+              actions={<Button label={t("vulnerabilities.clearFilters")} variant="secondary" onClick={clearFilters} />}
             />
           ) : (
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No vulnerabilities on this page"
-              description="Refresh to load the latest vulnerability list."
-              actions={<Button label="Refresh" variant="secondary" onClick={shown.retry} />}
+              title={t("vulnerabilities.emptyPage")}
+              description={t("vulnerabilities.refreshList")}
+              actions={<Button label={t("vulnerabilities.refresh")} variant="secondary" onClick={shown.retry} />}
             />
           )}
           {isAutoHeight && selectionToolbar}
