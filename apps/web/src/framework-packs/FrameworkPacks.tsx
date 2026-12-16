@@ -18,7 +18,9 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/cap
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFamilyDialog, ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { ActiveFrameworks } from "./ActiveFrameworks";
-import { frameworkEntries, isEntryActive, type FamilyEntry, type FrameworkEntry } from "./frameworkFamilies";
+import {
+  frameworkEntries, frameworkGroup, isEntryActive, packListName, type FamilyEntry, type FrameworkEntry,
+} from "./frameworkFamilies";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCatalogue, matchesCatalogue } from "./FrameworkCatalogue";
 import { FrameworkEditor } from "./FrameworkEditor";
@@ -252,7 +254,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         if (peekedPackKey === packKey(updated)) {
           onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft()), { unwindPeek: true, settled: true });
         }
-        showToastAfterDialogClose(() => toast.done(`${updated.name} activated.`, { href: packHref(updated) }));
+        showToastAfterDialogClose(() => toast.done(`${packListName(updated)} activated.`, { href: packHref(updated) }));
       },
     });
   }
@@ -261,10 +263,10 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   function reactivate(pack: PackSummary) {
     setActive.mutate({ pack, active: true }, {
       onSuccess: (updated) => {
-        toast.done(`${updated.name} activated.`, { href: packHref(updated) });
+        toast.done(`${packListName(updated)} activated.`, { href: packHref(updated) });
       },
       onError: (failure) => {
-        if (!isScopeFailure(failure)) toast.failed(`Could not activate ${pack.name}.`, { retry: () => reactivate(pack) });
+        if (!isScopeFailure(failure)) toast.failed(`Could not activate ${packListName(pack)}.`, { retry: () => reactivate(pack) });
       },
     });
   }
@@ -295,7 +297,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     setActive.mutate({ pack, active: false }, {
       onSuccess: (updated) => {
         setDeactivating(undefined);
-        showToastAfterDialogClose(() => toast.done(`${updated.name} deactivated.`, { undo: () => reactivate(updated) }));
+        showToastAfterDialogClose(() => toast.done(`${packListName(updated)} deactivated.`, { undo: () => reactivate(updated) }));
       },
     });
   }
@@ -378,7 +380,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const mappableFrameworkNames = starterLibrary.data
     ? [...new Set(mappingUpdates.flatMap((update) => update.requirements.map((req) => {
       const key = libraryPackKey(req);
-      return starterLibrary.data.packs.find((pack) => libraryPackKey(pack) === key)?.name ?? req.framework;
+      const pack = starterLibrary.data.packs.find((candidate) => libraryPackKey(candidate) === key);
+      return pack ? frameworkGroup(pack.framework, pack.name).name : req.framework;
     })))]
     : [];
   const mappingsNotice = mappingUpdates.length > 0 ? (
@@ -440,11 +443,11 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       <OverlayPresence value={activating ?? null}>
         {(activePack) => (
           <ActivateFrameworksDialog
-            names={[activePack.name]}
+            names={[packListName(activePack)]}
             requirementCount={activePack.requirementCount}
             isIso={isIso27001Pack(activePack)}
             isBusy={setActive.isPending}
-            error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not activate ${activePack.name}. Nothing was changed.` : undefined}
+            error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not activate ${packListName(activePack)}. Nothing was changed.` : undefined}
             onConfirm={() => activate(activePack)}
             onCancel={() => { setActivating(undefined); setActive.reset(); }}
           />
@@ -472,8 +475,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       </OverlayPresence>
       <OverlayPresence value={deactivating ?? null}>
         {(activePack) => (
-          <DeactivateFrameworkDialog name={activePack.name} isBusy={setActive.isPending}
-            error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not deactivate ${activePack.name}. Nothing was changed.` : undefined}
+          <DeactivateFrameworkDialog name={packListName(activePack)} isBusy={setActive.isPending}
+            error={setActive.isError && !isScopeFailure(setActive.error) ? `Could not deactivate ${packListName(activePack)}. Nothing was changed.` : undefined}
             onConfirm={() => deactivate(activePack)} onCancel={() => { setDeactivating(undefined); setActive.reset(); }} />
         )}
       </OverlayPresence>

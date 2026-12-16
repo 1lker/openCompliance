@@ -35,6 +35,7 @@ use axum::{Extension, Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgConnection};
+use std::collections::BTreeSet;
 use utoipa::ToSchema;
 
 use crate::{
@@ -51,7 +52,7 @@ use crate::{
         reviews::review_due_on,
     },
     errors,
-    framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
+    framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, families, readiness},
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
@@ -296,7 +297,16 @@ fn judge_packs(
         .into_iter()
         .filter_map(|(pack, parts)| judged(pack, parts))
         .collect();
-    (packs.len() as i64, packs)
+    (frameworks(packs.iter().map(|entry| &entry.pack)), packs)
+}
+
+/// How many frameworks the packs are: the parts of a framework shipped in parts (SOC 2) count once.
+fn frameworks<'a>(packs: impl IntoIterator<Item = &'a ActivePack>) -> i64 {
+    packs
+        .into_iter()
+        .map(|pack| families::framework_key(pack.origin, &pack.framework, &pack.edition))
+        .collect::<BTreeSet<_>>()
+        .len() as i64
 }
 
 fn count(done: i64, total: i64) -> Count {
@@ -360,23 +370,38 @@ fn not_available(key: StepKey) -> Step {
 }
 
 fn stages(counted: &Counted) -> Vec<Stage> {
+    // One count per framework: the parts of a framework shipped in parts (SOC 2) are summed
+    // under its name, as its first part.
     let framework_counts = |part: fn(&JudgedPack) -> (i64, i64)| {
-        counted
-            .packs
-            .iter()
-            .map(|entry| {
-                let (done, total) = part(entry);
+        let mut counts: Vec<(String, Count)> = Vec::new();
+        for entry in &counted.packs {
+            let (done, total) = part(entry);
+            let pack = &entry.pack;
+            let key = families::framework_key(pack.origin, &pack.framework, &pack.edition);
+            if let Some((_, listed)) = counts.iter_mut().find(|(listed, _)| *listed == key) {
+                listed.done += done;
+                listed.total += total;
+                continue;
+            }
+            let name = families::family_of(pack.origin, &pack.framework)
+                .map_or_else(|| pack.name.clone(), |family| family.name.to_owned());
+            counts.push((
+                key,
                 Count {
                     framework: Some(Framework {
-                        origin: entry.pack.origin,
-                        framework: entry.pack.framework.clone(),
-                        edition: entry.pack.edition.clone(),
-                        name: entry.pack.name.clone(),
+                        origin: pack.origin,
+                        framework: pack.framework.clone(),
+                        edition: pack.edition.clone(),
+                        name,
                     }),
                     done,
                     total,
-                }
-            })
+                },
+            ));
+        }
+        counts
+            .into_iter()
+            .map(|(_, count)| count)
             .collect::<Vec<_>>()
     };
     vec![
@@ -706,7 +731,12 @@ pub(crate) async fn count_records(
         .await?
         .len() as i64;
     Ok(Counted {
-        available_packs: catalogue::all().len() as i64 + custom,
+        available_packs: catalogue::all()
+            .iter()
+            .map(|pack| families::framework_key(Origin::Shipped, pack.framework(), pack.edition()))
+            .collect::<BTreeSet<_>>()
+            .len() as i64
+            + custom,
         active_packs,
         packs,
         scope_kinds,
