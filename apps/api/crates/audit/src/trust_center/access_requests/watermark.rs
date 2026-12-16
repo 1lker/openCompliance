@@ -171,11 +171,7 @@ pub(crate) async fn reserve(content_type: &str) -> StampSlot {
 
 impl StampSlot {
     /// The bytes a grant download serves: a PDF with `line` on every page, any other file as stored.
-    pub(crate) async fn served(
-        self,
-        bytes: Vec<u8>,
-        line: String,
-    ) -> Result<Vec<u8>, Unstampable> {
+    pub(crate) async fn served(self, bytes: Vec<u8>, line: String) -> Result<Vec<u8>, Unstampable> {
         let Some(slot) = self.0 else {
             return Ok(bytes);
         };
