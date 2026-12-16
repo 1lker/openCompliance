@@ -1173,6 +1173,12 @@ time:not(:has(.oc-date-part)) {
   white-space: nowrap;
 }
 
+/* An identifier a written sentence names stays in the sentence's line. */
+.oc-written-text .oc-identifier {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
 /* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
 .oc-break-at-separators,
 .oc-identifier.oc-break-at-separators code,
