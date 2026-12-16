@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { Trans, useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -6,7 +9,7 @@ import { InlineFacts, MachineText, RegisterTable, TightStack } from "../ui/layou
 import { ActionLink } from "../ui/layout/ActionLink";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { workspaceHref } from "../routes/paths";
-import { daysText, NamedCell, plural, Quiet, RunFigures, RunRegion } from "./parts";
+import { daysText, NamedCell, Quiet, RunFigures, RunRegion } from "./parts";
 
 /** One scanned host or asset, in the words both vulnerability scanners share. */
 export type ScannerAsset = {
@@ -66,13 +69,16 @@ const FINDING_ORDER: Record<ScannerFinding["status"], number> = {
 };
 const SEVERITY_ORDER: Record<ScannerFinding["severity"], number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const SEVERITY_LABELS: Record<ScannerFinding["severity"], string> = {
-  critical: "Critical", high: "High", medium: "Medium", low: "Low",
+  get critical() { return translate("connections.critical"); },
+  get high() { return translate("connections.high"); },
+  get medium() { return translate("connections.medium"); },
+  get low() { return translate("connections.low"); },
 };
 
 function overdueText(asset: ScannerAsset): string | null {
   const parts = [
-    asset.overdueCritical > 0 ? `${asset.overdueCritical} critical` : null,
-    asset.overdueHigh > 0 ? `${asset.overdueHigh} high` : null,
+    asset.overdueCritical > 0 ? translate("connections.criticalCount", { number: formatInlineCount(asset.overdueCritical) }) : null,
+    asset.overdueHigh > 0 ? translate("connections.highCount", { number: formatInlineCount(asset.overdueHigh) }) : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : null;
 }
@@ -82,17 +88,20 @@ function findingsText(asset: ScannerAsset): string | null {
   const open = asset.openCritical + asset.openHigh;
   const overdue = asset.overdueCritical + asset.overdueHigh;
   if (open === 0 && overdue === 0) return null;
-  return overdue > 0 ? `${Math.max(open, overdue)} open, ${overdue} past deadline` : `${open} open`;
+  return overdue > 0
+    ? translate("connections.openLate", { open: formatInlineCount(Math.max(open, overdue)), late: formatInlineCount(overdue) })
+    : translate("connections.open", { number: formatInlineCount(open) });
 }
 
 function AssetsTable({ label, noun, assets }: { label: string; noun: string; assets: readonly ScannerAsset[] }) {
+  const { t } = useTranslation("workspace-admin");
   const scanned = (asset: ScannerAsset) => (asset.lastScanAt ? <DateText value={asset.lastScanAt} withTime /> : null);
   const status = (asset: ScannerAsset) => <LifecycleText kind="scanner_asset" state={asset.scanStatus} />;
   const columns: TableColumn<ScannerAsset>[] = [
     { key: "id", header: noun, width: proportional(1.6, { minWidth: 0 }), renderCell: (asset) => <NamedCell name={asset.name} id={asset.detail} /> },
-    { key: "lastScanAt", header: "Last scan", width: proportional(1.1, { minWidth: 0 }), renderCell: (asset) => scanned(asset) ?? <Quiet>Never</Quiet> },
-    { key: "open", header: "Critical and high", width: proportional(1.3, { minWidth: 0 }), renderCell: (asset) => findingsText(asset) ?? <Quiet>None open</Quiet> },
-    { key: "scanStatus", header: "Scan", width: proportional(1, { minWidth: 0 }), renderCell: status },
+    { key: "lastScanAt", header: t("connections.lastScan"), width: proportional(1.1, { minWidth: 0 }), renderCell: (asset) => scanned(asset) ?? <Quiet>{t("connections.never")}</Quiet> },
+    { key: "open", header: t("connections.criticalHigh"), width: proportional(1.3, { minWidth: 0 }), renderCell: (asset) => findingsText(asset) ?? <Quiet>{t("connections.noneOpen")}</Quiet> },
+    { key: "scanStatus", header: t("connections.scan"), width: proportional(1, { minWidth: 0 }), renderCell: status },
   ];
   const narrowColumns: TableColumn<ScannerAsset>[] = [{
     key: "id", header: noun, width: proportional(1),
@@ -104,8 +113,8 @@ function AssetsTable({ label, noun, assets }: { label: string; noun: string; ass
           <InlineFacts
             items={[
               asset.detail ? <MachineText type="supporting" color="secondary">{asset.detail}</MachineText> : null,
-              asset.lastScanAt ? <>Scanned <DateText value={asset.lastScanAt} withTime /></> : null,
-              overdue ? `${overdue} past deadline` : null,
+              asset.lastScanAt ? <Trans ns="workspace-admin" i18nKey="connections.scanDate" components={{ date: <DateText value={asset.lastScanAt} withTime /> }} /> : null,
+              overdue ? t("connections.late", { summary: overdue }) : null,
             ]}
           />
           {status(asset)}
@@ -117,24 +126,25 @@ function AssetsTable({ label, noun, assets }: { label: string; noun: string; ass
 }
 
 function FindingsTable({ label, noun, findings }: { label: string; noun: string; findings: readonly ScannerFinding[] }) {
+  const { t } = useTranslation("workspace-admin");
   const age = (finding: ScannerFinding) => (
     finding.ageDays === null ? null
       : finding.deadlineDays === null ? daysText(finding.ageDays)
-        : `${daysText(finding.ageDays)} of ${finding.deadlineDays} allowed`
+        : t("connections.age", { age: daysText(finding.ageDays), limit: formatInlineCount(finding.deadlineDays) })
   );
   const status = (finding: ScannerFinding) => <LifecycleText kind="scanner_finding" state={finding.status} />;
   const columns: TableColumn<ScannerFinding>[] = [
     {
-      key: "externalKey", header: "Finding", width: proportional(2, { minWidth: 0 }),
+      key: "externalKey", header: t("connections.finding"), width: proportional(2, { minWidth: 0 }),
       renderCell: (finding) => <NamedCell name={finding.title} id={finding.identifier} />,
     },
     { key: "assetName", header: noun, width: proportional(1.1, { minWidth: 0 }), renderCell: (finding) => finding.assetName },
-    { key: "severity", header: "Severity", width: proportional(0.7, { minWidth: 0 }), renderCell: (finding) => SEVERITY_LABELS[finding.severity] },
-    { key: "ageDays", header: "Open for", width: proportional(1.1, { minWidth: 0 }), renderCell: (finding) => age(finding) ?? <Quiet>Not known</Quiet> },
-    { key: "status", header: "Deadline", width: proportional(1.1, { minWidth: 0 }), renderCell: status },
+    { key: "severity", header: t("connections.severity"), width: proportional(0.7, { minWidth: 0 }), renderCell: (finding) => SEVERITY_LABELS[finding.severity] },
+    { key: "ageDays", header: t("connections.openFor"), width: proportional(1.1, { minWidth: 0 }), renderCell: (finding) => age(finding) ?? <Quiet>{t("connections.unknown")}</Quiet> },
+    { key: "status", header: t("connections.deadline"), width: proportional(1.1, { minWidth: 0 }), renderCell: status },
   ];
   const narrowColumns: TableColumn<ScannerFinding>[] = [{
-    key: "externalKey", header: "Finding", width: proportional(1),
+    key: "externalKey", header: t("connections.finding"), width: proportional(1),
     renderCell: (finding) => (
       <TightStack>
         <Text weight="semibold">{finding.title}</Text>
@@ -164,6 +174,7 @@ export function ScannerDetails({
   run: ScannerRun | null;
   disconnected: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const assets = [...(run?.assets ?? [])].sort((a, b) => (
     SCAN_ORDER[a.scanStatus] - SCAN_ORDER[b.scanStatus]
       || (b.overdueCritical + b.overdueHigh) - (a.overdueCritical + a.overdueHigh)
@@ -174,67 +185,70 @@ export function ScannerDetails({
       || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
       || (b.ageDays ?? -1) - (a.ageDays ?? -1)
   ));
-  const scopeText = parameters.inScope.length > 0
-    ? plural(parameters.inScope.length, `listed ${noun.toLowerCase()}`, `listed ${nouns}`)
-    : `Every ${noun.toLowerCase()} the scanner reports`;
+  const hosts = provider === "qualys_vmdr";
+  const scannedTitle = t(hosts ? "connections.scannedHosts" : "connections.scannedAssets");
+  const count = parameters.inScope.length;
+  const scopeText = count > 0
+    ? t(hosts ? "connections.listedHosts" : "connections.listedAssets", { count, number: formatNumber(count) })
+    : t(hosts ? "connections.everyHost" : "connections.everyAsset");
   return (
     <>
       <RunRegion
         provider={provider}
-        title={`Scanned ${nouns}`}
+        title={scannedTitle}
         ruleId={scannedRuleId}
         hasRun={run !== null}
         disconnected={disconnected}
         parameters={[
-          { label: "Scan freshness window", value: daysText(parameters.scanWindowDays) },
-          { label: `In-scope ${nouns}`, value: scopeText },
+          { label: t("connections.scanWindow"), value: daysText(parameters.scanWindowDays) },
+          { label: t(hosts ? "connections.scopeHosts" : "connections.scopeAssets"), value: scopeText },
         ]}
       >
         {run && (run.scannedUnread ? (
-          <Quiet>{run.scannedReason.trim() || `${noun}s could not be read in the latest run.`}</Quiet>
+          <Quiet>{run.scannedReason.trim() || t(hosts ? "connections.unreadHosts" : "connections.unreadAssets")}</Quiet>
         ) : (
           <>
             <RunFigures
-              label="Scan coverage in the latest run"
+              label={t("connections.scanCoverage")}
               figures={[
-                { label: "Scanned in the window", value: run.scannedRecent, of: run.inScope, unit: nouns, bar: true, always: true },
-                { label: "Scan stale", value: run.stale },
-                { label: "Never scanned", value: run.neverScanned },
-                { label: "Not in scanner", value: run.missingFromScanner },
+                { label: t("connections.scannedInWindow"), value: run.scannedRecent, of: run.inScope, unit: nouns, bar: true, always: true },
+                { label: t("connections.stale"), value: run.stale },
+                { label: t("connections.neverScanned"), value: run.neverScanned },
+                { label: t("connections.missing"), value: run.missingFromScanner },
               ]}
             />
             {assets.length > 0
-              ? <AssetsTable label={`Scanned ${nouns}`} noun={noun} assets={assets} />
-              : <Quiet>No {nouns} in scope in the latest run.</Quiet>}
+              ? <AssetsTable label={scannedTitle} noun={noun} assets={assets} />
+              : <Quiet>{t(hosts ? "connections.noHosts" : "connections.noAssets")}</Quiet>}
           </>
         ))}
       </RunRegion>
       <RunRegion
         provider={provider}
-        title="Open critical and high findings"
+        title={t("connections.openFindings")}
         ruleId={slaRuleId}
         hasRun={run !== null}
         disconnected={disconnected}
         parameters={[
-          { label: "Days to fix a critical finding", value: daysText(parameters.criticalDays) },
-          { label: "Days to fix a high finding", value: daysText(parameters.highDays) },
+          { label: t("connections.criticalDays"), value: daysText(parameters.criticalDays) },
+          { label: t("connections.highDays"), value: daysText(parameters.highDays) },
         ]}
       >
         {run && (run.slaUnread ? (
-          <Quiet>{run.slaReason.trim() || "Findings could not be read in the latest run."}</Quiet>
+          <Quiet>{run.slaReason.trim() || t("connections.findingsFailed")}</Quiet>
         ) : (
           <>
             <RunFigures
-              label="Findings against their deadline in the latest run"
+              label={t("connections.findingDeadlines")}
               figures={[
-                { label: "Critical past deadline", value: run.overdueCritical, of: run.openCritical, unit: "open", always: run.openCritical > 0 },
-                { label: "High past deadline", value: run.overdueHigh, of: run.openHigh, unit: "open", always: run.openHigh > 0 },
+                { label: t("connections.criticalLate"), value: run.overdueCritical, of: run.openCritical, unit: t("connections.openUnit"), always: run.openCritical > 0 },
+                { label: t("connections.highLate"), value: run.overdueHigh, of: run.openHigh, unit: t("connections.openUnit"), always: run.openHigh > 0 },
               ]}
             />
             {findings.length > 0
-              ? <FindingsTable label="Open critical and high findings" noun={noun} findings={findings} />
-              : <Quiet>No open critical or high findings in the latest run.</Quiet>}
-            <ActionLink isFlush href={workspaceHref("vulnerabilities")} label="Open vulnerabilities" />
+              ? <FindingsTable label={t("connections.openFindings")} noun={noun} findings={findings} />
+              : <Quiet>{t("connections.noFindings")}</Quiet>}
+            <ActionLink isFlush href={workspaceHref("vulnerabilities")} label={t("connections.vulnerabilities")} />
           </>
         ))}
       </RunRegion>

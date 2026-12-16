@@ -1,5 +1,8 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
@@ -67,7 +70,7 @@ import {
 import { useMyWork, workTitleId, type GroupPages, type GroupPageView } from "./useMyWork";
 import WorkItemPeek, { workItemPeekKey, workPeekSearch } from "./WorkItemPeek";
 import {
-  kindLabels,
+  workKindLabel,
   opensTaskInPlace,
   queueRows,
   rowTitle,
@@ -82,7 +85,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ActionLink } from "../ui/layout/ActionLink";
 
-export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
+export { workKindLabel, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 
@@ -244,19 +247,13 @@ function buildMyWorkViewSearch({
 }
 
 /** The next step an empty queue offers: the list that holds this role's work. */
-const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
-  reviewer: { view: "engagements", label: "Open audit engagements" },
-  tester: { view: "findings", label: "Open external findings" },
-  participant: { view: "assigned-policies", label: "Open assigned policies" },
+const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], "engagements" | "findings" | "assigned-policies">> = {
+  reviewer: "engagements",
+  tester: "findings",
+  participant: "assigned-policies",
 };
 
 const TEAM_QUEUE_REQUIRES = "program_management:workspace";
-
-const SKIP_REASONS: Record<BulkWorkSkipReason, string> = {
-  not_open: "It is no longer open.",
-  unchanged: "It already had that value.",
-  not_movable: "Its due date is set by a review schedule.",
-};
 
 type BulkDialogState =
   | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
@@ -269,11 +266,11 @@ type BulkInput =
 
 type SkippedNotice = {
   updatedCount: number;
-  skipped: Array<{ title: string; reason: BulkWorkSkipReason }>;
+  skipped: Array<{ item?: WorkItem; kind: WorkKind; reason: BulkWorkSkipReason }>;
 };
 
 function itemCount(count: number): string {
-  return `${count} ${count === 1 ? "item" : "items"}`;
+  return translate("myWork.items", { count, value: formatInlineCount(count) });
 }
 
 function groupCountLabel(view: GroupPageView): string {
@@ -283,34 +280,36 @@ function groupCountLabel(view: GroupPageView): string {
     return formatCount(groupRecords(group));
   }
   if (shown === 0) {
-    return `0 of ${group.total}`;
+    return translate("myWork.range.empty", { total: formatInlineCount(group.total) });
   }
   const endIndex = startIndex + shown - 1;
   return startIndex === endIndex
-    ? `Showing ${startIndex} of ${group.total}`
-    : `Showing ${startIndex}–${endIndex} of ${group.total}`;
+    ? translate("myWork.range.single", { start: formatInlineCount(startIndex), total: formatInlineCount(group.total) })
+    : translate("myWork.range.multiple", {
+      start: formatInlineCount(startIndex), end: formatInlineCount(endIndex), total: formatInlineCount(group.total),
+    });
 }
 
-function bulkFailureMessage(failure: unknown): string {
+function bulkFailureKey(failure: unknown): string {
   if (failure instanceof ApiError) {
-    if (failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+    if (failure.code === "invalid_due_date") return "myWork.date.tooEarly";
     if (failure.code === "evidence_request_assignee_role_not_allowed") {
-      return "That member may not be asked for evidence.";
+      return "myWork.bulk.notEligible";
     }
     if (failure.code === "invalid_remediation_owner" || failure.status === 422) {
-      return "That member cannot own all of the selected items.";
+      return "myWork.bulk.notOwner";
     }
     if (failure.status === 404) {
-      return "The selected owner or one of the items is no longer available. Reload and try again.";
+      return "myWork.bulk.notAvailable";
     }
     if (failure.status === 409 && failure.code === "request_id_reused") {
-      return "This update conflicts with an earlier one. Close and try again.";
+      return "myWork.bulk.conflict";
     }
     if (failure.status === 400) {
-      return `Select up to ${REGISTER_PAGE_SIZE} eligible items and check the fields before trying again.`;
+      return "myWork.bulk.invalid";
     }
   }
-  return "The change could not be saved. Nothing was changed; try again.";
+  return "myWork.bulk.failed";
 }
 
 /** A group's select-all box: checked when every selectable row of the group is, mixed when some are. */
@@ -357,13 +356,14 @@ function WorkGroupSection({
   activePeekKey: string | null;
   isBusy?: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const headingId = `my-work-${groupKey}`;
   const title = groupTitle(groupKey, scope);
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
   const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
     <Pager
-      label={`${title} pages`}
+      label={t("myWork.range.pages", { title })}
       page={view.page}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={rows.length}
@@ -387,7 +387,7 @@ function WorkGroupSection({
   const selectAll = offersSelection && selectedKeys && onSelectedKeysChange ? (
     groupHasSelectableRows && !view.isRestoring ? (
       <CheckboxInput
-        label={`Select every item in ${title}`}
+        label={t("myWork.range.selectAll", { title })}
         isLabelHidden
         value={groupSelectionValue(rows, selectedKeys)}
         onChange={(checked) => onSelectedKeysChange((previous) => {
@@ -404,7 +404,7 @@ function WorkGroupSection({
   ) : undefined;
   const countLabel = view.isRestoring ? undefined : groupCountLabel(view);
   const withinDays = groupKey === "dueSoon" && dueSoonDays !== null
-    ? `Within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
+    ? t("myWork.within", { count: dueSoonDays, value: formatInlineCount(dueSoonDays) })
     : undefined;
 
   // Keep paginated groups intact so their range, keyboard focus and cursor still describe the same rows.
@@ -421,14 +421,14 @@ function WorkGroupSection({
   const body = (
     <>
       {view.isRestoring ? (
-        <RegionSkeleton label={`Loading ${title}`} rows={5} />
+        <RegionSkeleton label={t("myWork.range.loading", { title })} rows={5} />
       ) : rows.length === 0 && view.page > 1 ? (
         <EmptyState
           variant="no-results"
           placement="region"
-          action={<Button label="Go to the first page" variant="secondary" onClick={() => onPageChange(groupKey, 1)} />}
+          action={<Button label={t("myWork.range.first")} variant="secondary" onClick={() => onPageChange(groupKey, 1)} />}
         >
-          No items on this page.
+          {t("myWork.range.noItems")}
         </EmptyState>
       ) : (
         <WorkRows
@@ -447,7 +447,7 @@ function WorkGroupSection({
       {view.status === "error" && (
         <PageFailure
           kind="refresh"
-          title="More items could not be loaded"
+          title={t("myWork.range.failed")}
           onRetry={() => onRetryPage(groupKey)}
         />
       )}
@@ -488,6 +488,7 @@ export default function MyWork({
   onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
@@ -513,7 +514,8 @@ export default function MyWork({
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<BulkDialogState>(null);
-  const [bulkError, setBulkError] = useState("");
+  const [bulkErrorKey, setBulkError] = useState("");
+  const bulkError = bulkErrorKey ? t(bulkErrorKey, { limit: formatInlineCount(REGISTER_PAGE_SIZE) }) : "";
   const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
   const [actionItem, setActionItem] = useState<WorkItem>();
   const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
@@ -736,17 +738,18 @@ export default function MyWork({
       setDialog(null);
       setBulkError("");
       setSelectedKeys(new Set());
-      const titleByKey = new Map(items.map((item) => [item.rowKey, rowTitle(item)]));
+      const itemByKey = new Map(items.map((item) => [item.rowKey, item]));
       const skipped = outcome.skipped.map((entry) => ({
-        title: titleByKey.get(workItemKey(entry)) ?? kindLabels[entry.kind],
+        item: itemByKey.get(workItemKey(entry)),
+        kind: entry.kind,
         reason: entry.reason,
       }));
       setSkippedNotice(skipped.length > 0 ? { updatedCount: outcome.updated.length, skipped } : null);
       if (outcome.updated.length > 0) {
         toast.done(
           input.kind === "assign"
-            ? `${itemCount(outcome.updated.length)} assigned.`
-            : `${itemCount(outcome.updated.length)} given a new due date.`,
+            ? t("myWork.bulk.assigned", { count: outcome.updated.length, value: formatInlineCount(outcome.updated.length) })
+            : t("myWork.bulk.moved", { count: outcome.updated.length, value: formatInlineCount(outcome.updated.length) }),
         );
       }
       if (items.some((item) => item.kind === "control_owner" || item.kind === "control_review")) {
@@ -774,7 +777,7 @@ export default function MyWork({
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
         requestIdRef.current = null;
       }
-      setBulkError(bulkFailureMessage(failure));
+      setBulkError(bulkFailureKey(failure));
     },
   });
 
@@ -878,7 +881,7 @@ export default function MyWork({
       <Page type="overview" headingRef={headingRef}>
         <PageFailure
           kind="load"
-          title="Could not load your work"
+          title={t("myWork.loadFailed")}
           onRetry={() => { void retry(); }}
         />
       </Page>
@@ -900,8 +903,8 @@ export default function MyWork({
   const refreshBanner = data && status === "error" && loadedAt ? (
     <PageFailure
       kind="refresh"
-      title="Your work could not be refreshed"
-      description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
+      title={t("myWork.refreshFailed")}
+      description={<Trans ns="workspace-admin" i18nKey="myWork.lastLoaded" components={{ date: <DateText value={loadedAt} withTime /> }} />}
       onRetry={() => { void retry(); }}
     />
   ) : null;
@@ -911,11 +914,20 @@ export default function MyWork({
       status="warning"
       role="status"
       title={skippedNotice.updatedCount > 0
-        ? `${itemCount(skippedNotice.updatedCount)} updated, ${itemCount(skippedNotice.skipped.length)} skipped`
-        : skippedNotice.skipped.length === 1
-          ? "1 item left as it was"
-          : `${skippedNotice.skipped.length} items left as they were`}
-      description={skippedNotice.skipped.map(({ title, reason }) => `${title}: ${SKIP_REASONS[reason]}`).join(" ")}
+        ? t("myWork.bulk.updated", {
+          updated: itemCount(skippedNotice.updatedCount),
+          skipped: itemCount(skippedNotice.skipped.length),
+        })
+        : t("myWork.bulk.unchanged", {
+          count: skippedNotice.skipped.length,
+          value: formatInlineCount(skippedNotice.skipped.length),
+        })}
+      description={skippedNotice.skipped.map(({ item, kind, reason }) =>
+        t("myWork.bulk.skippedDetails", {
+          title: item ? rowTitle(item) : workKindLabel(kind),
+          reason: t(`myWork.bulk.skip.${reason}`),
+        }),
+      ).join(" ")}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -929,36 +941,36 @@ export default function MyWork({
   ) : (refreshBanner ?? skippedBanner ?? undefined);
 
   const selectionToolbar = canManageTeam && toolbarSelectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label="Bulk work item actions">
+    <SelectionToolbarFrame aria-label={t("myWork.bulk.actions")}>
       <TableSelectionToolbar
         selection={toolbarSelectionState}
-        label="Selected work items"
-        clearLabel="Unselect all"
-        renderSelectionLabel={(count) => `${count} selected`}
+        label={t("myWork.bulk.selection")}
+        clearLabel={t("myWork.bulk.unselect")}
+        renderSelectionLabel={(count) => t("myWork.bulk.count", { value: formatInlineCount(count) })}
         startContent={narrow ? (
           assignableChosen.length > 0 && movableChosen.length > 0 ? (
             <>
-              <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+              <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
               <MoreMenu
-                label="More actions for the selected items"
-                items={[{ label: "Move due date", onClick: () => openBulk("due") }]}
+                label={t("myWork.bulk.more")}
+                items={[{ label: t("myWork.bulk.moveDueDate"), onClick: () => openBulk("due") }]}
               />
             </>
           ) : assignableChosen.length > 0 ? (
-            <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+            <Button label={t("myWork.bulk.assignOwner")} variant="secondary" onClick={() => openBulk("assign")} />
           ) : movableChosen.length > 0 ? (
-            <Button label="Move due date" variant="secondary" onClick={() => openBulk("due")} />
+            <Button label={t("myWork.bulk.moveDueDate")} variant="secondary" onClick={() => openBulk("due")} />
           ) : undefined
         ) : (
           <>
             <Button
-              label="Assign owner"
+              label={t("myWork.bulk.assignOwner")}
               variant="secondary"
               isDisabled={assignableChosen.length === 0}
               onClick={() => openBulk("assign")}
             />
             <Button
-              label="Move due date"
+              label={t("myWork.bulk.moveDueDate")}
               variant="secondary"
               isDisabled={movableChosen.length === 0}
               onClick={() => openBulk("due")}
@@ -999,18 +1011,18 @@ export default function MyWork({
   const emptyState = hasFilters ? (
     <EmptyState
       variant="no-results"
-      action={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+      action={<Button label={t("myWork.filters.clear")} variant="secondary" onClick={clearFilters} />}
     >
-      No items match the filters.
+      {t("myWork.empty.noMatch")}
     </EmptyState>
   ) : activeScope === "no_owner" ? (
-    <EmptyState variant="first-use">Everything has an owner.</EmptyState>
+    <EmptyState variant="first-use">{t("myWork.empty.assigned")}</EmptyState>
   ) : activeScope === "everyone" ? (
-    <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
+    <EmptyState variant="first-use">{t("myWork.empty.noOpen")}</EmptyState>
   ) : (
     <EmptyState variant="first-use">
-      {hasProgress ? "Nothing is waiting for you." : "Nothing is assigned to you."}
-      {nextStep && !progress.policy && <ActionLink href={views[nextStep.view].href} label={nextStep.label} />}
+      {hasProgress ? t("myWork.empty.nothingWaiting") : t("myWork.empty.noneAssigned")}
+      {nextStep && !progress.policy && <ActionLink href={views[nextStep].href} label={t(`myWork.empty.${access.role}`)} />}
     </EmptyState>
   );
 
@@ -1037,7 +1049,7 @@ export default function MyWork({
         ready={Boolean(data) && !visibleViews.some(({ view }) => view.isRestoring)}
         peekKey={dialog !== null ? null : peekKey}
         actionItem={actionItem}
-        originLabel="My work"
+        originLabel={t("myWork.title")}
         onStepPeek={stepPeek}
         onClosePeek={closePeek}
         onStartAction={(item) => open(item, "action")}
@@ -1117,7 +1129,7 @@ export default function MyWork({
 
   if (showsProgress && data && progress.isSettled) {
     const work = (
-      <HomeStack title="To do" meta={!hasFilters && total > 0 ? itemCount(total) : undefined}>
+      <HomeStack title={t("myWork.toDo")} meta={!hasFilters && total > 0 ? itemCount(total) : undefined}>
         {visibleViews.length === 0 && <HomePanel>{emptyState}</HomePanel>}
         {visibleViews.map((entry) => renderSection(entry, data))}
       </HomeStack>
@@ -1125,7 +1137,7 @@ export default function MyWork({
     return (
       <Page type="overview" headingRef={headingRef} toolbar={filterBarNode} notice={notice} overlays={overlays} isBusy={isFetching}>
         {hasProgress ? (
-          <HomeFocus main={work} coverageLabel="Progress" coverage={<ParticipantProgress progress={progress} />} />
+          <HomeFocus main={work} coverageLabel={t("myWork.progress.title")} coverage={<ParticipantProgress progress={progress} />} />
         ) : work}
       </Page>
     );
@@ -1138,7 +1150,7 @@ export default function MyWork({
       toolbar={filterBarNode}
       notice={notice}
       primaryAction={canManageTeam ? (
-        <Button label="New task" variant="primary" isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
+        <Button label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
       ) : undefined}
       overlays={overlays}
       isBusy={isFetching}
@@ -1147,11 +1159,11 @@ export default function MyWork({
         status === "error" ? (
           <PageFailure
             kind="load"
-            title="Could not load your work"
+            title={t("myWork.loadFailed")}
             onRetry={() => { void retry(); }}
           />
         ) : (
-          <RegionSkeleton label="Loading work queue" rows={5} />
+          <RegionSkeleton label={t("myWork.loading")} rows={5} />
         )
       ) : visibleViews.length === 0 ? (
         emptyState

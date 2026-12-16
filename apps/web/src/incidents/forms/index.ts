@@ -1,4 +1,5 @@
 export { BreachAssessmentDrawer, type BreachAssessmentDrawerProps } from "./BreachAssessmentDrawer";
+export { CompleteFollowUpDialog } from "./CompleteFollowUpDialog";
 export { CloseIncidentDrawer, type CloseIncidentDrawerProps } from "./CloseIncidentDrawer";
 export { IncidentFormDrawer, type IncidentFormDrawerProps } from "./IncidentFormDrawer";
 export { IncidentLinksDrawer, type IncidentLinksDrawerProps } from "./IncidentLinksDrawer";

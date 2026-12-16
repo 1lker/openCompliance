@@ -9,13 +9,6 @@ export type AdHocRepeat = Schemas["AdHocRepeat"];
 
 /** Every repeat, in the order the form offers them. */
 export const adHocRepeats: readonly AdHocRepeat[] = ["none", "weekly", "monthly", "quarterly", "yearly"];
-export const repeatLabels: Record<AdHocRepeat, string> = {
-  none: "Does not repeat",
-  weekly: "Every week",
-  monthly: "Every month",
-  quarterly: "Every quarter",
-  yearly: "Every year",
-};
 
 /** What a member writes on a task; the owner and due date are required, details are optional. */
 export type AdHocTaskFields = {

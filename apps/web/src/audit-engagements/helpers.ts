@@ -1,3 +1,4 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import { decodeSelfReported, isCheckStatus, isOptionalSelfReported, type Check, type Observation, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -92,7 +93,7 @@ export function isRestrictedExportClass(value: unknown): value is RestrictedExpo
 }
 
 export function restrictedExportClassLabel(value: RestrictedExportClass): string {
-  return value === "document_versions" ? "Uploaded documents" : "Connector check receipts";
+  return value === "document_versions" ? translate("uploadedDocuments") : translate("connectorCheckReceipts");
 }
 
 export function isRedactionSummary(value: unknown): value is RedactionSummary {
@@ -823,7 +824,7 @@ export type SelectionTitles = ReadonlyMap<string, string>;
 
 /** Pinned manual evidence by its title, the control it was recorded for and that control's revision. */
 export function pinnedManualEvidenceLabel(item: PinnedManualEvidenceSelection): string {
-  return `Manual evidence · ${item.title}, control ${item.controlTitle}, revision ${item.controlRevision}`;
+  return translate("manualEvidenceTitleControlControlTitleRevisionControlRevision", { title: item.title, controlTitle: item.controlTitle, controlRevision: item.controlRevision });
 }
 
 /** The key of manual evidence in `SelectionTitles`. */
@@ -843,54 +844,54 @@ export function riskSnapshotSelectionKey(snapshotId: string): string {
 
 /** Pinned ISO 27001 Statement of Applicability label by version number and title. */
 export function pinnedIsoSoaLabel(soa: Pick<Iso27001SoaHeader, "versionNumber" | "title">): string {
-  return `ISO 27001 Statement of Applicability · Version ${soa.versionNumber} · ${soa.title}`;
+  return translate("iso27001StatementOfApplicabilityVersionVersionNumberTitle", { versionNumber: inlineCount(soa.versionNumber), title: soa.title });
 }
 
 /** Pinned frozen Risk Assessment Snapshot label by title. */
 export function pinnedRiskSnapshotLabel(snapshot: Pick<RiskAssessmentSnapshotHeader, "title">): string {
-  return `Risk assessment snapshot · ${snapshot.title}`;
+  return translate("riskAssessmentSnapshotTitle", { title: snapshot.title });
 }
 
 /** A pinned policy version by its title and version number. */
 export function pinnedPolicyLabel(policy: Pick<SelectedPolicy, "title" | "revision">): string {
-  return `Policy · ${policy.title}, version ${policy.revision}`;
+  return translate("policyTitleVersionRevision", { title: policy.title, revision: inlineCount(policy.revision) });
 }
 
 /** A pinned dated policy acknowledgement roster by its policy title, version and UTC as-of date. */
 export function pinnedPolicyRosterLabel(
   roster: Pick<SelectedPolicyRosterSummary, "policyTitle" | "revision" | "asOfOn">,
 ): string {
-  return `Policy roster · ${roster.policyTitle}, version ${roster.revision} (${formatDate(roster.asOfOn)})`;
+  return translate("policyRosterPolicyTitleVersionRevisionAsOfOn", { policyTitle: roster.policyTitle, revision: inlineCount(roster.revision), asOfOn: formatDate(roster.asOfOn) });
 }
 
 /** A pinned control record by its title and revision. */
 export function pinnedControlLabel(control: Pick<SelectedControl, "title" | "revision">): string {
-  return `Control · ${control.title}, revision ${control.revision}`;
+  return translate("controlTitleRevisionRevision", { title: control.title, revision: inlineCount(control.revision) });
 }
 
 /** A pinned document version or evidence-request upload by its title and version. */
 export function pinnedDocumentVersionLabel(
   doc: Pick<SelectedDocumentVersion, "documentTitle" | "version" | "evidenceRequestId">,
 ): string {
-  const prefix = doc.evidenceRequestId ? "Evidence upload" : "Document";
-  return `${prefix} · ${doc.documentTitle}, version ${doc.version}`;
+  const prefix = doc.evidenceRequestId ? translate("evidenceUpload") : translate("document");
+  return translate("prefixDocumentTitleVersionVersion", { prefix, documentTitle: doc.documentTitle, version: inlineCount(doc.version) });
 }
 
 /** A pinned risk register revision by its title and revision. */
 export function pinnedRiskLabel(risk: Pick<SelectedRisk, "title" | "revision">): string {
-  return `Risk · ${risk.title}, revision ${risk.revision}`;
+  return translate("riskTitleRevisionRevision", { title: risk.title, revision: inlineCount(risk.revision) });
 }
 
 /** A pinned applicability statement by its title. */
 export function pinnedStatementLabel(statement: { title: string }): string {
-  return `Applicability statement · ${statement.title}`;
+  return translate("applicabilityStatementTitle", { title: statement.title });
 }
 
 /** A pinned check by its title, an external report by its finding's title and revision. */
 export function pinnedSelectionLabel(selection: PinnedSelection): string {
   return selection.kind === "check"
     ? selection.title
-    : `External report · ${selection.title}, revision ${selection.revisionNumber}`;
+    : translate("externalReportTitleRevisionRevisionNumber", { title: selection.title, revisionNumber: inlineCount(selection.revisionNumber) });
 }
 
 export function selectionTitles(
@@ -965,7 +966,7 @@ export function buildHandoffRecordTitles(
   for (const doc of documentVersions) {
     titles.set(
       `document_version:${doc.documentId}:v${doc.version}`,
-      `${doc.documentTitle} v${doc.version}`,
+      translate("documentVersionShort", { title: doc.documentTitle, version: inlineCount(doc.version) }),
     );
   }
   return titles;
@@ -975,28 +976,28 @@ export function buildHandoffRecordTitles(
 export function formatSelectionLabel(selection: FeedbackSelection, titles: SelectionTitles = new Map()): string {
   switch (selection.kind) {
     case "manual_evidence":
-      return titles.get(manualSelectionKey(selection)) ?? "Manual evidence";
+      return titles.get(manualSelectionKey(selection)) ?? translate("manualEvidence");
     case "policy_version":
-      return titles.get(policyVersionSelectionKey(selection)) ?? `Policy version ${selection.revision}`;
+      return titles.get(policyVersionSelectionKey(selection)) ?? translate("policyVersionRevision", { revision: inlineCount(selection.revision) });
     case "policy_roster":
-      return titles.get(policyRosterTargetKey(selection.policyRosterId)) ?? "Policy acknowledgement roster";
+      return titles.get(policyRosterTargetKey(selection.policyRosterId)) ?? translate("policyAcknowledgementRoster");
     case "iso27001_soa":
-      return titles.get(isoSoaSelectionKey(selection.soaVersionId)) ?? "ISO 27001 Statement of Applicability";
+      return titles.get(isoSoaSelectionKey(selection.soaVersionId)) ?? translate("iso27001StatementOfApplicability");
     case "risk_snapshot":
-      return titles.get(riskSnapshotSelectionKey(selection.snapshotId)) ?? "Risk assessment snapshot";
+      return titles.get(riskSnapshotSelectionKey(selection.snapshotId)) ?? translate("riskAssessmentSnapshot");
     case "document_version":
-      return titles.get(documentVersionSelectionKey(selection)) ?? `Document version ${selection.version}`;
+      return titles.get(documentVersionSelectionKey(selection)) ?? translate("documentVersionVersion", { version: inlineCount(selection.version) });
     case "control":
-      return titles.get(controlSelectionKey(selection)) ?? `Control revision ${selection.revision}`;
+      return titles.get(controlSelectionKey(selection)) ?? translate("controlRevisionRevision", { revision: inlineCount(selection.revision) });
     case "risk":
-      return titles.get(riskSelectionKey(selection)) ?? `Risk revision ${selection.revision}`;
+      return titles.get(riskSelectionKey(selection)) ?? translate("riskRevisionRevision", { revision: inlineCount(selection.revision) });
     case "applicability_statement":
-      return titles.get(applicabilityStatementSelectionKey(selection.statementId)) ?? "Applicability statement";
+      return titles.get(applicabilityStatementSelectionKey(selection.statementId)) ?? translate("applicabilityStatement");
     case "prowler_evidence":
-      return titles.get(prowlerFeedbackSelectionKey(selection)) ?? "Prowler result";
+      return titles.get(prowlerFeedbackSelectionKey(selection)) ?? translate("prowlerResult");
     case "check":
     case "report":
-      return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? "Check" : "External report");
+      return titles.get(selectionKey(selection)) ?? (selection.kind === "check" ? translate("check") : translate("externalReport"));
   }
 }
 
@@ -1066,9 +1067,9 @@ export function followUpsForTarget(
 }
 
 export function roleLabel(role: WorkspaceAccess["role"]): string {
-  if (role === "operator") return "Operator";
-  if (role === "reviewer") return "Reviewer";
-  return "Tester";
+  if (role === "operator") return translate("operator");
+  if (role === "reviewer") return translate("reviewer");
+  return translate("tester");
 }
 
 export function reviewerDisplayName(entry: AuditFeedbackEvent): string | null {

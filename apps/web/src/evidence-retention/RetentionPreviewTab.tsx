@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -8,7 +10,8 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { memberOfPeopleRecord } from "./peopleRecordSources";
 import {
   blockerKindLabel,
-  EVIDENCE_CLASS_LABELS,
+  blockerLabel,
+  blockerReason,
   type RetentionBlocker,
   type RetentionHeldItem,
   type RetentionPreviewItem,
@@ -28,9 +31,21 @@ function RecordLines({
   supporting: ReactNode;
   body?: ReactNode;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const memberId = memberOfPeopleRecord(item);
   if (memberId === null) {
-    return <ItemLines lead={<Text weight="semibold">{item.label}</Text>} supporting={supporting} body={body} />;
+    let label = item.label;
+    if (item.evidenceClass === "people_records") {
+      const { recordId } = item;
+      if (recordId.startsWith("hr_roster:")) {
+        label = t("retention.preview.roster", { provider: recordId.slice("hr_roster:".length) });
+      } else if (recordId.startsWith("training_snapshot:")) {
+        label = t("retention.preview.training", { provider: recordId.slice("training_snapshot:".length) });
+      } else if (recordId.startsWith("vendor_contact:")) {
+        label = t("retention.preview.contact", { id: recordId.slice("vendor_contact:".length) });
+      }
+    }
+    return <ItemLines lead={<Text weight="semibold">{label}</Text>} supporting={supporting} body={body} />;
   }
   return (
     <Person
@@ -41,18 +56,19 @@ function RecordLines({
 }
 
 function BlockerList({ blockers }: { blockers: readonly RetentionBlocker[] }) {
+  const { t } = useTranslation("workspace-admin");
   const primary = blockers[0];
   if (!primary) return null;
   const remaining = blockers.length - 1;
   return (
     <ItemLines
-      lead={<Text weight="semibold">{blockerKindLabel(primary.kind)}: {primary.label}</Text>}
+      lead={<Text weight="semibold">{t("retention.preview.blocker", { kind: blockerKindLabel(primary.kind), label: blockerLabel(primary) })}</Text>}
       supporting={(
         <InlineFacts
           items={[
-            primary.reason || false,
+            blockerReason(primary) || false,
             remaining > 0
-              ? `+${remaining.toLocaleString()} more ${remaining === 1 ? "holder" : "holders"}`
+              ? t("retention.preview.more", { count: remaining, value: formatNumber(remaining) })
               : false,
           ]}
         />
@@ -62,16 +78,17 @@ function BlockerList({ blockers }: { blockers: readonly RetentionBlocker[] }) {
 }
 
 function NarrowBlockerSummary({ blockers }: { blockers: readonly RetentionBlocker[] }) {
+  const { t } = useTranslation("workspace-admin");
   const primary = blockers[0];
   if (!primary) return null;
   const remaining = blockers.length - 1;
   return (
     <InlineFacts
       items={[
-        `${blockerKindLabel(primary.kind)}: ${primary.label}`,
+        t("retention.preview.blocker", { kind: blockerKindLabel(primary.kind), label: blockerLabel(primary) }),
         remaining > 0
-          ? `+${remaining.toLocaleString()} more ${remaining === 1 ? "holder" : "holders"}`
-          : primary.reason || false,
+          ? t("retention.preview.more", { count: remaining, value: formatNumber(remaining) })
+          : blockerReason(primary) || false,
       ]}
     />
   );
@@ -90,34 +107,35 @@ export function RetentionPreviewTab({
   isError: boolean;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const eligibleColumns: TableColumn<RetentionPreviewItem>[] = [
     {
       key: "class",
-      header: "Class",
+      header: t("retention.preview.class"),
       width: proportional(1.2),
-      renderCell: (item) => <Text>{EVIDENCE_CLASS_LABELS[item.evidenceClass]}</Text>,
+      renderCell: (item) => <Text>{t(`retention.classes.${item.evidenceClass}`)}</Text>,
     },
     {
       key: "record",
-      header: "Record",
+      header: t("retention.record"),
       width: proportional(2),
       renderCell: (item) => <RecordLines item={item} supporting={<TruncatedMachineValue value={item.recordId} />} />,
     },
     {
       key: "digest",
-      header: "Original digest",
+      header: t("retention.originalDigest"),
       width: proportional(1.5),
       renderCell: (item) => <TruncatedMachineValue value={item.originalDigest} />,
     },
     {
       key: "recordedAt",
-      header: "Recorded",
+      header: t("retention.recorded"),
       width: proportional(1.1),
       renderCell: (item) => <Text hasTabularNumbers><DateText value={item.recordedAt} /></Text>,
     },
     {
       key: "retentionDueAt",
-      header: "Retention due",
+      header: t("retention.retentionDue"),
       width: proportional(1.1),
       renderCell: (item) => <Text hasTabularNumbers><DateText value={item.retentionDueAt} /></Text>,
     },
@@ -126,7 +144,7 @@ export function RetentionPreviewTab({
   const eligibleNarrowColumns: TableColumn<RetentionPreviewItem>[] = [
     {
       key: "record",
-      header: "Eligible record",
+      header: t("retention.preview.eligibleRecord"),
       width: proportional(1),
       renderCell: (item) => (
         <RecordLines
@@ -134,9 +152,9 @@ export function RetentionPreviewTab({
           supporting={(
             <InlineFacts
               items={[
-                EVIDENCE_CLASS_LABELS[item.evidenceClass],
+                t(`retention.classes.${item.evidenceClass}`),
                 <TruncatedMachineValue key="id" value={item.recordId} as="span" />,
-                <>Due <DateText value={item.retentionDueAt} /></>,
+                <Trans ns="workspace-admin" i18nKey="retention.dueDate" components={{ date: <DateText value={item.retentionDueAt} /> }} />,
               ]}
             />
           )}
@@ -144,7 +162,7 @@ export function RetentionPreviewTab({
             <InlineFacts
               items={[
                 <TruncatedMachineValue key="digest" value={item.originalDigest} as="span" />,
-                <>Recorded <DateText value={item.recordedAt} /></>,
+                <Trans ns="workspace-admin" i18nKey="retention.recordedDate" components={{ date: <DateText value={item.recordedAt} /> }} />,
               ]}
             />
           )}
@@ -156,25 +174,25 @@ export function RetentionPreviewTab({
   const heldColumns: TableColumn<RetentionHeldItem>[] = [
     {
       key: "class",
-      header: "Class",
+      header: t("retention.preview.class"),
       width: proportional(1.1),
-      renderCell: (item) => <Text>{EVIDENCE_CLASS_LABELS[item.evidenceClass]}</Text>,
+      renderCell: (item) => <Text>{t(`retention.classes.${item.evidenceClass}`)}</Text>,
     },
     {
       key: "record",
-      header: "Record",
+      header: t("retention.record"),
       width: proportional(1.8),
       renderCell: (item) => <RecordLines item={item} supporting={<TruncatedMachineValue value={item.recordId} />} />,
     },
     {
       key: "retentionDueAt",
-      header: "Retention due",
+      header: t("retention.retentionDue"),
       width: proportional(1),
       renderCell: (item) => <Text hasTabularNumbers><DateText value={item.retentionDueAt} /></Text>,
     },
     {
       key: "blockers",
-      header: "Held by",
+      header: t("retention.preview.heldBy"),
       width: proportional(2.4),
       renderCell: (item) => <BlockerList blockers={item.blockers} />,
     },
@@ -183,7 +201,7 @@ export function RetentionPreviewTab({
   const heldNarrowColumns: TableColumn<RetentionHeldItem>[] = [
     {
       key: "record",
-      header: "Held record",
+      header: t("retention.preview.heldRecord"),
       width: proportional(1),
       renderCell: (item) => (
         <RecordLines
@@ -191,9 +209,9 @@ export function RetentionPreviewTab({
           supporting={(
             <InlineFacts
               items={[
-                EVIDENCE_CLASS_LABELS[item.evidenceClass],
+                t(`retention.classes.${item.evidenceClass}`),
                 <TruncatedMachineValue key="id" value={item.recordId} as="span" />,
-                <>Due <DateText value={item.retentionDueAt} /></>,
+                <Trans ns="workspace-admin" i18nKey="retention.dueDate" components={{ date: <DateText value={item.retentionDueAt} /> }} />,
               ]}
             />
           )}
@@ -210,32 +228,32 @@ export function RetentionPreviewTab({
           kind={preview ? "refresh" : "load"}
           announcement="alert"
           headingLevel={2}
-          title="Could not load deletion preview"
-          description={preview ? "Showing the last loaded preview." : "Try loading the deletion preview again."}
+          title={t("retention.preview.unavailable")}
+          description={preview ? t("retention.preview.last") : t("retention.preview.retry")}
           onRetry={onRetry}
         />
       )}
 
       {isPending && !preview ? (
-        <RegionSkeleton label="Loading deletion preview" rows={4} />
+        <RegionSkeleton label={t("retention.preview.loading")} rows={4} />
       ) : preview ? (
         <>
           <Region
-            title="Eligible for deletion"
-            meta={preview.eligibleCount.toLocaleString()}
+            title={t("retention.preview.eligible")}
+            meta={formatNumber(preview.eligibleCount)}
           >
             {preview.eligible.length === 0 ? (
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint="Records appear here once past their retention period with no active hold."
+                hint={t("retention.preview.emptyHint")}
               >
-                No records eligible for deletion
+                {t("retention.preview.empty")}
               </EmptyState>
             ) : (
               <RegisterTable
                 kind="records"
-                aria-label="Records eligible for deletion"
+                aria-label={t("retention.preview.eligibleRecords")}
                 aria-busy={isFetching}
                 data={preview.eligible}
                 idKey={(item) => `${item.evidenceClass}:${item.recordId}`}
@@ -247,21 +265,21 @@ export function RetentionPreviewTab({
           </Region>
 
           <Region
-            title="Held records"
-            meta={preview.heldCount.toLocaleString()}
+            title={t("retention.preview.held")}
+            meta={formatNumber(preview.heldCount)}
           >
             {preview.held.length === 0 ? (
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint="Expired records protected by an active hold appear here."
+                hint={t("retention.preview.heldHint")}
               >
-                No held records
+                {t("retention.preview.noHeld")}
               </EmptyState>
             ) : (
               <RegisterTable
                 kind="records"
-                aria-label="Held records"
+                aria-label={t("retention.preview.held")}
                 aria-busy={isFetching}
                 data={preview.held}
                 idKey={(item) => `${item.evidenceClass}:${item.recordId}`}

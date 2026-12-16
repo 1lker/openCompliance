@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -79,6 +81,7 @@ export function useFindingRemediation({
   latestReport,
   onAccessChange,
 }: UseFindingRemediationOptions): FindingRemediation {
+  const { t } = useTranslation("audit-review");
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const findingId = details?.id ?? null;
@@ -166,7 +169,7 @@ export function useFindingRemediation({
 
   const handleAssigned = useCallback((saved: RemediationTaskRecord) => {
     updateTask(saved);
-    toast.done(task ? "Owner changed." : "Remediation assigned.");
+    toast.done(task ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
   }, [task, toast, updateTask]);
 
   async function handleVerify() {
@@ -178,7 +181,7 @@ export function useFindingRemediation({
       const updated = await verifyRemediationFix(access, task.id, withRequestTimeout(mountedSignal));
       if (mountedSignal.aborted) return;
       updateTask(updated);
-      toast.done("Fix verified.");
+      toast.done(t("fixVerified"));
     } catch (failure) {
       if (mountedSignal.aborted) return;
       if (isAuthError(failure)) {
@@ -187,12 +190,12 @@ export function useFindingRemediation({
       }
       if (failure instanceof ApiError && failure.status === 409) {
         setActionError(failure.code === "remediation_self_verification"
-          ? "You recorded this fix, so another member with program management must verify it."
-          : "The remediation task changed. Refreshed the current state.");
+          ? t("anotherVerifierRequired")
+          : t("theRemediationTaskChangedRefreshedTheCurrentState"));
         reload();
         return;
       }
-      setActionError("Could not verify the fix. Try again.");
+      setActionError(t("couldNotVerifyTheFixTryAgain"));
     } finally {
       if (!mountedSignal.aborted) setVerifying(false);
     }
@@ -208,7 +211,7 @@ export function useFindingRemediation({
       if (mountedSignal.aborted) return;
       setSendBackOpen(false);
       updateTask(updated);
-      toast.done("Fix sent back to the assignee.");
+      toast.done(t("fixSentBackToTheAssignee"));
     } catch (failure) {
       if (mountedSignal.aborted) return;
       if (isAuthError(failure)) {
@@ -219,11 +222,11 @@ export function useFindingRemediation({
       if (failure instanceof ApiError && failure.status === 409) {
         setSendBackOpen(false);
         setSendBackError("");
-        setActionError("The remediation task changed and can no longer be sent back. Refreshed the current state.");
+        setActionError(t("theRemediationTaskChangedAndCanNoLonger"));
         reload();
         return;
       }
-      setSendBackError("Could not send the fix back. Try again.");
+      setSendBackError(t("couldNotSendTheFixBackTryAgain"));
     } finally {
       if (!mountedSignal.aborted) setSendBackBusy(false);
     }
@@ -244,7 +247,7 @@ export function useFindingRemediation({
       if (mountedSignal.aborted) return;
       setFixOpen(false);
       updateTask(updated);
-      toast.done(isFixed ? "Fix document replaced. Waiting for verification." : "Fix recorded. Waiting for verification.");
+      toast.done(isFixed ? t("fixDocumentReplacedWaitingForVerification") : t("fixRecordedWaitingForVerification"));
     } catch (failure) {
       if (mountedSignal.aborted) return;
       if (isAuthError(failure)) {
@@ -255,11 +258,11 @@ export function useFindingRemediation({
       if (failure instanceof ApiError && failure.status === 409) {
         setFixOpen(false);
         setFixError("");
-        setActionError("This task no longer accepts a fix document. Refreshed the current state.");
+        setActionError(t("thisTaskNoLongerAcceptsAFixDocument"));
         reload();
         return;
       }
-      setFixError("Could not record the fix. Try again.");
+      setFixError(t("couldNotRecordTheFixTryAgain"));
     } finally {
       if (!mountedSignal.aborted) setFixBusy(false);
     }
@@ -273,17 +276,17 @@ export function useFindingRemediation({
   // One primary step: verify the recorded fix, record the fix, or assign the task.
   const primary = !ready ? undefined : canVerify ? (
     <Button
-      label="Verify fix"
+      label={t("verifyFix")}
       variant="primary"
       isLoading={verifying}
       isDisabled={verifying}
       onClick={() => void handleVerify()}
     />
   ) : canRecordFix && !isFixed ? (
-    <Button label="Record fix" variant="primary" onClick={openFix} />
+    <Button label={t("recordFix")} variant="primary" onClick={openFix} />
   ) : canAssignButton ? (
     <Button
-      label={task ? "Assign owner" : "Assign remediation"}
+      label={task ? t("assignOwner") : t("assignRemediation")}
       variant="primary"
       onClick={() => setAssignOpen(true)}
     />
@@ -293,7 +296,7 @@ export function useFindingRemediation({
     <>
       {canSendBack && (
         <Button
-          label="Send back"
+          label={t("sendBack")}
           variant="secondary"
           isDisabled={verifying}
           onClick={() => {
@@ -303,16 +306,16 @@ export function useFindingRemediation({
         />
       )}
       {canRecordFix && isFixed && (
-        <Button label="Replace fix" variant="secondary" isDisabled={verifying} onClick={openFix} />
+        <Button label={t("replaceFix")} variant="secondary" isDisabled={verifying} onClick={openFix} />
       )}
     </>
   ) : undefined;
 
   const menu = ready && canChangeOwner ? (
     <MoreMenu
-      label="More actions for remediation"
+      label={t("moreActionsForRemediation")}
       alignment="end"
-      items={[{ id: "change-owner", label: "Change owner", onClick: () => setAssignOpen(true) }]}
+      items={[{ id: "change-owner", label: t("changeOwner"), onClick: () => setAssignOpen(true) }]}
     />
   ) : undefined;
 

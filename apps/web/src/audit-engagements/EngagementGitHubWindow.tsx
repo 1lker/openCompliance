@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,6 +28,7 @@ export default function EngagementGitHubWindow({
   onAuthFailure: (error?: ApiError) => void;
   onRefresh: () => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { engagement, selections } = detail;
   const windowStart = engagement.asOfOn ? undefined : engagement.periodFrom;
   const [saved, setSaved] = useState<WindowSample>();
@@ -70,7 +72,7 @@ export default function EngagementGitHubWindow({
       );
       if (signal.aborted) return;
       setSaved(result);
-      toast.done("Collection window sample attached.");
+      toast.done(auditT("collectionWindowSampleAttached"));
       setOpen(false);
     } catch (failure) {
       if (signal.aborted) return;
@@ -82,9 +84,9 @@ export default function EngagementGitHubWindow({
         setStaleDetail(detail);
         onRefresh();
       } else if (failure instanceof ApiError && failure.status === 409) {
-        setError("This collection window or its exact sample is unavailable. Choose the window and sample again.");
+        setError(auditT("thisCollectionWindowOrItsExactSampleIsUnavailable"));
       } else {
-        setError("Could not attach the window sample. Try again.");
+        setError(auditT("couldNotAttachTheWindowSampleTryAgain"));
       }
     } finally {
       if (request.current === controller) request.current = null;
@@ -100,7 +102,7 @@ export default function EngagementGitHubWindow({
 
     return (
       <Region
-        title="Pinned GitHub collection window"
+        title={auditT("pinnedGitHubCollectionWindow")}
         mark={{ kind: "connector", id: "github" }}
         headingId="pinned-github-window-heading"
         level={headingLevel}
@@ -109,13 +111,13 @@ export default function EngagementGitHubWindow({
         <ContentStack>
           <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />
           {sampledChecks.length > 0 && (
-            <Rows aria-label="Sampled checks">
+            <Rows aria-label={auditT("sampledChecks")}>
               {sampledChecks.map((selection) => (
                 <ListRow
                   key={selection.checkId}
                   title={<Text>{selection.title}</Text>}
                   onActivate={() => onSelectSample(selection)}
-                  activateLabel={`Inspect sample ${selection.title}`}
+                  activateLabel={auditT("inspectSampleTitle", { title: selection.title })}
                 />
               ))}
             </Rows>
@@ -129,7 +131,7 @@ export default function EngagementGitHubWindow({
   const toggleButton = (
     <Button
       type="button"
-      label={open ? "Cancel window attachment" : "Attach collection window"}
+      label={open ? auditT("cancelWindowAttachment") : auditT("attachCollectionWindow")}
       variant="secondary"
       isDisabled={busy || needsRefresh}
       aria-expanded={open}
@@ -140,7 +142,7 @@ export default function EngagementGitHubWindow({
 
   return (
     <Region
-      title="GitHub collection window"
+      title={auditT("githubCollectionWindow")}
       mark={{ kind: "connector", id: "github" }}
       headingId="attach-window-heading"
       level={headingLevel}
@@ -151,9 +153,9 @@ export default function EngagementGitHubWindow({
           <Banner
             status="warning"
             role="alert"
-            title="The engagement changed"
-            description="Reload the engagement before attaching a collection window."
-            endContent={<Button label="Reload engagement" variant="secondary" onClick={onRefresh} />}
+            title={auditT("theEngagementChanged")}
+            description={auditT("reloadTheEngagementBeforeAttachingACollectionWindow")}
+            endContent={<Button label={auditT("reloadEngagement")} variant="secondary" onClick={onRefresh} />}
           />
         )}
         {error && <Banner status="error" role="alert" title={error} />}
@@ -165,7 +167,7 @@ export default function EngagementGitHubWindow({
               periodUntil={engagement.periodUntil}
               existingChecks={existingChecks}
               disabled={busy}
-              pinLabel="Attach window sample"
+              pinLabel={auditT("attachWindowSample")}
               canPin={(samples) => canAttach && samples.every((sample) =>
                 existingChecks.some((candidate) => selectionMatches({ kind: "check", ...sample }, candidate)))}
               onPin={(sample) => void attach(sample)}

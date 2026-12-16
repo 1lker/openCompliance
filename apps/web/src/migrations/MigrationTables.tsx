@@ -1,3 +1,5 @@
+import { translate } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -12,12 +14,10 @@ import {
   entityTypeLabel,
   formatDetailText,
   formatFrameworkText,
-  frameworkMarkId,
-  isFileContentLink,
   reasonCodeLabel,
   sourcePlatformLabels,
-  targetRecordHref,
-} from "./labels";
+} from "./display";
+import { frameworkMarkId, isFileContentLink, targetRecordHref } from "./labels";
 import type {
   MigrationFindingItem,
   MigrationPreviewPreservedItem,
@@ -61,7 +61,7 @@ export function findingReasonText(item: Pick<MigrationFindingItem, "reasonCode" 
   const normDetail = normalizeSentence(detail);
   if (!normDetail || normDetail === normSummary) return summary;
   if (normDetail.startsWith(normSummary)) return detail;
-  return `${summary}. ${detail}`;
+  return translate("migrations.reasonDetail", { summary, detail });
 }
 
 /** Responsive table for preview finding buckets and report unresolved items (<= 3 layers per entry, zero copy buttons). */
@@ -78,6 +78,7 @@ export function FindingsTable({
   isBusy?: boolean;
   pagination?: ReactNode;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const wide = !useIsCompact();
   const showSourceIdColumn = !showCategory || wide;
   const rows: FindingRow[] = items.map((item, index) => ({
@@ -88,7 +89,7 @@ export function FindingsTable({
   const narrowColumns: TableColumn<FindingRow>[] = [
     {
       key: "finding",
-      header: "Item",
+      header: t("migrations.item"),
       width: proportional(1),
       renderCell: (item) => {
         const title = item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType);
@@ -123,7 +124,7 @@ export function FindingsTable({
   const columns: TableColumn<FindingRow>[] = [
     {
       key: "item",
-      header: "Item",
+      header: t("migrations.item"),
       width: proportional(2),
       renderCell: (item) => {
         const title = item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType);
@@ -145,19 +146,19 @@ export function FindingsTable({
     },
     ...(showCategory ? [{
       key: "category",
-      header: "Category",
+      header: t("migrations.category"),
       width: pixel(152),
       renderCell: (item: FindingRow) => <LifecycleText kind="migration_finding" state={item.category} />,
     }] : []),
     ...(showSourceIdColumn ? [{
       key: "sourceId",
-      header: "Source ID",
+      header: t("migrations.sourceId"),
       width: pixel(156),
       renderCell: (item: FindingRow) => <MachineText>{truncateMiddle(item.sourceId)}</MachineText>,
     }] : []),
     {
       key: "reason",
-      header: "Reason",
+      header: t("migrations.reason"),
       width: proportional(3),
       renderCell: (item) => <WrittenText>{findingReasonText(item)}</WrittenText>,
     },
@@ -182,6 +183,7 @@ type PreservedRow = MigrationPreviewPreservedItem & { rowKey: string };
 
 /** Responsive table of records that survive migration during rehearsal preview (<= 3 layers stacked, zero copy buttons). */
 export function PreservedRecordsTable({ items }: { items: readonly MigrationPreviewPreservedItem[] }) {
+  const { t } = useTranslation("workspace-admin");
   const rows: PreservedRow[] = items.map((item, index) => ({
     ...item,
     rowKey: `${item.sourceEntityType}:${item.sourceId}:${item.sourceVersion ?? ""}:${item.targetEntityType}:${index}`,
@@ -190,7 +192,7 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
   const narrowColumns: TableColumn<PreservedRow>[] = [
     {
       key: "record",
-      header: "Record",
+      header: t("migrations.record"),
       width: proportional(1),
       renderCell: (item) => (
         <ItemLines>
@@ -218,7 +220,7 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
   const columns: TableColumn<PreservedRow>[] = [
     {
       key: "record",
-      header: "Record",
+      header: t("migrations.record"),
       width: proportional(2),
       renderCell: (item) => (
         <ItemLines>
@@ -235,24 +237,24 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
     },
     {
       key: "sourceId",
-      header: "Source ID",
+      header: t("migrations.sourceId"),
       width: pixel(156),
       renderCell: (item) => (
         <TightStack>
           <MachineText>{truncateMiddle(item.sourceId)}</MachineText>
-          {item.sourceVersion && <Text type="supporting" color="secondary">Source v{item.sourceVersion}</Text>}
+          {item.sourceVersion && <Text type="supporting" color="secondary">{t("migrations.sourceVersion", { version: item.sourceVersion })}</Text>}
         </TightStack>
       ),
     },
     {
       key: "action",
-      header: "Action",
+      header: t("migrations.action"),
       width: pixel(132),
       renderCell: (item) => <LifecycleText kind="migration_action" state={item.action} />,
     },
     {
       key: "notes",
-      header: "Details",
+      header: t("migrations.details"),
       width: proportional(2),
       renderCell: (item) => (
         item.detail
@@ -265,7 +267,7 @@ export function PreservedRecordsTable({ items }: { items: readonly MigrationPrev
   return (
     <RegisterTable
       kind="records"
-      aria-label="Preserved records"
+      aria-label={t("migrations.records")}
       data={rows}
       idKey="rowKey"
       verticalAlign="top"
@@ -287,10 +289,11 @@ export function SourceLinksTable({
   isBusy?: boolean;
   pagination?: ReactNode;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const wide = !useIsCompact();
 
   function renderRecordTitle(link: MigrationSourceLink) {
-    const label = link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`;
+    const label = link.sourceLabel.trim() || t("migrations.recordId", { type: entityTypeLabel(link.targetEntityType), id: link.targetId });
     const href = targetRecordHref(link.targetEntityType, link.targetId);
     return <MarkedTitle entityType={link.targetEntityType} frameworkKey={link.frameworkKey} label={label} href={href} />;
   }
@@ -301,7 +304,7 @@ export function SourceLinksTable({
         items={[
           entityTypeLabel(link.targetEntityType),
           link.sourceCode && <MachineText key="code" type="supporting" color="secondary">{link.sourceCode}</MachineText>,
-          link.targetVersionOrRevision && `Version ${link.targetVersionOrRevision}`,
+          link.targetVersionOrRevision && t("migrations.version", { version: link.targetVersionOrRevision }),
         ]}
       />
     );
@@ -310,7 +313,7 @@ export function SourceLinksTable({
   const narrowColumns: TableColumn<MigrationSourceLink>[] = [
     {
       key: "record",
-      header: "Migrated record",
+      header: t("migrations.migratedRecord"),
       width: proportional(1),
       renderCell: (link) => (
         <ItemLines>
@@ -329,7 +332,7 @@ export function SourceLinksTable({
   const columns: TableColumn<MigrationSourceLink>[] = [
     {
       key: "record",
-      header: "Migrated record",
+      header: t("migrations.migratedRecord"),
       width: proportional(2),
       renderCell: (link) => (
         <ItemLines>
@@ -340,7 +343,7 @@ export function SourceLinksTable({
     },
     {
       key: "sourceId",
-      header: `${sourcePlatformLabels[sourcePlatform]} source ID`,
+      header: t("migrations.platformId", { platform: sourcePlatformLabels[sourcePlatform] }),
       width: pixel(192),
       renderCell: (link) => (
         <TightStack>
@@ -348,7 +351,7 @@ export function SourceLinksTable({
           <InlineFacts
             items={[
               entityTypeLabel(link.sourceEntityType),
-              link.sourceVersion && `v${link.sourceVersion}`,
+              link.sourceVersion && t("migrations.shortVersion", { version: link.sourceVersion }),
             ]}
           />
         </TightStack>
@@ -356,13 +359,13 @@ export function SourceLinksTable({
     },
     {
       key: "disposition",
-      header: "Result",
+      header: t("migrations.result"),
       width: pixel(112),
       renderCell: (link) => <LifecycleText kind="migration_disposition" state={link.disposition} />,
     },
     ...(wide ? [{
       key: "fingerprint",
-      header: "Fingerprint",
+      header: t("migrations.fingerprint"),
       width: pixel(196),
       renderCell: (link: MigrationSourceLink) => (
         link.contentDigest ? (
@@ -370,12 +373,12 @@ export function SourceLinksTable({
             <MachineText>{truncateMiddle(link.contentDigest)}</MachineText>
             <Text type="supporting" color="secondary">
               {isFileContentLink(link.targetEntityType, link.sourceEntityType)
-                ? "File fingerprint"
-                : "Content fingerprint"}
+                ? t("migrations.filePrint")
+                : t("migrations.contentPrint")}
             </Text>
           </TightStack>
         ) : (
-          <Text color="secondary">Not applicable</Text>
+          <Text color="secondary">{t("migrations.na")}</Text>
         )
       ),
     }] : []),
@@ -384,7 +387,7 @@ export function SourceLinksTable({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Migrated records"
+      aria-label={t("migrations.migrated")}
       aria-busy={isBusy || undefined}
       data={links}
       idKey="id"

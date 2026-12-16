@@ -63,7 +63,9 @@ import {
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
+import IncidentFollowUps from "./IncidentFollowUps";
 import IncidentPeek from "./IncidentPeek";
+import { incidentListTabs, isListMode, listTabRoute } from "./listTabs";
 import { incidentKeys, useIncidentCacheSync, useIncidentDetail, useIncidentsPage } from "./queries";
 import { reassignIncidentOwners } from "./transport";
 import {
@@ -109,7 +111,21 @@ const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "cl
   reassign: reassignIncidentOwners,
 };
 
-export default function IncidentsRegister({
+type IncidentsRegisterProps = {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+};
+
+/** Incidents: the lists of live incidents and exercises, and the follow-up items of every closing review. */
+export default function IncidentsRegister(props: IncidentsRegisterProps) {
+  const showsFollowUps = parseIncidentsRegisterRoute(props.search).mode === "follow-ups"
+    && meets(props.access, MANAGE_INCIDENTS_REQUIRES);
+  return showsFollowUps ? <IncidentFollowUps {...props} /> : <IncidentsList {...props} />;
+}
+
+function IncidentsList({
   access,
   search,
   onNavigateSearch,
@@ -121,7 +137,11 @@ export default function IncidentsRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
+  // The Follow-ups list of a member who may not read it falls back to the incidents.
+  const route = useMemo(() => {
+    const parsed = parseIncidentsRegisterRoute(search);
+    return parsed.mode === "follow-ups" ? { ...parsed, mode: "incidents" as const } : parsed;
+  }, [search]);
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
@@ -680,23 +700,17 @@ export default function IncidentsRegister({
   // Live incidents and exercises are the tabs row; the list's search, filters and count sit at its right end
   // (tabs.md, toolbar.md).
   const selectMode = (value: string) => {
-    updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null });
+    if (!isListMode(value)) return;
+    if (value === "follow-ups") {
+      onNavigateSearch(buildIncidentsRegisterSearch(listTabRoute(route, value)), { replace: true, settled: true });
+      return;
+    }
+    updateFilters({ mode: value, peekId: null });
   };
   const listTabs = page ? (
     <ViewTabs
       label={t("incidentLists")}
-      tabs={[
-        {
-          id: "incidents",
-          label: t("incidents"),
-          href: incidentsRegisterHref({ ...route, mode: "incidents", before: null, page: 1, peekId: null, openCreate: false }),
-        },
-        {
-          id: "exercises",
-          label: t("exercises"),
-          href: incidentsRegisterHref({ ...route, mode: "exercises", before: null, page: 1, peekId: null, openCreate: false }),
-        },
-      ]}
+      tabs={incidentListTabs(route, canManage)}
       currentId={route.mode}
       onSelect={selectMode}
       end={filterBar}

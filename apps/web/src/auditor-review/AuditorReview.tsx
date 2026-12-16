@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 // Per-check independent review dispositions, historical snapshots & follow-up threads (IAN-13).
 // External security review finding/report/retest tracking is separate from this surface.
 import { Banner } from "@astryxdesign/core/Banner";
@@ -49,6 +50,7 @@ export default function AuditorReview({
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const [resetGeneration, setResetGeneration] = useState(0);
   const [dispositionFormOpen, setDispositionFormOpen] = useState(false);
   const [missingHistoricalException, setMissingHistoricalException] = useState<string>();
@@ -120,7 +122,7 @@ export default function AuditorReview({
   const dispositionAction = state.kind === "ready" && isReviewer && !dispositionFormOpen ? (
     <Button
       ref={dispositionTriggerRef}
-      label={hasCurrentRevisionDisposition ? "Revise disposition" : "Record disposition"}
+      label={hasCurrentRevisionDisposition ? t("reviseDisposition") : t("recordDisposition")}
       variant="secondary"
       isDisabled={busy}
       onClick={() => setDispositionFormOpen(true)}
@@ -135,7 +137,7 @@ export default function AuditorReview({
     <ContentStack as="section" aria-labelledby="independent-review-heading">
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
-          <Heading level={3} id="independent-review-heading">Independent review</Heading>
+          <Heading level={3} id="independent-review-heading">{t("independentReview")}</Heading>
           {headerDisposition && (
             <DispositionText disposition={headerDisposition} />
           )}
@@ -148,15 +150,15 @@ export default function AuditorReview({
 
       <ContentStack>
         {state.kind === "loading" && (
-          <RegionSkeleton label="Loading independent review" rows={2} />
+          <RegionSkeleton label={t("loadingIndependentReview")} rows={2} />
         )}
 
         {state.kind === "unavailable" && (
           <PageFailure
             kind="refresh"
             announcement="status"
-            title="Independent review unavailable"
-            description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
+            title={t("independentReviewUnavailable")}
+            description={t("independentReviewRecordsAreNotAvailableForThis")}
             onRetry={() => reloadReview(false)}
           />
         )}
@@ -164,19 +166,19 @@ export default function AuditorReview({
         {state.kind === "forbidden" && (
           <PageFailure
             kind="denied"
-            title="Independent review access unavailable"
-            description="Your current session does not have permission to view independent review records for this check."
+            title={t("independentReviewAccessUnavailable")}
+            description={t("reviewReadDenied")}
           />
         )}
 
         {state.kind === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load independent review"
+            title={t("couldNotLoadIndependentReview")}
             description={
               state.acknowledgedBeforeError
-                ? "Your submission was already acknowledged and retired so it will not be sent again. Reload independent review records before taking another review action."
-                : "Independent review records could not be retrieved. Reload the current review before taking another review action."
+                ? t("yourSubmissionWasAlreadyAcknowledgedAndRetiredSo")
+                : t("independentReviewRecordsCouldNotBeRetrievedReload")
             }
             onRetry={() => reloadReview(false)}
           />
@@ -197,7 +199,7 @@ export default function AuditorReview({
               <Banner
                 status="warning"
                 role="alert"
-                title="Review state conflict"
+                title={t("reviewStateConflict")}
                 description={
                   <>
                     {feedback.message}
@@ -205,7 +207,7 @@ export default function AuditorReview({
                 }
                 endContent={
                   <Button
-                    label={feedback.refreshEvidence ? "Reload latest revision" : "Reload review"}
+                    label={feedback.refreshEvidence ? t("reloadLatestRevision") : t("reloadReview")}
                     variant="secondary"
                     onClick={() => reloadReview(false)}
                   />
@@ -216,7 +218,7 @@ export default function AuditorReview({
             {feedback?.kind === "error" && (
               <Notice
                 status="error"
-                title="Review update could not be saved"
+                title={t("reviewUpdateCouldNotBeSaved")}
                 description={feedback.message}
               />
             )}
@@ -226,7 +228,7 @@ export default function AuditorReview({
                 status="info"
                 isDismissable
                 role="status"
-                title="Current evidence revision reloaded"
+                title={t("currentEvidenceRevisionReloaded")}
                 description={feedback.message}
               />
             )}
@@ -254,7 +256,7 @@ export default function AuditorReview({
                 <PageFailure
                   kind="refresh"
                   announcement="status"
-                  title="Historical exception unavailable"
+                  title={t("historicalExceptionUnavailable")}
                   onRetry={() => setMissingHistoricalException(undefined)}
                 />
               ) : (

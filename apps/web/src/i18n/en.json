@@ -1,9 +1,5 @@
 {
   "myWork": {
-    "checkCount_one": "{{count}} check",
-    "checkCount_other": "{{count}} checks",
-    "collapseGroup": "Collapse {{title}}",
-    "expandGroup": "Expand {{title}}",
     "vendorAgreementRenewal": "Vendor agreement renewal"
   },
   "impact": {

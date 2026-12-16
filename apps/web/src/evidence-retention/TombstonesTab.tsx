@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -26,22 +28,20 @@ import { retentionKeys, retentionScope, useRetentionScopeGuard } from "./queries
 import { formatTombstonePeekParam, TombstonePeek } from "./TombstonePeek";
 import { isRetentionScopeFailure, readRetentionTombstones } from "./transport";
 import {
-  DELETION_TRIGGER_LABELS,
-  EVIDENCE_CLASS_LABELS,
   SYSTEM_RETENTION_ACTOR,
-  SYSTEM_RETENTION_ACTOR_LABEL,
   type EvidenceRetentionClass,
   type RetentionTombstone,
 } from "./types";
 
 function TombstoneActor({ tombstone, selfMemberId }: { tombstone: RetentionTombstone; selfMemberId: string }) {
+  const { t } = useTranslation("workspace-admin");
   if (tombstone.deletedBy.id === SYSTEM_RETENTION_ACTOR) {
-    return <Text type="supporting" color="secondary">{SYSTEM_RETENTION_ACTOR_LABEL}</Text>;
+    return <Text type="supporting" color="secondary">{t("retention.scheduler")}</Text>;
   }
   return (
     <Person
       person={tombstone.deletedBy}
-      markers={tombstone.deletedBy.id === selfMemberId ? "You" : undefined}
+      markers={tombstone.deletedBy.id === selfMemberId ? t("retention.you") : undefined}
       size="supporting"
       inline
     />
@@ -71,6 +71,7 @@ export function TombstonesTab({
   onPeekChange?: (nextPeekId: string | null, options?: { replace?: boolean; unwindPeek?: boolean }) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const { unavailable: scopeUnavailable, rejectScope } = useRetentionScopeGuard(access, onAccessChange);
   const filterScope = `${retentionScope(access)}:${evidenceClass}`;
   const [paging, setPaging] = useState<{ scope: string; cursors: Array<string | null> }>({
@@ -143,7 +144,7 @@ export function TombstonesTab({
   const columns: TableColumn<RetentionTombstone>[] = [
     {
       key: "record",
-      header: "Class & record",
+      header: t("retention.deletions.record"),
       width: proportional(1.3),
       renderCell: (row) => (
         <ItemLines
@@ -158,7 +159,7 @@ export function TombstonesTab({
                 openPeek(row.id, activePeekId !== null);
               }}
             >
-              <Text weight="semibold">{EVIDENCE_CLASS_LABELS[row.evidenceClass]}</Text>
+              <Text weight="semibold">{t(`retention.classes.${row.evidenceClass}`)}</Text>
             </Link>
           )}
           supporting={<TruncatedMachineValue value={row.recordId} />}
@@ -167,26 +168,26 @@ export function TombstonesTab({
     },
     {
       key: "digest",
-      header: "Original digest",
+      header: t("retention.originalDigest"),
       width: pixel(180),
       renderCell: (row) => <TruncatedMachineValue value={row.originalDigest} />,
     },
     {
       key: "dates",
-      header: "Dates",
+      header: t("retention.deletions.dates"),
       width: proportional(1.4),
       renderCell: (row) => (
         <ItemLines
           lead={(
             <Text type="supporting" hasTabularNumbers>
-              Deleted <DateText value={row.deletedAt} withTime />
+              <Trans ns="workspace-admin" i18nKey="retention.deletedDate" components={{ date: <DateText value={row.deletedAt} withTime /> }} />
             </Text>
           )}
           supporting={(
             <InlineFacts
               items={[
-                <>Recorded <DateText value={row.recordedAt} /></>,
-                row.retentionDueAt ? <>Due <DateText value={row.retentionDueAt} /></> : false,
+                <Trans ns="workspace-admin" i18nKey="retention.recordedDate" components={{ date: <DateText value={row.recordedAt} /> }} />,
+                row.retentionDueAt ? <Trans ns="workspace-admin" i18nKey="retention.dueDate" components={{ date: <DateText value={row.retentionDueAt} /> }} /> : false,
               ]}
             />
           )}
@@ -195,18 +196,18 @@ export function TombstonesTab({
     },
     {
       key: "actor",
-      header: "Trigger & actor",
+      header: t("retention.deletions.actor"),
       width: proportional(1.2),
       renderCell: (row) => (
         <TightStack>
-          <Text>{DELETION_TRIGGER_LABELS[row.deletionTrigger]}</Text>
+          <Text>{t(`retention.trigger.${row.deletionTrigger}`)}</Text>
           <TombstoneActor tombstone={row} selfMemberId={access.memberId} />
         </TightStack>
       ),
     },
     {
       key: "reason",
-      header: "Reason",
+      header: t("retention.reason"),
       width: proportional(1.3),
       renderCell: (row) => (
         <TightStack>
@@ -215,7 +216,7 @@ export function TombstonesTab({
             <Link
               href={workspaceHref("data-subject-requests", { request: row.dsrRequestId })}
             >
-              View DSR #{row.dsrRequestId}
+              {t("retention.dsr", { id: row.dsrRequestId })}
             </Link>
           )}
         </TightStack>
@@ -226,7 +227,7 @@ export function TombstonesTab({
   const narrowColumns: TableColumn<RetentionTombstone>[] = [
     {
       key: "tombstone",
-      header: "Deletion receipt",
+      header: t("retention.deletionReceipt"),
       width: proportional(1),
       renderCell: (row) => (
         <ItemLines
@@ -241,7 +242,7 @@ export function TombstonesTab({
                 openPeek(row.id, activePeekId !== null);
               }}
             >
-              <Text weight="semibold">{EVIDENCE_CLASS_LABELS[row.evidenceClass]}</Text>
+              <Text weight="semibold">{t(`retention.classes.${row.evidenceClass}`)}</Text>
             </Link>
           )}
           supporting={(
@@ -249,9 +250,9 @@ export function TombstonesTab({
               items={[
                 <TruncatedMachineValue key="id" value={row.recordId} as="span" />,
                 <TruncatedMachineValue key="digest" value={row.originalDigest} as="span" />,
-                DELETION_TRIGGER_LABELS[row.deletionTrigger],
-                <>Deleted <DateText value={row.deletedAt} withTime /></>,
-                row.dsrRequestId ? `DSR #${row.dsrRequestId}` : false,
+                t(`retention.trigger.${row.deletionTrigger}`),
+                <Trans ns="workspace-admin" i18nKey="retention.deletedDate" components={{ date: <DateText value={row.deletedAt} withTime /> }} />,
+                row.dsrRequestId ? t("retention.deletions.dsrShort", { id: row.dsrRequestId }) : false,
               ]}
             />
           )}
@@ -263,7 +264,7 @@ export function TombstonesTab({
 
   const showPagination = pageNumber > 1 || hasMore;
   const countText = !unavailable && tombstonesQuery.data
-    ? `${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "deletion" : "deletions"}`
+    ? t("retention.deletions.count", { count: tombstones.length, value: formatNumber(tombstones.length) })
     : undefined;
 
   useEffect(() => {
@@ -276,10 +277,10 @@ export function TombstonesTab({
       <PageFailure
         kind="denied"
         headingLevel={2}
-        title="Deletion log unavailable"
-        description="Could not confirm access to the deletion log in this workspace."
+        title={t("retention.deletions.unavailable")}
+        description={t("retention.deletions.access")}
         action={onAccessChange
-          ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />
+          ? <Button label={t("retention.recheck")} variant="secondary" onClick={() => onAccessChange()} />
           : undefined}
       />
     );
@@ -287,7 +288,7 @@ export function TombstonesTab({
 
   const pagination = showPagination ? (
     <Pager
-      label="Deletion log pages"
+      label={t("retention.deletions.pages")}
       page={pageNumber}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={tombstones.length}
@@ -298,39 +299,39 @@ export function TombstonesTab({
   ) : undefined;
 
   return (
-    <ContentStack as="section" aria-label="Deletion log">
+    <ContentStack as="section" aria-label={t("retention.deletionLog")}>
       {tombstonesQuery.isError && (
         <PageFailure
           kind={tombstones.length > 0 ? "refresh" : "load"}
           announcement="alert"
           headingLevel={2}
-          title="Could not load deletion log"
-          description={tombstones.length > 0 ? "Showing the last loaded deletions." : "Try loading the deletion log again."}
+          title={t("retention.deletions.loadFailed")}
+          description={tombstones.length > 0 ? t("retention.deletions.last") : t("retention.deletions.retry")}
           onRetry={() => void tombstonesQuery.refetch()}
         />
       )}
 
       {tombstonesQuery.isPending && tombstones.length === 0 ? (
-        <RegionSkeleton label="Loading deletion log" rows={4} />
+        <RegionSkeleton label={t("retention.deletions.loading")} rows={4} />
       ) : tombstonesQuery.isError && tombstones.length === 0 ? null : tombstones.length === 0 && pageNumber > 1 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No deletions on this page"
-          description="Return to the first page to see recorded deletions."
-          actions={<Button label="Go to first page" variant="secondary" onClick={() => handlePageChange(1)} />}
+          title={t("retention.deletions.emptyPage")}
+          description={t("retention.deletions.return")}
+          actions={<Button label={t("retention.firstPage")} variant="secondary" onClick={() => handlePageChange(1)} />}
         />
       ) : tombstones.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No deletions recorded yet"
-          description="Verifiable deletion receipts appear here after scheduled retention, manual runs, or erasure requests remove stored files and personal details."
+          title={t("retention.deletions.empty")}
+          description={t("retention.deletions.emptyHint")}
         />
       ) : (
         <RegisterTable
           kind="log"
-          aria-label="Deletion log"
+          aria-label={t("retention.deletionLog")}
           aria-busy={tombstonesQuery.isFetching}
           data={tombstones}
           idKey="id"
