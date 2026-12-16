@@ -143,7 +143,7 @@ export function NotSetUp({
         )}
         {offerSetupCheck && (
           <span className="oc-not-set-up-link">
-            <Link href={serverHealthHref} weight="medium">Open Workspace settings</Link>
+            <Link href={serverHealthHref} weight="medium">Open Workspace settings <Icon icon="oc:goTo" size="sm" /></Link>
           </span>
         )}
       </div>

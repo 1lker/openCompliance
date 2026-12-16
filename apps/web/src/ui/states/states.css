@@ -20,13 +20,13 @@
 }
 
 .astryx-banner-frame:has(> .astryx-banner[data-status="warning"]) {
-  --oc-callout-border: color-mix(in srgb, var(--color-border-yellow) 70%, transparent);
+  --oc-callout-border: light-dark(color-mix(in srgb, var(--color-border-yellow) 70%, transparent), color-mix(in srgb, var(--color-border-yellow) 45%, transparent));
   --oc-callout-fill: light-dark(rgb(251 179 21 / 7%), rgb(251 179 21 / 6%));
   --oc-callout-icon: var(--color-icon-warning);
 }
 
 .astryx-banner-frame:has(> .astryx-banner[data-status="error"]) {
-  --oc-callout-border: color-mix(in srgb, var(--color-border-red) 75%, transparent);
+  --oc-callout-border: light-dark(color-mix(in srgb, var(--color-border-red) 75%, transparent), color-mix(in srgb, var(--color-border-red) 45%, transparent));
   --oc-callout-fill: light-dark(rgb(200 56 57 / 4%), rgb(220 60 61 / 9%));
   --oc-callout-icon: var(--color-icon-error);
 }
@@ -302,6 +302,9 @@
 }
 
 .oc-not-set-up-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
   text-decoration: none;
 }
 
