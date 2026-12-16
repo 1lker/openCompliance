@@ -70,18 +70,32 @@ async fn turn(app: &Router, cookie: &str, enabled: bool) -> Answer {
 }
 
 async fn create_token(app: &Router, cookie: &str, request_id: &str) -> Answer {
+    create_token_allowing(app, cookie, request_id, None).await
+}
+
+/// Creates an AI assistant token, sending `allowChanges` when it is given.
+async fn create_token_allowing(
+    app: &Router,
+    cookie: &str,
+    request_id: &str,
+    allow_changes: Option<bool>,
+) -> Answer {
     let read = send(app, Method::GET, ACCESS, Credentials::Session(cookie), None).await;
     assert_eq!(read.status, StatusCode::OK, "{}", read.text);
+    let mut body = json!({
+        "requestId": request_id,
+        "name": "Claude Desktop",
+        "expiresOn": read.body["expiry"]["defaultExpiresOn"],
+    });
+    if let Some(allow_changes) = allow_changes {
+        body["allowChanges"] = json!(allow_changes);
+    }
     send(
         app,
         Method::POST,
         TOKENS,
         Credentials::Session(cookie),
-        Some(json!({
-            "requestId": request_id,
-            "name": "Claude Desktop",
-            "expiresOn": read.body["expiry"]["defaultExpiresOn"],
-        })),
+        Some(body),
     )
     .await
 }
@@ -90,6 +104,7 @@ async fn token(app: &Router, cookie: &str, request_id: &str) -> (String, String)
     let created = create_token(app, cookie, request_id).await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.text);
     assert_eq!(created.body["token"]["scopes"], json!(["ai_assistant"]));
+    assert_eq!(created.body["token"]["allowsChanges"], false);
     (
         created.body["token"]["id"].as_str().unwrap().to_owned(),
         created.body["value"].as_str().unwrap().to_owned(),
@@ -482,8 +497,29 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
     )
     .await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
+    // Nor the write grant, which is no scope an administrator can name.
+    for scopes in [
+        json!(["ai_assistant_write"]),
+        json!(["read_status", "ai_assistant_write"]),
+    ] {
+        let answer = send(
+            &app,
+            Method::POST,
+            "/api/api-tokens",
+            Credentials::Session(&admin),
+            Some(json!({
+                "requestId": "assistant-write",
+                "name": "Assistant",
+                "scopes": scopes,
+                "expiresOn": register.body["expiry"]["defaultExpiresOn"],
+            })),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
+    }
 }
 
+mod changes;
 mod oauth;
 
 #[tokio::test]

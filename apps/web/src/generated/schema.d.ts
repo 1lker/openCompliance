@@ -12490,6 +12490,11 @@ export interface components {
         /** @description A token as the register shows it. Its value is never part of it. */
         ApiTokenRow: {
             /**
+             * @description Whether an AI assistant token may also change the workspace through the MCP server, as its
+             *     member allowed when it was made; false for every other token.
+             */
+            allowsChanges: boolean;
+            /**
              * @description The controls a token with the upload scope may upload evidence files to; empty for a token
              *     without it.
              */
@@ -13576,6 +13581,12 @@ export interface components {
         AuthorizationDecision: {
             /** @description The member allows the client (true) or refuses it (false). */
             allow: boolean;
+            /**
+             * @description With `allow`, the member also allows the client to change the workspace, as it asked
+             *     (`requestsChanges`). False unless set: the connection only reads. Refused as an invalid
+             *     request when the client did not ask.
+             */
+            allowChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
             request: components["schemas"]["AuthorizationRequest"];
         };
@@ -13591,13 +13602,15 @@ export interface components {
              *     member may allow it.
              */
             problem: string | null;
+            /**
+             * @description Whether the client also asks to change the workspace (the `write` scope). The member allows
+             *     that separately, with `allowChanges`; without it the connection only reads.
+             */
+            requestsChanges: boolean;
             /** @description Where the browser returns: the redirect URI's scheme and host. */
             returnsTo: string;
         };
-        /**
-         * @description The authorization request as the client sent it in the browser's address. A connection holds
-         *     one scope whatever `scope` asks, so it is not read.
-         */
+        /** @description The authorization request as the client sent it in the browser's address. */
         AuthorizationRequest: {
             client_id?: string | null;
             code_challenge?: string | null;
@@ -13605,6 +13618,11 @@ export interface components {
             redirect_uri?: string | null;
             resource?: string | null;
             response_type?: string | null;
+            /**
+             * @description The scopes the client asks for, separated by spaces. Every connection reads; one that asks
+             *     for `write` asks the member to allow changes too. Any other scope is ignored.
+             */
+            scope?: string | null;
             state?: string | null;
         };
         /** @description The deployment's authorization server metadata (RFC 8414). */
@@ -16625,6 +16643,11 @@ export interface components {
             purpose?: string | null;
         };
         CreateAiAssistantToken: {
+            /**
+             * @description Whether the assistant may also call the MCP server's tools that change the workspace, as
+             *     the member and only where the member's role may. False unless set: the token only reads.
+             */
+            allowChanges?: boolean;
             /**
              * Format: date
              * @description The UTC date the token stops working, from its start: after today, and no later than the
@@ -40104,7 +40127,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Token created for the signed-in member: it reads the workspace through the MCP server as that member and changes nothing. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned */
+            /** @description Token created for the signed-in member: it reads the workspace through the MCP server as that member, and changes nothing unless allowChanges was set. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79520,6 +79543,11 @@ export interface operations {
                 code_challenge_method?: string;
                 state?: string;
                 resource?: string;
+                /**
+                 * @description The scopes the client asks for, separated by spaces. Every connection reads; one that asks
+                 *     for `write` asks the member to allow changes too. Any other scope is ignored.
+                 */
+                scope?: string;
             };
             header?: never;
             path?: never;
@@ -79527,7 +79555,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The client asking to read the workspace as the signed-in member, where the browser returns, and whether the request can be allowed */
+            /** @description The client asking to read the workspace as the signed-in member, whether it also asks to change it, where the browser returns, and whether the request can be allowed */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79605,7 +79633,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuthorizationAnswer"];
                 };
             };
-            /** @description Invalid request, an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered) */
+            /** @description Invalid request (allowChanges for a client that did not ask to change the workspace among them), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -97103,7 +97131,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The JSON-RPC answer. A tool that cannot read what it was asked answers with isError set; a call is recorded in Activity */
+            /** @description The JSON-RPC answer. A tool that cannot read or change what it was asked answers with isError set; a call is recorded in Activity. Tools that change the workspace are listed and answered only for a token whose member allowed changes */
             200: {
                 headers: {
                     [name: string]: unknown;

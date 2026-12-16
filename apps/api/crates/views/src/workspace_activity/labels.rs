@@ -61,6 +61,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_assistant_write", "Changed by an AI assistant"),
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (

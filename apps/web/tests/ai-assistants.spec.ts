@@ -32,7 +32,8 @@ async function mockAssistant(page: Page, access: WorkspaceAccess = operator, ini
     const body = route.request().postDataJSON() as { name: string; expiresOn: string; requestId: string };
     writes.push({ method: "POST", path: "/api/ai-assistant/tokens", body });
     const token: Row = {
-      id: "21", name: body.name, scopes: ["ai_assistant"], customRules: [], controls: [], evidenceRequests: [],
+      id: "21", name: body.name, scopes: ["ai_assistant"], allowsChanges: false, customRules: [], controls: [],
+      evidenceRequests: [],
       hint: value.slice(0, 20), state: "active", createdBy: olivia, createdAt: "2026-12-14T10:05:00Z",
       expiresAt: `${body.expiresOn}T00:00:00Z`, lastUsedAt: null, revokedAt: null, revokedBy: null,
     };

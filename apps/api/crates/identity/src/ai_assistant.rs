@@ -1,12 +1,14 @@
 //! AI assistant access: a member connects an AI assistant (Claude, ChatGPT, Cursor) to the
-//! workspace through its read-only MCP server. A workspace administrator turns the server on and
-//! off; it starts off. Each member creates their own AI assistant tokens, which read as that
-//! member: the assistant sees what the member sees in the browser and changes nothing. Every
-//! tool call is recorded in Activity under the token's name.
+//! workspace through its MCP server. A workspace administrator turns the server on and off; it
+//! starts off. Each member creates their own AI assistant tokens, which read as that member: the
+//! assistant sees what the member sees in the browser. A token changes nothing unless its member
+//! allowed changes when making it; then it may also call the few tools that change the workspace,
+//! as the member. Every tool call is recorded in Activity under the token's name.
 
 pub mod mcp;
 pub mod oauth;
 mod tools;
+mod write_tools;
 
 use axum::{
     Extension, Json,
@@ -102,9 +104,19 @@ pub(crate) async fn enabled(
     .unwrap_or(false))
 }
 
-/// SQL filter: the member `$2`'s own AI assistant tokens.
-const OWN_TOKENS: &str =
-    "AND t.created_by_member_id = $2 AND t.scopes = ARRAY['ai_assistant']::text[]";
+/// SQL filter: the member `$2`'s own AI assistant tokens, read-only or allowed to change.
+const OWN_TOKENS: &str = "AND t.created_by_member_id = $2
+     AND t.scopes IN (ARRAY['ai_assistant']::text[], ARRAY['ai_assistant', 'ai_assistant_write']::text[])";
+
+/// The scopes of a new AI assistant token: the AI assistant scope, and the write grant when its
+/// member allowed changes.
+pub(crate) fn token_scopes(allows_changes: bool) -> Vec<&'static str> {
+    let mut scopes = vec![Scope::AiAssistant.as_str()];
+    if allows_changes {
+        scopes.push(Scope::AiAssistantWrite.as_str());
+    }
+    scopes
+}
 
 async fn view(
     connection: &mut PgConnection,
@@ -231,6 +243,10 @@ pub struct CreateAiAssistantToken {
     /// The UTC date the token stops working, from its start: after today, and no later than the
     /// deployment allows.
     expires_on: NaiveDate,
+    /// Whether the assistant may also call the MCP server's tools that change the workspace, as
+    /// the member and only where the member's role may. False unless set: the token only reads.
+    #[serde(default)]
+    allow_changes: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -249,7 +265,7 @@ pub struct CreatedAiAssistantToken {
     post, path = "/api/ai-assistant/tokens", operation_id = "createAiAssistantToken",
     request_body = CreateAiAssistantToken,
     responses(
-        (status = 200, description = "Token created for the signed-in member: it reads the workspace through the MCP server as that member and changes nothing. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedAiAssistantToken),
+        (status = 200, description = "Token created for the signed-in member: it reads the workspace through the MCP server as that member, and changes nothing unless allowChanges was set. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedAiAssistantToken),
         (status = 400, description = "Invalid name, request ID or expiry: the expiry must be after today", body = crate::ApiError),
         (status = 403, description = "Request origin is not allowed", body = crate::ApiError),
         (status = 404, description = "AI assistant access is unavailable in this mode", body = crate::ApiError),
@@ -286,7 +302,7 @@ pub async fn create_token(
     {
         return Err(errors::conflict(ErrorCode::AiAssistantAccessOff));
     }
-    let scopes = [Scope::AiAssistant.as_str()];
+    let scopes = token_scopes(input.allow_changes);
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,
                 t.name = $4 AND t.scopes = $5::text[]
