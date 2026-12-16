@@ -18,7 +18,7 @@ import SetupChecklist from "./HomeSetupChecklist";
  * card with the late work first, beside a rail of the program's cards (the next audit, the checks, each active
  * framework's readiness, the people figures, the setup checklist). The
  * recent record follows the work. On a phone the next audit comes first, then the work, then the rest. Then, at full
- * width, the administrator's guided first run while a new workspace's setup is still open. The parts that read on
+ * width, the administrator's way into the first sign-in flow while a new workspace's setup is still open. The parts that read on
  * their own share one banner under the page header, which names the ones that could not be read.
  */
 export default function OperatorHome({
@@ -26,11 +26,14 @@ export default function OperatorHome({
   sessionKey,
   overview,
   onAccessChange,
+  onOpenSetup,
 }: {
   access: WorkspaceAccess;
   sessionKey?: string;
   overview?: Overview;
   onAccessChange: (error?: ApiError) => void;
+  /** Opens the first sign-in flow over Home. */
+  onOpenSetup: () => void;
 }) {
   const { t } = useTranslation("shell-home");
   const isDemoWorkspace = access.workspaceId === "demo";
@@ -70,7 +73,7 @@ export default function OperatorHome({
             <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
           )}
         />
-        {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} />}
+        {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} />}
         {!isDemoWorkspace && reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
