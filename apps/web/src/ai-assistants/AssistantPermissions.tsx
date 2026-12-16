@@ -25,7 +25,7 @@ export function AssistantPermissions({ value, onChange, disabled }: {
       <RadioListItem align="first-line" value="limited" label="Read, comment and create tasks"
         description="Discuss records and assign new tasks." />
       <RadioListItem align="first-line" value="records" label="Read and manage records"
-        description="Also create and edit records, change status and make decisions such as approvals and sign-offs." />
+        description="Also manage controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews. Approvals and sign-offs stay in the app." />
     </RadioList>
   );
 }

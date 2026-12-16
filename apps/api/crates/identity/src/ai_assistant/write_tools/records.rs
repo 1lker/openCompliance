@@ -9,7 +9,6 @@ use open_compliance_core::{
 };
 
 const SUBMITTERS: Admits = route_guard::ASSIGNED_WORK.or(&[Role::Participant]);
-const COMPLETERS: Admits = route_guard::MANAGE_PROGRAM.or(&[Role::Reviewer]);
 const ACTOR: &[Filled] = &[Filled::Workspace, Filled::Member];
 const REQUEST: &[Filled] = &[Filled::Workspace, Filled::Member, Filled::Request];
 
@@ -48,7 +47,6 @@ const EVIDENCE_CADENCE: Kind = OneOf(&[
 const EVIDENCE_INTERVAL: Kind = OneOf(&["monthly", "quarterly", "half_yearly", "yearly"]);
 const APPLICABILITY: Kind = OneOf(&["applicable", "excluded"]);
 const POLICY_CHANGE_CLASS: Kind = OneOf(&["material", "minor"]);
-const POLICY_REVIEW_DECISION: Kind = OneOf(&["approved", "changes_requested"]);
 const RISK_LEVEL: Kind = OneOf(&["low", "medium", "high"]);
 const RISK_TREATMENT_STRATEGY: Kind = OneOf(&["mitigate", "accept", "avoid", "transfer"]);
 const RISK_TREATMENT: Kind = Object(&[
@@ -86,11 +84,6 @@ const CSF_FUNCTION: Kind = OneOf(&[
 const INCIDENT_KIND: Kind = OneOf(&["security", "personal_data_breach", "both"]);
 const BREACH_PROCESSING_ROLE: Kind = OneOf(&["controller", "processor", "both"]);
 const INCIDENT_SEVERITY: Kind = OneOf(&["critical", "high", "medium", "low"]);
-const CLOSE_INCIDENT_FOLLOW_UP_INPUT: Kind = Object(&[
-    optional("due_on", "dueOn", Date),
-    required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
-    required("title", "title", Line(TITLE_MAX)),
-]);
 const SUBMISSION_INPUT: Kind = Alternatives(&[
     Object(&[
         required("kind", "kind", OneOf(&["existing"])),
@@ -113,30 +106,6 @@ const SUBMISSION_INPUT: Kind = Alternatives(&[
         required("title", "title", Line(TITLE_MAX)),
         required("version", "version", Integer),
         required("kind", "kind", OneOf(&["document"])),
-    ]),
-]);
-const FOLLOW_UP_REQUEST: Kind = Object(&[
-    required("assignee_member_id", "assigneeMemberId", Line(LINE_MAX)),
-    required("due_on", "dueOn", Date),
-    required("prompt", "prompt", Text(TEXT_MAX)),
-]);
-const REVIEW_INPUT: Kind = Alternatives(&[
-    Object(&[
-        required("kind", "kind", OneOf(&["accepted"])),
-        required("reason", "reason", Text(TEXT_MAX)),
-    ]),
-    Object(&[
-        required("follow_up", "followUp", FOLLOW_UP_REQUEST),
-        required("kind", "kind", OneOf(&["follow_up_requested"])),
-        required("reason", "reason", Text(TEXT_MAX)),
-    ]),
-    Object(&[
-        required("kind", "kind", OneOf(&["returned"])),
-        required("reason", "reason", Text(TEXT_MAX)),
-    ]),
-    Object(&[
-        required("kind", "kind", OneOf(&["rejected"])),
-        required("reason", "reason", Text(TEXT_MAX)),
     ]),
 ]);
 const ASSURANCE_TYPE: Kind = OneOf(&[
@@ -176,8 +145,9 @@ const PASTED_ACCOUNT: Kind = Object(&[
     optional("role", "role", Text(TEXT_MAX)),
 ]);
 const ACCESS_REVIEW_SOURCE: Kind = OneOf(&["workspace_members", "pasted_list"]);
-const ACCESS_DECISION: Kind = OneOf(&["keep", "revoke"]);
 
+// Keep approval and sign-off routes out of this registry. A record writer can
+// influence an assistant through text the assistant reads before a tool call.
 pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "create_control",
@@ -306,42 +276,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         arguments: &[path("policy_id"), path("revision")],
         filled: REQUEST,
         admits: &route_guard::MANAGE_PROGRAM,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "review_policy",
-        title: "Review policy",
-        description: "Approve a submitted revision or request changes with a reason.",
-        path: "/program/policies/{policy_id}/revisions/{revision}/review",
-        arguments: &[
-            path("policy_id"),
-            path("revision"),
-            required("decision", "decision", POLICY_REVIEW_DECISION),
-            optional("effective_from", "effectiveFrom", Date),
-            optional("next_review_on", "nextReviewOn", Date),
-            required("reason", "reason", Text(TEXT_MAX)),
-        ],
-        filled: REQUEST,
-        admits: &route_guard::APPROVE,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "publish_policy",
-        title: "Publish policy",
-        description: "Publish an approved revision with its effective and review dates.",
-        path: "/program/policies/{policy_id}/revisions/{revision}/publish",
-        arguments: &[
-            path("policy_id"),
-            path("revision"),
-            optional("effective_from", "effectiveFrom", Date),
-            optional("next_review_on", "nextReviewOn", Date),
-        ],
-        filled: REQUEST,
-        admits: &route_guard::APPROVE,
         put: false,
         record_change: true,
         idempotent: false,
@@ -514,24 +448,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         ],
         filled: REQUEST,
         admits: &route_guard::MANAGE_PROGRAM,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "approve_vendor",
-        title: "Approve vendor",
-        description: "Approve the current vendor revision with any conditions.",
-        path: "/vendors/{vendor_id}/approval",
-        arguments: &[
-            path("vendor_id"),
-            required("expected_revision", "expectedRevision", Integer),
-            required("approved_on", "approvedOn", Date),
-            optional("conditions", "conditions", Text(TEXT_MAX)),
-            optional("dpa_exemption_reason", "dpaExemptionReason", Text(TEXT_MAX)),
-        ],
-        filled: REQUEST,
-        admits: &route_guard::APPROVE,
         put: false,
         record_change: true,
         idempotent: false,
@@ -784,7 +700,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "change_incident_state",
         title: "Change incident state",
-        description: "Move an incident through investigation, containment or resolution. Use close_incident for closure.",
+        description: "Move an incident through investigation, containment or resolution. Close incidents in the app.",
         path: "/incidents/{incident_id}/state",
         arguments: &[
             path("incident_id"),
@@ -795,29 +711,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
                 "state",
                 OneOf(&["open", "investigating", "contained", "resolved"]),
             ),
-        ],
-        filled: REQUEST,
-        admits: &route_guard::MANAGE_PROGRAM,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "close_incident",
-        title: "Close incident",
-        description: "Close with root cause, corrective actions and follow-up work.",
-        path: "/incidents/{incident_id}/close",
-        arguments: &[
-            path("incident_id"),
-            required("corrective_actions", "correctiveActions", Text(TEXT_MAX)),
-            optional(
-                "follow_up_items",
-                "followUpItems",
-                Array(&CLOSE_INCIDENT_FOLLOW_UP_INPUT),
-            ),
-            optional("lessons_learned", "lessonsLearned", Text(TEXT_MAX)),
-            optional("resolved_at", "resolvedAt", Line(LINE_MAX)),
-            required("root_cause", "rootCause", Text(TEXT_MAX)),
         ],
         filled: REQUEST,
         admits: &route_guard::MANAGE_PROGRAM,
@@ -872,23 +765,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         ],
         filled: REQUEST,
         admits: &SUBMITTERS,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "review_evidence_request",
-        title: "Review evidence request",
-        description: "Decide the submitted attempt. Acceptance adds the evidence to the control.",
-        path: "/controls/{control_id}/evidence-requests/{evidence_request_id}/review",
-        arguments: &[
-            path("control_id"),
-            path("evidence_request_id"),
-            required("attempt", "attempt", Integer),
-            required("review", "review", REVIEW_INPUT),
-        ],
-        filled: REQUEST,
-        admits: &route_guard::OWN_CONTROLS,
         put: false,
         record_change: true,
         idempotent: false,
@@ -972,30 +848,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         idempotent: false,
     },
     WriteTool {
-        name: "release_audit",
-        title: "Release audit",
-        description: "Release the selected evidence to the audit team.",
-        path: "/audit-engagements/{audit_id}/release",
-        arguments: &[path("audit_id")],
-        filled: ACTOR,
-        admits: &route_guard::MANAGE_PROGRAM,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "complete_audit",
-        title: "Complete audit",
-        description: "Mark the audit engagement complete.",
-        path: "/audit-engagements/{audit_id}/complete",
-        arguments: &[path("audit_id")],
-        filled: ACTOR,
-        admits: &COMPLETERS,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
         name: "reopen_audit",
         title: "Reopen audit",
         description: "Reopen a completed engagement with a reason.",
@@ -1030,23 +882,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         idempotent: false,
     },
     WriteTool {
-        name: "update_access_review",
-        title: "Update access review",
-        description: "As the assigned reviewer, decide whether to keep or revoke one account.",
-        path: "/access-reviews/{review_id}/decisions",
-        arguments: &[
-            path("review_id"),
-            required("account_id", "accountId", Line(LINE_MAX)),
-            required("decision", "decision", ACCESS_DECISION),
-            optional("reason", "reason", Text(TEXT_MAX)),
-        ],
-        filled: ACTOR,
-        admits: &route_guard::ANY_INTERNAL_MEMBER,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
         name: "record_access_removal",
         title: "Record access removal",
         description: "Record when a revoked account was removed and the supporting reference.",
@@ -1059,18 +894,6 @@ pub(super) const TOOLS: &[WriteTool] = &[
         ],
         filled: ACTOR,
         admits: &route_guard::ANY_INTERNAL_MEMBER,
-        put: false,
-        record_change: true,
-        idempotent: false,
-    },
-    WriteTool {
-        name: "sign_off_access_review",
-        title: "Sign off access review",
-        description: "Sign off a review once decisions and removals are complete.",
-        path: "/access-reviews/{review_id}/sign-off",
-        arguments: &[path("review_id")],
-        filled: ACTOR,
-        admits: &route_guard::MANAGE_PROGRAM,
         put: false,
         record_change: true,
         idempotent: false,

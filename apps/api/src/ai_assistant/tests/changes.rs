@@ -85,6 +85,24 @@ async fn events(
     .unwrap()
 }
 
+async fn record_token(app: &Router, cookie: &str, request_id: &str) -> super::Answer {
+    let settings = send(app, Method::GET, ACCESS, Credentials::Session(cookie), None).await;
+    send(
+        app,
+        Method::POST,
+        TOKENS,
+        Credentials::Session(cookie),
+        Some(json!({
+            "requestId": request_id,
+            "name": "Claude Desktop",
+            "expiresOn": settings.body["expiry"]["defaultExpiresOn"],
+            "allowChanges": true,
+            "allowRecordChanges": true,
+        })),
+    )
+    .await
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
@@ -116,40 +134,30 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     .await;
     assert_eq!(denied.body["error"]["code"], -32602);
 
-    let settings = send(
-        &app,
-        Method::GET,
-        ACCESS,
-        Credentials::Session(&manager),
-        None,
-    )
-    .await;
-    let grant = |request_id: &str| {
-        send(
-            &app,
-            Method::POST,
-            TOKENS,
-            Credentials::Session(&manager),
-            Some(json!({
-                "requestId": request_id,
-                "name": "Claude Desktop",
-                "expiresOn": settings.body["expiry"]["defaultExpiresOn"],
-                "allowChanges": true,
-                "allowRecordChanges": true,
-            })),
-        )
-    };
-    assert_eq!(grant("legacy").await.status, StatusCode::CONFLICT);
-    let fresh = grant("fresh").await;
+    let replay = record_token(&app, &manager, "legacy").await;
+    assert_eq!(replay.status, StatusCode::CONFLICT);
+    let fresh = record_token(&app, &manager, "fresh").await;
     assert_eq!(fresh.status, StatusCode::OK);
     assert_eq!(fresh.body["token"]["allowsRecordChanges"], true);
     let key = fresh.body["value"].as_str().unwrap();
-    assert!(
-        tool_names(&app, key)
-            .await
-            .iter()
-            .any(|n| n == "create_policy")
-    );
+    let names = tool_names(&app, key).await;
+    assert!(names.iter().any(|n| n == "create_policy"));
+    // Even with fresh consent, neither discovery nor direct calls expose approvals.
+    for name in [
+        "review_policy",
+        "publish_policy",
+        "approve_vendor",
+        "review_evidence_request",
+        "update_access_review",
+        "sign_off_access_review",
+        "release_audit",
+        "complete_audit",
+        "close_incident",
+    ] {
+        assert!(!names.iter().any(|n| n == name), "{name}");
+        let denied = rpc(&app, key, 2, "tools/call", json!({"name": name})).await;
+        assert_eq!(denied.body["error"]["code"], -32602, "{name}");
+    }
     let (failed, text) = call(&app, key, "create_policy", policy).await;
     assert!(!failed, "{text}");
     let marked: i64 = sqlx::query_scalar(
@@ -193,6 +201,71 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     assert!(!failed && text.contains("Review administrator accounts"));
     let (failed, text) = call(&app, key, "complete_task", id).await;
     assert!(!failed, "{text}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn record_writes_hide_foreign_tasks_and_evidence_requests_as_missing() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    let outsider = sign_in(&pool, &app, &other, "manager", Role::Operator, &presets).await;
+    for cookie in [&manager, &outsider] {
+        assert_eq!(turn(&app, cookie, true).await.status, StatusCode::OK);
+    }
+    let owner_token = record_token(&app, &manager, "owner").await;
+    let other_token = record_token(&app, &outsider, "other").await;
+    let owner = owner_token.body["value"].as_str().unwrap();
+    let writer = other_token.body["value"].as_str().unwrap();
+
+    let due = (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string();
+    let mut task = json!({
+        "title": "Review accounts", "owner_member_id": "manager", "due_on": due, "repeat": "none"
+    });
+    let (failed, text) = call(&app, owner, "create_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    task["task_id"] = saved["id"].clone();
+    task["expected_version"] = saved["version"].clone();
+    task["title"] = json!("Foreign edit");
+
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
+    let (failed, text) = call(
+        &app,
+        owner,
+        "create_evidence_request",
+        json!({
+            "control_id": control, "expected_revision": 1, "assignee_member_id": "manager",
+            "due_on": due, "prompt": "Provide the access review."
+        }),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let request: Value = serde_json::from_str(&text).unwrap();
+    // The caller owns the parent, so the route must also scope the request ID.
+    let local = control_with_missing_evidence(&app, &outsider, &other, "manager").await;
+    let reassign = json!({
+        "control_id": local, "evidence_request_id": request["request"]["id"],
+        "assignee_member_id": "manager", "reason": "Foreign reassignment"
+    });
+
+    // MCP maps only an HTTP 404 to this result. Compare the complete message.
+    for (tool, foreign, field) in [
+        ("update_task", task, "task_id"),
+        ("update_evidence_request", reassign, "evidence_request_id"),
+    ] {
+        let mut missing = foreign.clone();
+        missing[field] = json!("9223372036854775807");
+        let result = call(&app, writer, tool, foreign).await;
+        assert!(
+            result.0 && result.1.contains("Not found"),
+            "{tool}: {result:?}"
+        );
+        assert_eq!(result, call(&app, writer, tool, missing).await, "{tool}");
+    }
 }
 
 #[tokio::test]

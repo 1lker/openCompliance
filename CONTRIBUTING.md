@@ -72,8 +72,6 @@ pnpm --dir apps/web generate:api
 
 ## What reviewers look for
 
-Make every new feature reachable through both the REST API and MCP. Apply the same permissions and validation as in the UI.
-
 - The change does one thing, and the pull request says what and why in plain words.
 - Tests cover the behaviour, including refusal paths: a role that may not do it gets 403, another workspace's record reads like a missing one.
 - No secrets, real customer data or personal data anywhere: code, fixtures, screenshots, logs or the pull request text. Use made-up data or the example workspace (docs/approval-example.md).
