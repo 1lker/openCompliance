@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -40,9 +43,9 @@ export type PeriodFailure = {
 };
 
 const MISSING_FIELD_LABELS: Record<HrMissingField, string> = {
-  status: "status",
-  start_date: "start date",
-  work_email: "work email",
+  get status() { return translate("hrRosterRegion.missingStatus"); },
+  get start_date() { return translate("hrRosterRegion.missingStart"); },
+  get work_email() { return translate("hrRosterRegion.workEmail"); },
 };
 
 function dayOf(value: DateInputProps["value"]): string {
@@ -66,10 +69,10 @@ function missingSummary(person: HrPersonResult): string | null {
     .map((field) => MISSING_FIELD_LABELS[field]);
   const parts: string[] = [];
   if (hasUnrecognizedStatus) {
-    parts.push(`Unrecognized status (${sourceStatus})`);
+    parts.push(translate("hrRosterRegion.unknownStatus", { status: sourceStatus }));
   }
   if (missingLabels.length > 0) {
-    parts.push(`Missing ${missingLabels.join(", ")}`);
+    parts.push(translate("hrRosterRegion.missing", { fields: missingLabels.join(", ") }));
   }
   return parts.join("; ");
 }
@@ -86,6 +89,7 @@ function RosterPeopleTable({
   providerName: string;
   people: readonly HrPersonResult[];
 }) {
+  const { t } = useTranslation("people");
   const personCell = (person: HrPersonResult) => (
     <Text weight="semibold">{personDisplayName(person)}</Text>
   );
@@ -95,25 +99,25 @@ function RosterPeopleTable({
   );
 
   const startDateCell = (person: HrPersonResult) => (
-    person.startDate ? <DateText value={person.startDate} /> : <Text color="secondary">Not recorded</Text>
+    person.startDate ? <DateText value={person.startDate} /> : <Text color="secondary">{t("hrRosterRegion.notRecorded")}</Text>
   );
 
   const endDateCell = (person: HrPersonResult) => (
     person.endDate
       ? <DateText value={person.endDate} />
       : person.status === "leaver"
-        ? <Text color="secondary">Not recorded</Text>
+        ? <Text color="secondary">{t("hrRosterRegion.notRecorded")}</Text>
         : <Text color="secondary">—</Text>
   );
 
   const missingCell = (person: HrPersonResult) => {
     const missing = missingSummary(person);
-    return missing ? <Text>{missing}</Text> : <Text color="secondary">None</Text>;
+    return missing ? <Text>{missing}</Text> : <Text color="secondary">{t("hrRosterRegion.none")}</Text>;
   };
 
   const narrowColumns: TableColumn<HrPersonResult>[] = [{
     key: "person",
-    header: "Person",
+    header: t("hrRosterRegion.person"),
     width: proportional(1),
     renderCell: (person) => {
       const missing = missingSummary(person);
@@ -122,8 +126,8 @@ function RosterPeopleTable({
           <Text weight="semibold">{personDisplayName(person)}</Text>
           <InlineFacts
             items={[
-              person.startDate ? <>Started <DateText value={person.startDate} /></> : "No start date",
-              person.endDate ? <>Ended <DateText value={person.endDate} /></> : null,
+              person.startDate ? <>{t("hrRosterRegion.started")} <DateText value={person.startDate} /></> : t("hrRosterRegion.noStartDate"),
+              person.endDate ? <>{t("hrRosterRegion.ended")} <DateText value={person.endDate} /></> : null,
               missing,
             ]}
           />
@@ -134,17 +138,17 @@ function RosterPeopleTable({
   }];
 
   const columns: TableColumn<HrPersonResult>[] = [
-    { key: "person", header: "Person", width: proportional(1.7, { minWidth: 0 }), renderCell: personCell },
-    { key: "status", header: "Status", width: proportional(0.9, { minWidth: 0 }), renderCell: statusCell },
-    { key: "startDate", header: "Start date", width: proportional(0.9, { minWidth: 0 }), renderCell: startDateCell },
-    { key: "endDate", header: "End date", width: proportional(0.9, { minWidth: 0 }), renderCell: endDateCell },
-    { key: "missingFields", header: "Missing fields", width: proportional(1.2, { minWidth: 0 }), renderCell: missingCell },
+    { key: "person", header: t("hrRosterRegion.person"), width: proportional(1.7, { minWidth: 0 }), renderCell: personCell },
+    { key: "status", header: t("hrRosterRegion.status"), width: proportional(0.9, { minWidth: 0 }), renderCell: statusCell },
+    { key: "startDate", header: t("hrRosterRegion.startDate"), width: proportional(0.9, { minWidth: 0 }), renderCell: startDateCell },
+    { key: "endDate", header: t("hrRosterRegion.endDate"), width: proportional(0.9, { minWidth: 0 }), renderCell: endDateCell },
+    { key: "missingFields", header: t("hrRosterRegion.missingFields"), width: proportional(1.2, { minWidth: 0 }), renderCell: missingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={`${providerName} people roster`}
+      aria-label={t("hrRosterRegion.providerRoster", { provider: providerName })}
       data={people}
       idKey="id"
       columns={columns}
@@ -164,16 +168,17 @@ function PeriodPeopleTable({
   dateOf: (person: HrPerson) => string | null;
   dateHeader: string;
 }) {
+  const { t } = useTranslation("people");
   const day = (person: HrPerson) => {
     const value = dateOf(person);
-    return value ? <DateText value={value} /> : <Text color="secondary">Not recorded</Text>;
+    return value ? <DateText value={value} /> : <Text color="secondary">{t("hrRosterRegion.notRecorded")}</Text>;
   };
-  const role = (person: HrPerson) => [person.title, person.department].filter(Boolean).join(", ") || "Not recorded";
+  const role = (person: HrPerson) => [person.title, person.department].filter(Boolean).join(", ") || t("hrRosterRegion.notRecorded");
   const status = (person: HrPerson) => <LifecycleText kind="hr_person" state={person.status} />;
 
   const narrowColumns: TableColumn<HrPerson>[] = [{
     key: "id",
-    header: "Person",
+    header: t("hrRosterRegion.person"),
     width: proportional(1),
     renderCell: (person) => (
       <TightStack>
@@ -185,13 +190,13 @@ function PeriodPeopleTable({
   }];
 
   const columns: TableColumn<HrPerson>[] = [
-    { key: "id", header: "Person", width: proportional(1.8, { minWidth: 0 }), renderCell: (person) => <Text weight="semibold">{personDisplayName(person)}</Text> },
+    { key: "id", header: t("hrRosterRegion.person"), width: proportional(1.8, { minWidth: 0 }), renderCell: (person) => <Text weight="semibold">{personDisplayName(person)}</Text> },
     { key: "date", header: dateHeader, width: proportional(1, { minWidth: 0 }), renderCell: day },
-    { key: "title", header: "Role", width: proportional(1.2, { minWidth: 0 }), renderCell: role },
-    { key: "status", header: "Status", width: proportional(0.9, { minWidth: 0 }), renderCell: status },
+    { key: "title", header: t("hrRosterRegion.role"), width: proportional(1.2, { minWidth: 0 }), renderCell: role },
+    { key: "status", header: t("hrRosterRegion.status"), width: proportional(0.9, { minWidth: 0 }), renderCell: status },
   ];
 
-  if (people.length === 0) return <Text color="secondary">Nobody in this period.</Text>;
+  if (people.length === 0) return <Text color="secondary">{t("hrRosterRegion.nobodyInThisPeriod")}</Text>;
 
   return (
     <RegisterTable
@@ -222,6 +227,7 @@ function JoinersAndLeaversRegion({
   loadJoinersAndLeavers: (from: string, to: string, signal: AbortSignal) => Promise<HrJoinersAndLeavers>;
   onPeriodFailureChange: (failure: PeriodFailure | null) => void;
 }) {
+  const { t } = useTranslation("people");
   const [from, setFrom] = useState<DateInputProps["value"]>(undefined);
   const [to, setTo] = useState<DateInputProps["value"]>(undefined);
   const [period, setPeriod] = useState<Period | null>(null);
@@ -294,17 +300,17 @@ function JoinersAndLeaversRegion({
 
   let result: ReactNode = null;
   if (!complete || rosterIncompleteError) {
-    result = <Text color="secondary">The latest roster was not read in full, so joiners and leavers cannot be listed.</Text>;
+    result = <Text color="secondary">{t("hrRosterRegion.theLatestRosterWasNotReadIn")}</Text>;
   } else if (showTables && query.data) {
     result = (
       <ContentStack>
         <TightStack>
-          <Heading level={3}>Joiners</Heading>
-          <PeriodPeopleTable label="Joiners" people={query.data.joiners} dateOf={(person) => person.startDate} dateHeader="Start date" />
+          <Heading level={3}>{t("hrRosterRegion.joiners")}</Heading>
+          <PeriodPeopleTable label={t("hrRosterRegion.joiners")} people={query.data.joiners} dateOf={(person) => person.startDate} dateHeader={t("hrRosterRegion.startDate")} />
         </TightStack>
         <TightStack>
-          <Heading level={3}>Leavers</Heading>
-          <PeriodPeopleTable label="Leavers" people={query.data.leavers} dateOf={(person) => person.endDate} dateHeader="End date" />
+          <Heading level={3}>{t("hrRosterRegion.leavers")}</Heading>
+          <PeriodPeopleTable label={t("hrRosterRegion.leavers")} people={query.data.leavers} dateOf={(person) => person.endDate} dateHeader={t("hrRosterRegion.endDate")} />
         </TightStack>
       </ContentStack>
     );
@@ -312,25 +318,25 @@ function JoinersAndLeaversRegion({
 
   return (
     <Region
-      title="Joiners and leavers"
-      meta={regionLoadedAt ? <>Loaded <DateText value={regionLoadedAt} withTime /></> : undefined}
-      description={`People whose start or end date falls in a period, from the latest ${providerName} roster. Both days are included.`}
+      title={t("hrRosterRegion.joinersAndLeavers")}
+      meta={regionLoadedAt ? <>{t("hrRosterRegion.loaded")} <DateText value={regionLoadedAt} withTime /></> : undefined}
+      description={t("hrRosterRegion.period", { provider: providerName })}
     >
       <ContentStack>
-        <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
+        <form noValidate onSubmit={submit} aria-label={t("hrRosterRegion.joinersAndLeaversPeriod")}>
           <FilterBar>
-            <DateField label="From" utcSuffix={false} value={from} onChange={setFrom} isDisabled={!complete} />
+            <DateField label={t("hrRosterRegion.from")} utcSuffix={false} value={from} onChange={setFrom} isDisabled={!complete} />
             <DateField
-              label="To"
+              label={t("hrRosterRegion.to")}
               utcSuffix={false}
               value={to}
               onChange={setTo}
               isDisabled={!complete}
-              status={complete && toBeforeFrom ? { type: "error", message: "The last day must be on or after the first." } : undefined}
+              status={complete && toBeforeFrom ? { type: "error", message: t("hrRosterRegion.theLastDayMustBeOnOr") } : undefined}
             />
             <Button
               type="submit"
-              label="Show"
+              label={t("hrRosterRegion.show")}
               variant="secondary"
               isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
               isLoading={shown && query.isFetching}
@@ -370,47 +376,49 @@ export default function HrRosterRegion({
   loadJoinersAndLeavers: (from: string, to: string, signal: AbortSignal) => Promise<HrJoinersAndLeavers>;
   onPeriodFailureChange: (failure: PeriodFailure | null) => void;
 }) {
+  const { t } = useTranslation("people");
+  const noun = t(peopleNoun === "employees" ? "hrRosterRegion.employees" : "hrRosterRegion.peopleNoun");
   const assessment = run && run.failure === null ? run.assessment : null;
   const completeAssessment = assessment && assessment.rosterComplete ? assessment : null;
 
   const fourthSummary = completeAssessment
     ? completeAssessment.notStarted > 0 && completeAssessment.other > 0
       ? {
-        label: "Not started · Other",
-        value: `${completeAssessment.notStarted} not started · ${completeAssessment.other} other`,
+        label: t("hrRosterRegion.notStartedOther"),
+        value: t("hrRosterRegion.otherCounts", { pending: inlineCount(completeAssessment.notStarted), other: inlineCount(completeAssessment.other) }),
       }
       : completeAssessment.other > 0
-        ? { label: "Other status", value: completeAssessment.other }
-        : { label: "Not started", value: completeAssessment.notStarted }
+        ? { label: t("hrRosterRegion.otherStatus"), value: formatCount(completeAssessment.other) }
+        : { label: t("hrRosterRegion.notStarted"), value: formatCount(completeAssessment.notStarted) }
     : null;
 
   return (
     <>
       <Region
-        title="People roster"
-        meta={roster ? <>Read <DateText value={roster.asOf} withTime /></> : undefined}
+        title={t("hrRosterRegion.peopleRoster")}
+        meta={roster ? <>{t("hrRosterRegion.read")} <DateText value={roster.asOf} withTime /></> : undefined}
         description={rosterDescription}
       >
         {!run ? (
-          <Text color="secondary">{`No run has read the roster yet. Choose ${runLabel} to read ${providerName} ${peopleNoun}.`}</Text>
+          <Text color="secondary">{t("hrRosterRegion.firstRead", { run: runLabel, provider: providerName, noun })}</Text>
         ) : !completeAssessment ? (
           <Text color="secondary">
             {run.failure !== null
-              ? `The latest run could not read ${peopleNoun} from ${providerName}, so no roster is recorded.`
+              ? t("hrRosterRegion.failedRead", { noun, provider: providerName })
               : assessment?.coverage === "complete" && assessment.totalPeople === 0
-                ? `${providerName} returned zero ${peopleNoun} in the latest run, so the roster is incomplete and lists nobody.`
-                : `The latest run did not read the ${providerName} ${peopleNoun === "employees" ? "employee" : "people"} listing in full, so the roster lists nobody.`}
+                ? t("hrRosterRegion.emptyRead", { provider: providerName, noun })
+                : t("hrRosterRegion.partialRead", { provider: providerName, noun: peopleNoun === "employees" ? t("hrRosterRegion.employee") : t("hrRosterRegion.peopleNoun") })}
           </Text>
         ) : (
           <>
-            <Facts placement="page" aria-label="Roster summary">
-              <MetadataListItem label="People">{completeAssessment.totalPeople}</MetadataListItem>
-              <MetadataListItem label="Active">{completeAssessment.active}</MetadataListItem>
-              <MetadataListItem label="Left">{completeAssessment.leavers}</MetadataListItem>
+            <Facts placement="page" aria-label={t("hrRosterRegion.rosterSummary")}>
+              <MetadataListItem label={t("hrRosterRegion.people")}>{formatCount(completeAssessment.totalPeople)}</MetadataListItem>
+              <MetadataListItem label={t("hrRosterRegion.active")}>{formatCount(completeAssessment.active)}</MetadataListItem>
+              <MetadataListItem label={t("hrRosterRegion.left")}>{formatCount(completeAssessment.leavers)}</MetadataListItem>
               {fourthSummary && (
                 <MetadataListItem label={fourthSummary.label}>{fourthSummary.value}</MetadataListItem>
               )}
-              <MetadataListItem label="Missing fields">{completeAssessment.peopleWithMissingFields}</MetadataListItem>
+              <MetadataListItem label={t("hrRosterRegion.missingFields")}>{formatCount(completeAssessment.peopleWithMissingFields)}</MetadataListItem>
             </Facts>
             {completeAssessment.people.length > 0 && (
               <RosterPeopleTable providerName={providerName} people={completeAssessment.people} />

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -21,12 +23,12 @@ import { completeMyTraining, myTrainingMaterialHref, type MyTraining, type Train
 import { TextLink } from "../ui/layout/TextLink";
 
 export function renewalText(months: number | null): string {
-  if (months === null) return "Once";
-  if (months === 12) return "Every year";
-  return months === 1 ? "Every month" : `Every ${months} months`;
+  if (months === null) return translate("myTrainingPeek.once");
+  if (months === 12) return translate("myTrainingPeek.everyYear");
+  return months === 1 ? translate("myTrainingPeek.monthly") : translate("myTrainingPeek.months", { value: inlineCount(months) });
 }
 
-export const materialLabels: Record<MyTraining["materialKind"], string> = { link: "Link", video: "Video", file: "File" };
+export const materialLabels: Record<MyTraining["materialKind"], string> = { get link() { return translate("myTrainingPeek.link"); }, get video() { return translate("myTrainingPeek.video"); }, get file() { return translate("myTrainingPeek.file"); } };
 
 /** The material as a link: an uploaded file downloads from `fileHref`, any other material opens its site in a new tab. */
 export function MaterialLink({ materialUrl, materialFile, fileHref }: {
@@ -74,6 +76,7 @@ export default function MyTrainingPeek({
   onCompleted: (message: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const queryClient = useQueryClient();
   const query = useQuery(myTrainingsQuery(access));
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +85,7 @@ export default function MyTrainingPeek({
     mutationFn: (signal: AbortSignal) => completeMyTraining(access, trainingId, withRequestTimeout(signal)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: peopleKeys.mine(access), exact: true });
-      onCompleted("Training marked complete.");
+      onCompleted(t("myTrainingPeek.trainingMarkedComplete"));
     },
     onError: (failure) => {
       if (failure instanceof ControlScopeError || isAuthError(failure)) {
@@ -90,8 +93,8 @@ export default function MyTrainingPeek({
         return;
       }
       setError(isNotFoundError(failure)
-        ? "This training is no longer assigned to you."
-        : "Could not record the completion. Try again.");
+        ? t("myTrainingPeek.thisTrainingIsNoLongerAssignedTo")
+        : t("myTrainingPeek.couldNotRecordTheCompletionTryAgain"));
     },
   });
 
@@ -102,7 +105,7 @@ export default function MyTrainingPeek({
   return (
     <PeekPanel
       title={training?.title ?? fallbackTitle}
-      subtitle={training ? `Training · ${materialLabels[training.materialKind]}` : "Training"}
+      subtitle={training ? t("myTrainingPeek.trainingMaterial", { material: materialLabels[training.materialKind] }) : t("myTrainingPeek.training")}
       isOpen
       wholeTimes
       onClose={onClose}
@@ -114,13 +117,13 @@ export default function MyTrainingPeek({
         <>
           {training.materialFile ? (
             <Button
-              label="Download material"
+              label={t("myTrainingPeek.downloadMaterial")}
               variant={open ? "secondary" : "primary"}
               href={myTrainingMaterialHref(training.id)}
             />
           ) : (
             <Button
-              label={training.materialKind === "video" ? "Watch training" : "Open training"}
+              label={training.materialKind === "video" ? t("myTrainingPeek.watchTraining") : t("myTrainingPeek.openTraining")}
               variant={open ? "secondary" : "primary"}
               href={training.materialUrl ?? ""}
               target="_blank"
@@ -129,7 +132,7 @@ export default function MyTrainingPeek({
           )}
           {open && (
             <Button
-              label="Mark as completed"
+              label={t("myTrainingPeek.markAsCompleted")}
               variant="primary"
               isLoading={complete.isPending}
               onClick={() => {
@@ -142,17 +145,17 @@ export default function MyTrainingPeek({
       ) : undefined}
     >
       {query.isPending ? (
-        <PeekSkeleton label="Loading training" />
+        <PeekSkeleton label={t("myTrainingPeek.loadingTraining")} />
       ) : unavailable || missing ? (
         <PageFailure
           kind="denied"
-          title="This training is no longer assigned to you."
-          description="It may have been completed, archived or reassigned."
+          title={t("myTrainingPeek.thisTrainingIsNoLongerAssignedTo")}
+          description={t("myTrainingPeek.itMayHaveBeenCompletedArchivedOr")}
         />
       ) : query.isError || !training ? (
         <PageFailure
           kind="load"
-          title="Could not load the training."
+          title={t("myTrainingPeek.couldNotLoadTheTraining")}
           isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
@@ -161,34 +164,33 @@ export default function MyTrainingPeek({
           <ContentStack>
             {error && <Banner status="error" title={error} />}
             <Facts placement="peek">
-              <MetadataListItem label="Status">
+              <MetadataListItem label={t("myTrainingPeek.status")}>
                 {training.state === "complete" && training.completedOn
-                  ? <LifecycleText kind="training" state="complete" detail={<>on <DateText value={training.completedOn} /></>} />
+                  ? <LifecycleText kind="training" state="complete" detail={<>{t("myTrainingPeek.on")} <DateText value={training.completedOn} /></>} />
                   : <LifecycleText kind="training" state={training.state} />}
               </MetadataListItem>
               {training.dueOn && (
-                <MetadataListItem label={training.state === "complete" ? "Due again" : "Due"}>
+                <MetadataListItem label={training.state === "complete" ? t("myTrainingPeek.dueAgain") : t("myTrainingPeek.due")}>
                   <Text><DateText value={training.dueOn} /></Text>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Repeats">
+              <MetadataListItem label={t("myTrainingPeek.repeats")}>
                 <Text>{renewalText(training.renewalMonths)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Material">
+              <MetadataListItem label={t("myTrainingPeek.material")}>
                 <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
                   fileHref={myTrainingMaterialHref(training.id)} />
               </MetadataListItem>
             </Facts>
           </ContentStack>
           {training.description && (
-            <PeekBlock title="Instructions">
+            <PeekBlock title={t("myTrainingPeek.instructions")}>
               <WrittenText>{training.description}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock title="How to complete it">
+          <PeekBlock title={t("myTrainingPeek.howToCompleteIt")}>
             <Text color="secondary">
-              {training.materialFile ? "Download the material" : "Open the training"}, go through it, then mark it as completed. Your completion is recorded with today&apos;s date.
-            </Text>
+              {training.materialFile ? t("myTrainingPeek.downloadInstructions") : t("myTrainingPeek.openInstructions")}</Text>
           </PeekBlock>
         </>
       )}

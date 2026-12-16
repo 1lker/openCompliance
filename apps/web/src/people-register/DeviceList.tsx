@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -44,22 +46,22 @@ const FIRST_PAGE = { page: 1, peek: null } as const;
 type DeviceRow = PostureDevice & { deviceKey: string };
 
 const STANDING_OPTIONS: { value: DeviceFilter; label: string }[] = [
-  { value: "all", label: "Every device" },
-  { value: "attention", label: "Needs attention" },
-  { value: "meets", label: "Meets checks" },
-  { value: "not_reported", label: "Nothing reported" },
-  { value: "unassigned", label: "No person" },
+  { value: "all", get label() { return translate("deviceList.everyDevice"); } },
+  { value: "attention", get label() { return translate("deviceList.needsAttention"); } },
+  { value: "meets", get label() { return translate("deviceList.meetsChecks"); } },
+  { value: "not_reported", get label() { return translate("deviceList.nothingReported"); } },
+  { value: "unassigned", get label() { return translate("deviceList.noPerson"); } },
 ];
 
 const platformLabels: Record<PostureDevice["platform"], string> = {
-  macos: "macOS",
-  windows: "Windows",
-  linux: "Linux",
-  ios: "iOS",
-  ipados: "iPadOS",
-  android: "Android",
-  chromeos: "ChromeOS",
-  other: "Other OS",
+  get macos() { return translate("deviceList.macOS"); },
+  get windows() { return translate("deviceList.windows"); },
+  get linux() { return translate("deviceList.linux"); },
+  get ios() { return translate("deviceList.iOS"); },
+  get ipados() { return translate("deviceList.iPadOS"); },
+  get android() { return translate("deviceList.android"); },
+  get chromeos() { return translate("deviceList.chromeOS"); },
+  get other() { return translate("deviceList.otherOS"); },
 };
 
 /** The device managers that keep their devices as of the last full read when a sync is incomplete; the others list none. */
@@ -67,26 +69,27 @@ const KEEPS_LAST_FULL_READ: readonly PostureDevice["provider"][] = ["fleet", "ka
 
 /** `macOS 15.2`, or the platform alone when the device manager reports no version. */
 export function osText(device: PostureDevice): string {
-  return device.osVersion ? `${platformLabels[device.platform]} ${device.osVersion}` : platformLabels[device.platform];
+  return device.osVersion ? translate("deviceList.platformVersion", { platform: platformLabels[device.platform], version: device.osVersion }) : platformLabels[device.platform];
 }
 
 /** The device's name, else its serial number; a device the manager names neither way is an unnamed device. */
 export function deviceName(device: PostureDevice): string {
-  return device.name ?? device.serialNumber ?? "Unnamed device";
+  return device.name ?? device.serialNumber ?? translate("deviceList.unnamedDevice");
 }
 
 /** The one mark worth noticing at the end of a device's title line: that its disk is not encrypted; nothing otherwise. */
 export function DeviceStandingMark({ device }: { device: PostureDevice }) {
-  return device.standing === "attention" ? <StatusMark form="attention" label="Not encrypted" /> : null;
+  const { t } = useTranslation("people");
+  return device.standing === "attention" ? <StatusMark form="attention" label={t("deviceList.notEncrypted")} /> : null;
 }
 
 /** Who uses a device, as one fact on its meta line. */
 function ownerFact(device: PostureDevice): string {
-  return device.owner ? personFact(device.owner) : "No person";
+  return device.owner ? personFact(device.owner) : translate("deviceList.noPerson");
 }
 
 function seenFact(device: PostureDevice) {
-  return device.lastSeenAt ? <Fragment key="seen">Seen <DateText value={device.lastSeenAt} /></Fragment> : undefined;
+  return device.lastSeenAt ? <Fragment key="seen">{translate("deviceList.seen")} <DateText value={device.lastSeenAt} /></Fragment> : undefined;
 }
 
 function incompleteSources(sources: DeviceSource[]): DeviceSource[] {
@@ -102,8 +105,8 @@ function incompleteText(sources: DeviceSource[]): string {
   const kept = sources.filter((source) => KEEPS_LAST_FULL_READ.includes(source.provider));
   const dropped = sources.filter((source) => !KEEPS_LAST_FULL_READ.includes(source.provider));
   return [
-    kept.length > 0 && `Devices of ${labels(kept)} are shown as of the last full read and do not count as meeting their checks.`,
-    dropped.length > 0 && `Devices of ${labels(dropped)} are not listed until a full read.`,
+    kept.length > 0 && translate("deviceList.lastFullRead", { sources: labels(kept) }),
+    dropped.length > 0 && translate("deviceList.hiddenDevices", { sources: labels(dropped) }),
   ].filter(Boolean).join(" ");
 }
 
@@ -121,6 +124,7 @@ export default function DeviceList({
   route: PeopleRoute;
   onNavigate: (next: Partial<PeopleRoute>, options?: { replace?: boolean; settled?: boolean }) => void;
 }) {
+  const { t } = useTranslation("people");
   const narrow = useIsNarrow();
   const query = useQuery(devicesPageQuery(access, { q: route.q, standing: route.standing, person: null, page: route.page }));
   const data = query.data;
@@ -135,8 +139,8 @@ export default function DeviceList({
   const hasMore = data ? data.page * data.pageSize < data.total : false;
   const countText = data
     ? data.total > devices.length
-      ? `${devices.length} of ${data.total} devices`
-      : `${data.total} ${data.total === 1 ? "device" : "devices"}`
+      ? t("deviceList.shown", { total: inlineCount(data.total), shown: inlineCount(devices.length) })
+      : t("deviceList.total", { count: data.total, value: inlineCount(data.total) })
     : undefined;
   const incomplete = incompleteSources(data?.sources ?? []);
   const showStanding = (standing: DeviceFilter) => ({
@@ -152,7 +156,7 @@ export default function DeviceList({
   const rows: DeviceRow[] = devices.map((device) => ({ ...device, deviceKey: deviceKey(device) }));
   const columns: TableColumn<DeviceRow>[] = [{
     key: "device",
-    header: "Device",
+    header: t("deviceList.device"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (device) => (
       <RowSummary
@@ -180,22 +184,22 @@ export default function DeviceList({
     <ContentStack>
       {data && data.summary.total > 0 && (
         <CountLinks
-          aria-label="Devices summary"
+          aria-label={t("deviceList.devicesSummary")}
           items={[
-            { id: "attention", label: <Text color="secondary">Needs attention</Text>, count: data.summary.attention, ...showStanding("attention") },
-            { id: "not_reported", label: <Text color="secondary">Nothing reported</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
-            { id: "unassigned", label: <Text color="secondary">No person</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
+            { id: "attention", label: <Text color="secondary">{t("deviceList.needsAttention")}</Text>, count: data.summary.attention, ...showStanding("attention") },
+            { id: "not_reported", label: <Text color="secondary">{t("deviceList.nothingReported")}</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
+            { id: "unassigned", label: <Text color="secondary">{t("deviceList.noPerson")}</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
           ]}
         />
       )}
       <FilterBar
-        label="Filter devices"
+        label={t("deviceList.filterDevices")}
         count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       >
         <TextInput
-          label="Search devices"
+          label={t("deviceList.searchDevices")}
           isLabelHidden
-          placeholder="Search devices"
+          placeholder={t("deviceList.searchDevices")}
           type="search"
           enterKeyHint="search"
           value={searchBox.draft}
@@ -203,7 +207,7 @@ export default function DeviceList({
           onKeyDown={searchBox.onKeyDown}
         />
         <FilterSelector
-          label="Standing"
+          label={t("deviceList.standing")}
           isLabelHidden
           options={STANDING_OPTIONS}
           value={route.standing}
@@ -216,44 +220,40 @@ export default function DeviceList({
 
       {incomplete.length > 0 && (
         <Banner status="warning"
-          title={`${labels(incomplete)} could not read every device at the last sync.`}
+          title={t("deviceList.syncIncomplete", { sources: labels(incomplete) })}
           description={incompleteText(incomplete)} />
       )}
       {query.isError && data && (
-        <PageFailure kind="refresh" title="Could not refresh devices." loadedAt={query.dataUpdatedAt || undefined}
+        <PageFailure kind="refresh" title={t("deviceList.couldNotRefreshDevices")} loadedAt={query.dataUpdatedAt || undefined}
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
       )}
       {query.isPending ? (
-        <RegionSkeleton label="Loading devices" rows={6} />
+        <RegionSkeleton label={t("deviceList.loadingDevices")} rows={6} />
       ) : query.isError && !data ? (
-        <PageFailure kind="load" title="Could not load devices." isRetrying={query.isRefetching}
+        <PageFailure kind="load" title={t("deviceList.couldNotLoadDevices")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
       ) : devices.length === 0 ? (
         hasFilters ? (
           <EmptyState
             variant="no-results"
-            action={<Button label="Clear filters" variant="secondary"
+            action={<Button label={t("deviceList.clearFilters")} variant="secondary"
               onClick={() => onNavigate({ q: "", standing: "all", ...FIRST_PAGE })} />}
           >
-            No devices match the filters.
-          </EmptyState>
+            {t("deviceList.noDevicesMatchTheFilters")} </EmptyState>
         ) : (
           <EmptyState variant="first-use">
-            Connect Fleet, Intune, Jamf Pro, Kandji or JumpCloud on{" "}
-            <TextLink href={workspaceHref("connectors")}>Connectors</TextLink>, and each person&apos;s devices
-            appear here with the disk encryption their device manager reports.
-          </EmptyState>
+            <Trans ns="people" i18nKey="deviceList.connectDevices" components={{ connection: <TextLink href={workspaceHref("connectors")} /> }} /></EmptyState>
         )
       ) : (
         <RegisterTable
           kind="records"
-          aria-label="Devices"
+          aria-label={t("deviceList.devices")}
           data={rows}
           idKey="deviceKey"
           columns={columns}
           isOneColumnList
           pagination={(
-            <RecordPages label="Device pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+            <RecordPages label={t("deviceList.devicePages")} page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
               pageSize={data?.pageSize} itemCount={devices.length}
               onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
           )}
@@ -283,9 +283,10 @@ function deviceKeyAt(devices: PostureDevice[], index: number): string | null {
 
 /** Disk encryption as the device manager's own check decides it, or why it does not count. */
 function EncryptionValue({ device }: { device: PostureDevice }) {
-  if (device.diskEncrypted === true) return <StatusMark form="done" label="Encrypted" />;
-  if (device.diskEncrypted === false) return <StatusMark form="attention" label="Not encrypted" />;
-  return <Text color="secondary">Not decided by {device.source}&apos;s disk encryption check</Text>;
+  const { t } = useTranslation("people");
+  if (device.diskEncrypted === true) return <StatusMark form="done" label={t("deviceList.encrypted")} />;
+  if (device.diskEncrypted === false) return <StatusMark form="attention" label={t("deviceList.notEncrypted")} />;
+  return <Text color="secondary">{t("deviceList.notDecided", { source: device.source })}</Text>;
 }
 
 function DevicePeek({
@@ -303,9 +304,10 @@ function DevicePeek({
   onNext?: () => void;
   hasNavigation: boolean;
 }) {
+  const { t } = useTranslation("people");
   return (
     <PeekPanel
-      title={device ? deviceName(device) : "Device"}
+      title={device ? deviceName(device) : t("deviceList.device")}
       subtitle={device?.source}
       isOpen
       wholeTimes
@@ -316,34 +318,34 @@ function DevicePeek({
       focusKey={device ? deviceKey(device) : undefined}
     >
       {loading ? (
-        <RegionSkeleton label="Loading device" rows={4} />
+        <RegionSkeleton label={t("deviceList.loadingDevice")} rows={4} />
       ) : !device ? (
-        <PageFailure kind="denied" title="This device is not on this page of the list."
-          description="Search for it, or clear the filters." />
+        <PageFailure kind="denied" title={t("deviceList.thisDeviceIsNotOnThisPage")}
+          description={t("deviceList.searchForItOrClearTheFilters")} />
       ) : (
         <>
           <ContentStack>
             <Facts placement="peek">
-              <MetadataListItem label="Disk encryption">
+              <MetadataListItem label={t("deviceList.diskEncryption")}>
                 <EncryptionValue device={device} />
               </MetadataListItem>
-              <MetadataListItem label="Person">
+              <MetadataListItem label={t("deviceList.person")}>
                 {device.owner
                   ? <Person person={device.owner} secondary={device.owner.email} />
                   : device.userNamed
-                    ? <Text>No person in People uses this device&apos;s email</Text>
-                    : <Text>{device.source} names no user for this device</Text>}
+                    ? <Text>{t("deviceList.noPersonInPeopleUsesThisDevice")}</Text>
+                    : <Text>{t("deviceList.noUser", { source: device.source })}</Text>}
               </MetadataListItem>
-              <MetadataListItem label="Operating system">
+              <MetadataListItem label={t("deviceList.operatingSystem")}>
                 <Text>{osText(device)}</Text>
               </MetadataListItem>
               {device.serialNumber && (
-                <MetadataListItem label="Serial number">
-                  <Identifier value={device.serialNumber} label="serial number" />
+                <MetadataListItem label={t("deviceList.serialNumber")}>
+                  <Identifier value={device.serialNumber} label={t("deviceList.serialNumberLabel")} />
                 </MetadataListItem>
               )}
               {device.lastSeenAt && (
-                <MetadataListItem label="Last seen">
+                <MetadataListItem label={t("deviceList.lastSeen")}>
                   <DateText value={device.lastSeenAt} withTime />
                 </MetadataListItem>
               )}
@@ -351,7 +353,7 @@ function DevicePeek({
           </ContentStack>
           {!device.sourceComplete && (
             <PeekBlock>
-              <Text>{device.source} could not read every device at the last sync, so this device does not count as meeting its checks.</Text>
+              <Text>{t("deviceList.excludedDevice", { source: device.source })}</Text>
             </PeekBlock>
           )}
         </>

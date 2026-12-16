@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useState } from "react";
 import { Person } from "../ui/Person";
@@ -45,67 +47,67 @@ import { ActionLink } from "../ui/layout/ActionLink";
 const FIRST_PAGE = { page: 1, peek: null } as const;
 
 const STATUS_OPTIONS = [
-  { value: "active", label: "Active" },
-  { value: "left", label: "Left" },
-  { value: "all", label: "Active and left" },
+  { value: "active", get label() { return translate("peopleList.active"); } },
+  { value: "left", get label() { return translate("peopleList.left"); } },
+  { value: "all", get label() { return translate("peopleList.activeAndLeft"); } },
 ];
 
 const SHOW_OPTIONS = [
-  { value: "everyone", label: "Everyone" },
-  { value: "overdue", label: "Something overdue" },
+  { value: "everyone", get label() { return translate("peopleList.everyone"); } },
+  { value: "overdue", get label() { return translate("peopleList.somethingOverdue"); } },
 ];
 
 /** Each section's name, and whether it opens on arrival: what needs a decision is open, the rest folded. */
 const SECTIONS: Record<PeopleSection, { label: string; open: boolean }> = {
-  overdue: { label: "Overdue", open: true },
-  inProgress: { label: "In progress", open: true },
-  complete: { label: "Complete", open: false },
-  nothingAssigned: { label: "Nothing assigned", open: false },
-  excluded: { label: "Excluded", open: false },
-  left: { label: "Left", open: false },
+  overdue: { get label() { return translate("peopleList.overdue"); }, open: true },
+  inProgress: { get label() { return translate("peopleList.inProgress"); }, open: true },
+  complete: { get label() { return translate("peopleList.complete"); }, open: false },
+  nothingAssigned: { get label() { return translate("peopleList.nothingAssigned"); }, open: false },
+  excluded: { get label() { return translate("peopleList.excluded"); }, open: false },
+  left: { get label() { return translate("peopleList.left"); }, open: false },
 };
 
 export const sourceLabels: Record<RegisterPerson["source"], string> = {
-  member: "Workspace member",
-  hr_roster: "HR roster",
-  manual: "Added by hand",
+  get member() { return translate("peopleList.workspaceMember"); },
+  get hr_roster() { return translate("peopleList.hRRoster"); },
+  get manual() { return translate("peopleList.addedByHand"); },
 };
 
 const roleLabels: Record<NonNullable<RegisterPerson["memberRole"]>, string> = {
-  operator: "Operator",
-  reviewer: "Auditor",
-  tester: "Tester",
-  participant: "Participant",
+  get operator() { return translate("peopleList.operator"); },
+  get reviewer() { return translate("peopleList.auditor"); },
+  get tester() { return translate("peopleList.tester"); },
+  get participant() { return translate("peopleList.participant"); },
 };
 
 /** `3 of 4 policies`, or null when nothing was asked of them. */
 function countsText(counts: PersonTaskCounts, noun: "policy" | "training"): string | null {
   if (counts.assigned === 0) return null;
-  const plural = noun === "policy" ? "policies" : "trainings";
-  return `${counts.done} of ${counts.assigned} ${counts.assigned === 1 ? noun : plural}`;
+  return translate(noun === "policy" ? "peopleList.policyProgress" : "peopleList.trainingProgress", { count: counts.assigned, done: inlineCount(counts.done), value: inlineCount(counts.assigned) });
 }
 
 /** A row's end fact for one kind of task: what is overdue when anything is (`1 training overdue`), else the progress. */
 function askedText(counts: PersonTaskCounts, noun: "policy" | "training"): string | null {
   if (counts.overdue === 0) return countsText(counts, noun);
-  const plural = noun === "policy" ? "policies" : "trainings";
-  return `${counts.overdue} ${counts.overdue === 1 ? noun : plural} overdue`;
+  return translate(noun === "policy" ? "peopleList.policyOverdue" : "peopleList.trainingOverdue", { count: counts.overdue, value: inlineCount(counts.overdue) });
 }
 
 /** The state worth noticing at the end of a person's title line, for a list without section headings to say it. */
 function PersonState({ person }: { person: RegisterPerson }) {
+  const { t } = useTranslation("people");
   if (!person.active) return <LifecycleText kind="directory_person" state="left" />;
   if (person.excludedReason) return <LifecycleText kind="directory_person" state="excluded" />;
   const overdue = person.policies.overdue + person.trainings.overdue;
-  if (overdue > 0) return <StatusMark form="attention" label={`${overdue} overdue`} />;
+  if (overdue > 0) return <StatusMark form="attention" label={t("peopleList.overdueCount", { value: inlineCount(overdue) })} />;
   return null;
 }
 
 function TaskFact({ counts, noun }: { counts: PersonTaskCounts; noun: "policy" | "training" }) {
+  const { t } = useTranslation("people");
   const text = countsText(counts, noun);
-  if (!text) return <Text color="secondary">None assigned</Text>;
+  if (!text) return <Text color="secondary">{t("peopleList.noneAssigned")}</Text>;
   return counts.overdue > 0
-    ? <StatusMark form="attention" label={text} detail={`${counts.overdue} overdue`} />
+    ? <StatusMark form="attention" label={text} detail={t("peopleList.overdueCount", { value: inlineCount(counts.overdue) })} />
     : counts.done === counts.assigned
       ? <StatusMark form="done" label={text} />
       : <StatusMark form="progress" label={text} />;
@@ -129,6 +131,7 @@ export default function PeopleList({
   onOpenDirectory: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const narrow = useIsNarrow();
   const [toggled, setToggled] = useState<Partial<Record<PeopleSection, boolean>>>({});
   const query = useQuery(peoplePageQuery(access, {
@@ -147,8 +150,8 @@ export default function PeopleList({
   const hasMore = data ? data.page * data.pageSize < data.total : false;
   const countText = data
     ? data.total > people.length
-      ? `${people.length} of ${data.total} people`
-      : `${data.total} ${data.total === 1 ? "person" : "people"}`
+      ? t("peopleList.shown", { total: inlineCount(data.total), shown: inlineCount(people.length) })
+      : t("peopleList.total", { count: data.total, value: inlineCount(data.total) })
     : undefined;
 
   const present = PEOPLE_SECTIONS
@@ -165,7 +168,7 @@ export default function PeopleList({
   const filters = (
     <>
       <FilterSelector
-        label="Status"
+        label={t("peopleList.status")}
         isLabelHidden
         options={STATUS_OPTIONS}
         value={route.status}
@@ -173,7 +176,7 @@ export default function PeopleList({
         onChange={(value) => onNavigate({ status: isPeopleStatus(value) ? value : "active", ...FIRST_PAGE })}
       />
       <FilterSelector
-        label="Show"
+        label={t("peopleList.show")}
         isLabelHidden
         options={SHOW_OPTIONS}
         value={route.overdue ? "overdue" : "everyone"}
@@ -183,7 +186,7 @@ export default function PeopleList({
     </>
   );
   const pages = (
-    <RecordPages label="People pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+    <RecordPages label={t("peopleList.peoplePages")} page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
       pageSize={data?.pageSize} itemCount={people.length}
       onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
   );
@@ -192,7 +195,7 @@ export default function PeopleList({
   const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
-    header: "Person",
+    header: t("peopleList.person"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (person) => {
       const asked = [askedText(person.policies, "policy"), askedText(person.trainings, "training")]
@@ -228,13 +231,13 @@ export default function PeopleList({
   return (
     <ContentStack>
       <FilterBar
-        label="Filter people"
+        label={t("peopleList.filterPeople")}
         count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       >
         <TextInput
-          label="Search people"
+          label={t("peopleList.searchPeople")}
           isLabelHidden
-          placeholder="Search people"
+          placeholder={t("peopleList.searchPeople")}
           type="search"
           enterKeyHint="search"
           startIcon="search"
@@ -246,38 +249,36 @@ export default function PeopleList({
       </FilterBar>
 
       {query.isPending ? (
-        <RegionSkeleton label="Loading people" rows={6} />
+        <RegionSkeleton label={t("peopleList.loadingPeople")} rows={6} />
       ) : query.isError && !data ? (
-        <PageFailure kind="load" title="Could not load people." isRetrying={query.isRefetching}
+        <PageFailure kind="load" title={t("peopleList.couldNotLoadPeople")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
       ) : people.length === 0 ? (
         hasFilters ? (
           <EmptyState
             variant="no-results"
-            action={<Button label="Clear filters" variant="secondary"
+            action={<Button label={t("peopleList.clearFilters")} variant="secondary"
               onClick={() => onNavigate({ q: "", status: "active", overdue: false, group: null, ...FIRST_PAGE })} />}
           >
-            No people match the filters.
-          </EmptyState>
+            {t("peopleList.noPeopleMatchTheFilters")} </EmptyState>
         ) : (
           <EmptyState variant="first-use"
-            action={<Button label="Groups & exclusions" variant="secondary" onClick={onOpenDirectory} />}>
-            Members of this workspace appear here as they join. Sync an HR system on Connectors, or add people by hand.
-          </EmptyState>
+            action={<Button label={t("peopleList.groupsExclusions")} variant="secondary" onClick={onOpenDirectory} />}>
+            {t("peopleList.membersOfThisWorkspaceAppearHereAs")} </EmptyState>
         )
       ) : (
         <>
           {query.isError && (
-            <PageFailure kind="refresh" title="Could not refresh people." loadedAt={query.dataUpdatedAt || undefined}
+            <PageFailure kind="refresh" title={t("peopleList.couldNotRefreshPeople")} loadedAt={query.dataUpdatedAt || undefined}
               isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
           )}
           {!sectioned ? (
-            <RegisterTable kind="records" aria-label="People" data={people} idKey="id" columns={columns} isOneColumnList
+            <RegisterTable kind="records" aria-label={t("peopleList.people")} data={people} idKey="id" columns={columns} isOneColumnList
               pagination={pages} />
           ) : (
             <>
               {sections.map(({ section, rows, isOpen }) => (
-                <FoldedRows key={section} label={`${SECTIONS[section].label} ${data?.sections[section] ?? rows.length}`}
+                <FoldedRows key={section} label={t("peopleList.sectionCount", { label: SECTIONS[section].label, value: inlineCount(data?.sections[section] ?? rows.length) })}
                   isOpen={isOpen} onOpenChange={(open) => setToggled((current) => ({ ...current, [section]: open }))}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
                     columns={columns} isOneColumnList />
@@ -330,10 +331,11 @@ function PersonPeek({
   hasNavigation: boolean;
   trainingsHref: string;
 }) {
+  const { t } = useTranslation("people");
   const [editing, setEditing] = useState(false);
   return (
     <PeekPanel
-      title={person?.displayName ?? "Person"}
+      title={person?.displayName ?? t("peopleList.person")}
       subtitle={person ? [person.email, person.department].filter(Boolean).join(" · ") || sourceLabels[person.source] : undefined}
       isOpen
       wholeTimes
@@ -343,34 +345,34 @@ function PersonPeek({
       hasNavigation={hasNavigation}
       focusKey={person?.id}
       headerEndContent={person?.active && (
-        <MoreMenu label="Person actions" alignment="end"
-          items={[{ label: "Change manager", onClick: () => setEditing(true) }]} />
+        <MoreMenu label={t("peopleList.personActions")} alignment="end"
+          items={[{ label: t("peopleList.changeManager"), onClick: () => setEditing(true) }]} />
       )}
     >
       {loading ? (
-        <RegionSkeleton label="Loading person" rows={4} />
+        <RegionSkeleton label={t("peopleList.loadingPerson")} rows={4} />
       ) : !person ? (
-        <PageFailure kind="denied" title="This person is not on this page of the list."
-          description="Search for them, or clear the filters." />
+        <PageFailure kind="denied" title={t("peopleList.thisPersonIsNotOnThisPage")}
+          description={t("peopleList.searchForThemOrClearTheFilters")} />
       ) : (
         <>
           <ContentStack>
             <Facts placement="peek">
-              <MetadataListItem label="Status">
+              <MetadataListItem label={t("peopleList.status")}>
                 {person.active
-                  ? <LifecycleText kind="directory_person" state="active" detail={<>since <DateText value={person.joinedOn} /></>} />
+                  ? <LifecycleText kind="directory_person" state="active" detail={<>{t("peopleList.since")} <DateText value={person.joinedOn} /></>} />
                   : <LifecycleText kind="directory_person" state="left" detail={person.leftOn ? <DateText value={person.leftOn} /> : undefined} />}
               </MetadataListItem>
-              <MetadataListItem label="Source">
-                <Text>{sourceLabels[person.source]}{person.memberRole ? ` · ${roleLabels[person.memberRole]}` : ""}</Text>
+              <MetadataListItem label={t("peopleList.source")}>
+                <Text>{sourceLabels[person.source]}{person.memberRole ? t("peopleList.roleSuffix", { role: roleLabels[person.memberRole] }) : ""}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Policies">
+              <MetadataListItem label={t("peopleList.policies")}>
                 <TaskFact counts={person.policies} noun="policy" />
               </MetadataListItem>
-              <MetadataListItem label="Trainings">
+              <MetadataListItem label={t("peopleList.trainings")}>
                 <TaskFact counts={person.trainings} noun="training" />
               </MetadataListItem>
-              <MetadataListItem label="Screening">
+              <MetadataListItem label={t("peopleList.screening")}>
                 {person.screening === "completed" && person.screeningCompletedOn
                   ? <LifecycleText kind="screening" state="completed" detail={<DateText value={person.screeningCompletedOn} />} />
                   : <LifecycleText kind="screening" state={person.screening} />}
@@ -378,8 +380,8 @@ function PersonPeek({
             </Facts>
           </ContentStack>
           {person.active && (
-            <PeekBlock title="Manager">
-              {person.manager ? <Person person={person.manager} secondary={person.manager.email} /> : <Text>Unassigned</Text>}
+            <PeekBlock title={t("peopleList.manager")}>
+              {person.manager ? <Person person={person.manager} secondary={person.manager.email} /> : <Text>{t("peopleList.unassigned")}</Text>}
               <OverlayPresence value={editing}>
                 {() => <ManagerDialog access={access} person={person} onClose={() => setEditing(false)} onScopeError={onScopeError} />}
               </OverlayPresence>
@@ -387,18 +389,18 @@ function PersonPeek({
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
           {person.groups.length > 0 && (
-            <PeekBlock title="Groups">
+            <PeekBlock title={t("peopleList.groups")}>
               <Text>{person.groups.map((group) => group.name).join(", ")}</Text>
             </PeekBlock>
           )}
           {person.excludedReason && (
-            <PeekBlock title="Excluded from policies and trainings">
+            <PeekBlock title={t("peopleList.excludedFromPoliciesAndTrainings")}>
               <Text>{person.excludedReason}</Text>
             </PeekBlock>
           )}
           {person.trainings.overdue > 0 && (
             <PeekBlock>
-              <ActionLink isFlush href={trainingsHref} label="See trainings and record completions" />
+              <ActionLink isFlush href={trainingsHref} label={t("peopleList.seeTrainingsAndRecordCompletions")} />
             </PeekBlock>
           )}
         </>
@@ -409,11 +411,12 @@ function PersonPeek({
 
 /** A person's managed devices in their peek, each linking to its own peek on the Devices tab; nothing when they have none. */
 function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId: string }) {
+  const { t } = useTranslation("people");
   const query = useQuery(devicesPageQuery(access, { q: "", standing: "all", person: personId, page: 1 }));
   const devices = query.data?.devices ?? [];
   if (devices.length === 0) return null;
   return (
-    <PeekBlock title="Devices">
+    <PeekBlock title={t("peopleList.devices")}>
       <ContentStack>
         {devices.map((device) => (
           <RowSummary

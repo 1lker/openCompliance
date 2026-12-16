@@ -53,6 +53,7 @@ const registerScreens = new Set([
   "internal-audits/NonconformityRecord.tsx",
 ]);
 const directories = new Set([
+  "people-register", "hr-roster", "people-joins", "program-profile", "comments",
   "assets", "incidents", "iso27001-isms",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",

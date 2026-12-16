@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import {
   ChatComposer,
@@ -50,12 +53,12 @@ import {
 
 /** Why some files did not attach to a comment that was added; the comment stays either way. */
 function attachFailure(names: readonly string[], failure: unknown): string {
-  const which = names.length === 1 ? names[0] : `${names.length} files`;
+  const which = names.length === 1 ? names[0] : translate("recordComments.files", { count: names.length, value: inlineCount(names.length) });
   const code = apiErrorCode(failure);
-  if (code === "document_type_not_allowed") return `Your comment was added, but ${which} could not be attached: this type of file is not accepted.`;
-  if (code === "document_too_large") return `Your comment was added, but ${which} could not be attached: it is larger than the upload limit.`;
-  if (code === "document_storage_unavailable") return `Your comment was added, but ${which} could not be attached: this server has no file storage.`;
-  return `Your comment was added, but ${which} could not be attached. Delete the comment and add it again to retry.`;
+  if (code === "document_type_not_allowed") return translate("recordComments.wrongType", { files: which });
+  if (code === "document_too_large") return translate("recordComments.tooLarge", { files: which });
+  if (code === "document_storage_unavailable") return translate("recordComments.noStorage", { files: which });
+  return translate("recordComments.attachFailed", { files: which });
 }
 
 /** A comment that was not sent: the composer it goes back into (`reply`, the thread replied to, or null for a new thread) and its draft. */
@@ -63,20 +66,20 @@ type Unsent = { reply: string | null; value: string };
 
 /** What a record of each kind is called in a sentence. */
 const recordNouns: Record<RecordKind, string> = {
-  control: "control",
-  policy: "policy",
-  risk: "risk",
-  evidence_request: "evidence request",
-  vendor: "vendor",
-  test: "test",
+  get control() { return translate("recordComments.control"); },
+  get policy() { return translate("recordComments.policy"); },
+  get risk() { return translate("recordComments.risk"); },
+  get evidence_request() { return translate("recordComments.evidenceRequest"); },
+  get vendor() { return translate("recordComments.vendor"); },
+  get test() { return translate("recordComments.test"); },
 };
 
 function personName(person: CommentPerson): string {
-  return person.displayName || "a member";
+  return person.displayName || translate("recordComments.aMember");
 }
 
 function mentionName(person: CommentPerson): string {
-  return person.displayName || "Unnamed member";
+  return person.displayName || translate("recordComments.unnamedMember");
 }
 
 /** The chip a mention is in a composer: the member's name, carrying the token the draft sends. */
@@ -121,13 +124,14 @@ function CommentEntry({
   own: OwnCommentActions | null;
   onDone: (comment: RecordComment) => void;
 }) {
+  const { t } = useTranslation("people");
   const isOwn = comment.author.id === access.memberId;
   if (comment.deleted) {
-    return <Text as="p" color="secondary">This comment was deleted.</Text>;
+    return <Text as="p" color="secondary">{t("recordComments.thisCommentWasDeleted")}</Text>;
   }
   const menu = own && !editor && [
-    ...(own.onEdit ? [{ label: "Edit", onClick: () => own.onEdit?.(comment) }, { type: "divider" as const }] : []),
-    { label: "Delete", variant: "destructive" as const, onClick: () => own.onDelete(comment) },
+    ...(own.onEdit ? [{ label: t("recordComments.edit"), onClick: () => own.onEdit?.(comment) }, { type: "divider" as const }] : []),
+    { label: t("recordComments.delete"), variant: "destructive" as const, onClick: () => own.onDelete(comment) },
   ];
   return (
     <TightStack>
@@ -136,18 +140,18 @@ function CommentEntry({
           person={comment.author}
           markers={isOwn ? SIGNED_IN_PERSON_LABEL : undefined}
           secondary={comment.editedAt
-            ? <InlineFacts items={[<DateText key="at" value={comment.createdAt} withTime />, "Edited"]} />
+            ? <InlineFacts items={[<DateText key="at" value={comment.createdAt} withTime />, t("recordComments.edited")]} />
             : <DateText value={comment.createdAt} withTime />}
           inline
         />
         <InlineRow>
           {comment.mentionOpen && (
             <>
-              <Text type="supporting" color="secondary">Mentions you</Text>
-              <Button label="Mark done" variant="ghost" isDisabled={busy} onClick={() => onDone(comment)} />
+              <Text type="supporting" color="secondary">{t("recordComments.mentionsYou")}</Text>
+              <Button label={t("recordComments.markDone")} variant="ghost" isDisabled={busy} onClick={() => onDone(comment)} />
             </>
           )}
-          {menu && <MoreMenu alignment="end" label="Actions for your comment" isDisabled={busy} items={menu} />}
+          {menu && <MoreMenu alignment="end" label={t("recordComments.actionsForYourComment")} isDisabled={busy} items={menu} />}
         </InlineRow>
       </InlineRow>
       {editor ?? <CommentText comment={comment} isMuted={isMuted} />}
@@ -191,6 +195,7 @@ function ThreadEntry({
   onReply: () => void;
   onResolution: (change: "resolve" | "reopen") => void;
 }) {
+  const { t } = useTranslation("people");
   const { resolution } = thread;
   const resolved = resolution !== null;
   const ownActions = (comment: RecordComment) => (own && comment.author.id === access.memberId
@@ -198,9 +203,9 @@ function ThreadEntry({
     : null);
   const replies = thread.replies.length > 0 && (
     <IndentedRow>
-      <DividerRows as="ol" aria-label={`Replies to ${personName(thread.comment.author)}`}>
+      <DividerRows as="ol" aria-label={t("recordComments.replies", { person: personName(thread.comment.author) })}>
         {thread.replies.map((reply) => (
-          <DividerRow key={reply.id} aria-label={`Reply by ${personName(reply.author)}`}>
+          <DividerRow key={reply.id} aria-label={t("recordComments.replyBy", { person: personName(reply.author) })}>
             <CommentEntry
               access={access}
               comment={reply}
@@ -229,7 +234,7 @@ function ThreadEntry({
       {replies}
       {resolution && (
         <InlineRow>
-          <Text type="supporting" color="secondary">Resolved by</Text>
+          <Text type="supporting" color="secondary">{t("recordComments.resolvedBy")}</Text>
           <MemberPerson
             person={resolution.by}
             markers={resolution.by.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
@@ -241,10 +246,10 @@ function ThreadEntry({
       )}
       {canComment && !replyComposer && (
         <Actions isFlush>
-          {resolution === null && <Button label="Reply" variant="ghost" isDisabled={busy} onClick={onReply} />}
+          {resolution === null && <Button label={t("recordComments.reply")} variant="ghost" isDisabled={busy} onClick={onReply} />}
           {resolution === null
-            ? <Button label="Resolve" variant="ghost" isDisabled={busy} onClick={() => onResolution("resolve")} />
-            : <Button label="Reopen" variant="ghost" isDisabled={busy} onClick={() => onResolution("reopen")} />}
+            ? <Button label={t("recordComments.resolve")} variant="ghost" isDisabled={busy} onClick={() => onResolution("resolve")} />
+            : <Button label={t("recordComments.reopen")} variant="ghost" isDisabled={busy} onClick={() => onResolution("reopen")} />}
         </Actions>
       )}
       {replyComposer && <IndentedRow>{replyComposer}</IndentedRow>}
@@ -270,6 +275,7 @@ export default function RecordComments({
   recordId: string;
   onAccessError?: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const thread = useCommentThread(access, kind, recordId);
   const add = useAddComment(access, kind, recordId);
   const attach = useAttachCommentFiles(access, kind, recordId);
@@ -391,11 +397,11 @@ export default function RecordComments({
   const triggers: ChatComposerTrigger[] = useMemo(() => [{
     character: "@",
     hasMultiWordQuery: true,
-    menuLabel: "People who can read this " + noun,
-    emptySearchText: "No one with access to this " + noun + " has that name",
+    menuLabel: t("recordComments.mentionMenu", { noun }),
+    emptySearchText: t("recordComments.mentionEmpty", { noun }),
     searchSource: createStaticSource(mentionable.map((person) => ({ id: person.id, label: mentionName(person) }))),
     onSelect: (item) => mentionChip(item.id, item.label),
-  }], [mentionable, noun]);
+  }], [mentionable, noun, t]);
 
   function refused(failure: unknown): boolean {
     if (failure instanceof CommentsScopeError || isAuthError(failure)) {
@@ -414,18 +420,18 @@ export default function RecordComments({
     // A mention of someone who can no longer read the record is never sent as a blank: the text stays and says so.
     if (droppedMentions > 0) {
       keep();
-      showError(`Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`);
+      showError(translate("recordComments.mentionDenied", { noun }));
       return;
     }
     if (!body) return;
     if (codePointLength(body) > COMMENT_MAX) {
       keep();
-      showError(`A comment can be at most ${COMMENT_MAX.toLocaleString("en")} characters.`);
+      showError(translate("recordComments.lengthLimit", { value: formatCount(COMMENT_MAX) }));
       return;
     }
     if (mentionMemberIds.length > MENTIONS_MAX) {
       keep();
-      showError(`A comment can mention at most ${MENTIONS_MAX} people.`);
+      showError(translate("recordComments.mentionLimit", { value: inlineCount(MENTIONS_MAX) }));
       return;
     }
     // A retry of the same draft reuses its request ID, so a comment saved before a lost answer is not added twice.
@@ -453,11 +459,11 @@ export default function RecordComments({
       if (code === "comment_thread_resolved") {
         // The refetch shows the thread resolved, which hides the reply composer, so the message goes in a toast.
         void thread.refetch();
-        toast.failed("This thread was resolved. Reopen it to reply.");
+        toast.failed(translate("recordComments.resolvedReply"));
       } else if (code === "mention_not_readable") {
-        showError(`Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`);
+        showError(translate("recordComments.mentionDenied", { noun }));
       } else {
-        toast.failed("Could not add your comment. Your text is kept; try again.");
+        toast.failed(translate("recordComments.couldNotAddYourCommentYourText"));
       }
       return;
     }
@@ -470,8 +476,8 @@ export default function RecordComments({
       setReplyDraft("");
       setReplyTo(null);
     }
-    const added = reply === null ? "Comment added." : "Reply added.";
-    toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
+    const added = reply === null ? translate("recordComments.commentAdded") : translate("recordComments.replyAdded");
+    toast.done(mentionMemberIds.length > 0 ? translate("recordComments.notified", { count: mentionMemberIds.length, added, value: inlineCount(mentionMemberIds.length) }) : added);
     if (files.length > 0) await attachFiles(saved, files);
   }
 
@@ -493,10 +499,10 @@ export default function RecordComments({
     controller.current = new AbortController();
     try {
       await done.mutateAsync({ commentId: comment.id, signal: controller.current.signal });
-      toast.done("Mention marked done.");
+      toast.done(translate("recordComments.mentionMarkedDone"));
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
-      toast.failed("Could not mark the mention done. Try again.");
+      toast.failed(translate("recordComments.couldNotMarkTheMentionDoneTry"));
     }
   }
 
@@ -505,10 +511,10 @@ export default function RecordComments({
     controller.current = new AbortController();
     try {
       await resolution.mutateAsync({ commentId: target.comment.id, change, signal: controller.current.signal });
-      toast.done(change === "resolve" ? "Thread resolved." : "Thread reopened.");
+      toast.done(change === "resolve" ? translate("recordComments.threadResolved") : translate("recordComments.threadReopened"));
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
-      toast.failed(change === "resolve" ? "Could not resolve the thread. Try again." : "Could not reopen the thread. Try again.");
+      toast.failed(change === "resolve" ? translate("recordComments.couldNotResolveTheThreadTryAgain") : translate("recordComments.couldNotReopenTheThreadTryAgain"));
     }
   }
 
@@ -518,11 +524,11 @@ export default function RecordComments({
     // The edit box empties itself as it submits, so a change that is not saved puts its text back.
     const keep = (error: string) => setEditing({ id: comment.id, value: "", error, fill: value });
     if (!body) {
-      keep("A comment needs some text. To remove it, delete it instead.");
+      keep(translate("recordComments.aCommentNeedsSomeTextToRemove"));
       return;
     }
     if (codePointLength(body) > COMMENT_MAX) {
-      keep(`A comment can be at most ${COMMENT_MAX.toLocaleString("en")} characters.`);
+      keep(translate("recordComments.lengthLimit", { value: formatCount(COMMENT_MAX) }));
       return;
     }
     controller.current?.abort();
@@ -531,17 +537,17 @@ export default function RecordComments({
     try {
       await edit.mutateAsync({ commentId: comment.id, body, signal: controller.current.signal });
       setEditing(null);
-      toast.done("Comment saved.");
+      toast.done(translate("recordComments.commentSaved"));
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
       if (apiErrorCode(failure) === "comment_thread_resolved") {
         setEditing(null);
         void thread.refetch();
-        toast.failed("This thread was resolved. Reopen it to edit your comment.");
+        toast.failed(translate("recordComments.resolvedEdit"));
         return;
       }
       keep("");
-      toast.failed("Could not save your comment. Your text is kept; try again.");
+      toast.failed(translate("recordComments.couldNotSaveYourCommentYourText"));
     }
   }
 
@@ -553,10 +559,10 @@ export default function RecordComments({
       await remove.mutateAsync({ commentId: comment.id, signal: controller.current.signal });
       setDeleting(null);
       if (editing?.id === comment.id) setEditing(null);
-      toast.done("Comment deleted.");
+      toast.done(translate("recordComments.commentDeleted"));
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
-      setDeleteError("Could not delete the comment. Try again.");
+      setDeleteError(translate("recordComments.couldNotDeleteTheCommentTryAgain"));
     }
   }
 
@@ -581,7 +587,7 @@ export default function RecordComments({
         input={(
           <ChatComposerInput
             handleRef={editInput}
-            label="Edit your comment"
+            label={t("recordComments.editYourComment")}
             hasHistory={false}
             pasteAsToken={false}
             maxRows={10}
@@ -590,7 +596,7 @@ export default function RecordComments({
         status={editing.error ? { type: "error", message: editing.error } : undefined}
       />
       <Actions isFlush>
-        <Button label="Cancel editing" variant="ghost" isDisabled={edit.isPending} onClick={() => setEditing(null)} />
+        <Button label={t("recordComments.cancelEditing")} variant="ghost" isDisabled={edit.isPending} onClick={() => setEditing(null)} />
       </Actions>
     </TightStack>
   ) : null);
@@ -612,9 +618,9 @@ export default function RecordComments({
       elevation="none"
       footerActions={fileLimits && (
         <FileInput
-          label="Attach files"
+          label={t("recordComments.attachFiles")}
           isLabelHidden
-          placeholder="Attach files"
+          placeholder={t("recordComments.attachFiles")}
           isMultiple
           accept={acceptedFiles(fileLimits)}
           maxSize={fileLimits.maxBytes}
@@ -626,8 +632,8 @@ export default function RecordComments({
       input={(
         <ChatComposerInput
           handleRef={composer}
-          label={`Comment on this ${noun}`}
-          placeholder="Start a thread. Type @ to mention someone."
+          label={t("recordComments.commentOn", { noun })}
+          placeholder={t("recordComments.startAThreadTypeToMentionSomeone")}
           triggers={triggers}
           hasHistory={false}
           pasteAsToken={false}
@@ -641,8 +647,7 @@ export default function RecordComments({
     <TightStack>
       {threadComposer}
       <Text type="supporting" color="secondary">
-        Reviewers in an open engagement that selects this vendor can read these comments.
-      </Text>
+        {t("recordComments.reviewersInAnOpenEngagementThatSelects")} </Text>
     </TightStack>
   ) : threadComposer;
 
@@ -657,8 +662,8 @@ export default function RecordComments({
         input={(
           <ChatComposerInput
             handleRef={replyInput}
-            label={`Reply to ${personName(target.comment.author)}`}
-            placeholder="Reply. Type @ to mention someone."
+            label={t("recordComments.replyTo", { person: personName(target.comment.author) })}
+            placeholder={t("recordComments.replyTypeToMentionSomeone")}
             triggers={triggers}
             hasHistory={false}
             pasteAsToken={false}
@@ -668,7 +673,7 @@ export default function RecordComments({
         status={replyError ? { type: "error", message: replyError } : undefined}
       />
       <Actions isFlush>
-        <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => {
+        <Button label={t("recordComments.cancelReply")} variant="ghost" isDisabled={add.isPending} onClick={() => {
           setUnsent((held) => held.filter((entry) => entry.reply === null));
           setReplyTo(null);
         }} />
@@ -679,7 +684,7 @@ export default function RecordComments({
   const threadRow = (entry: CommentThread) => (
     <DividerRow
       key={entry.comment.id}
-      aria-label={`${entry.resolution ? "Resolved thread" : "Thread"} started by ${personName(entry.comment.author)}`}
+      aria-label={t(entry.resolution ? "recordComments.resolvedByAuthor" : "recordComments.startedBy", { person: personName(entry.comment.author) })}
     >
       <ThreadEntry
         access={access}
@@ -698,32 +703,32 @@ export default function RecordComments({
 
   return (
     <Region
-      title="Comments"
+      title={t("recordComments.comments")}
       headingId="record-comments-heading"
-      meta={openThreads !== undefined && openThreads > 0 ? `${openThreads} open` : undefined}
+      meta={openThreads !== undefined && openThreads > 0 ? t("recordComments.open", { value: inlineCount(openThreads) }) : undefined}
       description={canComment || !first
-        ? `Ask a question or leave a note for the people who work on this ${noun}. A mention asks that person in My work and notifies them; resolve a thread once it is answered.`
-        : `The discussion of this ${noun}, to read. Reviewers do not take part.`}
+        ? t("recordComments.instructions", { noun })
+        : t("recordComments.readOnly", { noun })}
     >
       {!first ? (
         thread.status === "pending" ? (
-          <RegionSkeleton label="Loading comments" rows={2} />
+          <RegionSkeleton label={t("recordComments.loadingComments")} rows={2} />
         ) : (
-          <PageFailure kind="load" title="Could not load comments." onRetry={() => void thread.refetch()} isRetrying={thread.isFetching} />
+          <PageFailure kind="load" title={t("recordComments.couldNotLoadComments")} onRetry={() => void thread.refetch()} isRetrying={thread.isFetching} />
         )
       ) : (
         <>
           {thread.isFetchNextPageError ? (
             <PageFailure
               kind="load"
-              title="Could not load earlier comments"
+              title={t("recordComments.couldNotLoadEarlierComments")}
               onRetry={() => void thread.fetchNextPage()}
               isRetrying={thread.isFetchingNextPage}
             />
           ) : thread.hasNextPage && (
             <Actions>
               <Button
-                label="Show earlier comments"
+                label={t("recordComments.showEarlierComments")}
                 variant="ghost"
                 isDisabled={thread.isFetchingNextPage}
                 onClick={() => void thread.fetchNextPage()}
@@ -733,8 +738,8 @@ export default function RecordComments({
           {threads.length === 0 ? (
             <EmptyState variant="first-use" placement="region">
               {canComment
-                ? `No comments yet. Type @ in the box below to mention someone who can read this ${noun}.`
-                : "No comments yet."}
+                ? t("recordComments.empty", { noun })
+                : t("recordComments.noCommentsYet")}
             </EmptyState>
           ) : (
             <>
@@ -747,12 +752,12 @@ export default function RecordComments({
                 <FoldedRows
                   // Earlier pages may hold more resolved threads, so the count shows only once every page is read.
                   label={thread.hasNextPage
-                    ? "Resolved threads"
-                    : resolvedList.length === 1 ? "1 resolved thread" : `${resolvedList.length.toLocaleString("en")} resolved threads`}
+                    ? t("recordComments.resolvedThreads")
+                    : t("recordComments.resolvedCount", { count: resolvedList.length, value: formatCount(resolvedList.length) })}
                   isOpen={showResolved}
                   onOpenChange={setShowResolved}
                 >
-                  <DividerRows as="ol" aria-label="Resolved threads">
+                  <DividerRows as="ol" aria-label={t("recordComments.resolvedThreads")}>
                     {resolvedList.map(threadRow)}
                   </DividerRows>
                 </FoldedRows>
@@ -765,11 +770,11 @@ export default function RecordComments({
       <ConfirmDialog
         isOpen={deleting !== null}
         onClose={() => setDeleting(null)}
-        title="Delete your comment?"
+        title={t("recordComments.deleteYourComment")}
         description={deleting?.replyToId === null
-          ? "Its text and files are removed for everyone. Replies under it stay. Anyone it mentions is no longer asked."
-          : "Its text and files are removed for everyone. Anyone it mentions is no longer asked."}
-        actionLabel="Delete comment"
+          ? t("recordComments.deleteWithReplies")
+          : t("recordComments.deleteWithoutReplies")}
+        actionLabel={t("recordComments.deleteComment")}
         isBusy={remove.isPending}
         error={deleteError || undefined}
         onConfirm={() => { if (deleting) void confirmDelete(deleting); }}

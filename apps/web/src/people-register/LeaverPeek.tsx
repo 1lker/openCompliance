@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -37,8 +39,8 @@ export function OffboardingStatus({ entry, detail }: { entry: OffboardingRecord 
 }
 
 function confirmLabel(item: OffboardingItem) {
-  if (item.kind === "checklist") return "Confirm completion";
-  return item.kind === "shared_account" ? "Confirm rotation" : "Confirm removal";
+  if (item.kind === "checklist") return translate("leaverPeek.confirmCompletion");
+  return item.kind === "shared_account" ? translate("leaverPeek.confirmRotation") : translate("leaverPeek.confirmRemoval");
 }
 
 function todayUtc(): ISODateString {
@@ -46,7 +48,7 @@ function todayUtc(): ISODateString {
 }
 
 function itemName(item: OffboardingItem): string {
-  return item.targetName ? `${item.name} · ${item.targetName}` : item.name;
+  return item.targetName ? translate("leaverPeek.itemName", { name: item.name, target: item.targetName }) : item.name;
 }
 
 /** What proves the removal, or what is missing, in a few words for the end of an item's line. */
@@ -55,31 +57,31 @@ function proof(item: OffboardingItem): ReactNode[] {
   switch (item.evidence) {
     case "observed":
       return [item.observedAt
-        ? <Fragment key="seen">No active account at <DateText value={item.observedAt} withTime /></Fragment>
-        : "No active account"];
+        ? <Fragment key="seen">{translate("leaverPeek.noActiveAccountAt")} <DateText value={item.observedAt} withTime /></Fragment>
+        : translate("leaverPeek.noActiveAccount")];
     case "confirmed":
       return confirmation ? [
-        <Fragment key="removed">{item.kind === "checklist" ? "Completed" : "Removed"} <DateText value={confirmation.removedOn} /></Fragment>,
-        `Confirmed by ${personFact(confirmation.confirmedBy)}`,
-        ...(confirmation.reference ? [`Ref. ${confirmation.reference}`] : []),
-      ] : ["Confirmed"];
+        <Fragment key="removed">{item.kind === "checklist" ? translate("leaverPeek.completed") : translate("leaverPeek.removed")} <DateText value={confirmation.removedOn} /></Fragment>,
+        translate("leaverPeek.confirmedBy", { person: personFact(confirmation.confirmedBy) }),
+        ...(confirmation.reference ? [translate("leaverPeek.referenceNumber", { reference: confirmation.reference })] : []),
+      ] : [translate("leaverPeek.confirmed")];
     case "still_active":
       return [item.lastActiveAt
-        ? <Fragment key="active">Still active at <DateText value={item.lastActiveAt} withTime /></Fragment>
-        : "Still active"];
+        ? <Fragment key="active">{translate("leaverPeek.stillActiveAt")} <DateText value={item.lastActiveAt} withTime /></Fragment>
+        : translate("leaverPeek.stillActive")];
     default:
-      if (item.kind === "checklist") return ["Awaiting completion"];
+      if (item.kind === "checklist") return [translate("leaverPeek.awaitingCompletion")];
       return [item.kind === "connector"
-        ? "Not verified: no complete run lists this person yet"
-        : item.kind === "shared_account" ? "Credentials not confirmed rotated" : "Removal not confirmed"];
+        ? translate("leaverPeek.notVerifiedNoCompleteRunListsThis")
+        : item.kind === "shared_account" ? translate("leaverPeek.credentialsNotConfirmedRotated") : translate("leaverPeek.removalNotConfirmed")];
   }
 }
 
 const KIND_LABEL: Record<OffboardingItem["kind"], string> = {
-  checklist: "Checklist item",
-  connector: "Connected",
-  system: "Tracked by hand",
-  shared_account: "Shared account",
+  get checklist() { return translate("leaverPeek.checklistItem"); },
+  get connector() { return translate("leaverPeek.connected"); },
+  get system() { return translate("leaverPeek.trackedByHand"); },
+  get shared_account() { return translate("leaverPeek.sharedAccount"); },
 };
 
 /**
@@ -111,6 +113,7 @@ export default function LeaverPeek({
   hasNavigation: boolean;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -128,13 +131,13 @@ export default function LeaverPeek({
     const code = apiErrorCode(failure);
     const task = opened?.item.kind === "checklist";
     if (code === "offboarding_removal_date_invalid") {
-      setError("Enter a day from 2000 up to today.");
+      setError(t("leaverPeek.enterADayFrom2000UpTo"));
     } else if (code === "offboarding_self_confirmation") {
-      setError(`The person who left cannot confirm their own ${task ? "offboarding" : "removal"}. Ask someone else.`);
+      setError(t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval"));
     } else if (code === "offboarding_already_confirmed") {
-      setError(`Someone already confirmed this ${task ? "item" : "removal"}. Refresh to see it.`);
+      setError(t(task ? "leaverPeek.confirmedItem" : "leaverPeek.confirmedRemoval"));
     } else if (isNotFoundError(failure)) {
-      setError(`This ${task ? "item" : "system"} no longer applies to the leaver. Refresh and try again.`);
+      setError(t(task ? "leaverPeek.inapplicableItem" : "leaverPeek.inapplicableSystem"));
     } else {
       setError(fallback);
     }
@@ -142,28 +145,28 @@ export default function LeaverPeek({
 
   const confirm = useMutation({
     mutationFn: ({ item, signal }: { item: OffboardingItem; signal: AbortSignal }) => {
-      if (!record) throw new Error("No leaver");
+      if (!record) throw new Error(t("leaverPeek.noLeaver"));
       return confirmRemoval(access, record.id,
         { itemKey: item.key, removedOn: removedOn ?? todayUtc(), reference: reference.trim() }, withRequestTimeout(signal));
     },
     onSuccess: (saved, { item }) => {
       rememberLeaver(queryClient, access, saved);
-      toast.done(item.kind === "checklist" ? "Completion confirmed." : item.kind === "shared_account" ? "Rotation confirmed." : "Removal confirmed.");
+      toast.done(item.kind === "checklist" ? t("leaverPeek.completionConfirmed") : item.kind === "shared_account" ? t("leaverPeek.rotationConfirmed") : t("leaverPeek.removalConfirmed"));
       close();
     },
-    onError: (failure, { item }) => fail(failure, item.kind === "checklist" ? "Could not confirm the item. Try again." : "Could not confirm the removal. Try again."),
+    onError: (failure, { item }) => fail(failure, item.kind === "checklist" ? t("leaverPeek.couldNotConfirmTheItemTryAgain") : t("leaverPeek.couldNotConfirmTheRemovalTryAgain")),
   });
   const withdraw = useMutation({
     mutationFn: ({ confirmationId, signal }: { confirmationId: string; signal: AbortSignal }) => {
-      if (!record) throw new Error("No leaver");
+      if (!record) throw new Error(t("leaverPeek.noLeaver"));
       return withdrawConfirmation(access, record.id, confirmationId, withRequestTimeout(signal));
     },
     onSuccess: (saved) => {
       rememberLeaver(queryClient, access, saved);
-      toast.done("Confirmation withdrawn.");
+      toast.done(t("leaverPeek.confirmationWithdrawn"));
       close();
     },
-    onError: (failure) => fail(failure, "Could not withdraw the confirmation. Try again."),
+    onError: (failure) => fail(failure, t("leaverPeek.couldNotWithdrawTheConfirmationTryAgain")),
   });
 
   const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3 };
@@ -173,7 +176,7 @@ export default function LeaverPeek({
   return (
     <>
       <PeekPanel
-        title={record?.person.displayName ?? "Leaver"}
+        title={record?.person.displayName ?? t("leaverPeek.leaver")}
         subtitle={record ? [record.person.email, record.person.department].filter(Boolean).join(" · ") || removalText(record) : undefined}
         isOpen={opened === null}
         wholeTimes
@@ -184,45 +187,45 @@ export default function LeaverPeek({
         focusKey={record?.id}
       >
         {loading ? (
-          <RegionSkeleton label="Loading leaver" rows={4} />
+          <RegionSkeleton label={t("leaverPeek.loadingLeaver")} rows={4} />
         ) : !record ? (
-          <PageFailure kind="denied" title="This leaver is not on this page of the list."
-            description="Change the period or state, or clear the filters." />
+          <PageFailure kind="denied" title={t("leaverPeek.thisLeaverIsNotOnThisPage")}
+            description={t("leaverPeek.changeThePeriodOrStateOrClear")} />
         ) : (
           <>
             <ContentStack>
               <Facts placement="peek">
-                <MetadataListItem label={hasChecklist ? "Offboarding" : "Access removal"}>
+                <MetadataListItem label={hasChecklist ? t("leaverPeek.offboarding") : t("leaverPeek.accessRemoval")}>
                   <OffboardingStatus entry={record} detail={removalText(record)} />
                 </MetadataListItem>
-                <MetadataListItem label="Left">
+                <MetadataListItem label={t("leaverPeek.left")}>
                   <DateText value={record.leftOn} />
                 </MetadataListItem>
-                {items.some((item) => item.kind !== "checklist") && <MetadataListItem label="Remove access by">
+                {items.some((item) => item.kind !== "checklist") && <MetadataListItem label={t("leaverPeek.removeAccessBy")}>
                   <Text>
                     <DateText value={record.deadlineOn} />
-                    {removalDays !== undefined && ` · ${removalDays === 0 ? "the end date" : removalDays === 1 ? "1 day after" : `${removalDays} days after`}`}
+                    {removalDays !== undefined && (removalDays === 0 ? t("leaverPeek.endDate") : t("leaverPeek.daysAfter", { count: removalDays, value: inlineCount(removalDays) }))}
                   </Text>
                 </MetadataListItem>}
-                <MetadataListItem label="Recorded">
+                <MetadataListItem label={t("leaverPeek.recorded")}>
                   <Text>{record.reason}</Text>
                 </MetadataListItem>
               </Facts>
             </ContentStack>
-            <PeekBlock title={`${hasChecklist ? "Offboarding items" : "Systems"} (${items.length})`}>
+            <PeekBlock title={t("leaverPeek.itemCount", { label: hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems"), value: inlineCount(items.length) })}>
               {items.length === 0 ? (
                 <Text color="secondary">
                   {checklistConfigured
-                    ? "No items apply to this departure. Checklist items only apply to new departures."
-                    : "No system applies yet. Connect a system with a leaver check, or add the systems you remove access from by hand under Systems & deadline."}
+                    ? t("leaverPeek.noItemsApplyToThisDepartureChecklist")
+                    : t("leaverPeek.noSystemAppliesYetConnectASystem")}
                 </Text>
               ) : (
-                <Rows aria-label={hasChecklist ? "Offboarding items" : "Systems"}>
+                <Rows aria-label={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")}>
                   {items.map((item) => {
                     const removed = item.state === "on_time" || item.state === "late";
                     const canConfirm = !removed && !item.confirmation;
                     const actions = item.confirmation
-                      ? [{ label: "Withdraw confirmation", onClick: () => { setError(""); setOpened({ kind: "withdraw", item }); } }]
+                      ? [{ label: t("leaverPeek.withdrawConfirmation"), onClick: () => { setError(""); setOpened({ kind: "withdraw", item }); } }]
                       : canConfirm
                         ? [{
                           label: confirmLabel(item),
@@ -240,11 +243,11 @@ export default function LeaverPeek({
                         title={<Text><bdi>{itemName(item)}</bdi></Text>}
                         status={<OffboardingStatus entry={item} />}
                         meta={<InlineFacts items={item.kind === "checklist"
-                          ? [`Owner ${personFact(item.owner)}`, <Fragment key="due">Due <DateText value={item.deadlineOn} /></Fragment>,
-                            item.ownerEligible ? null : "Owner no longer eligible", item.evidenceRequired ? "Evidence required" : "Evidence optional", ...proof(item)]
+                          ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
+                            item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item)]
                           : [KIND_LABEL[item.kind], ...proof(item)]} />}
                         menu={actions.length > 0
-                          ? <MoreMenu alignment="end" label={`Actions for ${itemName(item)}`} items={actions} />
+                          ? <MoreMenu alignment="end" label={t("leaverPeek.actions", { name: itemName(item) })} items={actions} />
                           : undefined}
                         keepsMenuSlot
                       />
@@ -260,27 +263,27 @@ export default function LeaverPeek({
       <OverlayPresence value={opened?.kind === "confirm" ? opened.item : null}>
         {(item) => (
           <FormDialog
-            title={item.kind === "checklist" ? "Confirm completion" : item.kind === "shared_account" ? "Confirm credentials rotated" : "Confirm access removed"}
-            subtitle={`${record?.person.displayName ?? ""} · ${itemName(item)}`}
+            title={item.kind === "checklist" ? t("leaverPeek.confirmCompletion") : item.kind === "shared_account" ? t("leaverPeek.confirmCredentialsRotated") : t("leaverPeek.confirmAccessRemoved")}
+            subtitle={t("leaverPeek.confirmTitle", { person: record?.person.displayName ?? "", item: itemName(item) })}
             onClose={close}
             onSubmit={() => confirm.mutate({ item, signal: new AbortController().signal })}
             submitLabel={confirmLabel(item)}
             isSubmitting={confirm.isPending}
-            disabledReason={!removedOn ? item.kind === "checklist" ? "Enter the completion date." : "Enter the day access was removed."
-              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? "Enter a ticket, a link or another reference."
-                : reference.trim().length > 300 ? "Keep the reference to 300 characters." : undefined}
+            disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
+              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.enterATicketALinkOrAnother")
+                : reference.trim().length > 300 ? t("leaverPeek.keepTheReferenceTo300Characters") : undefined}
             error={error || undefined}
           >
             <DateField
-              label={item.kind === "checklist" ? "Completed on" : item.kind === "shared_account" ? "Rotated on" : "Removed on"}
+              label={item.kind === "checklist" ? t("leaverPeek.completedOn") : item.kind === "shared_account" ? t("leaverPeek.rotatedOn") : t("leaverPeek.removedOn")}
               value={removedOn}
               onChange={setRemovedOn}
               isDisabled={confirm.isPending}
             />
             <TextInput
-              label={item.kind === "checklist" && !item.evidenceRequired ? "Reference (optional)" : "Reference"}
-              description="The ticket, change or screenshot that shows it, so an auditor can find it."
-              placeholder="For example IT-1042"
+              label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
+              description={t("leaverPeek.theTicketChangeOrScreenshotThatShows")}
+              placeholder={t("leaverPeek.forExampleIT1042")}
               value={reference}
               onChange={setReference}
               isDisabled={confirm.isPending}
@@ -292,9 +295,9 @@ export default function LeaverPeek({
       <OverlayPresence value={opened?.kind === "withdraw" ? opened.item : null}>
         {(item) => (
           <ConfirmDialog
-            title="Withdraw confirmation?"
-            description={`The confirmation for ${itemName(item)} stays on record but no longer counts. The ${item.kind === "checklist" ? "item" : "removal"} is open again.`}
-            actionLabel="Withdraw confirmation"
+            title={t("leaverPeek.withdrawQuestion")}
+            description={t(item.kind === "checklist" ? "leaverPeek.withdrawItem" : "leaverPeek.withdrawRemoval", { name: itemName(item) })}
+            actionLabel={t("leaverPeek.withdrawConfirmation")}
             actionVariant="destructive"
             isBusy={withdraw.isPending}
             error={error || undefined}
