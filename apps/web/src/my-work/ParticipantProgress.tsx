@@ -78,8 +78,8 @@ export function ParticipantProgress({ progress }: { progress: ParticipantProgres
         {devices && (
           <StatTile
             label={<Text weight="medium">Devices</Text>}
-            progress={{ label: "Devices meeting checks", value: devices.done, max: devices.total, isLabelHidden: true }}
-            facts={[`${devices.done} of ${devices.total} meet checks`]}
+            progress={{ label: "Devices encrypted", value: devices.done, max: devices.total, isLabelHidden: true }}
+            facts={[`${devices.done} of ${devices.total} encrypted`]}
           />
         )}
       </TileGrid>

@@ -208,7 +208,7 @@ test("a participant sees how many of their devices meet their checks on My work"
 
   await page.goto("/my-work");
   const progress = page.getByRole("group", { name: "Your progress" });
-  const devices = progress.getByRole("progressbar", { name: "Devices meeting checks" });
+  const devices = progress.getByRole("progressbar", { name: "Devices encrypted" });
   await expect(devices).toHaveAttribute("aria-valuenow", "1");
   await expect(devices).toHaveAttribute("aria-valuemax", "2");
 });

@@ -170,7 +170,7 @@ export default function DeviceList({
         )}
         status={<DeviceStandingMark device={device} />}
         meta={<InlineFacts items={[ownerFact(device), osText(device), device.source]} />}
-        date={seenFact(device)}
+        date={narrow ? undefined : seenFact(device)}
       />
     ),
   }];
@@ -323,15 +323,15 @@ function DevicePeek({
         <>
           <ContentStack>
             <Facts placement="peek">
+              <MetadataListItem label="Disk encryption">
+                <EncryptionValue device={device} />
+              </MetadataListItem>
               <MetadataListItem label="Person">
                 {device.owner
                   ? <Person person={device.owner} secondary={device.owner.email} />
                   : device.userNamed
                     ? <Text>No person in People uses this device&apos;s email</Text>
                     : <Text>{device.source} names no user for this device</Text>}
-              </MetadataListItem>
-              <MetadataListItem label="Disk encryption">
-                <EncryptionValue device={device} />
               </MetadataListItem>
               <MetadataListItem label="Operating system">
                 <Text>{osText(device)}</Text>

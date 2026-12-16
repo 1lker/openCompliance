@@ -36,7 +36,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { Token } from "@astryxdesign/core/Token";
-import { DeviceStandingMark, deviceName } from "./DeviceList";
+import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
@@ -394,7 +394,7 @@ function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId
             key={deviceKey(device)}
             title={<Link href={peopleHref({ tab: "devices", peek: deviceKey(device) })}><bdi>{deviceName(device)}</bdi></Link>}
             status={<DeviceStandingMark device={device} />}
-            meta={device.source}
+            meta={<InlineFacts items={[osText(device), device.source]} />}
           />
         ))}
       </ContentStack>
