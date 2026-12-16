@@ -46,19 +46,19 @@ pub(crate) struct Argument {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Filled {
     /// `workspaceId`: the token's workspace.
-    WorkspaceId,
+    Workspace,
     /// `memberId`: the token's member.
-    MemberId,
+    Member,
     /// `requestId`: drawn for each call, so each call adds its own record.
-    RequestId,
+    Request,
 }
 
 impl Filled {
     const fn field(self) -> &'static str {
         match self {
-            Self::WorkspaceId => "workspaceId",
-            Self::MemberId => "memberId",
-            Self::RequestId => "requestId",
+            Self::Workspace => "workspaceId",
+            Self::Member => "memberId",
+            Self::Request => "requestId",
         }
     }
 }
@@ -135,7 +135,7 @@ pub(crate) const TOOLS: &[WriteTool] = &[
                 required: false,
             },
         ],
-        filled: &[Filled::WorkspaceId, Filled::MemberId, Filled::RequestId],
+        filled: &[Filled::Workspace, Filled::Member, Filled::Request],
         idempotent: false,
         admits: &route_guard::COMMENTERS,
     },
@@ -145,7 +145,7 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         description: "Resolves a comment thread as the member. It stays readable, and takes no reply until it is reopened. Resolving a resolved thread changes nothing. Recorded in Activity.",
         path: "/comments/{comment_id}/resolve",
         arguments: &[THREAD],
-        filled: &[Filled::WorkspaceId, Filled::MemberId],
+        filled: &[Filled::Workspace, Filled::Member],
         idempotent: true,
         admits: &route_guard::COMMENTERS,
     },
@@ -155,7 +155,7 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         description: "Reopens a resolved comment thread as the member, so it takes replies again. Reopening an open thread changes nothing. Recorded in Activity.",
         path: "/comments/{comment_id}/reopen",
         arguments: &[THREAD],
-        filled: &[Filled::WorkspaceId, Filled::MemberId],
+        filled: &[Filled::Workspace, Filled::Member],
         idempotent: true,
         admits: &route_guard::COMMENTERS,
     },
@@ -313,9 +313,9 @@ pub(crate) fn request(
     }
     for filled in tool.filled {
         let value = match filled {
-            Filled::WorkspaceId => caller.workspace_id,
-            Filled::MemberId => caller.member_id,
-            Filled::RequestId => caller.request_id,
+            Filled::Workspace => caller.workspace_id,
+            Filled::Member => caller.member_id,
+            Filled::Request => caller.request_id,
         };
         body.insert(filled.field().to_owned(), Value::from(value));
     }
