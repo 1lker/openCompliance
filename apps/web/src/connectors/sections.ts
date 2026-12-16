@@ -13,13 +13,16 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
   { view: "assets", label: "Assets" },
 ];
 
-/** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-export type ScreenlessConnectorProvider = "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr" | "fleet";
-export type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
+/**
+ * Connectors whose row and catalogue card on Connectors open the Connect form in place: the ones that were added before
+ * they had a page. Each has its page too, where the same form is offered.
+ */
+const ROW_CONNECT_PROVIDERS = ["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet"] as const satisfies readonly ConnectorProvider[];
+export type RowConnectProvider = (typeof ROW_CONNECT_PROVIDERS)[number];
 
-/** True for a connector that has no page of its own, so its row on Connectors carries its Connect. */
-export function isScreenless(provider: ConnectorProvider): provider is ScreenlessConnectorProvider {
-  return !Object.hasOwn(PROVIDER_VIEW, provider);
+/** True for a connector whose row on Connectors carries its Connect. */
+export function connectsFromRow(provider: ConnectorProvider): provider is RowConnectProvider {
+  return (ROW_CONNECT_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
 }
 
 export const PROVIDER_VIEW = {
@@ -59,14 +62,19 @@ export const PROVIDER_VIEW = {
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  fleet: "fleet",
+  sophos_central: "sophos-central",
+  snowflake: "snowflake",
+  tenable_vm: "tenable-vm",
+  qualys_vmdr: "qualys-vmdr",
   people_joins: "people-joins",
-} as const satisfies Record<ScreenConnectorProvider, WorkspaceView>;
+} as const satisfies Record<ConnectorProvider, WorkspaceView>;
 
-export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ScreenConnectorProvider];
+export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
 export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView;
 
-export const VIEW_TO_PROVIDER = new Map<string, ScreenConnectorProvider>(
-  (Object.entries(PROVIDER_VIEW) as [ScreenConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
+export const VIEW_TO_PROVIDER = new Map<string, ConnectorProvider>(
+  (Object.entries(PROVIDER_VIEW) as [ConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
     view,
     provider,
   ]),

@@ -675,6 +675,36 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("snyk", () => import("./screens/SnykScreen")),
   });
+  const fleetRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.fleet,
+    validateSearch: searchParams(),
+    ...screenOptions("fleet", () => import("./screens/FleetScreen")),
+  });
+  const sophosCentralRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["sophos-central"],
+    validateSearch: searchParams(),
+    ...screenOptions("sophos-central", () => import("./screens/SophosCentralScreen")),
+  });
+  const snowflakeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.snowflake,
+    validateSearch: searchParams(),
+    ...screenOptions("snowflake", () => import("./screens/SnowflakeScreen")),
+  });
+  const tenableVmRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["tenable-vm"],
+    validateSearch: searchParams(),
+    ...screenOptions("tenable-vm", () => import("./screens/TenableVmScreen")),
+  });
+  const qualysVmdrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["qualys-vmdr"],
+    validateSearch: searchParams(),
+    ...screenOptions("qualys-vmdr", () => import("./screens/QualysVmdrScreen")),
+  });
   const peopleJoinsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["people-joins"],
@@ -1009,6 +1039,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       jiraRoute,
       linearRoute,
       snykRoute,
+      fleetRoute,
+      sophosCentralRoute,
+      snowflakeRoute,
+      tenableVmRoute,
+      qualysVmdrRoute,
       peopleJoinsRoute,
       setupCheckRoute,
       migrationsRoute,

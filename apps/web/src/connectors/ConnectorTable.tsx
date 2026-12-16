@@ -23,7 +23,7 @@ import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth, LAST_RUN_INCOMPLETE, lastRunIncomplete } from "./connectionState";
 import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
-import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
+import { connectsFromRow, type RowConnectProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -410,15 +410,15 @@ export default function ConnectorTable({
   onAction: (connector: Connector, action: ConnectorAction) => void;
   /** Turns a connected connector off, from its row's "⋯"; absent where the viewer cannot. */
   onTurnOff?: (provider: ConnectorProvider) => void;
-  /** Opens the Connect form of a connector without its own page that the server has not connected, from its row's "⋯". */
-  onConnect?: (provider: ScreenlessConnectorProvider) => void;
+  /** Opens the Connect form of a row-connect connector the server has not connected, from its row's "⋯". */
+  onConnect?: (provider: RowConnectProvider) => void;
   emptyState?: ReactNode;
 }) {
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
-    // A connector without its own page is connected from its row; one with a page is connected and turned off there.
-    if (onConnect && row.kind === "not_enabled" && isScreenless(row.provider)) {
+    // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
+    if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
       const provider = row.provider;
       return [{ label: "Connect", onClick: () => onConnect(provider) }];
     }
