@@ -107,6 +107,15 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             {
                 continue;
             }
+            // Only the request list is readable without an assignment. Keep probing
+            // the document and download routes below for unassigned participants.
+            if method == "get" && template == "/api/document-signatures" {
+                assert_eq!(
+                    call(&app, template, Some(&participant), None).await,
+                    (StatusCode::OK, json!([]))
+                );
+                continue;
+            }
             // Every member reads their own notification choices and inbox.
             if method == "get"
                 && (template == "/api/me/notifications/preferences"

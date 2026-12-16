@@ -499,6 +499,16 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         call(&app, &publish, Some(&b), Some(publication)).await.0,
         StatusCode::CREATED
     );
+    let unassigned = sign_in(&pool, &app, &ws, "unassigned", Role::Participant).await;
+    for file in ["signed", "certificate"] {
+        let download = format!("{path}/{file}");
+        for denied in [&other, &unassigned] {
+            assert_eq!(
+                call(&app, &download, Some(denied), None).await,
+                (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            );
+        }
+    }
     let (pdf, cert): (Vec<u8>, Vec<u8>) = sqlx::query_as(
         "SELECT signed_pdf,certificate FROM document_signatures WHERE workspace_id=$1",
     )
