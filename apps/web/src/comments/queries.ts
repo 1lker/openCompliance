@@ -207,8 +207,9 @@ export function useDeleteComment(access: WorkspaceAccess, kind: RecordKind, reco
 }
 
 /**
- * Attaches files to a comment the signed-in member just added, one after another. The comment is written back with
- * every file that was attached; the names of those that were not are returned, with the first refusal's error code.
+ * Attaches files to a comment the signed-in member just added, one after another. The attached files are added to
+ * the comment as the cache holds it when the upload ends, so an edit made meanwhile stays and a deleted comment stays
+ * deleted; the names of the files that were not attached are returned, with the first refusal's error code.
  * No client timeout: the transfer time grows with the file and the uplink.
  */
 export function useAttachCommentFiles(access: WorkspaceAccess, kind: RecordKind, recordId: string) {
@@ -228,10 +229,23 @@ export function useAttachCommentFiles(access: WorkspaceAccess, kind: RecordKind,
           failure ??= error;
         }
       }
-      return { comment: { ...input.comment, files: [...input.comment.files, ...attached] }, failed, failure };
+      return { commentId: input.comment.id, attached, failed, failure };
     },
-    onSuccess: ({ comment }) => {
-      queryClient.setQueryData<ThreadData>(key, (data) => writeComment(data, comment));
+    onSuccess: ({ commentId, attached }) => {
+      if (attached.length === 0) return;
+      const add = (comment: RecordComment) => (comment.id === commentId && !comment.deleted
+        ? { ...comment, files: [...comment.files, ...attached.filter((file) => !comment.files.some((known) => known.id === file.id))] }
+        : comment);
+      const data = queryClient.getQueryData<ThreadData>(key);
+      if (!data) {
+        void queryClient.invalidateQueries({ queryKey: key, exact: true });
+        return;
+      }
+      queryClient.setQueryData<ThreadData>(key, mapThreads(data, (thread) => ({
+        ...thread,
+        comment: add(thread.comment),
+        replies: thread.replies.map(add),
+      })));
     },
   });
 }

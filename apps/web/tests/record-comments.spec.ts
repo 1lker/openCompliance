@@ -453,6 +453,41 @@ test(
   },
 );
 
+test("an edit made while the comment's files upload stays when the upload ends", async ({ page }) => {
+  await mockControl(page);
+  const { edits, uploads } = await mockComments(page, []);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/comments\/[^/]+\/files\?/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto("/controls/12?tab=comments");
+  const region = page.getByRole("region", { name: "Comments" });
+  await region.locator('input[type="file"]').setInputFiles([
+    { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 a") },
+  ]);
+  const input = region.getByRole("combobox", { name: "Comment on this control" });
+  await input.click();
+  await input.pressSequentially("First text.");
+  await input.press("Enter");
+
+  const own = region.getByRole("listitem").filter({ hasText: "First text." }).first();
+  await own.getByRole("button", { name: "Actions for your comment" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const box = region.getByRole("textbox", { name: "Edit your comment" });
+  await box.press("End");
+  await box.pressSequentially(" Second text.");
+  await box.press("Enter");
+  await expect.poll(() => edits).toEqual([{ id: "101", body: "First text. Second text." }]);
+
+  release();
+  await expect.poll(() => uploads.length).toBe(1);
+  const entry = region.getByRole("listitem").filter({ hasText: "First text. Second text." });
+  await expect(entry.getByRole("link", { name: "a.pdf" })).toBeVisible();
+  await expect(region.getByText("First text. Second text.")).toBeVisible();
+});
+
 test("a server without file storage offers no file to attach", async ({ page }) => {
   await mockControl(page);
   await mockComments(page, [], null);
