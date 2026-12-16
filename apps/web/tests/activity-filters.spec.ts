@@ -1022,6 +1022,26 @@ test("drops malformed URL filter parameters before calling the activity API", as
   expect(year9999Request.searchParams.get("from")).toBeNull();
 });
 
+test("keeps the ISMS suggestion event types from the URL and names their rows", async ({ page }) => {
+  await mockSession(page);
+  const kinds = ["isms_register_suggestion_dismissed", "isms_register_suggestion_restored"];
+  const events = kinds.map((kind, index) =>
+    activityEvent(String(250 - index), kind, `2026-12-07T1${index}:00:00Z`, priya, { auditItemId: "software:vendor:4" }));
+  const seenUrls: URL[] = [];
+  await page.route(activityPath, (route) => {
+    seenUrls.push(new URL(route.request().url()));
+    return route.fulfill({ json: { access: operator, events, nextBefore: null } });
+  });
+
+  await page.goto(`/activity?kind=${kinds.join(",")}`);
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table.getByRole("row").filter({ has: page.getByRole("cell") })).toHaveCount(2);
+  await expect(table).not.toContainText("Recorded activity");
+  await expect(page).toHaveURL(new RegExp(`kind=${kinds.join("(,|%2C)")}`));
+  expect(seenUrls.length).toBeGreaterThanOrEqual(1);
+  expect(seenUrls.every((url) => url.searchParams.get("kind") === kinds.join(","))).toBe(true);
+});
+
 test("never shows raw member IDs as person labels, renders System actor, and marks deleted records", async ({ page }) => {
   await mockSession(page, {
     members: [
