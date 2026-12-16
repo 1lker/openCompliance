@@ -1184,6 +1184,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     let workspace = access::random_token().unwrap();
     let cookie = manager(&pool, &app, &workspace).await;
     let expiry = register(&app, &cookie).await.body["expiry"]["defaultExpiresOn"].clone();
+    let directory = format!("/api/v1/scim/v2/{workspace}/Users");
     let routes = [
         ("read_records", Method::GET, "/api/v1/records?kind=controls"),
         ("create_evidence", Method::POST, "/api/v1/evidence"),
@@ -1198,6 +1199,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             "/api/v1/audit-handoffs",
         ),
         ("read_status", Method::GET, STATUS),
+        ("scim", Method::GET, directory.as_str()),
     ];
     let mut values = Vec::new();
     for (scope, _, _) in &routes {
@@ -1223,6 +1225,18 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         }
         values.push(value);
     }
+    let mixed = send(
+        &app,
+        Method::POST,
+        TOKENS,
+        Credentials::Session(&cookie),
+        Some(json!({
+            "requestId": "mixed", "name": "mixed", "scopes": ["scim", "read_records"],
+            "expiresOn": expiry
+        })),
+    )
+    .await;
+    assert_eq!(mixed.status, StatusCode::BAD_REQUEST);
     let read = Credentials::Token(&values[0]);
     let page = send(&app, Method::GET, routes[0].2, read, None).await;
     assert_eq!(page.status, StatusCode::OK, "{}", page.text);

@@ -37,7 +37,13 @@ impl Call {
             Scope::CreateEvidence => "api_token_evidence_requested",
             Scope::RunConnectorCheck => "api_token_connector_requested",
             Scope::ExportAuditHandoff => "api_token_handoff_requested",
-            _ => return Err(errors::invalid()),
+            Scope::ReadStatus
+            | Scope::PushResults
+            | Scope::UploadEvidence
+            | Scope::RecordChanges
+            | Scope::AiAssistant
+            | Scope::AiAssistantWrite
+            | Scope::Scim => return Err(errors::invalid()),
         };
         if !token.scopes.contains(&scope) {
             return Err(api_tokens::refuse_out_of_scope(tx, &token).await);

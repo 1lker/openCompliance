@@ -58,7 +58,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 225] {
+fn writers() -> [Writer; 226] {
     [
         Writer {
             name: "replace vendor services",
