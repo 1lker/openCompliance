@@ -299,7 +299,7 @@ export function WorkspaceShellFrame({
           )}
         </nav>
       </header>
-      {children}
+      <div className="oc-inset-body">{children}</div>
       {overlays}
       {hasCommandMenu && (
         <CommandMenu
