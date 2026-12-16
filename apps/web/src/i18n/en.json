@@ -1,5 +1,7 @@
 {
   "riskHistory": {
+    "risk": "Risk",
+    "status": "Status",
     "scenarios": "Threat scenarios",
     "scenario": "Scenario {{number}}",
     "threat": "Threat",
@@ -7,7 +9,7 @@
     "asset": "Asset",
     "add": "Add scenario",
     "remove": "Remove scenario {{number}}",
-    "invalid": "Complete all three fields in each scenario using up to 160 characters per field.",
+    "invalid": "Enter up to 160 characters.",
     "past": "Past ratings",
     "date": "Ratings as of",
     "show": "Show ratings",

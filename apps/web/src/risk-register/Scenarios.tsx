@@ -1,10 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useTranslation } from "react-i18next";
+import { isTrimmedText, trimProgramText } from "../shared/decoders";
+import { TITLE_MAX } from "../shared/limits";
 import { ContentStack, DividerRows, Facts, InlineRow } from "../ui/layout";
 import { MAX_SCENARIOS, type Scenario } from "./transport";
 
@@ -47,12 +48,13 @@ export function ScenarioEditor({ scenarios, locked, error, onChange }: {
           {fields.map((field) => (
             <TextInput key={field} label={t(`riskHistory.${field}`)} value={scenario[field]}
               isDisabled={locked}
+              status={error && !isTrimmedText(trimProgramText(scenario[field]), TITLE_MAX)
+                ? { type: "error", message: error } : undefined}
               onChange={(value) => onChange(scenarios.map((item, position) =>
                 position === index ? { ...item, [field]: value } : item))} />
           ))}
         </ContentStack>
       ))}
-      {error && <FieldStatus type="error" variant="detached" message={error} />}
       {scenarios.length < MAX_SCENARIOS ? (
         <InlineRow>
           <Button type="button" variant="secondary" label={t("riskHistory.add")} icon={<Icon icon="oc:add" />}
