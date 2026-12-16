@@ -23,7 +23,6 @@ import {
 import RisksSection from "./RisksSection";
 import {
   buildIso27001Search,
-  ISO27001_DESCRIPTION,
   parseIso27001Route,
   type Iso27001NavigateOptions,
   type Iso27001Route,
@@ -365,10 +364,6 @@ export default function Iso27001IsmsWorkspace({
   const isEngagementNotFound = isNotFoundError(readinessQuery.error) && route.engagementId !== null;
   // Inside the framework page the pack's title and mark come from the host, with the section as its current tab.
   const pageTitle = embeddedInFramework ? undefined : "ISO 27001 ISMS";
-  const pageDescription = embeddedInFramework
-    ? (route.section === "overview" ? ISO27001_DESCRIPTION : undefined)
-    : ISO27001_DESCRIPTION;
-
   const sectionContent = data ? (
     <>
       {route.section === "overview" && (
@@ -439,7 +434,6 @@ export default function Iso27001IsmsWorkspace({
       type="register"
       title={pageTitle}
       mark={embeddedInFramework ? undefined : { kind: "framework", id: "iso-iec-27001" }}
-      description={pageDescription}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       tabs={tabs}

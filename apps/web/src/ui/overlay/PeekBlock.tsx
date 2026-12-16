@@ -13,15 +13,16 @@ export type PeekBlockProps = {
 
 /**
  * One block inside a peek (`InfoDrawer` or `PeekPanel`, LAYOUT-SPEC §1, §2 and §3, [T:incident-console:427, 481]):
- * `VStack gap={2}` binding the block heading and its content. The heading is claude.ai's section heading, 14 / 20 at
- * medium weight (the `label` step, as `Region` titles): the peek is a narrow panel, so a block title
- * stays quieter than the panel title above it.
+ * `VStack gap={2}` binding the block heading and its content. The heading is the `label` step (14 / 20) at semibold
+ * weight, so it stands clear of the 14 px body text under it and stays quieter than the panel title above it. A titled
+ * block that follows other content in the peek opens with a hairline (`.oc-peek-block` in `ui.css`), so the peek reads
+ * as facts, then one section after another, as Linear's issue panel does.
  */
 export function PeekBlock({ title, actions, children }: PeekBlockProps) {
   const headingId = useId();
-  const heading = <Text as="h3" aria-level={2} type="label" display="block" id={headingId}>{title}</Text>;
+  const heading = <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}>{title}</Text>;
   return (
-    <VStack as={title ? "section" : "div"} gap={2} aria-labelledby={title ? headingId : undefined}>
+    <VStack as={title ? "section" : "div"} gap={2} className={title ? "oc-peek-block" : undefined} aria-labelledby={title ? headingId : undefined}>
       {title && (
         actions ? (
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">

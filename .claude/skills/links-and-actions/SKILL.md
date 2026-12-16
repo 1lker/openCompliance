@@ -1,0 +1,52 @@
+---
+name: links-and-actions
+description: Use when you add or change a link, button, menu, toggle, sort control or overlay footer in apps/web, or decide whether something is a link or a button.
+---
+
+# Links and actions
+
+Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/web/src/ui/layout/TextLink.tsx`,
+`ActionLink.tsx`, `ArrivalBackLink.tsx`, `menuOrder.ts`, `Rows.tsx` (`RowHoverActions`), `ui/PageHeader.tsx`,
+`ui/pageHeaderActions.tsx`, `ui/SortMenu.tsx`, `ui/overlay/OverlayFooterActions.tsx`.
+
+## Links: nothing is underlined at rest
+
+| What it is | Use |
+| --- | --- |
+| Words inside a sentence or a fact | `TextLink` (semibold, text colour, underline on hover and focus only). Pass no `weight` or `hasUnderline` (lint). |
+| A step on its own: `View all`, `Show all 27`, `Review gaps`, `Back to vendors`, an empty state's way out | `ActionLink`. `href` → arrow after; label `Back to …` → arrow before; `isExternal` → `↗`; `onClick` without `href` → `⌄`. Under a list: `<Actions isFlush>`. Give `aria-label` when the label needs its section (`Show all 45 in Past due`). |
+| A row title | the row's `Link`, primary ink, `href` to the peek or record |
+| The way back after a cross-area link | `ArrivalBackLink`, drawn by `Page` on the wayfinding line |
+| A whole card that goes somewhere | `Tile href` / the card itself; nothing inside it is a second link |
+
+- Never `Link hasUnderline` (lint in `src/ui`; the last screen sites are listed in the component map's follow-ups).
+- A `Link` never has `onClick` without `href`. A `Button` never navigates, except as `ActionLink` (a ghost `Button`
+  with `href` is refused in screens) and the peek footer's `Open full record`.
+
+## Buttons: four variants, one job each
+
+- `primary`: the one main action of the view, in `PageHeader`, a peek footer or a drawer footer. Label = verb + object
+  (`Save control`, `Add risk`), never `Submit` or `OK`. `New …`, `Add …`, `Create …`, `Record incident`,
+  `Record exercise`, `Define custom rule` get a plus from `withCreateIcon`; add no other decorative icon.
+- `secondary` (outlined): every other text action, `Cancel` and `Back` included.
+- `ghost`: icon buttons (with `label`, lint), text buttons that carry an icon (`✕ Clear filters`), actions inside a row.
+  A ghost text button with no icon is wrong: make it secondary, or an `ActionLink` if it goes somewhere.
+- `destructive`: only the confirm button of `ConfirmDialog` (lint refuses it in screens).
+- On/off: `ToggleButton`, never `Button aria-pressed`. Two or three views of a list: `SegmentedControl`, never a form value.
+
+## Where actions go
+
+- Page header: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; pass buttons and `PageHeaderMenu` to `PageHeader`
+  `actions`. `PageHeaderMenu` takes no `variant` (lint); never a raw `MoreMenu` in a header.
+- Rows: one ghost `⋯` in `RowHoverActions`, secondary ink until hover, focus or an open menu; it overlays the status on
+  wide hover screens. No per-row button that repeats the row click.
+- Menus: a destructive item is last, after a divider (`withDestructiveLast`), and opens `ConfirmDialog`.
+- Sort: `SortMenu`, outlined, current order as its label, icon-only below 640 px, last in `FilterBar`; no `variant`.
+- Overlay footers: `OverlayFooterActions` (via `FormDrawer`, `Dialogs`): `Cancel`, secondaries, the primary last from
+  640 px; stacked full width below, primary first. The disabled reason sits at the start of the row.
+- Sizes: the shared layer sets them (28 px in header and region rows at a fine pointer from 640 px, 32 px elsewhere,
+  44 px touch targets below 640 px). Screens never pass `size="sm"` (lint).
+
+## Check
+
+`pnpm exec eslint src`; look at `/ui-gallery.html` "Actions" and the changed screen at 1440 and 360.

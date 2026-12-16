@@ -1,0 +1,8 @@
+{
+  "name": "open-compliance-website",
+  "private": true,
+  "dependencies": {
+    "github-slugger": "2.0.0",
+    "markdown-it": "15.1.0"
+  }
+}

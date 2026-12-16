@@ -469,7 +469,7 @@ export function DsrDetailWorkflowSection({
         </Rows>
 
         <TightStack>
-          <Heading level={3} weight="semibold">Article 19 recipient notice and safeguards</Heading>
+          <Heading level={3}>Article 19 recipient notice and safeguards</Heading>
           <Facts placement="page">
             <MetadataListItem label="Article 19 notice">
               <DsrArt19Text status={request.art19NoticeStatus} />
@@ -492,7 +492,7 @@ export function DsrDetailWorkflowSection({
         </TightStack>
 
         <TightStack>
-          <Heading level={3} weight="semibold">Affected systems</Heading>
+          <Heading level={3}>Affected systems</Heading>
           {request.acceptedAt && (
             <InlineFacts>
               <InlineFact>Accepted <DateText value={request.acceptedAt} /></InlineFact>

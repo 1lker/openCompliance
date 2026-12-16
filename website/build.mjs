@@ -1,8 +1,9 @@
-// Builds the public website into website/dist. No dependencies: run `node website/build.mjs`.
+// Builds the public website into website/dist. Run npm ci in website/ first.
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
 import { absolute, layout } from "./lib/layout.mjs";
 
@@ -44,7 +45,7 @@ writeFileSync(join(dist, css.href), css.content);
 writeFileSync(join(dist, js.href), js.content);
 
 const stars = await starCount();
-const pages = [];
+const pages = buildDocs(root, dist);
 for (const file of readdirSync(join(root, "pages")).sort()) {
   if (!file.endsWith(".mjs")) continue;
   const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;

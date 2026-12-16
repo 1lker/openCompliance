@@ -1,5 +1,23 @@
 # Documentation
 
+## Get started
+
+1. [Install Open Compliance](install.md)
+2. [Your first framework](first-framework.md)
+3. [Your first connector](first-connector.md)
+4. [Your first audit](first-audit.md)
+
+## Use Open Compliance
+
+- [Scope and controls](controls.md)
+- [Risks and treatment](risks.md)
+- [Policies and acknowledgements](policies.md)
+- [People and access reviews](access-reviews.md)
+- [Incidents and findings](response.md)
+- [Privacy requests](privacy.md)
+- [Trust Center and questionnaires](trust-center.md)
+- [Concepts](concepts.md) and [glossary](glossary.md)
+
 ## Run it
 
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings

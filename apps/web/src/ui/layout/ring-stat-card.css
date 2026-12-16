@@ -1,22 +1,13 @@
-/* RingStatCard and ProgressRing (ui/layout/RingStatCard.tsx): one fraction as a ring in the accent ink. */
-
-.oc-ring-stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
-  min-inline-size: 0;
-  block-size: 100%;
-}
-
-.oc-ring-stat-card-head {
-  min-block-size: var(--spacing-7);
-}
+/*
+ * RingStatCard and ProgressRing (ui/layout/RingStatCard.tsx): one fraction as a ring in the accent ink. The card is a
+ * stat tile (`.oc-stat-tile` in ui.css); the ring is 88 px with a thin stroke, its count at the stat figure's weight.
+ */
 
 .oc-ring-stat-card-body {
   display: flex;
   align-items: center;
   gap: var(--spacing-5);
-  margin-block: auto;
+  min-inline-size: 0;
 }
 
 .oc-ring-stat-card-context {
@@ -31,8 +22,8 @@
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
-  inline-size: calc(var(--spacing-12) * 2.5);
-  block-size: calc(var(--spacing-12) * 2.5);
+  inline-size: calc(var(--spacing-11) * 2);
+  block-size: calc(var(--spacing-11) * 2);
 }
 
 .oc-progress-ring > svg {
@@ -46,11 +37,11 @@
 .oc-progress-ring-track,
 .oc-progress-ring-arc {
   fill: none;
-  stroke-width: 9;
+  stroke-width: 7;
 }
 
 .oc-progress-ring-track {
-  stroke: var(--color-background-gray);
+  stroke: var(--color-background-muted);
 }
 
 .oc-progress-ring-arc {
@@ -67,4 +58,12 @@
   max-inline-size: 76%;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.oc-progress-ring-value {
+  font-size: var(--font-size-xl);
+  line-height: 1.2;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  color: var(--color-text-primary);
 }

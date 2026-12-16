@@ -47,7 +47,6 @@ import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { WorkspacePending } from "./WorkspaceFeedback";
-import { viewDescription } from "./workspace-nav";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 
 const connectorPath = "/api/connectors/github";
@@ -56,7 +55,6 @@ const GITHUB_MARK = { kind: "connector", id: "github" } as const;
 const GITHUB_HEADER = {
   title: providerDisplay.github.label,
   mark: GITHUB_MARK,
-  description: viewDescription("github"),
 } as const;
 
 type ConnectionScope = { workspaceId: string; memberId: string };

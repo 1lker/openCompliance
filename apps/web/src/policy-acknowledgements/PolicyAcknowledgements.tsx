@@ -2006,6 +2006,7 @@ export default function PolicyAcknowledgements({
                 />
               )}
               <MultiSelector
+                triggerDisplay="labels"
                 label="People"
                 placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? "Loading people" : "Select people"}
                 options={addCandidateOptions}

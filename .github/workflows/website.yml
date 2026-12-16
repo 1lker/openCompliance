@@ -6,12 +6,13 @@ on:
   pull_request:
     paths:
       - "website/**"
-      - "docs/images/**"
+      - "docs/**"
       - ".github/workflows/website.yml"
   push:
     branches: [main]
     paths:
       - "website/**"
+      - "docs/**"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
@@ -33,6 +34,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+      - run: npm ci --prefix website --ignore-scripts
       - name: Build the website
         env:
           OC_SITE_OFFLINE: "1"

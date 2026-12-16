@@ -1,4 +1,3 @@
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { myDevicesQuery, myTrainingsQuery } from "../people-register/queries";
@@ -63,23 +62,26 @@ export function ParticipantProgress({ progress }: { progress: ParticipantProgres
           <StatTile
             href={views["assigned-policies"].href}
             linkLabel={`Policies: ${policy.done} of ${policy.total} accepted`}
-            label={<Text weight="medium">Policies</Text>}
-            progress={{ label: "Policies accepted", value: policy.done, max: policy.total, isLabelHidden: true }}
-            facts={[`${policy.done} of ${policy.total} accepted`]}
+            label="Policies"
+            value={policy.done}
+            unit={`of ${policy.total} accepted`}
+            progress={{ label: "Policies accepted", value: policy.done, max: policy.total }}
           />
         )}
         {training && (
           <StatTile
-            label={<Text weight="medium">Training</Text>}
-            progress={{ label: "Training complete", value: training.done, max: training.total, isLabelHidden: true }}
-            facts={[`${training.done} of ${training.total} complete`]}
+            label="Training"
+            value={training.done}
+            unit={`of ${training.total} complete`}
+            progress={{ label: "Training complete", value: training.done, max: training.total }}
           />
         )}
         {devices && (
           <StatTile
-            label={<Text weight="medium">Devices</Text>}
-            progress={{ label: "Devices encrypted", value: devices.done, max: devices.total, isLabelHidden: true }}
-            facts={[`${devices.done} of ${devices.total} encrypted`]}
+            label="Devices"
+            value={devices.done}
+            unit={`of ${devices.total} encrypted`}
+            progress={{ label: "Devices encrypted", value: devices.done, max: devices.total }}
           />
         )}
       </TileGrid>

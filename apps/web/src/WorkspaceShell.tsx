@@ -234,7 +234,6 @@ export default function WorkspaceShell({
   onSignOut,
   signOutBusy = false,
   actions,
-  description,
   banners,
   arrivalBack,
   hasOwnHeader = false,
@@ -246,7 +245,6 @@ export default function WorkspaceShell({
   onSignOut?: () => void;
   signOutBusy?: boolean;
   actions?: ReactNode;
-  description?: string;
   /** Shell-level notices rendered inside the active `Page`'s content, right after the page header. */
   banners?: ReactNode;
   /** Cross-area arrival back link supplied by workspace navigation ("Why am I here", IAN-601). */
@@ -475,7 +473,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, description, actions },
+          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, actions },
           banners,
         }}
       >

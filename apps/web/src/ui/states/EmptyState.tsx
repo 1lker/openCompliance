@@ -1,6 +1,3 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 
 /** The words a search or filter that matched nothing shows when the caller names no record. */
@@ -8,13 +5,16 @@ const NO_RESULTS_LINE = "No results";
 
 type EmptyStateBase = {
   /**
-   * Where the line sits. `"page"` (default) is the place a list would start: primary ink. `"region"` is inside a
-   * region or peek the reader could add to: secondary ink, so it reads below the region's own heading.
+   * Where the state stands. `"page"` (default) is a blank slate where a list or a tab's content would start: a
+   * dashed frame with the text centred. `"region"` is a quiet start-aligned block with no frame, for a region,
+   * peek or drawer. Inside a `Region`, a drawer or a dialog the state takes the region placement on its own
+   * (`states.css`), so pass `"region"` only where the host is none of those.
    */
   placement?: "page" | "region";
   /**
    * The one action, when the reader can change this and the page's primary does not already do it: `Clear filters`
-   * for a search that matched nothing. Never a button that repeats the page's primary. Pass a ghost `Button` or a `Link`.
+   * for a search that matched nothing. Never a button that repeats the page's primary. Pass a secondary `Button` or
+   * an `ActionLink`.
    */
   action?: ReactNode;
   /**
@@ -50,10 +50,11 @@ export type EmptyStateProps = EmptyStateBase & (
 );
 
 /**
- * The one empty state (DESIGN.md 4.5): a single quiet line where the first row would be, start-aligned on the
- * content line, with at most one action. No illustration, no icon, no box, no paragraph about the product. The line
- * is a heading (`headingLevel`, h3 by default) inside a live `status` region, so a search that finds nothing is
- * announced and the state can be reached by heading.
+ * The one empty state (DESIGN.md 4.5). On the page it is a blank slate: a dashed frame where the list would start,
+ * a title, at most one muted sentence and at most one action, centred. Inside a region, peek or drawer it is the
+ * same text start-aligned with no frame. No illustration and no paragraph about the product. The title is a heading
+ * (`headingLevel`, h3 by default) inside a live `status` region, so a search that finds nothing is announced and the
+ * state can be reached by heading. Astryx's `EmptyState` draws the same (`states.css`).
  *
  * Show it only after loading finished and without an error: an empty answer is not a failed one (`PageFailure`), and a
  * region the reader cannot act on while empty is hidden by its caller instead of drawn empty.
@@ -66,15 +67,16 @@ export function EmptyState(props: EmptyStateProps) {
       ? props.children ?? `Ask ${props.grantedBy ?? "an administrator of this workspace"} for access.`
       : props.children;
   const hint = props.variant === "first-use" ? props.hint : undefined;
+  const hasAction = action !== undefined && action !== null && action !== false;
   return (
-    <HStack gap={3} vAlign="center" wrap="wrap" data-oc-empty-state={variant}>
-      <VStack gap={0} role="status">
-        <Text as="div" role="heading" aria-level={headingLevel} color={placement === "region" ? "secondary" : "primary"}>
+    <div className="oc-empty-state" data-placement={placement} data-oc-empty-state={variant}>
+      <div className="oc-empty-state-text" role="status">
+        <div className="oc-empty-state-title" role="heading" aria-level={headingLevel}>
           {line}
-        </Text>
-        {hint !== undefined && hint !== null && hint !== false && <Text color="secondary">{hint}</Text>}
-      </VStack>
-      {action}
-    </HStack>
+        </div>
+        {hint !== undefined && hint !== null && hint !== false && <div className="oc-empty-state-description">{hint}</div>}
+      </div>
+      {hasAction && <div className="oc-empty-state-actions">{action}</div>}
+    </div>
   );
 }

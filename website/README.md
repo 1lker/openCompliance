@@ -2,9 +2,10 @@
 
 The public website for Open Compliance, served at [secoa.ai](https://secoa.ai): a landing page and plain-language guides to SOC 2, ISO 27001, GDPR, HIPAA, AI compliance, NIS2, DORA, NIST CSF and KVKK.
 
-It is static HTML built by a small Node script with no dependencies.
+It is static HTML built by a small Node script with build-time Markdown dependencies.
 
 ```sh
+npm ci --prefix website --ignore-scripts
 node website/build.mjs   # writes website/dist
 node website/check.mjs   # titles, descriptions, headings, links, images, sitemap
 ```
@@ -25,6 +26,10 @@ Preview `website/dist` with any static server that maps `/soc-2` to `soc-2.html`
 | `vercel.json` | Build command, clean URLs, redirects, security headers and caching |
 
 The build also writes `sitemap.xml`, `robots.txt` and `.well-known/security.txt`.
+
+## Documentation
+
+Edit Markdown in `docs/` with one level-one heading per file. Register each page in the ordered groups in `website/lib/docs.mjs`. The build renders the sidebar, section links, search index, Markdown downloads and sitemap from these sources. Relative links to registered documents stay on the site. Other repository paths open on GitHub.
 
 ## Writing a guide
 
@@ -47,4 +52,4 @@ With GA4 or PostHog on, the site shows a consent banner and loads neither until 
 
 ## Deploying on Vercel
 
-Create a Vercel project from this repository with **Root Directory** `website` and framework preset **Other**; `vercel.json` sets the rest. Add `secoa.ai` and `www.secoa.ai` as domains (www redirects to the apex). Vercel builds every push to `main` and a preview for each pull request.
+Create a Vercel project from this repository with **Root Directory** `website` and framework preset **Other**; `vercel.json` sets the rest. Add `secoa.ai` and `www.secoa.ai` as domains (www redirects to the apex). Enable **Include source files outside of the Root Directory in the Build Step** so the build can read `../docs`. The Website workflow checks changes to either directory and calls the configured Vercel deploy hook on main.
