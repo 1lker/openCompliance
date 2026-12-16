@@ -232,6 +232,57 @@
 }
 
 /*
+ * A `TabList` outside the page's tab row (a drawer's tabs, a row of tabs inside the content) is a secondary row, drawn
+ * as a secondary `ViewTabs` is (`inner-nav.css`): the same pills, quieter. The current tab is filled with the muted
+ * surface and keeps primary ink at medium weight; the others are secondary ink until hovered. Forced colours keep the
+ * underline, as on the page's row.
+ */
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab {
+  --radius-element: var(--radius-full);
+  border-radius: var(--radius-full);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-8);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-strip {
+  column-gap: var(--spacing-1);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]) {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]):hover {
+  color: var(--color-text-primary);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab[data-selected="selected"] {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (forced-colors: none) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-indicator {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-indicator[data-selected="selected"] {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab {
+    min-block-size: var(--spacing-11);
+  }
+}
+
+/*
  * Regions (design-system page-frame, 16 Dec 2026).
  * - A top-level region's title is the one section-title step: 15 / 20 semibold in primary ink, the title a record
  *   page's section card carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
