@@ -26,8 +26,10 @@ const NO_BREADCRUMBS = [] as const;
 
 /** The sidebar's Settings item, or the header row's sidebar trigger while the sidebar is a closed sheet. */
 function settingsItem(): HTMLElement | null {
+  const href = workspaceHref("settings");
+  const account = workspaceHref("settings", { section: "account" });
   const rail = document.querySelector<HTMLElement>(
-    `nav[aria-label="Workspace navigation"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
+    `nav[aria-label="Workspace navigation"] a.oc-sb-btn:is([href="${href}"], [href="${account}"])`,
   );
   if (rail && rail.getClientRects().length > 0) return rail;
   return document.querySelector<HTMLElement>(".oc-inset-header button[aria-label=\"Toggle sidebar\"]");
@@ -44,20 +46,18 @@ function settingsItem(): HTMLElement | null {
  * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
-  const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = view === "settings" && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
+  const { access, search, publicDemo, onNavigateSearch } = useWorkspaceRoute();
+  const currentSection = view === "settings" && !publicDemo && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
   // Keep the entire dialog in English when it hosts a section awaiting translation.
   const language = currentSection?.id === "account" ? undefined : "en";
   const { t } = useTranslation(undefined, { lng: language });
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 
-  const visibleSections = useMemo(
-    () => (access ? visibleSettingsSections(access) : []).map((section) => ({
-      ...section, label: t(`settings.sections.${section.id}`),
-    })),
-    [access, t],
-  );
+  const visibleSections = useMemo(() => {
+    const sections = publicDemo ? [settingsSectionForView("settings")] : access ? visibleSettingsSections(access) : [];
+    return sections.map((section) => ({ ...section, label: t(`settings.sections.${section.id}`) }));
+  }, [access, publicDemo, t]);
 
   const title = visibleSections.find((section) => section.id === currentSection?.id)?.label;
 
@@ -92,7 +92,7 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
       groups={SETTINGS_GROUPS.map((id) => ({ id, label: t(`settings.groups.${id}`) }))}
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
-      liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}
+      liveBehind={!behind && access && !publicDemo ? <StartPageBehind access={access} /> : undefined}
       initialSheetLevel={behind?.openedAtList ? "list" : "section"}
       onClose={close}
     >

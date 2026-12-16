@@ -3,11 +3,12 @@ import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { requestWorkspaceRoleResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { applyLanguage, type Language, type Preference } from "../i18n";
+import { applyLanguage, fallbackLanguage, isLanguage, type Language, type Preference } from "../i18n";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 
-export type LanguageSettings = Omit<components["schemas"]["LanguageSettings"], "access">;
+export type LanguageScope = WorkspaceAccess | "demo";
+export type LanguageSettings = Omit<components["schemas"]["LanguageSettings"], "access"> & { temporary?: boolean };
 type LanguageChange = { target: "account"; language: Preference } | { target: "workspace"; language: Language };
 
 async function requestLanguages(
@@ -24,37 +25,71 @@ async function requestLanguages(
   return { language, workspaceDefault };
 }
 
-export function languageQuery(access?: WorkspaceAccess) {
+// Store the demo choice separately from the resolved first-paint language. Auto must keep
+// following the browser on reload, even when it previously resolved to an explicit code.
+const demoKey = "open-compliance.demo-language";
+
+function readDemoLanguage(): LanguageSettings {
+  try {
+    const value = localStorage.getItem(demoKey);
+    return { language: value && isLanguage(value) ? value : "auto", workspaceDefault: fallbackLanguage };
+  } catch {
+    return { language: "auto", workspaceDefault: fallbackLanguage, temporary: true };
+  }
+}
+
+function saveDemoLanguage(language: Preference): LanguageSettings {
+  try {
+    if (language === "auto") localStorage.removeItem(demoKey);
+    else localStorage.setItem(demoKey, language);
+    return { language, workspaceDefault: fallbackLanguage };
+  } catch {
+    return { language, workspaceDefault: fallbackLanguage, temporary: true };
+  }
+}
+
+/** Public demos can have either a demo identity or no session at all. */
+export function languageMember(scope?: LanguageScope) {
+  return scope && scope !== "demo" && scope.workspaceId !== "demo" ? scope : undefined;
+}
+
+export function languageQuery(scope?: LanguageScope) {
+  const member = languageMember(scope);
+  const local = scope !== undefined && !member;
   return queryOptions({
-    queryKey: ["language-settings", ...(access ? sessionScopeKey(access) : [])] as const,
-    queryFn: access && access.workspaceId !== "demo"
-      ? ({ signal }) => requestLanguages(access, "/api/language-settings", { signal: withRequestTimeout(signal) })
-      : skipToken,
-    staleTime: 30_000,
+    queryKey: ["language-settings", ...(member ? sessionScopeKey(member) : [local ? "demo" : "signed-out"])] as const,
+    queryFn: member
+      ? ({ signal }) => requestLanguages(member, "/api/language-settings", { signal: withRequestTimeout(signal) })
+      : local ? readDemoLanguage : skipToken,
+    initialData: local ? readDemoLanguage : undefined,
+    staleTime: local ? Infinity : 30_000,
   });
 }
 
 /** Only the active session's query drives the document, including after a save or a device change. */
-export function useSessionLanguage(access: WorkspaceAccess | undefined, resolved: boolean) {
-  const { data, isError } = useQuery({ ...languageQuery(access), meta: { shellBackground: true } });
-  const signedOut = resolved && (!access || access.workspaceId === "demo");
+export function useSessionLanguage(scope: LanguageScope | undefined, resolved: boolean) {
+  const { data, isError } = useQuery({ ...languageQuery(scope), meta: { shellBackground: true } });
+  const signedOut = resolved && !scope;
   useEffect(() => {
     if (data) applyLanguage(data.language, data.workspaceDefault);
-    else if (signedOut || isError) applyLanguage("auto", "en");
+    else if (signedOut || isError) applyLanguage("auto", fallbackLanguage);
   }, [data, isError, signedOut]);
 }
 
-export function useSaveLanguage(access: WorkspaceAccess) {
+export function useSaveLanguage(access: LanguageScope) {
   const cache = useQueryClient();
   const { queryKey } = languageQuery(access);
+  const member = languageMember(access);
   return useMutation({
     mutationKey: queryKey,
     scope: { id: JSON.stringify(queryKey) },
-    mutationFn: ({ target, language }: LanguageChange) => {
+    networkMode: member ? "online" : "always",
+    mutationFn: async ({ target, language }: LanguageChange) => {
+      if (!member) return saveDemoLanguage(language);
       const body: components["schemas"]["SetLanguage"] = {
-        workspaceId: access.workspaceId, memberId: access.memberId, language,
+        workspaceId: member.workspaceId, memberId: member.memberId, language,
       };
-      return requestLanguages(access, target === "account" ? "/api/me/language" : "/api/workspace/language", {
+      return requestLanguages(member, target === "account" ? "/api/me/language" : "/api/workspace/language", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

@@ -35,6 +35,8 @@
   "account": {
     "language": "Arayüz dili",
     "scope": "Seçiminiz tüm cihazlarınızda geçerlidir.",
+    "local": "Bu seçim yalnızca bu tarayıcıda geçerlidir.",
+    "temporary": "Tercihiniz kaydedilemedi. Sayfayı yenileyene kadar bu dil kullanılacak.",
     "automatic": "Otomatik",
     "unavailable": "Dil kullanılamıyor",
     "follow": "Tarayıcı dilini kullan",

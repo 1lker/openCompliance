@@ -2,22 +2,22 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { WorkspaceAccess } from "../api";
 import { formatNumber, languageNames, matchingBrowserLanguage, resolveLanguage } from "../i18n";
 import { DateText } from "../ui/DateText";
 import { Page, PageFailure, SettingRow, SettingRows } from "../ui/layout";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { LanguagePicker } from "./LanguagePicker";
-import { languageQuery } from "./language";
+import { languageMember, languageQuery, type LanguageScope } from "./language";
 
-export default function AccountSection({ access }: { access: WorkspaceAccess }) {
+export default function AccountSection({ access }: { access: LanguageScope }) {
   const { t } = useTranslation();
   const { data, isError, isFetching, refetch } = useQuery(languageQuery(access));
-  const source = data?.language === "auto"
-    ? t(matchingBrowserLanguage() ? "account.browser" : "account.workspace", {
-        language: languageNames[resolveLanguage(data.language, data.workspaceDefault)],
-      })
-    : undefined;
+  const local = !languageMember(access);
+  const browser = matchingBrowserLanguage();
+  const language = data && languageNames[resolveLanguage(data.language, data.workspaceDefault)];
+  const source = browser ? t("account.browser", { language })
+    : local ? language : t("account.workspace", { language });
+  const description = local ? t(data?.temporary ? "account.temporary" : "account.local") : t("account.scope");
   return (
     <Page type="settings">
       {isError && (
@@ -32,14 +32,14 @@ export default function AccountSection({ access }: { access: WorkspaceAccess }) 
           <SettingRow
             keepValueWhole
             label={t("account.language")}
-            description={t("account.scope")}
+            description={description}
             value={data
               ? <LanguagePicker access={access} target="account" value={data.language} />
               : <InlineTextSkeleton label={t("account.loading")} />}
           />
           <SettingRow
             label={t("account.preview")}
-            description={source}
+            description={data?.language === "auto" ? source : undefined}
             value={
               <Text aria-live="polite">
                 <DateText value={new Date().toISOString()} /> · {formatNumber(12345.67)}

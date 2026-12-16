@@ -6,6 +6,7 @@ import type { ProtectedView } from "../workspace-session/types";
 export { languageNames };
 export type Language = keyof typeof languageNames;
 export type Preference = Language | "auto";
+export const fallbackLanguage: Language = "en";
 
 const roots = import.meta.glob<ResourceKey>("./*.json", { eager: true, import: "default" });
 // Keep the English fallback exhaustive as new protected routes are added.
@@ -39,8 +40,8 @@ export function matchingBrowserLanguage(): Language | undefined {
 }
 
 export function resolveLanguage(preference: string, workspaceDefault: string): Language {
-  if (preference !== "auto") return isLanguage(preference) ? preference : "en";
-  return matchingBrowserLanguage() ?? (isLanguage(workspaceDefault) ? workspaceDefault : "en");
+  if (preference !== "auto") return isLanguage(preference) ? preference : fallbackLanguage;
+  return matchingBrowserLanguage() ?? (isLanguage(workspaceDefault) ? workspaceDefault : fallbackLanguage);
 }
 
 function firstPaintLanguage(): Language {
@@ -50,7 +51,7 @@ function firstPaintLanguage(): Language {
   } catch {
     // Storage may be disabled in a private window.
   }
-  return matchingBrowserLanguage() ?? "en";
+  return matchingBrowserLanguage() ?? fallbackLanguage;
 }
 
 export const i18n = createInstance();
@@ -58,12 +59,13 @@ i18n.on("languageChanged", (locale) => { if (typeof document !== "undefined") do
 void i18n.init({
   resources,
   lng: firstPaintLanguage(),
-  fallbackLng: "en",
+  supportedLngs: languages,
+  fallbackLng: fallbackLanguage,
   returnEmptyString: false,
   interpolation: { escapeValue: false },
 });
 
-let autoFallback: string | undefined = "en";
+let autoFallback: string | undefined = fallbackLanguage;
 
 export function applyLanguage(preference: string, workspaceDefault: string) {
   autoFallback = preference === "auto" ? workspaceDefault : undefined;

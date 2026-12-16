@@ -12,7 +12,7 @@ import { useWorkspaceRoute } from "../workspaceRouteContext";
  * permitted Settings section (or renders `ViewUnavailable` when none is allowed).
  */
 export default function SettingsIndexScreen() {
-  const { access, search, verifyingNavigation, onNavigateSearch } = useWorkspaceRoute();
+  const { access, search, publicDemo, verifyingNavigation, onNavigateSearch } = useWorkspaceRoute();
   const account = isAccountSection(search);
   const targetHref = access ? firstAllowedSettingsHref(access) : undefined;
 
@@ -21,6 +21,7 @@ export default function SettingsIndexScreen() {
     onNavigateSearch(viewSearchForLocation(targetHref, ""), { replace: true });
   }, [access, account, onNavigateSearch, targetHref, verifyingNavigation]);
 
+  if (publicDemo) return <AccountSection access="demo" />;
   if (!access || verifyingNavigation) {
     return <WorkspacePending view="settings" />;
   }

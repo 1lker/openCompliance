@@ -35,6 +35,8 @@
   "account": {
     "language": "Interface language",
     "scope": "Your choice applies on all your devices.",
+    "local": "Applies only to this browser.",
+    "temporary": "This browser couldn’t save your choice. It applies until you reload.",
     "automatic": "Auto",
     "unavailable": "Language unavailable",
     "follow": "Follow browser language",

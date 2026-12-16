@@ -9,7 +9,7 @@ import { isExampleReadOnlyError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { SettingRow } from "../ui/layout";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { languageQuery, useSaveLanguage, type LanguageSettings } from "./language";
+import { languageMember, languageQuery, useSaveLanguage, type LanguageScope, type LanguageSettings } from "./language";
 import { useWorkspaceRead } from "./workspaceReads";
 
 function nativeLabel({ value, label }: SelectorOptionData) {
@@ -17,7 +17,7 @@ function nativeLabel({ value, label }: SelectorOptionData) {
 }
 
 export function LanguagePicker({ access, target, value }: {
-  access: WorkspaceAccess;
+  access: LanguageScope;
   target: "account" | "workspace";
   value: string;
 }) {
@@ -53,6 +53,7 @@ export function LanguagePicker({ access, target, value }: {
         if (save.isPending || value === language) return;
         const feedback = {
           onSuccess: (saved: LanguageSettings) => {
+            if (!languageMember(access)) return;
             const lng = resolveLanguage(saved.language, saved.workspaceDefault);
             toast.done(t(account ? "account.saved" : "workspaceLanguage.saved", { lng }));
           },
