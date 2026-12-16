@@ -18,7 +18,7 @@ pub(super) fn routes() -> ApiRoutes {
             "/cookie-banner",
             route_guard::get(Members(MANAGE_PROGRAM), cookies::dashboard)
                 .put(Members(MANAGE_PROGRAM), cookies::publish)
-                .layer(DefaultBodyLimit::max(16384)),
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/cookie-banner/{site}",
@@ -30,7 +30,7 @@ pub(super) fn routes() -> ApiRoutes {
                 Public("Visitors submit choices and cookie names without a workspace session"),
                 cookies::report,
             )
-            .layer(DefaultBodyLimit::max(16384)),
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/gdpr/profile",
