@@ -65,6 +65,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
   },
+  assets: { route: "GET /api/assets", requires: "workspace_administration:workspace | program_management:workspace" },
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   "prowler-scans": {
     route: "GET /api/prowler-imports",
@@ -148,6 +149,7 @@ export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
+  aiDrafting: { route: "GET /api/ai-drafting/settings", requires: "workspace_administration:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
   notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },

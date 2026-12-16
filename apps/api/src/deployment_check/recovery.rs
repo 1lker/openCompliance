@@ -227,6 +227,12 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
               WHERE sealed_signing_secret IS NOT NULL
              UNION ALL
              SELECT 'connector_setting',
+                    convert_to('ai-drafting/v1', 'UTF8') || E'\\\\x00'::bytea || convert_to(workspace_id, 'UTF8')
+                        || E'\\\\x00'::bytea || convert_to(base_url, 'UTF8'),
+                    sealed_key
+               FROM ai_drafting_settings WHERE sealed_key IS NOT NULL
+             UNION ALL
+             SELECT 'connector_setting',
                     convert_to(provider, 'UTF8') || E'\\\\x00'::bytea || convert_to(setting, 'UTF8'),
                     sealed_value
                FROM connector_settings

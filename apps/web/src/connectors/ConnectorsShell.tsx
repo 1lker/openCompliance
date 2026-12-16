@@ -9,6 +9,7 @@ import {
   connectorsAreaTitle,
   CONNECTOR_TAB_VIEWS,
   firstAllowedConnectorsAreaHref,
+  isAssetRecordPath,
   isProwlerRecordPath,
   VIEW_TO_PROVIDER,
   visibleConnectorOverviewItems,
@@ -66,8 +67,9 @@ export default function ConnectorsShell({
 }): ReactNode {
   const { access, locationHref } = useWorkspaceRoute();
   const isProwlerRecord = isProwlerRecordPath(view, locationHref);
+  const isAssetRecord = isAssetRecordPath(view, locationHref);
   const tabs = useMemo(() => connectorsTabs(access), [access]);
-  const isTabbedView = CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecord && tabs.length > 1;
+  const isTabbedView = CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecord && !isAssetRecord && tabs.length > 1;
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(() => {
     const firstAllowedHref = firstAllowedConnectorsAreaHref(access);
@@ -85,6 +87,15 @@ export default function ConnectorsShell({
         { label: "Connectors" },
         { label: "Connector coverage" },
       ];
+    }
+    if (view === "assets") {
+      return isAssetRecord
+        ? [
+          { label: "Evidence" },
+          { label: "Connectors", href: connectorsParentHref },
+          { label: "Assets", href: workspaceHref("assets") },
+        ]
+        : [{ label: "Evidence" }, { label: "Connectors" }, { label: "Assets" }];
     }
     if (view === "prowler-scans") {
       if (isProwlerRecord) {
@@ -107,7 +118,7 @@ export default function ConnectorsShell({
       { label: "Connectors", href: connectorsParentHref ?? workspaceHref("connectors") },
       { label: providerLabel },
     ];
-  }, [access, isProwlerRecord, view]);
+  }, [access, isAssetRecord, isProwlerRecord, view]);
 
   return (
     <PageHostProvider

@@ -106,3 +106,6 @@ export const TRAINING_URL_MAX = 2048;
 export const TRAINING_REFERENCE_MAX = 160;
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
 export const SEARCH_DEBOUNCE_MS = 150;
+
+/** Longest asset description, in characters (`apps/api/crates/views/src/asset_routes.rs`). */
+export const ASSET_DESCRIPTION_MAX = 1000;

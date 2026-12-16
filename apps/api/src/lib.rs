@@ -23,6 +23,7 @@ mod test_support;
 
 mod access_reviews;
 mod ai_assistant;
+mod ai_drafting;
 mod api_tokens;
 mod asset_routes;
 mod assignment_members;

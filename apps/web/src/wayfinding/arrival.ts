@@ -77,6 +77,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   vulnerabilities: "vulnerabilities",
   connectors: "connectors",
   "connector-coverage": "connectors",
+  assets: "connectors",
   "prowler-scans": "connectors",
   github: "connectors",
   "google-workspace": "connectors",
