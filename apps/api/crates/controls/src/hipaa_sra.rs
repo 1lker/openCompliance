@@ -66,7 +66,7 @@ pub struct VersionSummary {
     threats_total: i64,
     threats_rated: i64,
     threats_applicable: i64,
-    /// Applicable threats whose likelihood times impact is 15 or more.
+    /// Applicable threats the risk register bands high: a likelihood or an impact of 4 or 5.
     high_risks: i64,
     /// Rated threats linked to a risk of the register.
     linked_risks: i64,

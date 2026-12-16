@@ -241,6 +241,18 @@ async fn answers_and_ratings_land_on_the_open_version() {
     assert!(rating.applicable);
     assert_eq!((rating.likelihood, rating.impact), (Some(5), Some(4)));
     assert_eq!(rating.risk_id, None);
+    // A threat is high as the register bands the risk it records: a likelihood or an impact of 4
+    // or 5 makes it high, whatever the other is.
+    for (threat, likelihood, impact) in [("ransomware", 4, 1), ("fire-or-flood", 3, 3)] {
+        call!(pool, |db| store::rate(
+            db,
+            &priya,
+            id,
+            threat,
+            &rating_input(true, Some(likelihood), Some(impact))
+        ))
+        .unwrap();
+    }
     call!(pool, |db| store::rate(
         db,
         &priya,
@@ -252,7 +264,7 @@ async fn answers_and_ratings_land_on_the_open_version() {
 
     let read = call!(pool, |db| store::read(db, &priya, id, None)).unwrap();
     assert_eq!(read.safeguards.len(), 1);
-    assert_eq!(read.threats.len(), 2);
+    assert_eq!(read.threats.len(), 4);
     let summary = &read.version;
     assert_eq!(
         (
@@ -262,7 +274,7 @@ async fn answers_and_ratings_land_on_the_open_version() {
             summary.high_risks,
             summary.linked_risks
         ),
-        (1, 2, 1, 1, 0)
+        (1, 4, 3, 2, 0)
     );
 }
 

@@ -48,13 +48,17 @@ macro_rules! version_fields {
     };
 }
 
+/// A threat is high as the risk register bands a risk: high when its likelihood or its impact
+/// score bands high (`risk_score_level`, the register's own score-to-band function).
 macro_rules! ratings_join {
     () => {
         "CROSS JOIN LATERAL (
              SELECT count(*) AS rated,
                     count(*) FILTER (WHERE rating.applicable) AS applicable,
                     count(*) FILTER (
-                        WHERE rating.applicable AND rating.likelihood * rating.impact >= 15
+                        WHERE rating.applicable
+                          AND (risk_score_level(rating.likelihood) = 'high'
+                               OR risk_score_level(rating.impact) = 'high')
                     ) AS high,
                     count(*) FILTER (WHERE rating.risk_id IS NOT NULL) AS linked
              FROM hipaa_sra_threat_ratings rating

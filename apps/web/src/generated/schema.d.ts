@@ -39565,7 +39565,7 @@ export interface components {
             completedBy: components["schemas"]["PersonRef"] | null;
             /**
              * Format: int64
-             * @description Applicable threats whose likelihood times impact is 15 or more.
+             * @description Applicable threats the risk register bands high: a likelihood or an impact of 4 or 5.
              */
             highRisks: number;
             /**
