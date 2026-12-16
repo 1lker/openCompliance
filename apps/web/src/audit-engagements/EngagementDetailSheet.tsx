@@ -1,3 +1,4 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import { listPopulations } from "./populationsTransport";
 import { listRequests } from "./requestsTransport";
 import { auditEngagementKeys } from "./queries";
@@ -14,7 +15,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { useTranslation } from "react-i18next";
+import { RecordNavigation, useRecordPanel, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,7 +30,7 @@ import { nonconformityHref } from "../internal-audits/route";
 import { listNonconformities } from "../internal-audits/transport";
 import { myWorkKeys } from "../my-work/queries";
 import { memberInSentence } from "../people/personRecord";
-import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
+import { useMemberPeople } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -38,7 +40,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
-import { isOpenEnded } from "../ui/format";
+import { formatCount, isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -62,7 +64,7 @@ import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
-import { OPINION_FACT } from "./opinionNotice";
+import { opinionFact } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
 import { readinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
@@ -70,7 +72,7 @@ import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
 import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeEntry } from "./assurance";
 import ControlInspectDrawer from "./ControlInspectDrawer";
-import { EngagementCommandDialogs, REASON_DESCRIPTION, type EngagementDialog } from "./EngagementCommandDialogs";
+import { EngagementCommandDialogs, reasonDescription, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
 import EngagementPopulations from "./EngagementPopulations";
 import EngagementRequests from "./EngagementRequests";
@@ -129,7 +131,7 @@ import {
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
-import { withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
+import { listAuditEngagements, withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
 import type {
   AuditFeedbackEvent,
   AuditSelection,
@@ -178,9 +180,6 @@ function hasAnyOpenDialog(): boolean {
   );
 }
 
-/** Section tabs are links that navigate on their own click, so the strip's change callback has nothing to do. */
-function followSectionLink(): void {}
-
 function RequestCount({ access, id }: { access: WorkspaceAccess; id: string }) {
   const list = useQuery({
     queryKey: auditEngagementKeys.requests(access, id),
@@ -197,21 +196,17 @@ function SampleCount({ access, id }: { access: WorkspaceAccess; id: string }) {
   return <TabCount value={list.data?.populations.reduce((total, item) => total + item.sampleCount, 0)} />;
 }
 
-function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 type ScopeStretches = NonNullable<EngagementScopeEntry["inScope"]>;
 
 /** `In scope <dates>` for every stretch that held a day; an entry none of whose stretches did says so once, from its newest. */
 function ScopeEntryDates({ inScope }: { inScope: ScopeStretches }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const held = heldPeriods(inScope);
   const newest = inScope[inScope.length - 1];
   const never = held.length === 0 && newest ? neverInScopeRetiredOn(newest.inScopeFrom, newest.retiredOn) : undefined;
   if (never) return <NeverInScope retiredOn={never} />;
   return (
-    <>
-      In scope{" "}
+    <>{auditT("inScope")}{" "}
       {held.map((dates, index) => (
         <Fragment key={dates.inScopeFrom}>
           {index > 0 && ", "}<ScopeDates from={dates.inScopeFrom} retiredOn={dates.retiredOn} />
@@ -258,6 +253,7 @@ export function EngagementDetailSheet({
   onAuthFailure: (error?: ApiError) => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const {
     detail,
     detailLoadedAt,
@@ -307,7 +303,7 @@ export function EngagementDetailSheet({
       const next = parseEngagementSection(nextId) ?? "overview";
       const params = new URLSearchParams({ view: "engagements", engagement: engagementId });
       if (next !== "overview") params.set("section", next);
-      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true });
+      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true, replace: true });
     },
     [engagementId, navigateWorkspaceSearch],
   );
@@ -321,7 +317,7 @@ export function EngagementDetailSheet({
     ? (
       <Person
         person={person}
-        markers={person.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+        markers={person.id === access.memberId ? translate("you") : undefined}
         inline
       />
     )
@@ -329,7 +325,7 @@ export function EngagementDetailSheet({
     ? (
       <Person
         person={{ id: memberId, displayName, active: true }}
-        markers={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+        markers={memberId === access.memberId ? translate("you") : undefined}
         inline
       />
     )
@@ -798,7 +794,7 @@ export function EngagementDetailSheet({
     const label = pinnedSelectionLabel(activeSelection);
     const frame = window.requestAnimationFrame(() => {
       scheduleDrawerFocus(() => pinnedHeadingRef.current);
-      announce(`Showing ${label}`);
+      announce(translate("showingLabel", { label }));
       setPendingDetailFocus((current) =>
         current && current.nonce === pendingDetailFocus.nonce ? null : current,
       );
@@ -859,12 +855,14 @@ export function EngagementDetailSheet({
     }
   }, [detail, requestedSection]);
 
+  const { t } = useTranslation("recordNavigation");
+  const panel = useRecordPanel();
   useRecordTitle(detail?.engagement.title);
 
   const crumbs = (
-    <Breadcrumbs label="Audit engagement navigation">
-      <BreadcrumbItem href={workspaceHref("engagements")}>Audit engagements</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{detail?.engagement.title ?? "Audit engagement"}</BreadcrumbItem>
+    <Breadcrumbs label={auditT("auditEngagementNavigation")}>
+      <BreadcrumbItem href={workspaceHref("engagements")}>{auditT("auditEngagements")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{detail?.engagement.title ?? auditT("auditEngagement")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
@@ -874,8 +872,8 @@ export function EngagementDetailSheet({
         <Page type="record" hideHeader>
           <ContentStack>
             <WayfindingBreadcrumbs
-              label="Audit engagement navigation"
-              areaBreadcrumbs={[{ label: "Audits" }]}
+              label={auditT("auditEngagementNavigation")}
+              areaBreadcrumbs={[{ label: auditT("audits") }]}
               screenBreadcrumbs={crumbs}
             />
             <EngagementRecordSkeleton />
@@ -891,15 +889,15 @@ export function EngagementDetailSheet({
         <Page type="record" hideHeader>
           <ContentStack>
             <WayfindingBreadcrumbs
-              label="Audit engagement navigation"
-              areaBreadcrumbs={[{ label: "Audits" }]}
+              label={auditT("auditEngagementNavigation")}
+              areaBreadcrumbs={[{ label: auditT("audits") }]}
               screenBreadcrumbs={crumbs}
             />
             <EmptyState
-              title="Engagement unavailable"
-              description="This engagement could not be found or is no longer active in your scope."
+              title={auditT("engagementUnavailable")}
+              description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
               headingLevel={1}
-              actions={<ActionLink href={workspaceHref("engagements")} label="Back to engagements" />}
+              actions={<ActionLink href={workspaceHref("engagements")} label={auditT("backToEngagements")} />}
             />
           </ContentStack>
         </Page>
@@ -909,8 +907,8 @@ export function EngagementDetailSheet({
 
   if (detailError && !detail) {
     return (
-      <PageHostProvider areaTabs={null} title="Audit engagement" areaBreadcrumbs={[{ label: "Audits" }]}>
-        <Page type="record" breadcrumbs={crumbs} title="Audit engagement">
+      <PageHostProvider areaTabs={null} title={auditT("auditEngagement")} areaBreadcrumbs={[{ label: auditT("audits") }]}>
+        <Page type="record" breadcrumbs={crumbs} title={auditT("auditEngagement")}>
           <PageFailure
             kind="load"
             title={detailError}
@@ -963,26 +961,26 @@ export function EngagementDetailSheet({
   );
   const menuItems = [
     ...(operator && !locked && !isAuditTypeStated(engagement.assuranceType)
-      ? [{ label: "Set audit type", onClick: () => { clearActiveDrawers(); setSettingType(true); } }] : []),
+      ? [{ label: auditT("setAuditType"), onClick: () => { clearActiveDrawers(); setSettingType(true); } }] : []),
     ...(canManageProgram && !locked
       ? [{
-        label: "Edit export restrictions",
+        label: auditT("editExportRestrictions"),
         onClick: () => {
           restrictionsTriggerRef.current = captureExpandedMenuTrigger()
-            ?? document.querySelector<HTMLElement>('button[aria-label="More engagement actions"]');
+            ?? document.querySelector<HTMLElement>(`button[aria-label="${CSS.escape(translate("moreEngagementActions"))}"]`);
           clearActiveDrawers();
           setEditingRestrictions(true);
         },
       }] : []),
     ...(operator && !locked && engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? [{ label: "Extend access", onClick: () => { clearActiveDrawers(); setDialog("extend" as const); } }] : []),
+      ? [{ label: auditT("extendAccess"), onClick: () => { clearActiveDrawers(); setDialog("extend" as const); } }] : []),
     ...((operator || leadReviewer) && !locked
-      ? [{ label: "Complete engagement", onClick: () => { clearActiveDrawers(); setDialog("complete" as const); } }] : []),
+      ? [{ label: auditT("completeEngagement"), onClick: () => { clearActiveDrawers(); setDialog("complete" as const); } }] : []),
     ...(operator && completed && !revoked
-      ? [{ label: "Reopen", onClick: () => { clearActiveDrawers(); setDialog("reopen" as const); } }] : []),
+      ? [{ label: auditT("reopen"), onClick: () => { clearActiveDrawers(); setDialog("reopen" as const); } }] : []),
     ...(operator && !revoked ? [
       { type: "divider" as const },
-      { label: "Revoke engagement", variant: "destructive" as const, onClick: () => { clearActiveDrawers(); clearRevokeError(); setRevokeOpen(true); } },
+      { label: auditT("revokeEngagement"), variant: "destructive" as const, onClick: () => { clearActiveDrawers(); clearRevokeError(); setRevokeOpen(true); } },
     ] : []),
   ];
   function openWithdrawSelection(selection: PinnedSelection) {
@@ -1002,9 +1000,9 @@ export function EngagementDetailSheet({
   }
   const trimmedWithdrawReason = withdrawReason.trim();
   const withdrawReasonError = !trimmedWithdrawReason
-    ? "Enter a reason for withdrawing access."
+    ? auditT("enterAReasonForWithdrawingAccess")
     : codePointLength(trimmedWithdrawReason) > TEXT_MAX
-      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      ? auditT("useUpToLimitCharacters", { limit: formatCount(TEXT_MAX) })
       : undefined;
   async function confirmWithdrawSelection() {
     setWithdrawSubmitted(true);
@@ -1042,15 +1040,15 @@ export function EngagementDetailSheet({
       if (controller.signal.aborted) return;
       rotateWithdrawRequestId();
       setWithdrawingSelection(undefined);
-      toast.done("Access withdrawn");
+      toast.done(auditT("accessWithdrawn"));
       refreshDetail();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) onAuthFailure(failure);
       else if (apiErrorCode(failure) === "request_id_reused") {
         rotateWithdrawRequestId();
-        setWithdrawError("This request conflicts with an earlier withdrawal. Try again.");
-      } else setWithdrawError("Access could not be withdrawn. Try again.");
+        setWithdrawError(auditT("thisRequestConflictsWithAnEarlierWithdrawalTryAgain"));
+      } else setWithdrawError(auditT("accessCouldNotBeWithdrawnTryAgain"));
     } finally {
       if (!controller.signal.aborted) setWithdrawBusy(false);
     }
@@ -1081,7 +1079,7 @@ export function EngagementDetailSheet({
   const addEvidence = canAddEvidence ? (
     <Button
       ref={addEvidenceButton}
-      label="Add evidence"
+      label={auditT("addEvidence")}
       variant="secondary"
       onClick={(event) => {
         event.currentTarget.focus();
@@ -1094,7 +1092,7 @@ export function EngagementDetailSheet({
   const exportIsPrimary = !draft && operator && signingConfigured;
   const exportButton = (
     <Button
-      label="Export handoff"
+      label={auditT("exportHandoff")}
       variant={exportIsPrimary ? "primary" : "secondary"}
       onClick={(event) => {
         event.currentTarget.focus();
@@ -1106,7 +1104,7 @@ export function EngagementDetailSheet({
 
   const primaryAction = draft ? (
     <Button
-      label="Release to audit team"
+      label={auditT("releaseToAuditTeam")}
       variant="primary"
       isLoading={team.busy && !dialog}
       onClick={(event) => {
@@ -1122,7 +1120,7 @@ export function EngagementDetailSheet({
     <>
       {!exportIsPrimary && exportButton}
       {menuItems.length > 0 && (
-        <PageHeaderMenu ref={actionsMenuRef} label="More engagement actions" items={menuItems} />
+        <PageHeaderMenu ref={actionsMenuRef} label={auditT("moreEngagementActions")} items={menuItems} />
       )}
     </>
   ) : undefined;
@@ -1145,8 +1143,8 @@ export function EngagementDetailSheet({
       {detailStale && detailLoadedAt && (
         <PageFailure
           kind="refresh"
-          title="Engagement details could not be refreshed"
-          description={<>Showing data loaded at <DateText value={detailLoadedAt} withTime />.</>}
+          title={auditT("engagementDetailsCouldNotBeRefreshed")}
+          description={<>{auditT("showingDataLoadedAt")} <DateText value={detailLoadedAt} withTime />.</>}
           onRetry={refreshDetail}
         />
       )}
@@ -1157,8 +1155,8 @@ export function EngagementDetailSheet({
       {revoked && access.role === "operator" && (
         <Banner
           status="info"
-          title="Engagement revoked"
-          description="Assigned reviewer access has been revoked. You retain read-only inspection of pinned evidence and feedback history."
+          title={auditT("engagementRevoked")}
+          description={auditT("assignedReviewerAccessHasBeenRevokedYouRetainRead")}
         />
       )}
 
@@ -1166,8 +1164,8 @@ export function EngagementDetailSheet({
         <Banner
           status="info"
           isDismissable
-          title="Engagement completed"
-          description="Selections and dispositions are read-only, and the audit team's access has ended."
+          title={auditT("engagementCompleted")}
+          description={auditT("selectionsAndDispositionsAreReadOnlyAndTheAudit")}
         />
       )}
     </ContentStack>
@@ -1175,7 +1173,7 @@ export function EngagementDetailSheet({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Audit type">
+      <MetadataListItem label={auditT("auditType")}>
         {isAuditTypeStated(engagement.assuranceType)
           ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           : operator && !locked
@@ -1185,35 +1183,33 @@ export function EngagementDetailSheet({
                   clearActiveDrawers();
                   setSettingType(true);
                 }}
-              >
-                Set audit type
-              </TextLink>
+              >{auditT("setAuditType")}</TextLink>
             )
-            : <Text color="secondary">Not set</Text>}
+            : <Text color="secondary">{auditT("notSet")}</Text>}
       </MetadataListItem>
       {engagement.asOfOn ? (
-        <MetadataListItem label="As of (UTC)">
+        <MetadataListItem label={auditT("asOfUTC")}>
           <DateText value={engagement.asOfOn} />
         </MetadataListItem>
       ) : (
-        <MetadataListItem label="Period (UTC)">
+        <MetadataListItem label={auditT("periodUTC")}>
           <Text hasTabularNumbers>
             <DateText value={engagement.periodFrom} /> – <DateText value={dayBefore(engagement.periodUntil)} />
           </Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label="Access">
+      <MetadataListItem label={auditT("access")}>
         <Text hasTabularNumbers><AccessWindowText engagement={engagement} /></Text>
       </MetadataListItem>
       {engagement.frameworkPack && (
-        <MetadataListItem label="Framework">
+        <MetadataListItem label={auditT("framework")}>
           <TightStack>
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-              <Text>{frameworkName(engagement.frameworkPack)}, edition {engagement.frameworkPack.edition}</Text>
+              <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
             </Mark>
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {readinessWords(detail.frameworkReadiness.figure, "short")} · as of{" "}
+                {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}
                 <DateText value={detail.frameworkReadiness.judgedOn} />
               </Text>
             )}
@@ -1221,7 +1217,7 @@ export function EngagementDetailSheet({
         </MetadataListItem>
       )}
       {engagement.auditorFirm && (
-        <MetadataListItem label="Auditor firm">
+        <MetadataListItem label={auditT("auditorFirm")}>
           <Text>{engagement.auditorFirm}</Text>
         </MetadataListItem>
       )}
@@ -1245,15 +1241,15 @@ export function EngagementDetailSheet({
         onRelease={() => {
           // The page shows a failure: the confirmation has no room for it.
           setDialog(undefined);
-          void runCommand("release", {}, "Released to the audit team.");
+          void runCommand("release", {}, auditT("releasedToTheAuditTeam"));
         }}
-        onExtend={(input) => void runCommand("access", input, "Access extended.")}
-        onReopen={(input) => void runCommand("reopen", input, "Engagement reopened.")}
-        onComplete={() => void runCommand("complete", {}, "Engagement completed.")}
+        onExtend={(input) => void runCommand("access", input, auditT("accessExtended"))}
+        onReopen={(input) => void runCommand("reopen", input, auditT("engagementReopened"))}
+        onComplete={() => void runCommand("complete", {}, auditT("engagementCompleted2"))}
         onRevoke={() => {
           void confirmRevoke().then((revokedNow) => {
             if (!revokedNow) return;
-            toast.done("Engagement access revoked");
+            toast.done(auditT("engagementAccessRevoked"));
             scheduleDrawerFocus(() => headingRef.current);
           });
         }}
@@ -1289,7 +1285,7 @@ export function EngagementDetailSheet({
             restoreTriggerFocus(trigger);
             refreshDetail();
             onRevoked();
-            toast.done("Export restrictions updated");
+            toast.done(auditT("exportRestrictionsUpdated"));
           }}
           onAuthFailure={onAuthFailure}
         />
@@ -1299,9 +1295,9 @@ export function EngagementDetailSheet({
         isOpen={withdrawingSelection !== undefined}
         onClose={closeWithdrawSelection}
         title={withdrawingSelection
-          ? `Withdraw "${pinnedSelectionLabel(withdrawingSelection)}"?`
-          : "Withdraw access?"}
-        submitLabel="Withdraw access"
+          ? auditT("withdrawValue", { value: pinnedSelectionLabel(withdrawingSelection) })
+          : auditT("withdrawAccess")}
+        submitLabel={auditT("withdrawAccess2")}
         submitVariant="destructive"
         autoFocusCancel
         isSubmitting={withdrawBusy}
@@ -1310,14 +1306,13 @@ export function EngagementDetailSheet({
         onSubmit={() => void confirmWithdrawSelection()}
       >
         {withdrawingSelection && (
-          <Text as="p">
-            The reviewer will no longer be able to read {pinnedSelectionLabel(withdrawingSelection)}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.
+          <Text as="p">{auditT("withdrawRecordNotice", { record: pinnedSelectionLabel(withdrawingSelection) })}
           </Text>
         )}
         <TextArea
-          label="Reason"
-          placeholder="Explain why reviewer access is being withdrawn"
-          description={REASON_DESCRIPTION}
+          label={auditT("reason2")}
+          placeholder={auditT("explainWhyReviewerAccessIsBeingWithdrawn")}
+          description={reasonDescription()}
           value={withdrawReason}
           onChange={setWithdrawReason}
           maxLength={TEXT_MAX}
@@ -1334,7 +1329,7 @@ export function EngagementDetailSheet({
             setSettingType(false);
             refreshDetail();
             onRevoked();
-            toast.done("Audit type set");
+            toast.done(auditT("auditTypeSet"));
           }}
           onCancel={() => setSettingType(false)}
           onAuthFailure={onAuthFailure}
@@ -1373,7 +1368,7 @@ export function EngagementDetailSheet({
           onAdded={(added) => {
             setAddingEvidence(false);
             refreshDetail();
-            toast.done(added ? "Evidence added to the engagement" : "The engagement already held this evidence");
+            toast.done(added ? auditT("evidenceAddedToTheEngagement") : auditT("theEngagementAlreadyHeldThisEvidence"));
             scheduleDrawerFocus(() => (addingEvidenceRef.current ? null : (addEvidenceButton.current ?? headingRef.current)));
           }}
           onPartialCommit={refreshDetail}
@@ -1413,8 +1408,8 @@ export function EngagementDetailSheet({
                 });
               } else {
                 toast.done(invited.reviewer.signedIn
-                  ? `${name} is on the audit team.`
-                  : `${name} is invited. The invitation completes at their first sign-in.`);
+                  ? auditT("nameIsOnTheAuditTeam", { name })
+                  : auditT("nameIsInvitedTheInvitationCompletesAtTheirFirst", { name }));
                 scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
               }
             });
@@ -1440,7 +1435,7 @@ export function EngagementDetailSheet({
               void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorNonconformities(access), exact: true });
               void queryClient.invalidateQueries({ queryKey: myWorkKeys.queue(access), exact: true });
               void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
-              toast.done("Nonconformity raised", { href: nonconformityHref(created.nonconformity.id) });
+              toast.done(auditT("nonconformityRaised"), { href: nonconformityHref(created.nonconformity.id) });
             }}
             onClose={() => setRaisingException(null)}
             onAccessChange={onAuthFailure}
@@ -1642,35 +1637,35 @@ export function EngagementDetailSheet({
       + (detail.nonconformities?.length ?? 0)
     : 0;
 
-  const availableSections: { id: EngagementSectionId; label: string; endContent?: ReactNode }[] = [
-    { id: "overview", label: "Overview" },
-    ...(hasTeamSection ? [{ id: "team" as const, label: "Audit team", endContent: <TabCount value={detail.reviewers.length} /> }] : []),
+  const availableSections: PanelSection<EngagementSectionId>[] = [
+    { id: "overview", label: t("overview") },
+    ...(hasTeamSection ? [{ id: "team" as const, label: t("team"), endContent: <TabCount value={detail.reviewers.length} /> }] : []),
     ...(hasEvidenceSection
       ? [{
         id: "evidence" as const,
-        label: "Selected evidence",
+        label: t("evidence"),
         endContent: <TabCount value={selectedEvidenceCount} />,
       }]
       : []),
-    ...(hasGovernanceSection ? [{ id: "governance" as const, label: "Policies & scope" }] : []),
+    ...(hasGovernanceSection ? [{ id: "governance" as const, label: t("governance") }] : []),
     ...(hasGovernanceRecords
       ? [{
         id: "records" as const,
-        label: "Governance records",
+        label: t("records"),
         endContent: <TabCount value={govRecordCount} />,
       }]
       : []),
-    ...(hasRequestsSection ? [{ id: "requests" as const, label: "Requests", endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
-    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples", endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, label: t("requests"), endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: t("samples"), endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
     ...(hasFeedbackSection
       ? [{
         id: "feedback" as const,
-        label: "Feedback",
+        label: t("feedback"),
         endContent: <TabCount value={detail.feedbackCount === undefined && (feedbackLoading || feedbackError)
           ? undefined : feedbackTabCount} />,
       }]
       : []),
-    { id: "details", label: "Details" },
+    { id: "details", label: t("details") },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
   let activeSection: EngagementSectionId =
@@ -1696,10 +1691,10 @@ export function EngagementDetailSheet({
   const removedReviewerCount = detail.reviewers.length - activeReviewerCount;
   const pendingSignInCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn).length;
   const teamSummaryItems: readonly (ReactNode | false)[] = activeReviewerCount === 0 && removedReviewerCount === 0
-    ? ["No reviewers invited yet"]
+    ? [auditT("noReviewersInvitedYet")]
     : [
-        activeReviewerCount > 0 ? pluralCount(activeReviewerCount, "active reviewer") : "No active reviewers",
-        removedReviewerCount > 0 ? `${removedReviewerCount} removed` : false,
+        activeReviewerCount > 0 ? translate("counts.activeReviewer", { count: activeReviewerCount, value: inlineCount(activeReviewerCount) }) : auditT("noActiveReviewers"),
+        removedReviewerCount > 0 ? auditT("removedreviewercountRemoved", { removedReviewerCount: inlineCount(removedReviewerCount) }) : false,
       ];
 
   const reviewSummaryTotal = detail.reviewSummary
@@ -1712,28 +1707,28 @@ export function EngagementDetailSheet({
   const checkCount = selections.filter((selection) => selection.kind === "check").length;
   const reportCount = selections.length - checkCount;
   const selectedEvidenceParts = [
-    checkCount > 0 ? pluralCount(checkCount, "check") : false,
-    reportCount > 0 ? pluralCount(reportCount, "external report") : false,
-    manualSelections.length > 0 ? pluralCount(manualSelections.length, "manual evidence item") : false,
-    prowlerEvidence.length > 0 ? pluralCount(prowlerEvidence.length, "Prowler result") : false,
-    documentVersions.length > 0 ? pluralCount(documentVersions.length, "document") : false,
-    pinnedControls.length > 0 ? pluralCount(pinnedControls.length, "control") : false,
+    checkCount > 0 ? translate("counts.check", { count: checkCount, value: inlineCount(checkCount) }) : false,
+    reportCount > 0 ? translate("counts.externalReport", { count: reportCount, value: inlineCount(reportCount) }) : false,
+    manualSelections.length > 0 ? translate("counts.manualEvidenceItem", { count: manualSelections.length, value: inlineCount(manualSelections.length) }) : false,
+    prowlerEvidence.length > 0 ? translate("counts.prowlerResult", { count: prowlerEvidence.length, value: inlineCount(prowlerEvidence.length) }) : false,
+    documentVersions.length > 0 ? translate("counts.document", { count: documentVersions.length, value: inlineCount(documentVersions.length) }) : false,
+    pinnedControls.length > 0 ? translate("counts.control", { count: pinnedControls.length, value: inlineCount(pinnedControls.length) }) : false,
   ].filter((item): item is string => Boolean(item));
 
   const scopeCount = engagement.scopeEntries?.length ?? 0;
   const assuranceChangeCount = engagement.assuranceChanges?.length ?? 0;
   const governanceParts = [
-    pinnedPolicies.length > 0 ? pluralCount(pinnedPolicies.length, "policy", "policies") : false,
-    pinnedPolicyRosters.length > 0 ? pluralCount(pinnedPolicyRosters.length, "policy roster") : false,
-    detail.risks && detail.risks.length > 0 ? pluralCount(detail.risks.length, "risk") : false,
-    detail.vendorIds && detail.vendorIds.length > 0 ? pluralCount(detail.vendorIds.length, "vendor") : false,
-    govRecordCount > 0 ? pluralCount(govRecordCount, "governance record") : false,
-    scopeCount > 0 ? pluralCount(scopeCount, "scope entry", "scope entries") : false,
-    assuranceChangeCount > 0 ? pluralCount(assuranceChangeCount, "assurance change") : false,
-    selectedIsoSoa ? "ISO 27001 SoA" : false,
-    selectedRiskSnapshots.length > 0 ? pluralCount(selectedRiskSnapshots.length, "risk snapshot") : false,
-    pinnedStatement ? "Applicability statement" : false,
-    canReadPinned && detail.githubWindowSample ? "GitHub collection window" : false,
+    pinnedPolicies.length > 0 ? translate("counts.policy", { count: pinnedPolicies.length, value: inlineCount(pinnedPolicies.length) }) : false,
+    pinnedPolicyRosters.length > 0 ? translate("counts.policyRoster", { count: pinnedPolicyRosters.length, value: inlineCount(pinnedPolicyRosters.length) }) : false,
+    detail.risks && detail.risks.length > 0 ? translate("counts.risk", { count: detail.risks.length, value: inlineCount(detail.risks.length) }) : false,
+    detail.vendorIds && detail.vendorIds.length > 0 ? translate("counts.vendor", { count: detail.vendorIds.length, value: inlineCount(detail.vendorIds.length) }) : false,
+    govRecordCount > 0 ? translate("counts.governanceRecord", { count: govRecordCount, value: inlineCount(govRecordCount) }) : false,
+    scopeCount > 0 ? translate("counts.scopeEntry", { count: scopeCount, value: inlineCount(scopeCount) }) : false,
+    assuranceChangeCount > 0 ? translate("counts.assuranceChange", { count: assuranceChangeCount, value: inlineCount(assuranceChangeCount) }) : false,
+    selectedIsoSoa ? auditT("iso27001SoA") : false,
+    selectedRiskSnapshots.length > 0 ? translate("counts.riskSnapshot", { count: selectedRiskSnapshots.length, value: inlineCount(selectedRiskSnapshots.length) }) : false,
+    pinnedStatement ? auditT("applicabilityStatement") : false,
+    canReadPinned && detail.githubWindowSample ? auditT("githubCollectionWindow") : false,
   ].filter((item): item is string => Boolean(item));
 
   const includedRecordParts = [...selectedEvidenceParts, ...governanceParts];
@@ -1753,17 +1748,17 @@ export function EngagementDetailSheet({
   ).length;
   const missingRedactionsCount = missingCheckRedactionsCount + missingDocumentRedactionsCount;
   const missingRedactionsLabel = missingCheckRedactionsCount > 0 && missingDocumentRedactionsCount > 0
-    ? `${pluralCount(missingRedactionsCount, "item")} missing a redacted copy`
+    ? auditT("quantityMissingARedactedCopy", { quantity: translate("counts.item", { count: missingRedactionsCount, value: inlineCount(missingRedactionsCount) }) })
     : missingCheckRedactionsCount > 0
-      ? `${pluralCount(missingCheckRedactionsCount, "check")} missing a redacted copy`
-      : `${pluralCount(missingDocumentRedactionsCount, "document")} missing a redacted copy`;
+      ? auditT("quantityMissingARedactedCopy", { quantity: translate("counts.check", { count: missingCheckRedactionsCount, value: inlineCount(missingCheckRedactionsCount) }) })
+      : auditT("quantityMissingARedactedCopy", { quantity: translate("counts.document", { count: missingDocumentRedactionsCount, value: inlineCount(missingDocumentRedactionsCount) }) });
   const missingRedactionsDetail = operator
     ? missingCheckRedactionsCount > 0 && missingDocumentRedactionsCount === 0
-      ? "Prepare redacted copies before reviewers can inspect these checks."
+      ? auditT("prepareRedactedCopiesBeforeReviewersCanInspectTheseChecks")
       : missingDocumentRedactionsCount > 0 && missingCheckRedactionsCount === 0
-        ? "Prepare redacted copies before reviewers can download these documents."
-        : "Prepare redacted copies before reviewers can access these checks and documents."
-    : "Waiting for redacted copies from the operator.";
+        ? auditT("prepareRedactedCopiesBeforeReviewersCanDownloadTheseDocuments")
+        : auditT("prepareRedactedCopiesBeforeReviewersCanAccessTheseChecks")
+    : auditT("waitingForRedactedCopiesFromTheOperator");
   const reviewSummaryByKind = detail.reviewSummary?.byKind ?? [];
   const hasEvidenceWaitingForReview = reviewSummaryByKind.length > 0
     ? reviewSummaryByKind.some((entry) => EVIDENCE_REVIEW_KINDS.has(entry.kind) && entry.waitingForReview > 0)
@@ -1797,14 +1792,10 @@ export function EngagementDetailSheet({
       ? [{
         id: "open-follow-ups",
         form: "attention" as const,
-        label: pluralCount(
-          unansweredFollowUpCount,
-          "open follow-up waiting on operator",
-          "open follow-ups waiting on operator",
-        ),
+        label: translate("counts.openFollowUpWaitingOnOperator", { count: unansweredFollowUpCount, value: inlineCount(unansweredFollowUpCount) }),
         detail: operator
-          ? "Reviewer questions waiting for your response."
-          : "Questions waiting for an operator response.",
+          ? auditT("reviewerQuestionsWaitingForYourResponse")
+          : auditT("questionsWaitingForAnOperatorResponse"),
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
@@ -1812,10 +1803,10 @@ export function EngagementDetailSheet({
       ? [{
         id: "answered-follow-ups",
         form: operator ? ("progress" as const) : ("attention" as const),
-        label: pluralCount(answeredFollowUpCount, "answered follow-up"),
+        label: translate("counts.answeredFollowUp", { count: answeredFollowUpCount, value: inlineCount(answeredFollowUpCount) }),
         detail: operator
-          ? "Responded — waiting on reviewer verification."
-          : "Operator responded — review and resolve.",
+          ? auditT("respondedWaitingOnReviewerVerification")
+          : auditT("operatorRespondedReviewAndResolve"),
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
@@ -1823,10 +1814,10 @@ export function EngagementDetailSheet({
       ? [{
         id: "flagged-items",
         form: "attention" as const,
-        label: pluralCount(flaggedCount, "flagged item"),
+        label: translate("counts.flaggedItem", { count: flaggedCount, value: inlineCount(flaggedCount) }),
         detail: operator
-          ? "Items with an exception noted or follow-up requested."
-          : "Items flagged during review.",
+          ? auditT("itemsWithAnExceptionNotedOrFollowUpRequested")
+          : auditT("itemsFlaggedDuringReview"),
         section: hasFeedbackSection ? ("feedback" as const) : undefined,
       }]
       : []),
@@ -1834,8 +1825,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "draft-no-reviewers",
         form: "attention" as const,
-        label: "No reviewers assigned",
-        detail: "Invite at least one reviewer before releasing this engagement.",
+        label: auditT("noReviewersAssigned"),
+        detail: auditT("inviteAtLeastOneReviewerBeforeReleasingThisEngagement"),
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
@@ -1843,8 +1834,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "draft-no-records",
         form: "attention" as const,
-        label: "No records selected",
-        detail: "Add evidence or policies for the audit team to review.",
+        label: auditT("noRecordsSelected"),
+        detail: auditT("addEvidenceOrPoliciesForTheAuditTeamTo"),
         section: hasEvidenceSection ? ("evidence" as const) : undefined,
       }]
       : []),
@@ -1852,8 +1843,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "no-active-reviewers",
         form: "attention" as const,
-        label: "No active reviewers",
-        detail: "Invite a reviewer so the audit team can inspect this engagement.",
+        label: auditT("noActiveReviewers"),
+        detail: auditT("inviteAReviewerSoTheAuditTeamCanInspect"),
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
@@ -1861,10 +1852,10 @@ export function EngagementDetailSheet({
       ? [{
         id: "waiting-for-review",
         form: "progress" as const,
-        label: `${pluralCount(waitingForReviewCount, "item")} waiting for review`,
+        label: auditT("quantityWaitingForReview", { quantity: translate("counts.item", { count: waitingForReviewCount, value: inlineCount(waitingForReviewCount) }) }),
         detail: operator
-          ? "Selected records without a recorded disposition yet."
-          : "Records ready for your disposition.",
+          ? auditT("selectedRecordsWithoutARecordedDispositionYet")
+          : auditT("recordsReadyForYourDisposition"),
         section: waitingForReviewSection,
       }]
       : []),
@@ -1872,8 +1863,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "pending-sign-ins",
         form: "progress" as const,
-        label: `${pluralCount(pendingSignInCount, "invited reviewer")} not yet signed in`,
-        detail: "Invitation completes at first sign-in.",
+        label: auditT("quantityNotYetSignedIn", { quantity: translate("counts.invitedReviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
+        detail: auditT("invitationCompletesAtFirstSignIn"),
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),
@@ -1881,8 +1872,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "draft-ready",
         form: "on" as const,
-        label: "Ready to release",
-        detail: "Reviewers and records are in place. Release to the audit team when ready.",
+        label: auditT("readyToRelease"),
+        detail: auditT("reviewersAndRecordsAreInPlaceReleaseToThe"),
       }]
       : []),
   ];
@@ -1890,62 +1881,70 @@ export function EngagementDetailSheet({
   const lifecycleStatus = revoked ? (
     <StatusMark
       form="plain"
-      label="Access revoked"
-      detail="Read-only record of pinned evidence and feedback history."
+      label={auditT("accessRevoked")}
+      detail={auditT("readOnlyRecordOfPinnedEvidenceAndFeedbackHistory")}
     />
   ) : completed ? (
     <StatusMark
       form="done"
-      label="Engagement completed"
-      detail="All access has ended and records are read-only."
+      label={auditT("engagementCompleted")}
+      detail={auditT("allAccessHasEndedAndRecordsAreReadOnly")}
     />
   ) : accessEnded ? (
     <StatusMark
       form="plain"
-      label="Reviewer access ended"
-      detail="Extend access from the actions menu if more review is needed."
+      label={auditT("reviewerAccessEnded")}
+      detail={auditT("extendAccessFromTheActionsMenuIfMoreReview")}
     />
   ) : accessScheduled ? (
     <StatusMark
       form="progress"
-      label="Scheduled for audit team access"
-      detail={engagement.accessStartsOn ? <>Starts <DateText value={engagement.accessStartsOn} /></> : undefined}
+      label={auditT("scheduledForAuditTeamAccess")}
+      detail={engagement.accessStartsOn ? <>{auditT("starts")} <DateText value={engagement.accessStartsOn} /></> : undefined}
     />
   ) : undefined;
 
-  // Each section tab is a link to the address the section always had, so it opens like any link.
-  const sectionTabs = (
-    <TabList value={activeSection} onChange={followSectionLink} aria-label="Audit engagement sections">
-      {availableSections.map((section) => (
-        <Tab
-          key={section.id}
-          value={section.id}
-          label={section.label}
-          href={engagementHref({ engagementId: engagement.id, section: section.id })}
-          endContent={section.endContent}
-        />
-      ))}
-    </TabList>
+  const navigation = (
+    <RecordNavigation key={engagement.id} target={panel} title={engagement.title}
+      back={{ href: workspaceHref("engagements"), label: t("engagements") }}
+      label={t("engagementSections")} current={activeSection}
+      sections={availableSections.map((section) => ({
+        ...section,
+        href: engagementHref({ engagementId: engagement.id, section: section.id }),
+        onSelect: () => selectSection(section.id),
+      }))}
+      source={{
+        access, queryKey: auditEngagementKeys.switcher, id: engagement.id, switchLabel: t("engagement"), onAccessChange: onAuthFailure,
+        href: (engagementId) => engagementHref({ engagementId, section: activeSection }),
+        read: async (search, cursor, signal) => {
+          const page = await listAuditEngagements(cursor ?? undefined, signal, { q: search });
+          return {
+            access: page.access, next: page.nextAfter,
+            records: page.engagements.map(({ id, title }) => ({ id, label: title })),
+          };
+        },
+      }}
+    />
   );
 
   const itemNavigation = activeSelection && !isInvalidItem && (previousSelection || nextSelection) ? (
-    <InlineRow aria-label="Pinned evidence navigation">
+    <InlineRow aria-label={auditT("pinnedEvidenceNavigation")}>
       <Text type="supporting" color="secondary" hasTabularNumbers>
         {activeSelectableIndex >= 0
-          ? `Item ${activeSelectableIndex + 1} of ${selectableSelections.length}`
-          : pluralCount(selectableSelections.length, "available item")}
+          ? auditT("itemValueOfValueNext", { value: activeSelectableIndex + 1, valueNext: inlineCount(selectableSelections.length) })
+          : translate("counts.availableItem", { count: selectableSelections.length, value: inlineCount(selectableSelections.length) })}
       </Text>
       <IconButton
-        label="Previous item"
-        tooltip="Previous item (K)"
+        label={auditT("previousItem")}
+        tooltip={auditT("previousItemK")}
         variant="ghost"
         icon={<Icon icon="arrowUp" size="sm" color="inherit" />}
         isDisabled={!previousSelection}
         onClick={() => { if (previousSelection) inspectPinnedSelection(previousSelection); }}
       />
       <IconButton
-        label="Next item"
-        tooltip="Next item (J)"
+        label={auditT("nextItem")}
+        tooltip={auditT("nextItemJ")}
         variant="ghost"
         icon={<Icon icon="arrowDown" size="sm" color="inherit" />}
         isDisabled={!nextSelection}
@@ -1955,8 +1954,8 @@ export function EngagementDetailSheet({
   ) : undefined;
 
   const engagementAreaBreadcrumbs: readonly BreadcrumbSegment[] = [
-    { label: "Audits" },
-    { label: "Audit engagements", href: workspaceHref("engagements") },
+    { label: auditT("audits") },
+    { label: auditT("auditEngagements"), href: workspaceHref("engagements") },
     { label: engagement.title, href: engagementHref({ engagementId: engagement.id }) },
   ];
 
@@ -1973,7 +1972,7 @@ export function EngagementDetailSheet({
         title={engagement.title}
         headingId="engagement-detail-heading"
         headingRef={headingRef}
-        tabs={sectionTabs}
+        tabs={!panel && navigation}
         status={(
           <InlineRow>
             <EngagementLifecycleState engagement={engagement} />
@@ -1988,43 +1987,42 @@ export function EngagementDetailSheet({
         secondaryActions={secondaryActions}
         notice={notice}
         facts={facts}
-        overlays={overlays}
+        overlays={<>{panel && navigation}{overlays}</>}
       >
         {hasReviewSummary && detail.reviewSummary && (
           <EngagementReviewSummary summary={detail.reviewSummary} />
         )}
 
         {isOverview && (
-          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
-            <Facts placement="page" aria-label="Engagement status summary">
-              <MetadataListItem label="Audit team">
+          <Region title={auditT("overview")} headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
+            <Facts placement="page" aria-label={auditT("engagementStatusSummary")}>
+              <MetadataListItem label={auditT("auditTeam")}>
                 <InlineFacts tone="body" items={teamSummaryItems} />
               </MetadataListItem>
-              <MetadataListItem label="Included records">
+              <MetadataListItem label={auditT("includedRecords")}>
                 <InlineFacts
                   tone="body"
-                  items={includedRecordParts.length > 0 ? includedRecordParts : ["None selected yet"]}
+                  items={includedRecordParts.length > 0 ? includedRecordParts : [auditT("noneSelectedYet")]}
                 />
               </MetadataListItem>
-              <MetadataListItem label="Audit opinion">
-                <Text>{OPINION_FACT}</Text>
+              <MetadataListItem label={auditT("auditOpinion")}>
+                <Text>{opinionFact()}</Text>
               </MetadataListItem>
               {restrictedClasses.length > 0 && (
-                <MetadataListItem label="Export restrictions">
-                  <Text>
-                    Redacted copies only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+                <MetadataListItem label={auditT("exportRestrictions")}>
+                  <Text>{auditT("redactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}
                   </Text>
                 </MetadataListItem>
               )}
             </Facts>
             {lifecycleStatus}
             {overviewBlockers.length > 0 ? (
-              <Rows aria-label="Status and blockers">
+              <Rows aria-label={auditT("statusAndBlockers")}>
                 {overviewBlockers.map((blocker) => {
                   const statusBadgeLabel = blocker.form === "attention"
-                    ? "Needs attention"
+                    ? auditT("needsAttention")
                     : blocker.form === "progress"
-                      ? "In progress"
+                      ? auditT("inProgress")
                       : null;
                   return (
                     <ListItem
@@ -2059,8 +2057,8 @@ export function EngagementDetailSheet({
             ) : !lifecycleStatus ? (
               <StatusMark
                 form="done"
-                label="No open blockers"
-                detail="Selected records and follow-ups are up to date."
+                label={auditT("noOpenBlockers")}
+                detail={auditT("selectedRecordsAndFollowUpsAreUpToDate")}
               />
             ) : null}
           </Region>
@@ -2082,7 +2080,7 @@ export function EngagementDetailSheet({
             }}
             onRemove={async (reviewer) => {
               const done = await team.remove(reviewer.memberId);
-              if (done) toast.done(`${memberInSentence(reviewer)} no longer has access to this engagement.`);
+              if (done) toast.done(auditT("reviewerNoLongerHasAccessToThisEngagement", { reviewer: memberInSentence(reviewer) }));
               return done;
             }}
           />
@@ -2090,7 +2088,7 @@ export function EngagementDetailSheet({
 
         {showEvidence && (
           <Region
-            title={`Selected evidence (${selectedEvidenceCount})`}
+            title={auditT("selectedEvidenceSelectedEvidenceCount", { selectedEvidenceCount: inlineCount(selectedEvidenceCount) })}
             headingId="selected-evidence-heading"
             level={2}
             isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
@@ -2101,19 +2099,19 @@ export function EngagementDetailSheet({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title={hasGovernancePinned || hasGovernanceRecords ? "No evidence items selected" : "No evidence selected yet"}
+                title={hasGovernancePinned || hasGovernanceRecords ? auditT("noEvidenceItemsSelected") : auditT("noEvidenceSelectedYet")}
                 description={
                   hasGovernancePinned || hasGovernanceRecords
-                    ? "Policies, risks, and scope records for this engagement live under Policies & scope."
+                    ? auditT("policiesRisksAndScopeRecordsForThisEngagementLive")
                     : canAddEvidence
-                      ? "Add checks, reports, documents, or controls for the audit team to review."
-                      : "No checks, reports, documents, or controls were selected for this engagement."
+                      ? auditT("addChecksReportsDocumentsOrControlsForTheAudit")
+                      : auditT("noChecksReportsDocumentsOrControlsWereSelectedFor")
                 }
                 actions={
                   hasGovernanceSection && (hasGovernancePinned || hasGovernanceRecords) ? (
                     <ActionLink
                       href={engagementHref({ engagementId: engagement.id, section: "governance" })}
-                      label="Open Policies & scope"
+                      label={auditT("openPoliciesScope")}
                       onClick={(event) => {
                         if (!isPlainLinkClick(event)) return;
                         event.preventDefault();
@@ -2125,16 +2123,16 @@ export function EngagementDetailSheet({
               />
             )}
             {selections.length > 0 && (
-                <Rows aria-label="Pinned checks and reports">
+                <Rows aria-label={auditT("pinnedChecksAndReports")}>
                   {selections.map((selection) => {
                     const key = selectionKey(selection);
                     const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
                     const label = selection.kind === "check" && selection.title === "[Withdrawn]"
-                      ? "Withdrawn check"
+                      ? auditT("withdrawnCheck")
                       : selection.kind === "check" && selection.title === "[Redacted]"
-                        ? "Restricted check"
+                        ? auditT("restrictedCheck")
                         : pinnedSelectionLabel(selection);
-                    const labelStartsWithWithdrawn = /^withdrawn\b/i.test(label);
+                    const labelStartsWithWithdrawn = label === auditT("withdrawnCheck") || /^withdrawn\b/i.test(label);
                     const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
                     const isWithdrawn = Boolean(selection.withdrawnAt);
                     const withdrawnActor = isWithdrawn ? withdrawnByPerson(selection) : null;
@@ -2180,23 +2178,21 @@ export function EngagementDetailSheet({
                           }}
                         >
                           {firstOpenFollowUp.turnState === "waiting_on_reviewer"
-                            ? "Answered follow-up"
-                            : "Open follow-up"}
+                            ? auditT("answeredFollowUp")
+                            : auditT("openFollowUp")}
                         </TextLink>
                       ) : false,
                       selfReported ? SELF_REPORTED : false,
                       redaction ? (
-                        <Fragment key="redacted-digest">
-                          Redacted copy <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+                        <Fragment key="redacted-digest">{auditT("redactedCopy")} <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
                         </Fragment>
                       ) : false,
-                      redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
+                      redaction ? auditT("redactedFieldsValue", { value: redaction.redactedFields.join(", ") }) : false,
                       isTombstoned && selection.kind === "check" && selection.tombstonedAt ? (
-                        <Fragment key="tombstoned">
-                          Tombstoned <DateText value={selection.tombstonedAt} withTime />
+                        <Fragment key="tombstoned">{auditT("tombstoned")} <DateText value={selection.tombstonedAt} withTime />
                         </Fragment>
                       ) : false,
-                      isWithdrawn && !labelStartsWithWithdrawn ? "Withdrawn" : false,
+                      isWithdrawn && !labelStartsWithWithdrawn ? auditT("withdrawn") : false,
                       isWithdrawn && withdrawnActor ? (
                         <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
                       ) : false,
@@ -2206,9 +2202,9 @@ export function EngagementDetailSheet({
                       ) : false,
                     ].filter(Boolean);
                     const bodyLine = isRedactionMissing && !isWithdrawn
-                      ? "A redacted copy has not yet been prepared for this check."
+                      ? auditT("aRedactedCopyHasNotYetBeenPreparedFor")
                       : isWithdrawn && selection.withdrawnReason
-                        ? `Reason: ${selection.withdrawnReason}`
+                        ? auditT("reasonWithdrawnReason", { withdrawnReason: selection.withdrawnReason })
                         : null;
                     const hasDetails = supportingItems.length > 0 || bodyLine !== null;
                     return (
@@ -2237,18 +2233,18 @@ export function EngagementDetailSheet({
                         ) : undefined}
                         endContent={(selected || showWithdrawMenu) ? (
                           <InlineRow>
-                            {selected && <Text type="supporting" color="secondary">Selected</Text>}
+                            {selected && <Text type="supporting" color="secondary">{auditT("selected")}</Text>}
                             {showWithdrawMenu && (
                               <MoreMenu
                                 ref={(el) => {
                                   if (el) selectionMenuRefs.current.set(key, el);
                                   else selectionMenuRefs.current.delete(key);
                                 }}
-                                label={`More actions for ${label}`}
+                                label={auditT("moreActionsForLabel", { label })}
                                 alignment="end"
                                 items={[
                                   {
-                                    label: "Withdraw access",
+                                    label: auditT("withdrawAccess2"),
                                     variant: "destructive",
                                     onClick: () => openWithdrawSelection(selection),
                                   },
@@ -2370,8 +2366,8 @@ export function EngagementDetailSheet({
             )}
 
             {engagement.scopeEntries && engagement.scopeEntries.length > 0 && (
-              <Region title="Program scope" headingId="engagement-scope-heading" level={2}>
-                <Rows aria-label="Program scope entries">
+              <Region title={auditT("programScope")} headingId="engagement-scope-heading" level={2}>
+                <Rows aria-label={auditT("programScopeEntries")}>
                   {engagement.scopeEntries.map((entry) => (
                     <ListItem
                       key={entry.id}
@@ -2477,11 +2473,11 @@ export function EngagementDetailSheet({
               && (!hasGitHubWindowSection || continuityStatus?.githubConnected === false) && (
               <EmptyState
                 headingLevel={2}
-                title="No policies or scope pinned"
-                description="Policies, acknowledgement rosters, program scope, and continuity records included in this engagement appear here."
+                title={auditT("noPoliciesOrScopePinned")}
+                description={auditT("policiesAcknowledgementRostersProgramScopeAndContinuityRecordsIncluded")}
                 actions={canAddEvidence ? (
                   <Button
-                    label="Add evidence"
+                    label={auditT("addEvidence")}
                     variant="secondary"
                     onClick={() => {
                       clearActiveDrawers();
@@ -2569,27 +2565,27 @@ export function EngagementDetailSheet({
         )}
 
         {showDetails && (
-          <Region title="Engagement details" headingId="engagement-details-heading" level={2}>
+          <Region title={auditT("engagementDetails")} headingId="engagement-details-heading" level={2}>
             <Facts placement="page">
-              <MetadataListItem label="Created">
+              <MetadataListItem label={auditT("created")}>
                 <DateText value={engagement.createdAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Created by">
+              <MetadataListItem label={auditT("createdBy")}>
                 {named(engagement.createdBy, engagement.createdByMemberId, engagement.createdByDisplayName)}
               </MetadataListItem>
               {engagement.releasedAt && (
-                <MetadataListItem label="Released">
+                <MetadataListItem label={auditT("released")}>
                   <DateText value={engagement.releasedAt} withTime />
                 </MetadataListItem>
               )}
               {engagement.completedAt && (
-                <MetadataListItem label="Closed">
+                <MetadataListItem label={auditT("closed")}>
                   <TightStack>
                     <DateText value={engagement.completedAt} withTime />
                     {engagement.completedBy && (
                       <Person
                         person={engagement.completedBy}
-                        markers={engagement.completedBy.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+                        markers={engagement.completedBy.id === access.memberId ? translate("you") : undefined}
                         inline
                       />
                     )}
@@ -2597,7 +2593,7 @@ export function EngagementDetailSheet({
                 </MetadataListItem>
               )}
               {engagement.revokedAt && (
-                <MetadataListItem label="Revoked">
+                <MetadataListItem label={auditT("revoked")}>
                   <TightStack>
                     <DateText value={engagement.revokedAt} withTime />
                     {engagement.revokedByMemberId
@@ -2607,8 +2603,7 @@ export function EngagementDetailSheet({
               )}
             </Facts>
             {restrictedClasses.length > 0 && (
-              <Text color="secondary">
-                Export restrictions: Redacted copies only for {restrictedClasses.map(restrictedExportClassLabel).join(", ")}
+              <Text color="secondary">{auditT("exportRedactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}
               </Text>
             )}
           </Region>

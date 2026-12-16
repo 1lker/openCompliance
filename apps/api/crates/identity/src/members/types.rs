@@ -75,6 +75,8 @@ impl From<MemberError> for AppError {
 }
 
 pub enum SignInSetup<'a> {
+    /// Provision membership without issuing a bearer credential to the directory.
+    Provisioned,
     AccessCode,
     /// An identity sign-in workspace, and no subject given: the member gets an invitation whose
     /// first identity sign-in links their identity.

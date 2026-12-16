@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/securityOperations";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -26,7 +29,7 @@ import {
   RowSummary,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { personName } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -47,13 +50,13 @@ import { ChangeRecordPeek } from "./ChangeRecordPeek";
 import { ChangeRowStatus, changeScheduleFact } from "./ChangeStatusText";
 import {
   CHANGE_CATEGORIES,
-  CHANGE_CATEGORY_SHORT_LABELS,
+  CHANGE_CATEGORY_SHORT_LABEL_KEYS,
   CHANGE_SOURCES,
-  CHANGE_SOURCE_LABELS,
+  CHANGE_SOURCE_LABEL_KEYS,
   CHANGE_STATES,
-  CHANGE_STATE_LABELS,
+  CHANGE_STATE_LABEL_KEYS,
   CHANGE_TYPES,
-  CHANGE_TYPE_LABELS,
+  CHANGE_TYPE_LABEL_KEYS,
 } from "./constants";
 import { useChangeMutationsSync, useChangeRegisterQuery, useHasOtherChangeApprover } from "./queries";
 import {
@@ -101,6 +104,7 @@ export default function ChangeRegisterView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const route = useMemo(() => parseChangeRegisterRoute(search), [search]);
@@ -256,7 +260,7 @@ export default function ChangeRegisterView({
     setImporting(false);
     list.reinstate();
     invalidateListAndRecord();
-    toast.done(message || `Imported ${result.createdCount} ${result.createdCount === 1 ? "change" : "changes"}.`);
+    toast.done(message || t("changes.importedCount", { count: result.createdCount, value: formatInlineCount(result.createdCount) }));
   }
 
   function handleSettingsSaved(_settings: ChangeSettings, message: string) {
@@ -303,7 +307,7 @@ export default function ChangeRegisterView({
   // the status.
   const columns: TableColumn<ChangeRecord>[] = [{
     key: "change",
-    header: "Change",
+    header: t("changes.change"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (record) => (
       <RowSummary
@@ -312,9 +316,9 @@ export default function ChangeRegisterView({
         meta={(
           <InlineFacts
             items={[
-              `Change #${record.id}`,
-              CHANGE_TYPE_LABELS[record.changeType],
-              record.requester ? personName(record.requester) : UNKNOWN_MEMBER_LABEL,
+              t("changes.number", { id: record.id }),
+              t(CHANGE_TYPE_LABEL_KEYS[record.changeType]),
+              record.requester ? personName(record.requester) : t("changes.unknownMember"),
             ]}
           />
         )}
@@ -329,28 +333,27 @@ export default function ChangeRegisterView({
   const showFilters = filtered || route.sort !== DEFAULT_CHANGE_SORT || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
   const hasMore = sorted ? list.hasMore : list.nextAfter !== null;
   // The count is a plain number; "of" appears only when this page holds part of what matches.
-  const countNoun = list.total === 1 ? "change" : "changes";
   const countText = list.items && !isEmptyRegister
     ? list.total > rows.length
-      ? `${rows.length} of ${list.total} ${countNoun}`
-      : `${list.total} ${countNoun}`
+      ? t("changes.partialCount", { count: list.total, shown: formatInlineCount(rows.length), total: formatInlineCount(list.total) })
+      : t("changes.count", { count: list.total, value: formatInlineCount(list.total) })
     : undefined;
 
   const emergencyWindowHours = list.settings?.emergencyApprovalWindowHours ?? null;
   const emergencyWindowSummary = emergencyWindowHours !== null
-    ? `${emergencyWindowHours.toLocaleString("en")} ${emergencyWindowHours === 1 ? "hour" : "hours"}`
-    : "Not set";
+    ? t("changes.hours", { count: emergencyWindowHours, value: formatCount(emergencyWindowHours) })
+    : t("changes.notSet");
   const readOnlyWindowNote = !isEmptyRegister && !canManage && emergencyWindowHours !== null ? (
-    <Text type="supporting" color="secondary">Emergency approval window: {emergencyWindowSummary}</Text>
+    <Text type="supporting" color="secondary">{t("changes.windowSummary", { duration: emergencyWindowSummary })}</Text>
   ) : undefined;
 
-  const stateOptions = CHANGE_STATES.map((state) => ({ value: state, label: CHANGE_STATE_LABELS[state] }));
-  const typeOptions = CHANGE_TYPES.map((type) => ({ value: type, label: CHANGE_TYPE_LABELS[type] }));
+  const stateOptions = CHANGE_STATES.map((state) => ({ value: state, label: t(CHANGE_STATE_LABEL_KEYS[state]) }));
+  const typeOptions = CHANGE_TYPES.map((type) => ({ value: type, label: t(CHANGE_TYPE_LABEL_KEYS[type]) }));
   const categoryOptions = CHANGE_CATEGORIES.map((category) => ({
     value: category,
-    label: CHANGE_CATEGORY_SHORT_LABELS[category],
+    label: t(CHANGE_CATEGORY_SHORT_LABEL_KEYS[category]),
   }));
-  const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: CHANGE_SOURCE_LABELS[source] }));
+  const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: t(CHANGE_SOURCE_LABEL_KEYS[source]) }));
 
   const activeSecondaryFilterCount = [
     route.from,
@@ -363,9 +366,9 @@ export default function ChangeRegisterView({
 
   const searchInput = (
     <TextInput
-      label="Search changes"
+      label={t("changes.search")}
       isLabelHidden
-      placeholder="Title, ticket or system"
+      placeholder={t(narrow ? "changes.searchNarrow" : "changes.searchPlaceholder")}
       type="search"
       enterKeyHint="search"
       startIcon="search"
@@ -379,36 +382,36 @@ export default function ChangeRegisterView({
   const facetSelectors = (
     <>
       <Selector
-        label="State"
+        label={t("changes.state")}
         isLabelHidden
-        placeholder="State"
+        placeholder={t("changes.state")}
         hasClear
         value={route.state ?? null}
         options={stateOptions}
         onChange={(value) => updateFilters({ state: (value as ChangeState | null) ?? null })}
       />
       <Selector
-        label="Type"
+        label={t("changes.type")}
         isLabelHidden
-        placeholder="Type"
+        placeholder={t("changes.type")}
         hasClear
         value={route.type ?? null}
         options={typeOptions}
         onChange={(value) => updateFilters({ type: (value as ChangeType | null) ?? null })}
       />
       <Selector
-        label="Category"
+        label={t("changes.category")}
         isLabelHidden
-        placeholder="Category"
+        placeholder={t("changes.category")}
         hasClear
         value={route.category ?? null}
         options={categoryOptions}
         onChange={(value) => updateFilters({ category: (value as ChangeCategory | null) ?? null })}
       />
       <Selector
-        label="Source"
+        label={t("changes.source")}
         isLabelHidden
-        placeholder="Source"
+        placeholder={t("changes.source")}
         hasClear
         value={route.source ?? null}
         options={sourceOptions}
@@ -422,17 +425,17 @@ export default function ChangeRegisterView({
   const periodFilters = (inToolbarRow: boolean) => (
     <>
       <DateField
-        label="Period from (UTC)"
+        label={t("changes.periodFrom")}
         isLabelHidden={inToolbarRow}
-        placeholder={inToolbarRow ? "Period from (UTC)" : undefined}
+        placeholder={inToolbarRow ? t("changes.periodFrom") : undefined}
         hasClear
         value={dateValue(route.from)}
         onChange={(value) => updateFilters({ from: value ?? "" })}
       />
       <DateField
-        label="Period to (UTC)"
+        label={t("changes.periodTo")}
         isLabelHidden={inToolbarRow}
-        placeholder={inToolbarRow ? "Period to (UTC)" : undefined}
+        placeholder={inToolbarRow ? t("changes.periodTo") : undefined}
         hasClear
         value={dateValue(route.to)}
         onChange={(value) => updateFilters({ to: value ?? "" })}
@@ -441,17 +444,17 @@ export default function ChangeRegisterView({
   );
 
   const primaryHeaderAction = canCreate ? (
-    <Button label="New change" variant="primary" onClick={() => setCreating(true)} />
+    <Button label={t("changes.newChange")} variant="primary" onClick={() => setCreating(true)} />
   ) : undefined;
 
   const secondaryHeaderActions = canManage ? (
     <>
-      <Button label="Import CSV" variant="secondary" onClick={() => setImporting(true)} />
+      <Button label={t("changes.importCsv")} variant="secondary" onClick={() => setImporting(true)} />
       <PageHeaderMenu
-        label="More change register actions"
+        label={t("changes.registerActions")}
         items={[
           {
-            label: "Emergency approval window",
+            label: t("changes.emergencyWindow"),
             description: emergencyWindowSummary,
             onClick: () => setSettingsOpen(true),
           },
@@ -574,11 +577,11 @@ export default function ChangeRegisterView({
   }
 
   const clearFiltersAction = filtered && rows.length > 0 ? (
-    <Button label="Clear filters" variant="secondary" onClick={clearFilters} />
+    <Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />
   ) : undefined;
   const sortControl = (
     <SortMenu
-      options={CHANGE_SORT_OPTIONS}
+      options={CHANGE_SORT_OPTIONS.map(({ value, labelKey }) => ({ value, label: t(labelKey) }))}
       value={route.sort}
       onChange={(sort) => updateFilters({ sort })}
     />
@@ -594,7 +597,7 @@ export default function ChangeRegisterView({
   const registerToolbar = showFilters ? (
     narrow ? (
       <FilterBar
-        label="Filter changes"
+        label={t("changes.filterChanges")}
         count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
         endContent={toolbarEndContent}
       >
@@ -605,7 +608,7 @@ export default function ChangeRegisterView({
 </NarrowFilters>
       </FilterBar>
     ) : (
-      <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
+      <FilterBar label={t("changes.filterChanges")} count={countText} endContent={toolbarEndContent}>
         {searchInput}
         {facetSelectors}
         {periodFilters(true)}
@@ -625,26 +628,26 @@ export default function ChangeRegisterView({
         {list.status === "error" && list.items && (
           <PageFailure
             kind="refresh"
-            title="Changes could not be refreshed."
-            description={list.loadedAt ? undefined : "Showing the last loaded list."}
+            title={t("changes.refreshFailed")}
+            description={list.loadedAt ? undefined : t("changes.lastList")}
             loadedAt={list.loadedAt || undefined}
             onRetry={list.retry}
           />
         )}
 
         {!list.items && list.status === "loading" ? (
-          <RegionSkeleton label="Loading changes" rows={4} />
+          <RegionSkeleton label={t("changes.loadingChanges")} rows={4} />
         ) : !list.items && list.status === "error" ? (
           <PageFailure
             kind="load"
-            title="Changes could not be loaded."
-            description="Try loading the change register again."
+            title={t("changes.loadFailed")}
+            description={t("changes.retryRegister")}
             onRetry={list.retry}
           />
         ) : rows.length > 0 ? (
           <RegisterTable
             kind="records"
-            aria-label="Change records"
+            aria-label={t("changes.records")}
             aria-busy={list.busy}
             data={rows}
             idKey="id"
@@ -654,7 +657,7 @@ export default function ChangeRegisterView({
             onRecentlySavedEnd={clearSaved}
             pagination={(route.page > 1 || hasMore) ? (
               <Pager
-                label="Change register pages"
+                label={t("changes.registerPages")}
                 page={route.page}
                 pageSize={REGISTER_PAGE_SIZE}
                 totalItems={list.total}
@@ -668,26 +671,26 @@ export default function ChangeRegisterView({
           <EmptyState
             isCompact
             headingLevel={2}
-            title="No changes on this page"
-            description="The list changed since this page was opened."
-            actions={<ActionLink href={changeRegisterHref(targetPageRoute(1))} label="Go to the first page" />}
+            title={t("changes.pageEmpty")}
+            description={t("changes.pageEmptyHelp")}
+            actions={<ActionLink href={changeRegisterHref(targetPageRoute(1))} label={t("changes.firstPage")} />}
           />
         ) : filtered ? (
           <EmptyState
             isCompact
             headingLevel={2}
-            title="No changes match"
-            description="Change or clear the filters to see more change records."
-            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            title={t("changes.noMatches")}
+            description={t("changes.noMatchesHelp")}
+            actions={<Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : (
           <EmptyState
             isCompact
             headingLevel={2}
-            title="No changes recorded yet"
+            title={t("changes.empty")}
             description={canCreate
-              ? "Record an infrastructure, firewall, database or SaaS configuration change."
-              : "Changes sampled for your audit engagements appear here."}
+              ? t("changes.emptyHelp")
+              : t("changes.auditEmptyHelp")}
           />
         )}
       </ContentStack>

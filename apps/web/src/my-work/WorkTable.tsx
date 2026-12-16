@@ -1,12 +1,15 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
-import { NO_OWNER_LABEL, Person, personFact } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
@@ -26,69 +29,22 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { FailedChecksPeek } from "./FailedChecksPeek";
+import { generatedDetail, setupTitle, workKindFilterLabel } from "./workLabels";
 import { useCheckAccounts, workTitleId } from "./useMyWork";
 
-export const kindLabels: Record<WorkKind, string> = {
-  control_review: "Control review",
-  evidence_request: "Evidence request",
-  remediation_task: "Remediation",
-  exception_decision: "Exception decision",
-  expired_exception: "Expired exception",
-  policy_acknowledgement: "Policy acknowledgement",
-  finding: "External finding",
-  engagement: "Audit engagement",
-  vendor_review: "Vendor review",
-  vendor_certificate: "Vendor certificate",
-  failed_check: "Check",
-  insufficient_evidence: "Check",
-  policy_approval: "Policy approval",
-  control_owner: "Control",
-  risk_owner: "Risk",
-  connector_attention: "Connection",
-  risk_acceptance_decision: "Risk acceptance",
-  risk_acceptance_review: "Risk acceptance review",
-  risk_owner_acceptance: "Residual risk acceptance",
-  management_review: "Management review",
-  internal_audit: "Internal audit",
-  corrective_action: "Corrective action",
-  review_follow_up: "Auditor follow-up",
-  setup_evidence: "Required evidence",
-  setup_policy: "Required policy",
-  setup_step: "Setup step",
-  processing_activity: "Processing activity",
-  data_subject_request: "Data subject request",
-  vulnerability: "Vulnerability",
-  change_record: "Change record",
-  security_incident: "Security incident",
-  incident_follow_up: "Incident follow-up",
-  policy_acknowledgements_overdue: "Overdue acknowledgements",
-  policy_acknowledgement_renewal: "Acknowledgement renewal",
-  training: "Training",
-  mention: "Mention",
-  ad_hoc_task: "Task",
-};
+/** The row uses a single label for checks. The filter distinguishes their results. */
+export function workKindLabel(kind: WorkKind): string {
+  return kind === "failed_check" || kind === "insufficient_evidence"
+    ? translate("myWork.check")
+    : workKindFilterLabel(kind);
+}
 
-const participantSteps: Partial<Record<WorkAction, string>> = {
-  acknowledge_policy: "Read and acknowledge",
-  complete_training: "Complete training",
-  complete_task: "Complete task",
-  upload_evidence: "Upload evidence",
-};
+const participantSteps = new Set<WorkAction>([
+  "acknowledge_policy", "complete_training", "complete_task", "upload_evidence",
+]);
 
-/**
- * The step an external finding asks for, named as the finding's own button names it: its kind alone does not say
- * whether the tester owes the original report or a retest, or the program a remediation task.
- */
-const FINDING_STEPS: Partial<Record<WorkAction, string>> = {
-  record_report: "Record original report",
-  record_retest: "Record retest",
-  assign_remediation: "Assign remediation",
-};
-
-/** A row that stands for every item of its kind in its group, by the kinds the server groups. */
-const groupedTitles: Partial<Record<WorkKind, (count: number) => string>> = {
-  control_review: (count) => `Review ${count} controls`,
-};
+/** A finding needs the next action, since the kind alone does not say whether to report or retest. */
+const findingSteps = new Set<WorkAction>(["record_report", "record_retest", "assign_remediation"]);
 
 /** One row of a queue, with the group the server placed it in. */
 export type QueueRow = WorkItem & { rowKey: string; group: WorkGroupKey };
@@ -104,7 +60,14 @@ export function queueRows(items: readonly WorkItem[], group: WorkGroupKey): Queu
 }
 
 export function rowTitle(item: WorkItem): string {
-  return isGroupedRow(item) ? (groupedTitles[item.kind]?.(item.count) ?? item.title) : item.title;
+  if (isGroupedRow(item) && item.kind === "control_review") {
+    return translate("myWork.reviewControls", { count: item.count, value: formatInlineCount(item.count) });
+  }
+  if (item.id === "cadence" && (item.kind === "management_review" || item.kind === "internal_audit")) {
+    return translate(`myWork.scheduled.${item.kind}`);
+  }
+  if (item.kind === "setup_step") return setupTitle(item);
+  return item.title;
 }
 
 /** The view a remediation task's record opens in: its check's, its DSR's, its control's (a control review names a revision), its vendor's or a finding's. */
@@ -172,6 +135,13 @@ export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess, inMy
   return !isGroupedRow(item) && !opensTaskInPlace(item, access) && hasWorkItemPeek(item);
 }
 
+function WorkDate({ message, value }: {
+  message: "checked" | "checkedOn" | "dueOn" | "waiting" | "since";
+  value: string;
+}) {
+  return <Trans ns="workspace-admin" i18nKey={`myWork.date.${message}`} components={{ date: <DateText value={value} /> }} />;
+}
+
 /** A check's result with the day it was checked: "Failed · checked 3 Dec 2026". */
 function CheckWhy({ item }: { item: WorkItem }) {
   return (
@@ -179,7 +149,7 @@ function CheckWhy({ item }: { item: WorkItem }) {
       tone="body"
       items={[
         <CheckResultBadge key="result" result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />,
-        <Text key="checked" color="secondary">checked <DateText value={item.waitingSince ?? ""} /></Text>,
+        <Text key="checked" color="secondary"><WorkDate message="checked" value={item.waitingSince ?? ""} /></Text>,
       ]}
     />
   );
@@ -194,19 +164,25 @@ export function Why({ item, asOf, showOwner = false }: {
   asOf: string;
   showOwner?: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   switch (item.kind) {
     case "failed_check":
     case "insufficient_evidence":
       return <CheckWhy item={item} />;
     case "connector_attention":
-      return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
+      return <ConnectorHealthText state="degraded" reason={<WorkDate message="since" value={item.waitingSince ?? ""} />} />;
     default:
       break;
   }
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
-  if (!showOwner && needsOwner(item)) return <Person person={null} />;
+  if (!showOwner && needsOwner(item)) return <Person person={null} emptyLabel={t("myWork.scope.no_owner")} />;
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
-  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} markers="Owner" />;
+  if (!showOwner && namesOtherOwner(item)) {
+    return (
+      <Person person={item.owner ?? null} markers={t("myWork.owner")} emptyLabel={t("myWork.scope.no_owner")}
+        nameContent={item.owner && !item.owner.displayName.trim() ? t("members.unnamed") : undefined} />
+    );
+  }
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
@@ -215,7 +191,7 @@ export function Why({ item, asOf, showOwner = false }: {
     case "dueSoon":
       return <DueText date={item.dueOn} state="due_soon" />;
     case "upcoming":
-      return <DueText date={item.dueOn} state="none" prefix="Due" />;
+      return <DueText date={item.dueOn} state="none" prefix={t("myWork.date.due")} />;
     case "waiting":
       return <DueText date={item.waitingSince} state="waiting" />;
     case "noDate":
@@ -243,8 +219,8 @@ function namesOtherOwner(item: WorkItem): boolean {
 
 /** The owner as one plain fact on the meta line, with the status `Person` would show ("left the workspace"). */
 function ownerFact(item: WorkItem): string {
-  if (item.owner !== undefined && item.owner !== null) return personFact(item.owner, [], item.ownerActive ?? undefined);
-  return item.ownerActive === false ? NO_OWNER_LABEL : "Workspace";
+  if (item.owner !== undefined && item.owner !== null) return personInSentence(item.owner, item.ownerActive ?? undefined);
+  return item.ownerActive === false ? translate("myWork.scope.no_owner") : translate("myWork.workspace");
 }
 
 /**
@@ -266,23 +242,23 @@ const WRITTEN_DETAIL_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>([
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
   // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
-    return item.waitingSince ? { status: <UrgencyText>Checked <DateText value={item.waitingSince} /></UrgencyText> } : {};
+    return item.waitingSince ? { status: <UrgencyText><WorkDate message="checkedOn" value={item.waitingSince} /></UrgencyText> } : {};
   }
   // A state that names a person (no owner) keeps the date its group sorts by, as My work shows it.
   if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} />, date: groupDate(item, asOf) };
-  const due = item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined;
+  const due = item.dueOn ? <WorkDate message="dueOn" value={item.dueOn} /> : undefined;
   switch (item.group) {
     case "overdue": {
       const late = item.dueOn ? formatLateness(item.dueOn, asOf) : null;
-      return { status: <UrgencyText tone="danger">{late ?? "Overdue"}</UrgencyText>, date: due };
+      return { status: <UrgencyText tone="danger">{late ?? translate("myWork.group.overdue")}</UrgencyText>, date: due };
     }
     case "dueToday":
-      return { status: <UrgencyText tone="attention">Today</UrgencyText>, date: due };
+      return { status: <UrgencyText tone="attention">{translate("myWork.date.today")}</UrgencyText>, date: due };
     case "dueSoon":
     case "upcoming":
       return due ? { status: <UrgencyText>{due}</UrgencyText> } : {};
     case "waiting":
-      return item.waitingSince ? { status: <UrgencyText>Waiting since <DateText value={item.waitingSince} /></UrgencyText> } : {};
+      return item.waitingSince ? { status: <UrgencyText><WorkDate message="waiting" value={item.waitingSince} /></UrgencyText> } : {};
     case "noDate":
       return {};
   }
@@ -293,15 +269,15 @@ function groupDate(item: QueueRow, asOf: string): ReactNode {
   switch (item.group) {
     case "overdue":
       return item.dueOn
-        ? <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, formatLateness(item.dueOn, asOf)]} />
+        ? <InlineFacts items={[<WorkDate message="dueOn" value={item.dueOn} />, formatLateness(item.dueOn, asOf)]} />
         : undefined;
     case "dueToday":
       return <DueText date={item.dueOn} state="due_today" />;
     case "dueSoon":
     case "upcoming":
-      return item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined;
+      return item.dueOn ? <WorkDate message="dueOn" value={item.dueOn} /> : undefined;
     case "waiting":
-      return item.waitingSince ? <>Waiting since <DateText value={item.waitingSince} /></> : undefined;
+      return item.waitingSince ? <WorkDate message="waiting" value={item.waitingSince} /> : undefined;
     case "noDate":
       return undefined;
   }
@@ -312,8 +288,8 @@ function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
   const name = account.targetName.trim();
   const machineName = /^(?:[0-9]+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
   if (name && !machineName.test(name) && !name.startsWith("example:")) return name;
-  if (account.targetId.startsWith("example:")) return "Example account";
-  return `Account ending in ${(name || account.targetId).slice(-4)}`;
+  if (account.targetId.startsWith("example:")) return translate("myWork.checks.example");
+  return translate("myWork.checks.ending", { suffix: (name || account.targetId).slice(-4) });
 }
 
 /** The selection a queue offers a member who may act on many items at once. */
@@ -348,6 +324,7 @@ export function WorkRows({
   /** Home's rows: the group heading says why, so the end shows only how late or near (`homeRowEnd`). */
   isHome?: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const { view, search, onNavigateSearch } = useWorkspaceRoute();
   const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
     ? rows : undefined);
@@ -366,10 +343,12 @@ export function WorkRows({
             <WorkListRow
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
-              title={`${account.checks.length} checks · ${connector} · ${accountLabel(account)}`}
+              title={connector}
+              detail={accountLabel(account)}
+              tally={t("myWork.checks.tally", { count: account.checks.length, value: formatInlineCount(account.checks.length) })}
               mark={account.provider}
               kind={<CheckResultBadge result="failed" />}
-              ownerLabel="Workspace"
+              ownerLabel={t("myWork.workspace")}
               isCurrent={account === opened || account.checks.some((row) => row.rowKey === activePeekKey)}
               onActivate={() => {
                 if (activePeekKey) {
@@ -385,15 +364,17 @@ export function WorkRows({
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
+        // Home lists each check on its own, so it names the check's source from the item itself.
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
-          ? account : undefined;
+          ? account ?? (isHome ? item.checkAccount ?? undefined : undefined) : undefined;
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
-          ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
+          ? checkSubjectText({ repository: generatedDetail(item, item.detail), selfReported: item.selfReported })
           : null;
         const href = workRowHref(item, item.group, access);
         const onActivate = opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined;
         const isCurrent = item.rowKey === activePeekKey;
-        const step = item.kind === "finding" ? FINDING_STEPS[item.primaryAction] : undefined;
+        const step = item.kind === "finding" && findingSteps.has(item.primaryAction)
+          ? t(`myWork.step.${item.primaryAction}`) : undefined;
         if (!isHome) {
           const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training")
             && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
@@ -402,7 +383,7 @@ export function WorkRows({
           const kind = item.kind === "failed_check" || item.kind === "insufficient_evidence"
             ? <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
             : item.kind === "connector_attention" ? <ConnectorHealthText state="degraded" />
-            : step ?? kindLabels[item.kind];
+            : step ?? workKindLabel(item.kind);
           return (
             <WorkListRow
               key={item.rowKey}
@@ -410,6 +391,8 @@ export function WorkRows({
               title={title}
               detail={detailText}
               mark={source?.provider ?? (item.kind === "connector_attention" ? item.id : undefined)}
+              glyph={item.kind}
+              lateness={item.group === "overdue" && item.dueOn ? formatLateness(item.dueOn, asOf) : null}
               href={href}
               onActivate={onActivate}
               isCurrent={isCurrent}
@@ -418,7 +401,7 @@ export function WorkRows({
               since={item.group === "waiting" ? item.waitingSince : null}
               late={item.group === "overdue"}
               needsOwner={needsOwner(item)}
-              ownerLabel={isGroupedRow(item) ? "Multiple records" : ownerFact(item)}
+              ownerLabel={isGroupedRow(item) ? t("myWork.multiple") : ownerFact(item)}
               owner={isGroupedRow(item) ? null : item.owner}
               onComplete={canComplete ? onActivate : undefined}
               onSelect={selectable ? () => selection.onSelectedChange(item, !selected) : undefined}
@@ -428,11 +411,15 @@ export function WorkRows({
           );
         }
         const { status, date } = homeRowEnd(item, asOf, showOwner);
-        const participantStep = access.role === "participant" ? participantSteps[item.primaryAction] : undefined;
-        const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? kindLabels[item.kind];
-        const metaFacts: ReactNode[] = [kindLabel];
-        const metaText: string[] = [kindLabel];
-        if (showOwner) {
+        const participantStep = access.role === "participant" && participantSteps.has(item.primaryAction)
+          ? t(`myWork.step.${item.primaryAction}`) : undefined;
+        const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? workKindLabel(item.kind);
+        // Home's group already names a connection, and a check or a connection belongs to the workspace, not a person.
+        const isIssue = item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention";
+        const namesKind = item.kind !== "connector_attention";
+        const metaFacts: ReactNode[] = namesKind ? [kindLabel] : [];
+        const metaText: string[] = namesKind ? [kindLabel] : [];
+        if (showOwner && !(isIssue && !item.owner && item.ownerActive !== false)) {
           metaFacts.push(ownerFact(item));
           metaText.push(ownerFact(item));
         }
@@ -452,8 +439,8 @@ export function WorkRows({
               : item.kind === "connector_attention" ? <Mark kind="connector" id={item.id}>{title}</Mark> : title}
             status={status}
             date={date}
-            meta={<InlineFacts items={metaFacts} />}
-            metaTitle={metaText.join(" · ")}
+            meta={metaFacts.length > 0 ? <InlineFacts items={metaFacts} /> : undefined}
+            metaTitle={metaFacts.length > 0 ? metaText.join(" · ") : undefined}
             href={href}
             onActivate={onActivate}
             isCurrent={isCurrent}

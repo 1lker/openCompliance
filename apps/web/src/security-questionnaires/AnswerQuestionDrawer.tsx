@@ -5,6 +5,9 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
@@ -14,6 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { questionnaireKeys } from "./queries";
 import {
@@ -23,11 +27,18 @@ import {
 /** Where a suggested answer came from, in words. */
 export function sourceText(question: SecurityQuestion): string | undefined {
   if (question.source === "library") {
-    return question.sourceTitle ? `From the answer library: ${question.sourceTitle}` : "From the answer library";
+    return question.sourceTitle
+      ? translate("questionnaires.librarySource", { title: question.sourceTitle })
+      : translate("questionnaires.fromLibrary");
   }
   if (question.source === "policy") {
-    const revision = question.sourcePolicyRevision ? `, revision ${question.sourcePolicyRevision}` : "";
-    return question.sourceTitle ? `From the policy ${question.sourceTitle}${revision}` : "From a published policy";
+    if (!question.sourceTitle) return translate("questionnaires.fromPolicy");
+    return question.sourcePolicyRevision
+      ? translate("questionnaires.policyRevision", {
+        title: question.sourceTitle,
+        revision: formatInlineCount(question.sourcePolicyRevision),
+      })
+      : translate("questionnaires.policySource", { title: question.sourceTitle });
   }
   return undefined;
 }
@@ -54,6 +65,7 @@ export default function AnswerQuestionDrawer({
   onStale: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [answer, setAnswer] = useState(question.answer ?? "");
   const [picked, setPicked] = useState<QuestionnaireAnswer | null>(null);
   const [approved, setApproved] = useState(question.state === "approved");
@@ -61,8 +73,9 @@ export default function AnswerQuestionDrawer({
   const [searchText, setSearchText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [problem, setProblem] = useState("");
-  const serverError = useServerError(error, problem ? { field: "answer", message: problem } : undefined);
+  const [problemKey, setProblem] = useState("");
+  const problem = problemKey && t(problemKey, { limit: formatNumber(LONG_CONTENT_MAX) });
+  const serverError = useServerError(error && t(error), problem ? { field: "answer", message: problem } : undefined);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
   const searchBox = useDebouncedSearch("", setSearchText);
@@ -80,11 +93,11 @@ export default function AnswerQuestionDrawer({
   function submit() {
     if (mutation.current) return;
     if (typed !== "" && !isValidText(typed, LONG_CONTENT_MAX)) {
-      setProblem(`Keep the answer under ${LONG_CONTENT_MAX.toLocaleString("en-US")} characters.`);
+      setProblem("questionnaires.answerLength");
       return;
     }
     if (approved && typed === "") {
-      setProblem("Write an answer before approving it.");
+      setProblem("questionnaires.answerRequired");
       return;
     }
     setProblem("");
@@ -105,7 +118,7 @@ export default function AnswerQuestionDrawer({
         if (addToLibrary) {
           added = await createAnswer(access, { question: question.question, answer: typed }, createRequestId(), signal)
             .then(() => true, () => false);
-          if (!added) toast.failed("The answer is saved, but it could not be added to the library.");
+          if (!added) toast.failed(t("questionnaires.libraryAddFailed"));
         }
         onSaved(detail, added);
       },
@@ -121,9 +134,9 @@ export default function AnswerQuestionDrawer({
         } else if (code === "stale_revision" || code === "questionnaire_completed") {
           onStale();
         } else if (failure instanceof ApiError && failure.status === 404 && picked) {
-          setError("That library answer was archived. Choose another or write the answer.");
+          setError("questionnaires.archived");
         } else {
-          setError("Could not save the answer. Try again.");
+          setError("questionnaires.saveFailed");
         }
       },
     ).finally(() => {
@@ -132,74 +145,79 @@ export default function AnswerQuestionDrawer({
     });
   }
 
-  const source = fromLibrary && picked ? `From the answer library: ${picked.question}` : sourceText(question);
+  const source = fromLibrary && picked ? t("questionnaires.librarySource", { title: picked.question }) : sourceText(question);
   const results = library.data?.items ?? [];
   return (
     <FormDrawer
-      title={question.section ? question.section : `Question ${question.position}`}
+      title={question.section ? question.section : t("questionnaires.questionNumber", { position: formatInlineCount(question.position) })}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}
-      submitLabel="Save"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("questionnaires.save")}
       isSubmitting={busy}
       isDirty={answer !== (question.answer ?? "") || approved !== (question.state === "approved")}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
-      <Text><bdi>{question.question}</bdi></Text>
-      <TextInput
-        label="Find in the answer library"
-        type="search"
-        enterKeyHint="search"
-        placeholder="Words from the question or the answer"
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-        isDisabled={busy}
-      />
-      {searchText !== "" && (results.length > 0 ? (
-        <RadioList
-          label="Library answers"
-          isLabelHidden
-          value={picked?.id ?? ""}
-          isDisabled={busy}
-          onChange={(id) => {
-            const chosen = results.find((entry) => entry.id === id) ?? null;
-            setPicked(chosen);
-            if (chosen) setAnswer(chosen.answer);
-          }}
-        >
-          {results.map((entry) => (
-            <RadioListItem key={entry.id} value={entry.id} label={entry.question} description={entry.answer} />
-          ))}
-        </RadioList>
-      ) : library.isFetched && (
-        <Text type="supporting" color="secondary">No library answer has these words.</Text>
-      ))}
-      <TextArea
-        label="Answer"
-        description={source}
-        value={answer}
-        onChange={setAnswer}
-        status={problem ? { type: "error", message: problem } : undefined}
-        isDisabled={busy}
-      />
-      <CheckboxInput
-        label="Approved"
-        description="Reviewed and ready to send. Only approved answers are exported."
-        value={approved}
-        onChange={setApproved}
-        isDisabled={busy}
-      />
-      {approved && !fromLibrary && question.source !== "library" && (
-        <CheckboxInput
-          label="Add to the answer library"
-          description="Later questionnaires that ask the same get this answer suggested."
-          value={toLibrary}
-          onChange={setToLibrary}
+      <FormSection title={t("questionnaires.question")}>
+        <Text><bdi>{question.question}</bdi></Text>
+        <TextInput
+          label={t("questionnaires.findAnswer")}
+          type="search"
+          enterKeyHint="search"
+          placeholder={t("questionnaires.findHint")}
+          value={searchBox.draft}
+          onChange={searchBox.onChange}
+          onKeyDown={searchBox.onKeyDown}
           isDisabled={busy}
         />
-      )}
+        {searchText !== "" && (results.length > 0 ? (
+          <RadioList
+            label={t("questionnaires.libraryAnswers")}
+            isLabelHidden
+            value={picked?.id ?? ""}
+            isDisabled={busy}
+            onChange={(id) => {
+              const chosen = results.find((entry) => entry.id === id) ?? null;
+              setPicked(chosen);
+              if (chosen) setAnswer(chosen.answer);
+            }}
+          >
+            {results.map((entry) => (
+              <RadioListItem key={entry.id} value={entry.id} label={entry.question} description={entry.answer} />
+            ))}
+          </RadioList>
+        ) : library.isFetched && (
+          <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
+        ))}
+      </FormSection>
+      <FormSection title={t("questionnaires.answer")}>
+        <TextArea
+          label={t("questionnaires.answer")}
+          description={source}
+          value={answer}
+          onChange={setAnswer}
+          status={problem ? { type: "error", message: problem } : undefined}
+          isDisabled={busy}
+        />
+        <CheckboxInput
+          label={t("questionnaires.approval")}
+          description={t("questionnaires.approvedHint")}
+          value={approved}
+          onChange={setApproved}
+          isDisabled={busy}
+        />
+        {approved && !fromLibrary && question.source !== "library" && (
+          <CheckboxInput
+            label={t("questionnaires.addToLibrary")}
+            description={t("questionnaires.addHint")}
+            value={toLibrary}
+            onChange={setToLibrary}
+            isDisabled={busy}
+          />
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -28,11 +30,11 @@ import {
 } from "./changeActions";
 import { ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
-  CHANGE_CATEGORY_LABELS,
-  CHANGE_CHECKLIST_STEPS,
-  CHANGE_OUTCOME_LABELS,
-  CHANGE_SOURCE_LABELS,
-  CHANGE_TYPE_LABELS,
+  CHANGE_CATEGORY_LABEL_KEYS,
+  CHANGE_CHECKLIST_KEYS,
+  CHANGE_OUTCOME_LABEL_KEYS,
+  CHANGE_SOURCE_LABEL_KEYS,
+  CHANGE_TYPE_LABEL_KEYS,
   effectiveChecklist,
 } from "./constants";
 import { useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
@@ -64,6 +66,7 @@ export function ChangeRecordPeek({
   onAction: (action: ChangeActionKind, record: ChangeRecord) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const { detail, loading, notFound, error, retry } = useChangeRecordQuery(
     access,
     isOpen ? changeId : null,
@@ -97,37 +100,37 @@ export function ChangeRecordPeek({
   const menuItems: MoreMenuProps["items"] = [];
   if (record) {
     if (canEditChange(access, record)) {
-      menuItems.push({ label: "Edit details", onClick: () => onAction("edit", record) });
+      menuItems.push({ label: t("changes.editDetails"), onClick: () => onAction("edit", record) });
     }
     if (canSubmitChange(access, record) && primary?.kind !== "submit") {
-      menuItems.push({ label: "Submit for approval", onClick: () => onAction("submit", record) });
+      menuItems.push({ label: t("changes.submit"), onClick: () => onAction("submit", record) });
     }
     if (canReturnToDraft(access, record)) {
-      menuItems.push({ label: "Return to draft", onClick: () => onAction("return_to_draft", record) });
+      menuItems.push({ label: t("changes.returnToDraft"), onClick: () => onAction("return_to_draft", record) });
     }
     if (canApproveChangeIndependently(access, record) && primary?.kind !== "approve") {
       menuItems.push({
         label: record.changeType === "emergency" && record.state === "implemented"
-          ? "Approve emergency change"
-          : "Approve change",
+          ? t("changes.approveEmergency")
+          : t("changes.approve"),
         onClick: () => onAction("approve", record),
       });
     }
     if (canImplementChange(access, record) && primary?.kind !== "implement") {
-      menuItems.push({ label: "Record implementation", onClick: () => onAction("implement", record) });
+      menuItems.push({ label: t("changes.recordImplementation"), onClick: () => onAction("implement", record) });
     }
     if (canCloseChange(access, record, soloEmergencyClose) && primary?.kind !== "close") {
       menuItems.push({
         label: record.changeType === "emergency" && record.approvedAt === null
-          ? "Close without approval"
-          : "Close change",
+          ? t("changes.closeWithoutApproval")
+          : t("changes.close"),
         onClick: () => onAction("close", record),
       });
     }
     if (canRejectChange(access, record)) {
       if (menuItems.length > 0) menuItems.push({ type: "divider" });
       menuItems.push({
-        label: "Reject change",
+        label: t("changes.reject"),
         variant: "destructive",
         onClick: () => onAction("reject", record),
       });
@@ -136,16 +139,16 @@ export function ChangeRecordPeek({
 
   const footer = record && fullRecordHref ? (
     <>
-      <Button label="Open full record" variant="secondary" href={fullRecordHref} />
+      <Button label={t("changes.openRecord")} variant="secondary" href={fullRecordHref} />
       {primary && (
-        <Button label={primary.label} variant="primary" onClick={() => onAction(primary.kind, record)} />
+        <Button label={t(primary.labelKey)} variant="primary" onClick={() => onAction(primary.kind, record)} />
       )}
     </>
   ) : undefined;
 
   const subtitle = record
-    ? `Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]}`
-    : "Change record";
+    ? t("changes.peekSummary", { id: record.id, type: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]) })
+    : t("changes.record");
 
   const checklistDone = record ? effectiveChecklist(record, hasInScopeSystems).filter(Boolean).length : 0;
   const evidenceCount = detail?.evidenceDocuments.length ?? record?.evidenceDocumentCount ?? 0;
@@ -155,8 +158,11 @@ export function ChangeRecordPeek({
 
   return (
     <PeekPanel
-      title={record?.title ?? "Change record"}
+      title={record?.title ?? t("changes.record")}
       subtitle={subtitle}
+      status={record && !notFound ? (
+        <ChangeStateText state={record.state} implementedWithoutApproval={record.implementedWithoutApproval} />
+      ) : undefined}
       isOpen={isOpen && changeId !== null}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -164,7 +170,7 @@ export function ChangeRecordPeek({
       hasNavigation={hasNavigation}
       headerEndContent={record && menuItems.length > 0 ? (
         <MoreMenu
-          label={`More actions for ${record.title}`}
+          label={t("changes.moreActions", { title: record.title })}
           alignment="end"
           items={menuItems}
         />
@@ -176,55 +182,50 @@ export function ChangeRecordPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Change record not found"
-          description="It may not exist, or it may not be shared with you."
+          title={t("changes.recordNotFound")}
+          description={t("changes.notFoundHelp")}
         />
       ) : !record && loading ? (
-        <PeekSkeleton label="Loading change record" />
+        <PeekSkeleton label={t("changes.loadingRecord")} />
       ) : !record && error ? (
         <PageFailure
           kind="load"
-          title="Could not load this change record."
+          title={t("changes.recordLoadFailed")}
           onRetry={retry}
         />
       ) : record && (
         <>
           <ContentStack>
-            <ChangeStateText
-              state={record.state}
-              implementedWithoutApproval={record.implementedWithoutApproval}
-            />
-
             {error && (
               <PageFailure
                 kind="refresh"
-                title="Could not refresh full record details."
-                description="Showing the summary from the register."
+                title={t("changes.detailsRefreshFailed")}
+                description={t("changes.showingSummary")}
                 onRetry={retry}
               />
             )}
 
             <Facts placement="peek">
               {record.changeType === "emergency" && (
-                <MetadataListItem label="Type">
-                  <Text>Emergency · permanently marked</Text>
+                <MetadataListItem label={t("changes.type")}>
+                  <Text>{t("changes.permanentlyMarked")}</Text>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Category">
-                <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
+              <MetadataListItem label={t("changes.category")}>
+                <Text>{t(CHANGE_CATEGORY_LABEL_KEYS[record.category])}</Text>
               </MetadataListItem>
               {record.systemName && (
-                <MetadataListItem label="System">
+                <MetadataListItem label={t("changes.system")}>
                   <Text>{record.systemName}</Text>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Requester">
-                <Person person={record.requester} emptyLabel="Unknown member" />
+              <MetadataListItem label={t("changes.requester")}>
+                <Person person={record.requester} emptyLabel={t("changes.unknownMember")} />
               </MetadataListItem>
               {awaitingOtherApprover && (
-                <MetadataListItem label="Approval">
+                <MetadataListItem label={t("changes.approval")}>
                   <Text color="secondary">
-                    {soloEmergencyClose ? "No other approver in this workspace" : "Waiting for another approver"}
+                    {soloEmergencyClose ? t("changes.noOtherApprover") : t("changes.waitingForApprover")}
                   </Text>
                 </MetadataListItem>
               )}
@@ -232,16 +233,16 @@ export function ChangeRecordPeek({
                 || record.actualAt
                 || (record.changeType === "emergency"
                   && (record.approvedAt || record.emergencyApprovalStatus !== "not_applicable"))) && (
-                <MetadataListItem label="Time">
+                <MetadataListItem label={t("changes.time")}>
                   <ItemLines>
                     {record.plannedAt && (
-                      <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>
+                      <Text color="secondary"><Trans ns="security-operations" i18nKey="changes.plannedAt" components={{ date: <DateText value={record.plannedAt} withTime /> }} /></Text>
                     )}
                     {record.actualAt && (
-                      <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
+                      <Text><Trans ns="security-operations" i18nKey="changes.actualAt" components={{ date: <DateText value={record.actualAt} withTime /> }} /></Text>
                     )}
                     {record.changeType === "emergency" && record.approvedAt && (
-                      <Text>Approved: <DateText value={record.approvedAt} withTime /></Text>
+                      <Text><Trans ns="security-operations" i18nKey="changes.approvedAt" components={{ date: <DateText value={record.approvedAt} withTime /> }} /></Text>
                     )}
                     {record.changeType === "emergency" && record.emergencyApprovalStatus !== "not_applicable" && (
                       record.emergencyApprovalDueAt && !record.approvedAt && record.emergencyApprovalStatus !== "rejected" ? (
@@ -259,31 +260,38 @@ export function ChangeRecordPeek({
                   </ItemLines>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Source">
+              <MetadataListItem label={t("changes.source")}>
                 <Text>
-                  {CHANGE_SOURCE_LABELS[record.source]}
-                  {record.sourceName ? ` · ${record.sourceName}` : ""}
+                  {record.sourceName
+                    ? t("changes.sourceWithName", { source: t(CHANGE_SOURCE_LABEL_KEYS[record.source]), name: record.sourceName })
+                    : t(CHANGE_SOURCE_LABEL_KEYS[record.source])}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Checklist">
-                <Text hasTabularNumbers>{checklistDone} of {CHANGE_CHECKLIST_STEPS.length} steps</Text>
+              <MetadataListItem label={t("changes.checklist")}>
+                <Text hasTabularNumbers>{t("changes.checklistProgress", {
+                  count: CHANGE_CHECKLIST_KEYS.length,
+                  done: formatInlineCount(checklistDone),
+                  total: formatInlineCount(CHANGE_CHECKLIST_KEYS.length),
+                })}</Text>
               </MetadataListItem>
               {record.outcome && (
-                <MetadataListItem label="Outcome">
-                  <Text>{CHANGE_OUTCOME_LABELS[record.outcome]}</Text>
+                <MetadataListItem label={t("changes.outcome")}>
+                  <Text>{t(CHANGE_OUTCOME_LABEL_KEYS[record.outcome])}</Text>
                 </MetadataListItem>
               )}
               {evidenceCount > 0 && (
-                <MetadataListItem label="Evidence">
+                <MetadataListItem label={t("changes.evidence")}>
                   <Text hasTabularNumbers>
-                    {evidenceCount} {evidenceCount === 1 ? "document" : "documents"}
+                    {t("changes.documents", { count: evidenceCount, value: formatInlineCount(evidenceCount) })}
                   </Text>
                 </MetadataListItem>
               )}
               {historyCount !== null && (
-                <MetadataListItem label="History">
+                <MetadataListItem label={t("changes.history")}>
                   <Text hasTabularNumbers>
-                    {historyHasMore ? `${historyCount}+` : historyCount} {historyCount === 1 && !historyHasMore ? "event" : "events"}
+                    {historyHasMore
+                      ? t("changes.moreEvents", { value: formatInlineCount(historyCount) })
+                      : t("changes.events", { count: historyCount, value: formatInlineCount(historyCount) })}
                   </Text>
                 </MetadataListItem>
               )}
@@ -291,7 +299,7 @@ export function ChangeRecordPeek({
           </ContentStack>
 
           {record.description.trim() && (
-            <PeekBlock title="Description">
+            <PeekBlock title={t("changes.description")}>
               <WrittenText>{record.description}</WrittenText>
             </PeekBlock>
           )}

@@ -38187,15 +38187,8 @@
               }
             }
           },
-          "404": {
-            "description": "Only the approval example offers a role switch",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
+          "204": {
+            "description": "No example role switch is available"
           }
         },
         "x-required-capability": "public"
@@ -68859,7 +68852,7 @@
             }
           },
           "503": {
-            "description": "Document storage is not configured",
+            "description": "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -69096,6 +69089,279 @@
           },
           "404": {
             "description": "No logo is uploaded, or the Trust Center is not public",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/privacy-requests": {
+      "post": {
+        "tags": [
+          "trust_center::privacy"
+        ],
+        "operationId": "requestTrustCenterPrivacy",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePrivacyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "This submission was already received"
+          },
+          "201": {
+            "description": "Privacy request received, pending identity verification"
+          },
+          "400": {
+            "description": "Invalid privacy request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Privacy intake unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Submission ID reused with different content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Privacy request could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/subscriptions": {
+      "post": {
+        "tags": [
+          "trust_center::subscriptions"
+        ],
+        "operationId": "subscribeToTrustCenter",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustCenterSubscription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Request accepted, including repeat requests"
+          },
+          "400": {
+            "description": "Invalid address or language",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Trust Center not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Outgoing email is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/subscriptions/confirm": {
+      "post": {
+        "tags": [
+          "trust_center::subscriptions"
+        ],
+        "operationId": "confirmTrustCenterSubscription",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Email address confirmed"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired or used link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/subscriptions/unsubscribe": {
+      "post": {
+        "tags": [
+          "trust_center::subscriptions"
+        ],
+        "operationId": "unsubscribeFromTrustCenter",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Address, tokens and queued mail removed"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link",
             "content": {
               "application/json": {
                 "schema": {
@@ -73382,6 +73648,40 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/task-sync/{provider}": {
+      "post": {
+        "tags": [
+          "crate::task_sync"
+        ],
+        "operationId": "receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "linear, asana or slack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider delivery processed"
+          },
+          "401": {
+            "description": "Invalid signature or timestamp"
+          },
+          "404": {
+            "description": "Integration disabled"
+          },
+          "503": {
+            "description": "Retry delivery"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/test-catalog": {
       "get": {
         "tags": [
@@ -74851,6 +75151,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -74956,6 +75266,16 @@
           },
           "500": {
             "description": "Document could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -75108,7 +75428,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Changing public privacy intake requires workspace administration; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -75159,6 +75479,228 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/updates": {
+      "get": {
+        "tags": [
+          "trust_center::updates"
+        ],
+        "operationId": "listTrustCenterUpdates",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "nextBefore from the previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published updates and the number of confirmed subscribers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterUpdatePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "trust_center::updates"
+        ],
+        "operationId": "publishTrustCenterUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTrustCenterUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Identical request already published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterUpdateResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Published to the public feed, with email queued when configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterUpdateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Trust Center hidden or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/v1/audit-handoffs": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::automation"
+        ],
+        "operationId": "exportTokenHandoff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenHandoff"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed audit handoff",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:export_audit_handoff"
       }
     },
     "/api/v1/changes": {
@@ -75296,6 +75838,92 @@
           }
         ],
         "x-required-capability": "api_token:record_changes"
+      }
+    },
+    "/api/v1/connector-runs": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::automation"
+        ],
+        "operationId": "runTokenConnector",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Run requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Run accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:run_connector_check"
       }
     },
     "/api/v1/controls/{controlId}/files": {
@@ -75652,6 +76280,92 @@
         "x-required-capability": "api_token:push_results"
       }
     },
+    "/api/v1/evidence": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::automation"
+        ],
+        "operationId": "createTokenEvidence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Repeated request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Evidence recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or request conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:create_evidence"
+      }
+    },
     "/api/v1/evidence-requests/{evidenceRequestId}/files": {
       "post": {
         "tags": [
@@ -75998,6 +76712,784 @@
           }
         ],
         "x-required-capability": "api_token:ai_assistant"
+      }
+    },
+    "/api/v1/records": {
+      "get": {
+        "tags": [
+          "open_compliance_core::route_guard::automation"
+        ],
+        "operationId": "readTokenRecords",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkedAt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested register page or record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, ID or paging",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:read_records"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Groups": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "list_groups",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "post": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "create_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Groups/{id}": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "read_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "put": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "replace_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "delete": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "delete_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "patch": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "patch_group",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Groups"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Users": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "list_users",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "post": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "create_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/scim/v2/{workspace}/Users/{id}": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "read_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "put": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "replace_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "delete": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "delete_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
+      },
+      "patch": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "patch_user",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SCIM 2.0 Users"
+          },
+          "400": {
+            "description": "Invalid SCIM request or filter"
+          },
+          "401": {
+            "description": "Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked"
+          },
+          "403": {
+            "description": "SCIM scope required or protected token owner; or the token's scopes do not include this route"
+          },
+          "404": {
+            "description": "Workspace or resource unavailable"
+          },
+          "409": {
+            "description": "Duplicate identity or conflicting membership"
+          },
+          "413": {
+            "description": "Payload exceeds 256 KiB"
+          },
+          "429": {
+            "description": "Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again"
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:scim"
       }
     },
     "/api/v1/status": {
@@ -76579,6 +78071,372 @@
           }
         },
         "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
+      }
+    },
+    "/api/vendors/{id}/agreements": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorAgreements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agreement files, signature and renewal dates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "title"
+                        ],
+                        "properties": {
+                          "file": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/DocumentVersionRef",
+                                "description": "A pinned version in this workspace's evidence library."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "$ref": "#/components/schemas/VendorAgreementKind"
+                          },
+                          "renewalOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "signedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorAgreements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "title"
+                          ],
+                          "properties": {
+                            "file": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/DocumentVersionRef",
+                                  "description": "A pinned version in this workspace's evidence library."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kind": {
+                              "$ref": "#/components/schemas/VendorAgreementKind"
+                            },
+                            "renewalOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "signedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "title"
+                        ],
+                        "properties": {
+                          "file": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/DocumentVersionRef",
+                                "description": "A pinned version in this workspace's evidence library."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "$ref": "#/components/schemas/VendorAgreementKind"
+                          },
+                          "renewalOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "signedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/approval": {
@@ -78080,6 +79938,903 @@
           },
           "500": {
             "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/services": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorServices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Services provided and data shared per service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "description",
+                          "dataShared"
+                        ],
+                        "properties": {
+                          "dataShared": {
+                            "$ref": "#/components/schemas/DataShared"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorServices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "description",
+                            "dataShared"
+                          ],
+                          "properties": {
+                            "dataShared": {
+                              "$ref": "#/components/schemas/DataShared"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "description",
+                          "dataShared"
+                        ],
+                        "properties": {
+                          "dataShared": {
+                            "$ref": "#/components/schemas/DataShared"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/stakeholders": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorStakeholders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Business, technical and security responsibilities by member ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "memberId"
+                        ],
+                        "properties": {
+                          "memberId": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "$ref": "#/components/schemas/VendorStakeholderRole"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorStakeholders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "role",
+                            "memberId"
+                          ],
+                          "properties": {
+                            "memberId": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "$ref": "#/components/schemas/VendorStakeholderRole"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "memberId"
+                        ],
+                        "properties": {
+                          "memberId": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "$ref": "#/components/schemas/VendorStakeholderRole"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/subprocessors": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorSubprocessors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subprocessors, purposes and countries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "purpose",
+                          "country"
+                        ],
+                        "properties": {
+                          "country": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "purpose": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorSubprocessors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "purpose",
+                            "country"
+                          ],
+                          "properties": {
+                            "country": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "purpose": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "purpose",
+                          "country"
+                        ],
+                        "properties": {
+                          "country": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "purpose": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -82738,6 +85493,105 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/scim": {
+      "get": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "scimSettings",
+        "responses": {
+          "200": {
+            "description": "Provisioning tokens without secrets, mappings and recent changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScimSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "scim"
+        ],
+        "operationId": "mapScimGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScimMapping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated provisioning settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScimSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mapping or administrator preset"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown group"
+          },
+          "409": {
+            "description": "Request ID reused"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/setup-check": {
       "get": {
         "tags": [
@@ -84368,6 +87222,12 @@
             ],
             "description": "Title of the applicability statement the event is about."
           },
+          "syncRecord": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "testRuleId": {
             "type": [
               "string",
@@ -85989,7 +88849,12 @@
           "push_results",
           "upload_evidence",
           "record_changes",
-          "ai_assistant"
+          "read_records",
+          "create_evidence",
+          "run_connector_check",
+          "export_audit_handoff",
+          "ai_assistant",
+          "scim"
         ]
       },
       "ApiTokenState": {
@@ -102102,6 +104967,32 @@
         },
         "additionalProperties": false
       },
+      "CreatePrivacyRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "email",
+          "requestType",
+          "details"
+        ],
+        "properties": {
+          "details": {
+            "type": "string",
+            "description": "Message for privacy staff, up to 2,000 characters."
+          },
+          "email": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "A new client-generated ID for this submission, reused only on retry."
+          },
+          "requestType": {
+            "$ref": "#/components/schemas/DsrRightType"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateProcessingActivity": {
         "type": "object",
         "required": [
@@ -110052,6 +112943,16 @@
           },
           "tls": {
             "$ref": "#/components/schemas/TlsSignal"
+          },
+          "website": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WebsiteFinding"
+            },
+            "description": "Links and certification mentions found at readAt. Absent for legacy or failed reads."
           }
         }
       },
@@ -114066,6 +116967,7 @@
           "pause_interval_overlaps",
           "payload_too_large",
           "pdf_encrypted",
+          "pdf_insufficient_memory",
           "pdf_too_large",
           "pdf_unreadable",
           "people_joins_import_invalid",
@@ -154981,6 +157883,9 @@
           "summary",
           "updatedAt",
           "documents",
+          "updates",
+          "emailEnabled",
+          "privacyRequestsEnabled",
           "subprocessorsEnabled",
           "subprocessors",
           "frameworks",
@@ -155017,6 +157922,9 @@
             "items": {
               "$ref": "#/components/schemas/PublicTrustCenterDocument"
             }
+          },
+          "emailEnabled": {
+            "type": "boolean"
           },
           "faqs": {
             "type": "array",
@@ -155055,6 +157963,9 @@
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
           },
+          "privacyRequestsEnabled": {
+            "type": "boolean"
+          },
           "privacyUrl": {
             "type": [
               "string",
@@ -155089,6 +158000,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterUpdate"
+            }
           }
         }
       },
@@ -155256,6 +158173,34 @@
             ],
             "format": "int32",
             "description": "Specific evidence document version to publish; defaults to the document's latest version."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PublishTrustCenterUpdate": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -166960,6 +169905,169 @@
           }
         }
       },
+      "ScimEvent": {
+        "type": "object",
+        "required": [
+          "action",
+          "at",
+          "token",
+          "actor",
+          "person",
+          "groupName",
+          "previousPresets",
+          "presets"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "groupName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "previousPresets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ScimGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "preset"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ScimMapping": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "groupId",
+          "preset"
+        ],
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "preset": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preset",
+                "description": "Null clears this group's grant."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScimSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "groups",
+          "events",
+          "tokens",
+          "expiry"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScimEvent"
+            }
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/ApiTokenExpiryChoice"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScimGroup"
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenRow"
+            }
+          }
+        }
+      },
       "ScopeAssignment": {
         "type": "object",
         "required": [
@@ -173353,6 +176461,25 @@
         ],
         "description": "What a submission proposes as evidence. It becomes control evidence only when a reviewer\naccepts it."
       },
+      "SubscriptionLanguage": {
+        "type": "string",
+        "enum": [
+          "en",
+          "tr"
+        ]
+      },
+      "SubscriptionToken": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SuggestSecurityAnswers": {
         "type": "object",
         "description": "Fills every question with no answer from the library and in-force policies.",
@@ -176413,6 +179540,87 @@
           }
         }
       },
+      "TokenEvidence": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "requestId",
+          "expectedRevision",
+          "title",
+          "documentReference",
+          "evidenceOn"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "coversFrom": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coversTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentReference": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenHandoff": {
+        "type": "object",
+        "required": [
+          "engagementId"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenRun": {
+        "type": "object",
+        "required": [
+          "connector"
+        ],
+        "properties": {
+          "connector": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "TraceAnnexACode": {
         "type": "object",
         "required": [
@@ -177923,6 +181131,7 @@
           "summary",
           "publicVisible",
           "indexingEnabled",
+          "privacyRequestsEnabled",
           "subprocessorsEnabled",
           "frameworksEnabled",
           "ndaText",
@@ -178032,6 +181241,9 @@
             "format": "int32",
             "description": "Version of `ndaText`; it goes up each time the text changes."
           },
+          "privacyRequestsEnabled": {
+            "type": "boolean"
+          },
           "privacyUrl": {
             "type": [
               "string",
@@ -178093,6 +181305,95 @@
           },
           "settings": {
             "$ref": "#/components/schemas/TrustCenterSettings"
+          }
+        }
+      },
+      "TrustCenterSubscription": {
+        "type": "object",
+        "required": [
+          "email",
+          "language"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "language": {
+            "$ref": "#/components/schemas/SubscriptionLanguage"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TrustCenterUpdate": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "publishedAt"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TrustCenterUpdatePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "updates",
+          "subscriberCount",
+          "emailEnabled",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subscriberCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterUpdate"
+            }
+          }
+        }
+      },
+      "TrustCenterUpdateResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "update"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "update": {
+            "$ref": "#/components/schemas/TrustCenterUpdate"
           }
         }
       },
@@ -179582,6 +182883,13 @@
             ],
             "description": "Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted\npreserves them. A changed text becomes a new version."
           },
+          "privacyRequestsEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Administrators can opt in to public privacy intake. Omit to keep the current choice."
+          },
           "privacyUrl": {
             "type": [
               "string",
@@ -180413,6 +183721,15 @@
             ]
           }
         }
+      },
+      "VendorAgreementKind": {
+        "type": "string",
+        "enum": [
+          "dpa",
+          "msa",
+          "nda",
+          "other"
+        ]
       },
       "VendorCatalogResponse": {
         "type": "object",
@@ -181434,6 +184751,14 @@
             "type": "string"
           }
         }
+      },
+      "VendorStakeholderRole": {
+        "type": "string",
+        "enum": [
+          "business_owner",
+          "technical_owner",
+          "security_contact"
+        ]
       },
       "VendorStatus": {
         "type": "string",
@@ -183114,6 +186439,41 @@
           "false_positive"
         ]
       },
+      "WebsiteFinding": {
+        "type": "object",
+        "required": [
+          "kind",
+          "sourceUrl",
+          "url"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WebsiteKind"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The page containing the link or mention."
+          },
+          "url": {
+            "type": "string",
+            "description": "The linked document, or the page itself for a certification mention."
+          }
+        }
+      },
+      "WebsiteKind": {
+        "type": "string",
+        "enum": [
+          "security",
+          "subprocessors",
+          "dpa",
+          "iso27001",
+          "iso27701",
+          "iso42001",
+          "soc2_type1",
+          "soc2_type2",
+          "pci_dss"
+        ]
+      },
       "WindowReplyBody": {
         "oneOf": [
           {
@@ -183496,6 +186856,7 @@
           "assign_remediation",
           "review_audit",
           "record_vendor_review",
+          "renew_vendor_agreement",
           "review_policy",
           "assign_owner",
           "open_connection",
@@ -183723,7 +187084,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task or agreement renewal, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",
@@ -183757,7 +187118,7 @@
       },
       "WorkItemKey": {
         "type": "object",
-        "description": "Identifies one open work item in a bulk request or outcome. `parentId` names the owning control\nfor `evidence_request` items.",
+        "description": "Identifies one open work item in a bulk request or outcome. `parentId` names the owning control\nfor evidence requests or the vendor for agreement renewals.",
         "required": [
           "kind",
           "id"
@@ -183792,6 +187153,7 @@
           "engagement",
           "vendor_review",
           "vendor_certificate",
+          "vendor_agreement_renewal",
           "failed_check",
           "insufficient_evidence",
           "policy_approval",

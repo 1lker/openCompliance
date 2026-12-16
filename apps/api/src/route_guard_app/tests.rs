@@ -1403,7 +1403,9 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 33] = [
+const PUBLIC_ROUTES: [(&str, &str); 38] = [
+    // The provider signs the raw delivery. Only explicitly mapped members can perform writes.
+    ("POST", "/task-sync/{provider}"),
     // Embedded visitors read the notice and submit choices or observed names only.
     ("GET", "/cookie-banner/{site}"),
     ("POST", "/cookie-banner/{site}"),
@@ -1441,7 +1443,7 @@ const PUBLIC_ROUTES: [(&str, &str); 33] = [
     ("POST", "/session"),
     // Signs out, also when the session has already ended.
     ("DELETE", "/session"),
-    // The approval example's synthetic roster, only in example mode.
+    // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.
     ("POST", "/example/session"),
@@ -1455,6 +1457,17 @@ const PUBLIC_ROUTES: [(&str, &str); 33] = [
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page.
     ("GET", "/public/trust-center/{slug}/favicon"),
+    // Visitors can ask for a confirmation email without joining a workspace.
+    ("POST", "/public/trust-center/{slug}/subscriptions"),
+    // The single-use email token proves ownership of the address.
+    ("POST", "/public/trust-center/{slug}/subscriptions/confirm"),
+    // An emailed update token removes only its own subscription.
+    (
+        "POST",
+        "/public/trust-center/{slug}/subscriptions/unsubscribe",
+    ),
+    // Visitors can file a privacy request but cannot read the register.
+    ("POST", "/public/trust-center/{slug}/privacy-requests"),
     // Serves the workspace's logo for the header of its public Trust Center page, only while that
     // page is public; a workspace that switched its Trust Center off serves no logo.
     ("GET", "/public/trust-center/{slug}/logo"),

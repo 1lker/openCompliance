@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -10,6 +11,7 @@ import { prowlerScanRecordHref } from "../routes/paths";
 import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ProwlerExportInstructions } from "./ProwlerExportInstructions";
 import {
@@ -19,8 +21,6 @@ import {
   type ProwlerScanImportResponse,
   type ProwlerSettingsReply,
 } from "./prowlerRegisterTransport";
-
-const MAX_IMPORT_SIZE_LABEL = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
 
 type ImportField = "file";
 
@@ -55,77 +55,85 @@ export function ProwlerImportDrawer({
   onUpload,
   onImported,
 }: ProwlerImportDrawerProps) {
+  const { t } = useTranslation("security-operations");
   const toast = useActionToast();
   const [file, setFile] = useState<File | null>(null);
-  const [problem, setProblem] = useState<FieldProblem<ImportField> | null>(null);
-  const [submitError, setSubmitError] = useState("");
+  const [missingFile, setMissingFile] = useState(false);
+  const problem: FieldProblem<ImportField> | null = missingFile
+    ? { field: "file", message: t("prowler.import.chooseFile") }
+    : null;
+  const [submitFailure, setSubmitFailure] = useState<{ error: unknown } | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setFile(null);
-    setProblem(null);
-    setSubmitError("");
+    setMissingFile(false);
+    setSubmitFailure(null);
   }, [isOpen]);
 
   useEffect(() => {
     if (focusInvalid) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
-  const serverError = useServerError(submitError, problem);
+  const serverError = useServerError(
+    submitFailure ? prowlerRegisterErrorMessage(submitFailure.error, t("prowler.import.failed")) : "",
+    problem,
+  );
   const settings = settingsReply?.settings;
   const accountMissing = Boolean(settings && !settings.expectedAccountId);
-  const supportedVersionsText = settingsReply
-    ? `${formatVersionRange(settingsReply.supportedVersionRange, settingsReply.supportedReleases)} (OCSF ${settingsReply.supportedReleases[0]?.ocsfVersion ?? "1.5.0"})`
-    : "5.51.0 to 5.54.0 (OCSF 1.5.0)";
+  const limit = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
+  const supportedVersionsText = t("prowler.import.versions", {
+    range: formatVersionRange(settingsReply?.supportedVersionRange ?? "5.51.0..=5.54.0", settingsReply?.supportedReleases),
+    schema: settingsReply?.supportedReleases[0]?.ocsfVersion ?? "1.5.0",
+  });
 
   function handleFileChange(nextValue: File | File[] | null) {
     const chosen = Array.isArray(nextValue) ? nextValue[0] ?? null : nextValue;
     setFile(chosen);
-    setProblem(null);
-    setSubmitError("");
+    setMissingFile(false);
+    setSubmitFailure(null);
     serverError.edited();
   }
 
   async function handleSubmit() {
     if (isSubmitting) return;
     if (!file) {
-      setProblem({ field: "file", message: "Choose a Prowler JSON-OCSF report file to upload." });
+      setMissingFile(true);
       setFocusInvalid((count) => count + 1);
       return;
     }
 
-    setProblem(null);
-    setSubmitError("");
+    setMissingFile(false);
+    setSubmitFailure(null);
     serverError.submitted();
 
     try {
       const result = await onUpload(file);
       toast.done(
-        result.deduplicated ? "Scan already imported" : "Prowler scan imported",
+        result.deduplicated ? t("prowler.import.duplicate") : t("prowler.import.done"),
         { href: prowlerScanRecordHref(result.import.id) },
       );
       onImported(result);
     } catch (failure) {
-      setSubmitError(prowlerRegisterErrorMessage(failure, "Could not import the Prowler scan. Try again."));
+      setSubmitFailure({ error: failure });
     }
   }
 
   return (
     <FormDrawer
-      title="Import Prowler scan"
-      subtitle={`Upload a Prowler AWS report up to ${MAX_IMPORT_SIZE_LABEL}. No AWS credentials are stored or called.`}
+      title={t("prowler.import.title")}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Import scan"
+      submitLabel={t("prowler.importScan")}
       isSubmitting={isSubmitting}
       isDirty={file !== null}
       disabledReason={
         accountMissing
-          ? "Set a 12-digit AWS account in Import settings before importing a scan."
+          ? t("prowler.import.accountNeeded")
           : undefined
       }
       error={serverError.shown || undefined}
@@ -135,12 +143,12 @@ export function ProwlerImportDrawer({
       {accountMissing && (
         <Banner
           status="warning"
-          title={<Heading level={3} accessibilityLevel={2}>Expected AWS account not set</Heading>}
-          description="Set a 12-digit expected AWS account in Import settings before importing a scan."
+          title={<Heading level={3} accessibilityLevel={2}>{t("prowler.import.noAccount")}</Heading>}
+          description={t("prowler.import.setAccount")}
           endContent={onOpenSettings ? (
             <Button
               type="button"
-              label="Open settings"
+              label={t("prowler.import.openSettings")}
               variant="secondary"
               onClick={onOpenSettings}
             />
@@ -148,26 +156,29 @@ export function ProwlerImportDrawer({
         />
       )}
 
-      <Facts placement="peek" aria-label="Import target">
-        <MetadataListItem label="AWS account">
+      <FormSection title={t("prowler.import.target")} description={t("prowler.import.noCredentials")}>
+      <Facts placement="peek" aria-label={t("prowler.import.target")}>
+        <MetadataListItem label={t("prowler.awsAccount")}>
           {settings?.expectedAccountId
             ? <MachineText>{settings.expectedAccountId}</MachineText>
-            : <Text color="secondary">Not set</Text>}
+            : <Text color="secondary">{t("prowler.notSet")}</Text>}
         </MetadataListItem>
-        <MetadataListItem label="Supported">
+        <MetadataListItem label={t("prowler.import.supported")}>
           {supportedVersionsText}
         </MetadataListItem>
-        <MetadataListItem label="Maximum size">
-          {MAX_IMPORT_SIZE_LABEL}
+        <MetadataListItem label={t("prowler.import.sizeLimit")}>
+          {limit}
         </MetadataListItem>
       </Facts>
+      </FormSection>
 
+      <FormSection title={t("prowler.register.report")}>
       <FileInput
-        label="Prowler JSON-OCSF report"
+        label={t("prowler.import.report")}
         value={file}
         accept=".json,application/json"
-        placeholder="Choose JSON-OCSF report"
-        description="Re-uploading the same file creates no duplicate."
+        placeholder={t("prowler.import.chooseReport")}
+        description={t("prowler.import.deduplication")}
         isRequired
         isDisabled={isSubmitting || accountMissing}
         status={fieldStatus(problem, "file")}
@@ -176,10 +187,11 @@ export function ProwlerImportDrawer({
 
       <Collapsible
         defaultIsOpen={false}
-        trigger={<Text as="span" type="label">How to export a report from Prowler</Text>}
+        trigger={<Text as="span" type="label">{t("prowler.howToExport")}</Text>}
       >
         <ProwlerExportInstructions settings={settings} />
       </Collapsible>
+      </FormSection>
     </FormDrawer>
   );
 }

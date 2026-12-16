@@ -1,3 +1,5 @@
+import { formatNumber, i18n } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -26,9 +28,10 @@ import { sameMemberScope, sessionScopeKey } from "../../shared/access";
 import { isAuthError } from "../../shared/apiError";
 import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedback";
-import { formatDate } from "../../ui/format";
+import { formatCount, formatDate } from "../../ui/format";
 import { PageFailure, TightStack } from "../../ui/layout";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
+import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
@@ -47,6 +50,8 @@ import {
   recheckDocumentNotFoundScope,
   requiresDisclosureConfirm,
 } from "./disclosureConfirm";
+
+const translate = i18n.getFixedT(null, "trust-center");
 
 type Field = "documentId" | "version" | "publicTitle" | "publicSummary";
 type DocumentItem = SearchableItem;
@@ -88,7 +93,7 @@ function titleProblem(value: string): FieldProblem<Field> | null {
   if ([...trimmed].length > TRUST_CENTER_TITLE_MAX_CHARS || /\p{Cc}/u.test(trimmed)) {
     return {
       field: "publicTitle",
-      message: `Enter a public title of up to ${TRUST_CENTER_TITLE_MAX_CHARS} characters.`,
+      message: translate("validation.titleMax", { max: formatCount(TRUST_CENTER_TITLE_MAX_CHARS) }),
     };
   }
   return null;
@@ -100,7 +105,7 @@ function summaryProblem(value: string): FieldProblem<Field> | null {
   if ([...trimmed].length > TRUST_CENTER_SUMMARY_MAX_CHARS) {
     return {
       field: "publicSummary",
-      message: `Enter a public summary of up to ${TRUST_CENTER_SUMMARY_MAX_CHARS} characters.`,
+      message: translate("validation.summaryMax", { max: formatNumber(TRUST_CENTER_SUMMARY_MAX_CHARS, { useGrouping: false }) }),
     };
   }
   return null;
@@ -127,6 +132,7 @@ export default function PublishDocumentDrawer({
   onClose: () => void;
   onSubmit: (input: PublishDocumentInput) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const queryClient = useQueryClient();
   const canReadDocuments = reachesSection(access, "evidenceDocuments");
   const scopeKey = JSON.stringify(sessionScopeKey(access));
@@ -351,25 +357,25 @@ export default function PublishDocumentDrawer({
   const versionUnready = Boolean(chosen) && (versionsPending || versionsFailed || !selectedVersionRecord);
 
   const disabledReason = !canReadDocuments
-    ? "Your workspace capabilities do not include reading Evidence documents."
+    ? t("publish.permission")
     : initialDocumentsQuery.isPending || initialScopeFailed
-      ? "Wait for Evidence documents to load."
+      ? t("publish.wait")
       : initialLoadFailed
-        ? "Retry loading Evidence documents to choose one."
+        ? t("publish.reload")
         : noDocumentsInWorkspace
-          ? "Upload an evidence document before publishing to the Trust Center."
+          ? t("publish.upload")
           : !chosen
             ? searchError
-              ? "Retry searching Evidence documents to choose one."
-              : "Choose an evidence document before publishing."
+              ? t("publish.searchAgain")
+              : t("publish.choose")
             : versionsPending
-              ? "Wait for document versions to load."
+              ? t("publish.waitVersions")
               : versionsFailed
-                ? "Retry loading document versions before publishing."
+                ? t("publish.reloadVersions")
                 : versionsMissing
-                  ? "This document has no uploaded versions to publish."
+                  ? t("publish.noVersions")
                   : !selectedVersionRecord
-                    ? "Choose a version before publishing."
+                    ? t("publish.selectVersion")
                     : undefined;
 
   const effectiveAccess: TrustCenterDocumentAccess = accessChoice
@@ -377,9 +383,9 @@ export default function PublishDocumentDrawer({
 
   function submit() {
     if (busy || disabledReason || versionUnready) return;
-    const next = (!chosen ? { field: "documentId" as const, message: "Choose an evidence document." } : null)
+    const next = (!chosen ? { field: "documentId" as const, message: t("publish.select") } : null)
       ?? (chosen && !selectedVersionRecord
-        ? { field: "version" as const, message: "Choose a version." }
+        ? { field: "version" as const, message: t("publish.versionRequired") }
         : null)
       ?? titleProblem(publicTitle)
       ?? summaryProblem(publicSummary);
@@ -416,9 +422,8 @@ export default function PublishDocumentDrawer({
       <FormDrawer
         isOpen={isOpen}
         size="wide"
-        title="Publish document"
-        subtitle="The chosen evidence document becomes downloadable on the public Trust Center."
-        submitLabel="Publish document"
+        title={t("publish.action")}
+        submitLabel={t("publish.action")}
         isSubmitting={busy}
         isDirty={isDirty}
         disabledReason={disabledReason}
@@ -433,29 +438,31 @@ export default function PublishDocumentDrawer({
             kind="denied"
             headingLevel={3}
             announcement="status"
-            title="Evidence documents cannot be listed"
-            description="Reading Evidence documents requires contribution access. Ask a workspace administrator to update your presets."
+            title={t("publish.unavailable")}
+            description={t("publish.permissions")}
           />
         ) : (
           <>
+            <FormSection title={t("document.name")}
+              description={t("publish.downloadable")}>
             {initialDocumentsQuery.isPending || initialScopeFailed ? (
-              <RegionSkeleton label="Loading evidence documents" rows={2} />
+              <RegionSkeleton label={t("publish.loading")} rows={2} />
             ) : initialLoadFailed ? (
               <PageFailure
                 kind="load"
                 headingLevel={3}
-                title="Could not load Evidence documents"
+                title={t("publish.failed")}
                 onRetry={() => void initialDocumentsQuery.refetch()}
               />
             ) : noDocumentsInWorkspace ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No evidence documents yet"
-                description="Upload a document in Evidence, then publish it to the Trust Center."
+                title={t("publish.empty")}
+                description={t("publish.first")}
                 actions={(
                   <Link href={workspaceHref("evidence", { section: "documents" })}>
-                    Open Evidence documents
+                    {t("publish.open")}
                   </Link>
                 )}
               />
@@ -465,9 +472,9 @@ export default function PublishDocumentDrawer({
                   <Typeahead<DocumentItem>
                     ref={typeaheadInputRef}
                     handleRef={typeaheadHandleRef}
-                    label="Evidence document"
-                    placeholder="Search evidence documents"
-                    description={hasMoreDocuments && !searchError ? "Type more of the title to narrow the list." : undefined}
+                    label={t("publish.evidence")}
+                    placeholder={t("publish.search")}
+                    description={hasMoreDocuments && !searchError ? t("publish.narrow") : undefined}
                     searchSource={searchSource}
                     value={chosen ? toDocumentItem(chosen) : null}
                     onChange={(item) => {
@@ -480,12 +487,12 @@ export default function PublishDocumentDrawer({
                     debounceMs={SEARCH_DEBOUNCE_MS}
                     startIcon="search"
                     status={fieldStatus(problem, "documentId")}
-                    emptySearchText={searchError ? "Could not search Evidence documents." : "No evidence documents match."}
+                    emptySearchText={searchError ? t("publish.searchError") : t("publish.noMatch")}
                     isDisabled={busy}
                     renderItem={(item) => {
                       const doc = returnedDocsRef.current.get(item.id);
                       const detail = doc
-                        ? `${classificationLabels[doc.classification]} · ${doc.currentVersion.fileName}`
+                        ? t("publish.detail", { classification: classificationLabels[doc.classification], file: doc.currentVersion.fileName })
                         : undefined;
                       return <TypeaheadItem item={item} description={detail} />;
                     }}
@@ -494,7 +501,7 @@ export default function PublishDocumentDrawer({
                     <PageFailure
                       kind="load"
                       headingLevel={3}
-                      title="Could not search Evidence documents"
+                      title={t("publish.searchFailed")}
                       onRetry={() => {
                         setSearchError(false);
                         typeaheadInputRef.current?.focus();
@@ -508,13 +515,13 @@ export default function PublishDocumentDrawer({
                     <PageFailure
                       kind="load"
                       headingLevel={3}
-                      title="Could not load document versions"
+                      title={t("publish.versionsFailed")}
                       onRetry={() => void versionsQuery.refetch()}
                     />
                   ) : (
                     <Selector
-                      label="Version"
-                      placeholder={versionsQuery.isPending ? "Loading versions" : "Choose a version"}
+                      label={t("document.version")}
+                      placeholder={versionsQuery.isPending ? t("publish.loadingVersions") : t("publish.chooseVersion")}
                       value={version === undefined ? "" : String(version)}
                       onChange={(value) => {
                         if (value) {
@@ -524,7 +531,7 @@ export default function PublishDocumentDrawer({
                       }}
                       options={versions.map((item) => ({
                         value: String(item.version),
-                        label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)} (${item.fileName})`,
+                        label: t("publish.option", { version: formatCount(item.version), date: formatDate(item.uploadedAt), file: item.fileName }),
                       }))}
                       status={fieldStatus(problem, "version")}
                       isDisabled={busy || versions.length === 0}
@@ -533,9 +540,11 @@ export default function PublishDocumentDrawer({
                 )}
               </>
             )}
+            </FormSection>
+            <FormSection title={t("publish.listing")}>
             <TextInput
-              label="Public title"
-              description="Shown instead of the evidence document title."
+              label={t("document.title")}
+              description={t("publish.instead")}
               placeholder={chosen?.title}
               value={publicTitle}
               onChange={(value) => {
@@ -550,20 +559,20 @@ export default function PublishDocumentDrawer({
               isDisabled={busy}
             />
             <RadioList
-              label="Who can download it"
+              label={t("document.who")}
               value={effectiveAccess}
               isDisabled={busy}
               onChange={(value) => setAccessChoice(value as TrustCenterDocumentAccess)}
             >
-              <RadioListItem value="public" label="Anyone" description="Visitors download it straight from the page." />
+              <RadioListItem value="public" label={t("document.anyone")} description={t("document.direct")} />
               <RadioListItem
                 value="on_request"
-                label="On request"
-                description="Visitors see it listed and ask for it. You approve each request; a private link opens it for a limited time."
+                label={t("document.request")}
+                description={t("publish.byRequest")}
               />
             </RadioList>
             <TextArea
-              label="Public summary"
+              label={t("document.summary")}
               value={publicSummary}
               onChange={(value) => {
                 setPublicSummary(value);
@@ -578,6 +587,7 @@ export default function PublishDocumentDrawer({
               isOptional
               isDisabled={busy}
             />
+            </FormSection>
           </>
         )}
       </FormDrawer>
@@ -590,7 +600,7 @@ export default function PublishDocumentDrawer({
               onClose={() => {
                 if (!busy) setPendingConfirm(null);
               }}
-              title={`Publish ${classificationLabel} document publicly?`}
+              title={t("publish.confirm", { classification: classificationLabel })}
               description={disclosureConfirmDescription({
                 documentTitle: pending.document.title,
                 classification: pending.document.classification,
@@ -598,7 +608,7 @@ export default function PublishDocumentDrawer({
                 fileName: pending.version.fileName,
                 publicTitle: pending.input.publicTitle,
               })}
-              actionLabel="Publish publicly"
+              actionLabel={t("publish.public")}
               actionVariant="primary"
               isBusy={busy}
               onConfirm={() => {

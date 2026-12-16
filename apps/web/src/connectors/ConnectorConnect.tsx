@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   CONNECTOR_RELOAD_WAIT_MS,
@@ -259,7 +260,6 @@ export function ConnectorConnect({
       <FormDrawer
         isOpen={isOpen}
         title={t("connectors.connect", { name: label })}
-        subtitle={t("connectors.keysAreEncryptedOnTheServerAnd")}
         submitLabel={t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
@@ -268,6 +268,7 @@ export function ConnectorConnect({
         onClose={() => setIsOpen(false)}
       >
         {asDrawer && problems}
+        <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {current.fields.map((field) => {
           const name = field.key.slice("OPEN_COMPLIANCE_".length);
           const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
@@ -284,6 +285,7 @@ export function ConnectorConnect({
             ? <TextArea key={field.key} {...shared} />
             : <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
         })}
+        </FormSection>
       </FormDrawer>
   );
 

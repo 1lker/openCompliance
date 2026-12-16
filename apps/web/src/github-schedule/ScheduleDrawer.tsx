@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { connectorCount } from "../connectors/connectorText";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 export const MAX_INTERVAL_HOURS = 168;
@@ -49,10 +50,11 @@ export default function ScheduleDrawer({
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title={title} subtitle={subtitle ?? t("connectors.githubSchedule.scheduleHint")}
+    <FormDrawer isOpen={isOpen} title={title}
       onClose={onClose} onSubmit={submit} submitLabel={enabled ? t("connectors.saveSchedule") : t("connectors.enableSchedule")} isSubmitting={busy}
       isDirty={interval !== String(intervalHours)}
       disabledReason={valid ? undefined : intervalRule} error={error || undefined}>
+      <FormSection title={t("providers.common.schedule")} description={subtitle ?? t("connectors.githubSchedule.scheduleHint")}>
       <TextInput
         label={t("connectors.intervalHours")}
         type="text"
@@ -62,6 +64,7 @@ export default function ScheduleDrawer({
         onChange={setInterval}
         isDisabled={busy}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

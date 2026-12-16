@@ -2,6 +2,8 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
@@ -18,17 +20,14 @@ import {
 import {
   MAX_WHOLE_NUMBER,
   TEXT_MAX,
-  processingActivityErrorMessage,
-  processingActivityErrorMessages,
+  errorStatus,
+  processingActivityErrorKey,
+  processingActivityErrorKeys,
   type ProcessingActivity,
 } from "./types";
 
 function todayUtc(): DateInputProps["value"] {
   return new Date().toISOString().slice(0, 10) as DateInputProps["value"];
-}
-
-function errorStatus(message: string | undefined) {
-  return message ? { type: "error" as const, message } : undefined;
 }
 
 export interface ActivitySingleFactDialogProps {
@@ -51,6 +50,7 @@ export function MarkReviewedDialog({
   onClose,
   onSaved,
 }: ActivitySingleFactDialogProps) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const reviewMutation = useRecordActivityReviewMutation(access);
 
@@ -96,10 +96,10 @@ export function MarkReviewedDialog({
 
   function validateDate(value: DateInputProps["value"], rejected: boolean): string | undefined {
     if (rejected || !value || !isControlDate(value)) {
-      return "Choose a valid review date.";
+      return "processing.validReviewDate";
     }
     if (value > (todayUtc() as string)) {
-      return processingActivityErrorMessages.reviewed_on_in_future;
+      return processingActivityErrorKeys.reviewed_on_in_future;
     }
     return undefined;
   }
@@ -108,7 +108,7 @@ export function MarkReviewedDialog({
     const trimmed = value.trim();
     if (!trimmed) return undefined;
     if (trimmed.includes("\0") || [...trimmed].length > TEXT_MAX) {
-      return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+      return "processing.limits.note";
     }
     return undefined;
   }
@@ -149,7 +149,7 @@ export function MarkReviewedDialog({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done("Processing activity marked reviewed.");
+      toast.done(t("processing.reviewSaved"));
       onSaved?.(saved);
       onClose();
     } catch (failure) {
@@ -157,13 +157,13 @@ export function MarkReviewedDialog({
       if (failure instanceof ApiError) {
         if (failure.code === "request_id_reused") requestTracker.current = null;
         if (failure.code === "reviewed_on_in_future") {
-          setDateError(processingActivityErrorMessages.reviewed_on_in_future);
+          setDateError(processingActivityErrorKeys.reviewed_on_in_future);
           setFocusInvalidCount((count) => count + 1);
           return;
         }
       }
       setServerError(
-        processingActivityErrorMessage(failure, "Could not record the review. Try again."),
+        processingActivityErrorKey(failure, "processing.reviewFailed"),
       );
     }
   }
@@ -172,17 +172,18 @@ export function MarkReviewedDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Mark activity reviewed"
-      subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+      title={t("processing.markActivityReviewed")}
+      subtitle={t("processing.saveRevisionHint", { name: activity.name, number: formatInlineCount(activity.revision + 1) })}
       onSubmit={() => void submit()}
-      submitLabel="Mark reviewed"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("processing.markReviewed")}
       isSubmitting={busy}
-      error={serverError || undefined}
+      error={serverError ? t(serverError) : undefined}
       formRef={formRef}
     >
       <DateField
-        label="Reviewed on (UTC)"
-        description="Date the processing activity was reviewed (on or before today)."
+        label={t("processing.reviewedOn")}
+        description={t("processing.reviewedOnHint")}
         value={reviewedOn}
         isDisabled={busy}
         onChange={(value) => {
@@ -205,12 +206,12 @@ export function MarkReviewedDialog({
         status={errorStatus(dateError)}
       />
       <TextArea
-        label="Review note"
+        label={t("processing.reviewNote")}
         isOptional
         rows={3}
         value={note}
         isDisabled={busy}
-        description="Summary of what was verified during this review."
+        description={t("processing.reviewNoteHint")}
         onChange={(value) => {
           setNote(value);
           setNoteError(undefined);
@@ -237,6 +238,7 @@ export function ChangeOwnerDialog({
   onSaved,
   onAccessChange,
 }: ActivitySingleFactDialogProps) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const ownerMutation = useChangeActivityOwnerMutation(access);
 
@@ -272,7 +274,7 @@ export function ChangeOwnerDialog({
     if (busy) return;
     const trimmedOwner = ownerMemberId.trim();
     if (!trimmedOwner) {
-      setOwnerError("Choose an active operator as the owner.");
+      setOwnerError("processing.selectOwner");
       setFocusInvalidCount((count) => count + 1);
       return;
     }
@@ -301,7 +303,7 @@ export function ChangeOwnerDialog({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done("Processing activity owner updated.");
+      toast.done(t("processing.ownerSaved"));
       onSaved?.(saved);
       onClose();
     } catch (failure) {
@@ -310,7 +312,7 @@ export function ChangeOwnerDialog({
         requestTracker.current = null;
       }
       setServerError(
-        processingActivityErrorMessage(failure, "Could not update the owner. Try again."),
+        processingActivityErrorKey(failure, "processing.ownerFailed"),
       );
     }
   }
@@ -319,18 +321,19 @@ export function ChangeOwnerDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Change owner"
-      subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+      title={t("processing.changeOwner")}
+      subtitle={t("processing.saveRevisionHint", { name: activity.name, number: formatInlineCount(activity.revision + 1) })}
       onSubmit={() => void submit()}
-      submitLabel="Save owner"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("processing.saveOwner")}
       isSubmitting={busy}
-      error={serverError || undefined}
+      error={serverError ? t(serverError) : undefined}
       formRef={formRef}
     >
       <ActivityPersonPicker
         access={access}
-        label="Owner"
-        description="Active operator responsible for maintaining and reviewing this activity."
+        label={t("processing.owner")}
+        description={t("processing.ownerHint")}
         value={ownerMemberId}
         onChange={(memberId) => {
           setOwnerMemberId(memberId);
@@ -358,6 +361,7 @@ export function ChangeReviewIntervalDialog({
   onClose,
   onSaved,
 }: ActivitySingleFactDialogProps) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const intervalMutation = useChangeActivityReviewIntervalMutation(access);
 
@@ -403,10 +407,10 @@ export function ChangeReviewIntervalDialog({
       || !Number.isSafeInteger(value)
       || value < 1
     ) {
-      return "Enter a whole number of days of at least 1.";
+      return "processing.wholeDays";
     }
     if (value > MAX_WHOLE_NUMBER) {
-      return "Enter a shorter review interval.";
+      return "processing.shorterInterval";
     }
     return undefined;
   }
@@ -444,7 +448,7 @@ export function ChangeReviewIntervalDialog({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done("Review interval updated.");
+      toast.done(t("processing.intervalSaved"));
       onSaved?.(saved);
       onClose();
     } catch (failure) {
@@ -453,7 +457,7 @@ export function ChangeReviewIntervalDialog({
         requestTracker.current = null;
       }
       setServerError(
-        processingActivityErrorMessage(failure, "Could not update the review interval. Try again."),
+        processingActivityErrorKey(failure, "processing.intervalFailed"),
       );
     }
   }
@@ -462,21 +466,22 @@ export function ChangeReviewIntervalDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Change review interval"
-      subtitle={`${activity.name} · Saves revision ${activity.revision + 1}`}
+      title={t("processing.changeInterval")}
+      subtitle={t("processing.saveRevisionHint", { name: activity.name, number: formatInlineCount(activity.revision + 1) })}
       onSubmit={() => void submit()}
-      submitLabel="Save interval"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("processing.saveInterval")}
       isSubmitting={busy}
-      error={serverError || undefined}
+      error={serverError ? t(serverError) : undefined}
       formRef={formRef}
     >
       <NumberInput
-        label="Review interval"
-        units="days"
+        label={t("processing.reviewInterval")}
+        units={t("processing.days")}
         value={days}
         isIntegerOnly
         isDisabled={busy}
-        description="Number of days between reviews."
+        description={t("processing.reviewIntervalHint")}
         onChange={(value) => {
           committed.current.days = value ?? undefined;
           setDays(value ?? undefined);

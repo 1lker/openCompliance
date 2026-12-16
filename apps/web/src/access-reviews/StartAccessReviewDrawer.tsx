@@ -13,6 +13,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource } from "./transport";
@@ -147,6 +148,7 @@ export default function StartAccessReviewDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      <FormSection title="Scope">
       <TextInput
         label="System"
         description="The system whose accounts are reviewed, such as Production AWS or GitHub."
@@ -184,6 +186,9 @@ export default function StartAccessReviewDrawer({
           />
         </>
       )}
+      </FormSection>
+      <FormSection title="Review">
+      <FieldPair>
       <PersonPicker
         access={access}
         role="operator"
@@ -197,6 +202,8 @@ export default function StartAccessReviewDrawer({
         isDisabled={busy}
       />
       <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

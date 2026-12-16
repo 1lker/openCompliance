@@ -3,7 +3,6 @@ import { isControlDate } from "../controls/transport";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import {
   isEvidenceRetentionClass,
-  SYSTEM_RETENTION_ACTOR,
   type EvidenceRetentionClass,
 } from "../evidence-retention/types";
 import type { components, paths } from "../generated/schema";
@@ -26,6 +25,7 @@ import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
   activityApiQueryParams,
   DEFAULT_ACTIVITY_FILTERS,
+  isActivityMemberId,
   isValidActivityRecordId,
   type ActivityQueryFilters,
   type ActivityRecordType,
@@ -471,10 +471,6 @@ function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Rec
   throw new Error("Invalid activity document target");
 }
 
-function isActivityMemberId(value: unknown): value is string {
-  return value === SYSTEM_RETENTION_ACTOR || isValidId(value);
-}
-
 function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {
   if (previousMemberId === undefined || previousMemberId === null) return null;
   if (kind === exampleRoleSwitched && isValidId(previousMemberId)) return previousMemberId;
@@ -783,6 +779,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     expiresOn: value.entraRosterExpiresOn,
   });
   return {
+    syncRecord: typeof value.syncRecord === "string" ? value.syncRecord : null,
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
     previousMemberId,

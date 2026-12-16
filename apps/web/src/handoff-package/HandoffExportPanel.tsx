@@ -1,12 +1,14 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { restrictedExportClassLabel } from "../audit-engagements/helpers";
-import { OPINION_NOTICE } from "../audit-engagements/opinionNotice";
 import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
@@ -19,7 +21,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { truncateMiddle } from "../ui/truncate";
 import type {
   EngagementStateAtExport,
@@ -30,38 +32,37 @@ import type {
 import { useHandoffExports } from "./useHandoffExports";
 import { useHandoffPreview } from "./useHandoffPreview";
 
-const TITLE = "Export handoff package";
 
 const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; label: string }[] = [
-  { key: "checks", label: "Checks" },
-  { key: "reports", label: "External reports" },
-  { key: "documentVersions", label: "Document versions" },
-  { key: "controls", label: "Controls" },
-  { key: "manualEvidence", label: "Manual evidence" },
-  { key: "prowlerEvidence", label: "Prowler evidence" },
-  { key: "policies", label: "Policy versions" },
-  { key: "policyRosters", label: "Policy rosters" },
-  { key: "risks", label: "Risks" },
-  { key: "riskSnapshots", label: "Risk snapshots" },
-  { key: "iso27001Soa", label: "ISO 27001 Statement of Applicability" },
-  { key: "applicabilityStatement", label: "Applicability statement" },
-  { key: "githubWindowSample", label: "GitHub collection window" },
-  { key: "githubRepositories", label: "GitHub repositories" },
-  { key: "populations", label: "Populations" },
-  { key: "populationSamples", label: "Sampled rows" },
-  { key: "requests", label: "Audit requests" },
-  { key: "internalAudits", label: "Internal audits" },
-  { key: "managementReviews", label: "Management reviews" },
-  { key: "nonconformities", label: "Corrective actions" },
-  { key: "scopeEntries", label: "Program scope" },
-  { key: "feedback", label: "Dispositions and follow-ups" },
-  { key: "auditTeam", label: "Audit team" },
+  { key: "checks", get label() { return translate("checks"); } },
+  { key: "reports", get label() { return translate("externalReports"); } },
+  { key: "documentVersions", get label() { return translate("documentVersions"); } },
+  { key: "controls", get label() { return translate("controls"); } },
+  { key: "manualEvidence", get label() { return translate("manualEvidence"); } },
+  { key: "prowlerEvidence", get label() { return translate("prowlerEvidence"); } },
+  { key: "policies", get label() { return translate("policyVersions"); } },
+  { key: "policyRosters", get label() { return translate("policyRosters"); } },
+  { key: "risks", get label() { return translate("risks"); } },
+  { key: "riskSnapshots", get label() { return translate("riskSnapshots"); } },
+  { key: "iso27001Soa", get label() { return translate("iso27001StatementOfApplicability"); } },
+  { key: "applicabilityStatement", get label() { return translate("applicabilityStatement"); } },
+  { key: "githubWindowSample", get label() { return translate("githubCollectionWindow"); } },
+  { key: "githubRepositories", get label() { return translate("githubRepositories"); } },
+  { key: "populations", get label() { return translate("populations"); } },
+  { key: "populationSamples", get label() { return translate("sampledRows"); } },
+  { key: "requests", get label() { return translate("auditRequests"); } },
+  { key: "internalAudits", get label() { return translate("internalAudits"); } },
+  { key: "managementReviews", get label() { return translate("managementReviews"); } },
+  { key: "nonconformities", get label() { return translate("correctiveActions"); } },
+  { key: "scopeEntries", get label() { return translate("programScope"); } },
+  { key: "feedback", get label() { return translate("dispositionsAndFollowUps"); } },
+  { key: "auditTeam", get label() { return translate("auditTeam"); } },
 ];
 
 function formatOmittedDetail(omitted: HandoffPreviewOmitted): string | null {
   const parts: string[] = [];
-  if (omitted.withdrawn > 0) parts.push(`${omitted.withdrawn} withdrawn`);
-  if (omitted.tombstoned > 0) parts.push(`${omitted.tombstoned} removed without a redacted copy`);
+  if (omitted.withdrawn > 0) parts.push(translate("withdrawn", { withdrawn: omitted.withdrawn }));
+  if (omitted.tombstoned > 0) parts.push(translate("removedWithoutARedactedCopy", { tombstoned: omitted.tombstoned }));
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
@@ -72,12 +73,13 @@ function formatMissingRedaction(
   const title = recordTitles?.get(`${item.targetKind}:${item.recordId}`);
   if (title) return title;
   const shortId = truncateMiddle(item.recordId);
-  if (item.targetKind === "document_version") return `Document ${shortId}`;
-  if (item.targetKind === "check_receipt") return `Check ${shortId}`;
+  if (item.targetKind === "document_version") return translate("document", { shortId });
+  if (item.targetKind === "check_receipt") return translate("check", { shortId });
   return `${item.targetKind} ${shortId}`;
 }
 
 function ExportRow({ item }: { item: HandoffExport }) {
+  const { t } = useTranslation("incidents-actions-registers");
   return (
     <ListItem
       label={(
@@ -88,10 +90,10 @@ function ExportRow({ item }: { item: HandoffExport }) {
       )}
       description={(
         <TightStack>
-          <LifecycleText kind="engagement_at_export" state={item.engagementState as EngagementStateAtExport} />
+          <RegisterLifecycle kind="engagement_at_export" state={item.engagementState as EngagementStateAtExport} />
           <InlineRow>
-            <Text type="supporting">Manifest digest</Text>
-            <Identifier value={item.packageDigest} label="manifest digest" />
+            <Text type="supporting">{t("manifestDigest")}</Text>
+            <Identifier value={item.packageDigest} label={t("manifestDigestLabel")} />
             <Text type="supporting">· {formatBytes(item.packageSize)}</Text>
           </InlineRow>
         </TightStack>
@@ -125,6 +127,7 @@ export function HandoffExportPanel({
   onMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const toast = useActionToast();
   const {
     preview,
@@ -140,9 +143,9 @@ export function HandoffExportPanel({
     onAuthFailure,
   });
   const handleExported = useCallback(() => {
-    toast.done("Package exported");
+    toast.done(t("packageExported"));
     void refreshPreview();
-  }, [refreshPreview, toast]);
+  }, [refreshPreview, toast, t]);
   const {
     history, loadedAt, status, busy, error, missingRedactions, loadingMore, retrying, retry, loadMore, exportPackage,
   } = useHandoffExports({
@@ -154,12 +157,12 @@ export function HandoffExportPanel({
     onAuthFailure,
   });
 
-  const sectionItems = useMemo(() => {
+  const sectionItems = (() => {
     if (!preview) return [];
     return PREVIEW_SECTION_LABELS
       .map(({ key, label }) => ({ key, label, count: preview.sections[key] }))
       .filter((item) => item.count > 0);
-  }, [preview]);
+  })();
 
   const omittedTotal = preview ? preview.omitted.withdrawn + preview.omitted.tombstoned : 0;
   const omittedDetail = preview ? formatOmittedDetail(preview.omitted) : null;
@@ -174,10 +177,9 @@ export function HandoffExportPanel({
     }
   }, [history, onSigningConfiguredChange]);
 
-  return (
+  return withRegisterLocale(
     <InfoDrawer
-      title={TITLE}
-      subtitle="Signed archive for offline verification."
+      title={t("exportHandoffPackage")}
       isOpen={isOpen}
       onClose={onClose}
       isBusy={busy}
@@ -185,13 +187,11 @@ export function HandoffExportPanel({
         <>
           {blockingCount > 0 && (
             <Text type="supporting" color="secondary" role="status">
-              {blockingCount === 1
-                ? "Prepare a redacted copy to export."
-                : "Prepare redacted copies to export."}
+              {t("prepareCopies", { count: blockingCount })}
             </Text>
           )}
           <Button
-            label="Export package"
+            label={t("exportPackage")}
             variant="primary"
             isLoading={busy}
             isDisabled={busy || !history || !preview || blockingCount > 0}
@@ -206,7 +206,7 @@ export function HandoffExportPanel({
           role="alert"
           title={error}
           description={missingRedactions.length > 0
-            ? `Prepare redacted copies of these records before exporting: ${missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ")}.`
+            ? t("prepareRedactedCopiesOfTheseRecordsBefore", { value: missingRedactions.map((item) => formatMissingRedaction(item, recordTitles)).join(", ") })
             : undefined}
           collapsible={false}
         />
@@ -214,28 +214,28 @@ export function HandoffExportPanel({
       {notSetUp && (
         <ServerCapabilityNotSetUp
           capability="handoff-signing"
-          consequence="No package can be exported until signing is set up."
+          consequence={t("noPackageCanBeExportedUntilSigning")}
           access={access}
           headingLevel={3}
         />
       )}
-      <PeekBlock title="What the package holds">
-        <Text color="secondary">{OPINION_NOTICE}</Text>
+      <PeekBlock title={t("whatThePackageHolds")}>
+        <Text color="secondary">{translate("opinionNotice")}</Text>
         {previewStatus === "loading" && !preview && (
-          <RegionSkeleton label="Loading package contents" rows={3} />
+          <RegionSkeleton label={t("loadingPackageContents")} rows={3} />
         )}
         {previewStatus === "too_large" && (
           <Banner
             status="error"
             role="alert"
             collapsible={false}
-            title="This handoff exceeds the maximum export size"
+            title={t("thisHandoffExceedsTheMaximumExportSize")}
           />
         )}
         {previewStatus === "error" && !preview && (
           <PageFailure
             kind="load"
-            title="Package contents could not be loaded"
+            title={t("packageContentsCouldNotBeLoaded")}
             isRetrying={previewRetrying}
             onRetry={() => void retryPreview()}
           />
@@ -243,40 +243,40 @@ export function HandoffExportPanel({
         {preview && (
           <>
             {sectionItems.length > 0 ? (
-              <Rows kind="log" aria-label="Package contents">
+              <Rows kind="log" aria-label={t("packageContents")}>
                 {sectionItems.map((item) => (
                   <ListItem
                     key={item.key}
                     label={item.label}
                     endContent={(
                       <Text type="supporting" color="secondary" hasTabularNumbers>
-                        {item.count}
+                        {formatCount(item.count)}
                       </Text>
                     )}
                   />
                 ))}
               </Rows>
             ) : omittedTotal > 0 || blockingCount > 0 ? (
-              <Text color="secondary">No active records will be included.</Text>
+              <Text color="secondary">{t("noActiveRecordsWillBeIncluded")}</Text>
             ) : (
-              <Text color="secondary">No records selected.</Text>
+              <Text color="secondary">{t("noRecordsSelected")}</Text>
             )}
             {sectionItems.length > 0 && <Divider />}
-            <Rows kind="log" aria-label="Redacted and left-out records">
+            <Rows kind="log" aria-label={t("redactedAndLeftOutRecords")}>
               <ListItem
-                label="Redacted"
+                label={t("redacted")}
                 endContent={(
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {preview.redacted}
+                    {formatCount(preview.redacted)}
                   </Text>
                 )}
               />
               <ListItem
-                label="Left out"
+                label={t("leftOut")}
                 description={omittedDetail ?? undefined}
                 endContent={(
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {omittedTotal}
+                    {formatCount(omittedTotal)}
                   </Text>
                 )}
               />
@@ -285,50 +285,46 @@ export function HandoffExportPanel({
               <Banner
                 status="warning"
                 collapsible={false}
-                title="Blocking export"
-                description={blockingCount === 1
-                  ? "1 record awaits a redacted copy."
-                  : `${blockingCount} records await redacted copies.`}
+                title={t("blockingExport")}
+                description={t("awaitCopies", { count: blockingCount, blockingCount: formatCount(blockingCount) })}
               />
             )}
             <Text color="secondary">
-              It records what the audit team was shown. It contains no certification decision and no audit opinion.
-            </Text>
+              {t("itRecordsWhatTheAuditTeamWas")}</Text>
           </>
         )}
       </PeekBlock>
       {restricted.length > 0 && (
-        <PeekBlock title="Restricted export">
+        <PeekBlock title={t("restrictedExport")}>
           <Text>{restricted.map(restrictedExportClassLabel).join(", ")}</Text>
-          <Text color="secondary">Redacted copies only.</Text>
+          <Text color="secondary">{t("redactedCopiesOnly")}</Text>
         </PeekBlock>
       )}
       {!notSetUp && (
-        <PeekBlock title="Signing key">
-          {status === "loading" && !history && <RegionSkeleton label="Loading signing key" rows={1} />}
+        <PeekBlock title={t("signingKey")}>
+          {status === "loading" && !history && <RegionSkeleton label={t("loadingSigningKey")} rows={1} />}
           {history?.signingFingerprint && (
             <>
               <TightStack>
-                <Text type="supporting">Fingerprint</Text>
-                <Fingerprint value={history.signingFingerprint} label="signing key fingerprint" />
+                <Text type="supporting">{t("fingerprint")}</Text>
+                <Fingerprint value={history.signingFingerprint} label={t("signingKeyFingerprint")} />
               </TightStack>
               <Text color="secondary">
-                Share this fingerprint separately for offline verification.
-              </Text>
+                {t("shareThisFingerprintSeparatelyForOfflineVerification")}</Text>
             </>
           )}
           {history && !history.signingFingerprint && (
-            <Text color="secondary">The first export creates this workspace's signing key.</Text>
+            <Text color="secondary">{t("theFirstExportCreatesThisWorkspaceS")}</Text>
           )}
         </PeekBlock>
       )}
       {!(notSetUp && history && history.exports.length === 0 && status !== "error") && (
-        <PeekBlock title="Past exports">
-          {status === "loading" && !history && <RegionSkeleton label="Loading past exports" rows={2} />}
+        <PeekBlock title={t("pastExports")}>
+          {status === "loading" && !history && <RegionSkeleton label={t("loadingPastExports")} rows={2} />}
           {status === "error" && history && (
             <PageFailure
               kind="refresh"
-              title="Past exports could not be refreshed"
+              title={t("pastExportsCouldNotBeRefreshed")}
               loadedAt={loadedAt ?? undefined}
               isRetrying={retrying || loadingMore}
               onRetry={() => void retry()}
@@ -337,7 +333,7 @@ export function HandoffExportPanel({
           {status === "error" && !history && (
             <PageFailure
               kind="load"
-              title="Past exports could not be loaded"
+              title={t("pastExportsCouldNotBeLoaded")}
               isRetrying={retrying}
               onRetry={() => void retry()}
             />
@@ -346,20 +342,19 @@ export function HandoffExportPanel({
             <EmptyState
               variant="first-use"
               placement="region"
-              hint="Exports appear here with their digest and size."
+              hint={t("exportsAppearHereWithTheirDigestAnd")}
             >
-              No package exported yet
-            </EmptyState>
+              {t("noPackageExportedYet")}</EmptyState>
           )}
           {history && history.exports.length > 0 && (
-            <Rows aria-label="Past exports">
+            <Rows aria-label={t("pastExports")}>
               {history.exports.map((item) => <ExportRow key={item.id} item={item} />)}
             </Rows>
           )}
           {history?.nextAfter && (
             <Actions>
               <Button
-                label="Show older exports"
+                label={t("showOlderExports")}
                 variant="ghost"
                 isLoading={loadingMore}
                 isDisabled={retrying}

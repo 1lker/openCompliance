@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { Text } from "@astryxdesign/core/Text";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -6,8 +9,6 @@ import { useState } from "react";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isScopeDay, normalizeScopeDefinition, scopeKinds, type ScopeDefinition, type ScopeRegisterEntry } from "./transport";
-
-const scopeOptions = Object.entries(scopeKinds).map(([value, label]) => ({ value, label }));
 
 /** Shared fields for creating or revising a Program scope entry inside any FormDrawer. */
 export function ScopeEntryFields({
@@ -39,22 +40,24 @@ export function ScopeEntryFields({
   onDescriptionChange: (value: string) => void;
   onInScopeFromChange?: (value: string) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
+  const scopeOptions = Object.entries(scopeKinds).map(([value, label]) => ({ value, label }));
   return (
     <>
       {!editing && (
-        <Selector label="Scope type" options={scopeOptions} value={kind} onChange={onKindChange} isRequired
+        <Selector label={t("scope.scopeType")} options={scopeOptions} value={kind} onChange={onKindChange} isRequired
           isDisabled={busy}
-          status={submitted && !kind ? { type: "error", message: "Choose a scope type." } : undefined} />
+          status={submitted && !kind ? { type: "error", message: t("scope.chooseType") } : undefined} />
       )}
-      <TextInput label="Name" value={name} onChange={onNameChange} isRequired isDisabled={busy} data-autofocus
-        status={submitted && !inputValid && name.trim() === "" ? { type: "error", message: "Enter a name." } : undefined} />
-      <TextArea label="Description" value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
-        status={submitted && !inputValid && description.trim() === "" ? { type: "error", message: "Enter a description." } : undefined} />
+      <TextInput label={t("scope.name")} value={name} onChange={onNameChange} isRequired isDisabled={busy} data-autofocus
+        status={submitted && !inputValid && name.trim() === "" ? { type: "error", message: t("scope.enterName") } : undefined} />
+      <TextArea label={t("scope.description")} value={description} onChange={onDescriptionChange} isRequired isDisabled={busy}
+        status={submitted && !inputValid && description.trim() === "" ? { type: "error", message: t("scope.enterDescription") } : undefined} />
       {!editing && onInScopeFromChange && (
-        <DateField label="In scope from" isRequired isDisabled={busy}
+        <DateField label={t("scope.from")} isRequired isDisabled={busy}
           value={(inScopeFrom || undefined) as DateInputProps["value"]} onChange={(value) => onInScopeFromChange(value ?? "")}
-          description="First included day (UTC)."
-          status={submitted && !dayValid ? { type: "error", message: "Choose the first day in scope." } : undefined} />
+          description={t("scope.fromHint")}
+          status={submitted && !dayValid ? { type: "error", message: t("scope.chooseFirstDay") } : undefined} />
       )}
     </>
   );
@@ -71,6 +74,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
   save: (input: ScopeDefinition, inScopeFrom?: string) => void;
   close: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [kind, setKind] = useState<string | undefined>(editing?.kind);
   const [name, setName] = useState(editing?.name ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
@@ -78,7 +82,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
   const [inScopeFrom, setInScopeFrom] = useState(today);
   const [submitted, setSubmitted] = useState(false);
   const input = normalizeScopeDefinition(kind, name, description);
-  const title = editing ? `Edit ${editing.name}` : "Add scope entry";
+  const title = editing ? t("scope.editName", { name: editing.name }) : t("scope.add");
 
   const dayValid = editing !== undefined || isScopeDay(inScopeFrom);
 
@@ -87,20 +91,21 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     if (!busy && input && dayValid) save(input, editing ? undefined : inScopeFrom);
   }
 
-  const missing = !kind ? "Choose a scope type." : !input ? "Enter a name and a description."
-    : !dayValid ? "Choose the first day in scope." : "";
+  const missing = !kind ? t("scope.chooseType") : !input ? t("scope.enterBoth")
+    : !dayValid ? t("scope.chooseFirstDay") : "";
   const isDirty = kind !== editing?.kind || name !== (editing?.name ?? "") || description !== (editing?.description ?? "")
     || (editing === undefined && inScopeFrom !== today);
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={title}
       subtitle={editing
-        ? `${scopeKinds[editing.kind]} · Saves revision ${editing.revision + 1}. Earlier revisions stay in history.`
+        ? t("scope.savesRevision", { kind: scopeKinds[editing.kind], number: formatInlineCount(editing.revision + 1) })
         : undefined}
       size="default"
       onClose={close}
       onSubmit={submit}
-      submitLabel={editing ? "Save revision" : "Save scope entry"}
+      submitLabel={editing ? t("scope.saveRevision") : t("scope.saveEntry")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing || undefined}
@@ -121,6 +126,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
         onDescriptionChange={setDescription}
         onInScopeFromChange={setInScopeFrom}
       />
+      {editing && <Text color="secondary">{t("scope.earlierRevisionsStay")}</Text>}
     </FormDrawer>
   );
 }

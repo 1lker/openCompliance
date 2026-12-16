@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
 import { familyPart } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
@@ -29,72 +31,22 @@ import {
   type StepKey,
 } from "./setupChecklist";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /** The open stages the card lists before `Show all`: the next one only. */
 const PREVIEW_SIZE = 1;
 const HEADING_ID = "home-setup-heading";
 
 const stageTitles: Record<StageKey, string> = {
-  frameworks_and_scope: "Frameworks and scope",
-  controls_and_owners: "Controls and owners",
-  policies: "Policies",
-  evidence: "Evidence",
-  people: "People",
-  systems: "Systems",
-  vendors: "Vendors",
-  risks: "Risks",
-  audit: "Audit",
-};
-
-/**
- * What each step counts: the noun after "n of m" for one and for several, and what it reads while there is nothing to
- * count. A step with nothing to count is still to do, so it never reads as if nothing were required. A step the
- * product cannot do yet has no words: the server lists it as not available, and the checklist neither counts nor shows it.
- */
-const stepWords: Partial<Record<StepKey, { one: string; several: string; none: string; noneMapped?: string }>> = {
-  frameworks_active: { one: "framework active", several: "frameworks active", none: "No framework to activate" },
-  scope_recorded: {
-    one: "scope kind recorded",
-    several: "scope kinds recorded",
-    none: "No scope kind",
-  },
-  applicability_recorded: {
-    one: "control in the applicability statement",
-    several: "controls in the applicability statement",
-    none: "No control in a statement yet",
-  },
-  requirements_mapped: { one: "requirement has a control", several: "requirements have a control", none: "No requirement to map yet" },
-  responsibilities_assigned: {
-    one: "responsibility has a holder",
-    several: "responsibilities have a holder",
-    none: "No responsibility yet",
-  },
-  owners_assigned: { one: "control has an owner", several: "controls have an owner", none: "No control yet" },
-  reviews_scheduled: {
-    one: "applicable control has a next review date",
-    several: "applicable controls have a next review date",
-    none: "No applicable control yet",
-  },
-  policies_in_force: {
-    one: "policy in force",
-    several: "policies in force",
-    none: "No policy to count until controls are mapped",
-    noneMapped: "Mapped controls have no linked policy yet",
-  },
-  evidence_collected: {
-    one: "required evidence document collected",
-    several: "required evidence documents collected",
-    none: "No evidence document to count until controls are mapped",
-    noneMapped: "Mapped controls have no evidence item yet",
-  },
-  policies_acknowledged: {
-    one: "policy acknowledgement recorded",
-    several: "policy acknowledgements recorded",
-    none: "No policy assigned for acknowledgement yet",
-  },
-  connectors_working: { one: "connector working", several: "connectors working", none: "No connector set up yet" },
-  vendors_tiered: { one: "vendor tiered", several: "vendors tiered", none: "No vendor listed yet" },
-  risks_assessed: { one: "risk assessed and treated", several: "risks assessed and treated", none: "No risk recorded yet" },
-  auditor_invited: { one: "engagement has an auditor", several: "engagements have an auditor", none: "No engagement yet" },
+  get frameworks_and_scope() { return t("setup.frameworksAndScope"); },
+  get controls_and_owners() { return t("setup.controlsAndOwners"); },
+  get policies() { return t("nav.policies"); },
+  get evidence() { return t("nav.evidence"); },
+  get people() { return t("nav.people"); },
+  get systems() { return t("setup.systems"); },
+  get vendors() { return t("nav.vendors"); },
+  get risks() { return t("nav.risks"); },
+  get audit() { return t("setup.audit"); },
 };
 
 /** The steps a framework judges: with none active they wait for one. */
@@ -105,16 +57,16 @@ const frameworkSteps: ReadonlySet<StepKey> = new Set<StepKey>(["requirements_map
  * listing each framework in the stage row; the per-framework detail stays on the page the stage opens.
  */
 const multiFrameworkWords: Partial<Record<StepKey, string>> = {
-  requirements_mapped: "frameworks with all requirements mapped",
-  policies_in_force: "frameworks with all policies in force",
-  evidence_collected: "frameworks with all required evidence collected",
+  get requirements_mapped() { return t("setup.frameworksWithAllRequirementsMapped"); },
+  get policies_in_force() { return t("setup.frameworksWithAllPoliciesInForce"); },
+  get evidence_collected() { return t("setup.frameworksWithAllRequiredEvidenceCollected"); },
 };
 
 /** One action: the page where the work is done, and who does it for a member whose capabilities do not reach it. */
 type Action = { label: string; view: WorkspaceView; href: string; otherRole?: string };
 
 function frameworksAction(): Action {
-  return { label: "Activate a framework", view: "frameworks", href: workspaceHref("frameworks") };
+  return { label: t("setup.activateAFramework"), view: "frameworks", href: workspaceHref("frameworks") };
 }
 
 function isCountDone(count: SetupCount) {
@@ -142,10 +94,10 @@ function hasControls(checklist: Checklist) {
  */
 function controlsFirst(checklist: Checklist, open: SetupCount[]): Action {
   if (!hasControls(checklist) && (open.length === 0 || open.some((count) => count.framework?.origin !== "custom"))) {
-    return { label: "Add starter controls", view: "controls", href: workspaceHref("controls", { starter: "frameworks" }) };
+    return { label: t("setup.addStarterControls"), view: "controls", href: workspaceHref("controls", { starter: "frameworks" }) };
   }
   const single = singlePack(open);
-  return { label: "Map controls", view: "frameworks", href: single ? packHref(single) : workspaceHref("frameworks") };
+  return { label: t("setup.mapControls"), view: "frameworks", href: single ? packHref(single) : workspaceHref("frameworks") };
 }
 
 /**
@@ -174,13 +126,13 @@ function frameworkStepAction(step: SetupStep, checklist: Checklist): Action {
   if (step.key === "requirements_mapped" || open.length === 0) return controlsFirst(checklist, open);
   if (open.every((count) => count.total === 0)) {
     if (!open.some((count) => hasMappedControls(checklist, count.framework))) return controlsFirst(checklist, open);
-    if (step.key === "policies_in_force") return { label: "Link a policy", view: "policies", href: workspaceHref("policies") };
-    return { label: "Add evidence items", view: "controls", href: workspaceHref("controls") };
+    if (step.key === "policies_in_force") return { label: t("setup.linkAPolicy"), view: "policies", href: workspaceHref("policies") };
+    return { label: t("setup.addEvidenceItems"), view: "controls", href: workspaceHref("controls") };
   }
-  if (step.key === "policies_in_force") return { label: "Publish policies", view: "policies", href: workspaceHref("policies") };
+  if (step.key === "policies_in_force") return { label: t("setup.publishPolicies"), view: "policies", href: workspaceHref("policies") };
   const single = singlePack(open);
   return {
-    label: "Collect evidence",
+    label: t("setup.collectEvidence"),
     view: "frameworks",
     href: single ? packHref(single, undefined, "documents") : workspaceHref("frameworks"),
   };
@@ -198,43 +150,53 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
     case "frameworks_active":
       return frameworksAction();
     case "scope_recorded":
-      return { label: "Record program scope", view: "program-scope", href: workspaceHref("program-scope") };
+      return { label: t("setup.recordProgramScope"), view: "program-scope", href: workspaceHref("program-scope") };
     case "applicability_recorded":
-      return { label: "Record applicability", view: "applicability-statements", href: workspaceHref("applicability-statements") };
+      return { label: t("setup.recordApplicability"), view: "applicability-statements", href: workspaceHref("applicability-statements") };
     case "responsibilities_assigned":
-      return { label: "Name who is accountable", view: "responsibilities", href: workspaceHref("responsibilities") };
+      return { label: t("setup.nameWhoIsAccountable"), view: "responsibilities", href: workspaceHref("responsibilities") };
     case "owners_assigned":
-      return { label: "Assign owners", view: "controls", href: workspaceHref("controls") };
+      return { label: t("setup.assignOwners"), view: "controls", href: workspaceHref("controls") };
     case "reviews_scheduled":
-      return { label: "Schedule reviews", view: "controls", href: workspaceHref("controls") };
+      return { label: t("setup.scheduleReviews"), view: "controls", href: workspaceHref("controls") };
     case "policies_acknowledged":
       return counts(step)
-        ? { label: "Review acknowledgements", view: "policies", href: workspaceHref("policies") }
-        : { label: "Assign policies", view: "policies", href: workspaceHref("policies") };
+        ? { label: t("setup.reviewAcknowledgements"), view: "policies", href: workspaceHref("policies") }
+        : { label: t("setup.assignPolicies"), view: "policies", href: workspaceHref("policies") };
     case "connectors_working":
       return counts(step)
-        ? { label: "Check connectors", view: "connectors", href: workspaceHref("connectors"), otherRole: "An administrator checks connectors." }
-        : { label: "Connect a source", view: "connectors", href: workspaceHref("connectors"), otherRole: "An administrator connects sources." };
+        ? { label: t("setup.checkConnectors"), view: "connectors", href: workspaceHref("connectors"), otherRole: t("setup.anAdministratorChecksConnectors") }
+        : { label: t("setup.connectASource"), view: "connectors", href: workspaceHref("connectors"), otherRole: t("setup.anAdministratorConnectsSources") };
     case "vendors_tiered":
       return counts(step)
-        ? { label: "Tier vendors", view: "vendors", href: workspaceHref("vendors") }
-        : { label: "Add vendors", view: "vendors", href: workspaceHref("vendors") };
+        ? { label: t("setup.tierVendors"), view: "vendors", href: workspaceHref("vendors") }
+        : { label: t("setup.addVendors"), view: "vendors", href: workspaceHref("vendors") };
     case "risks_assessed":
-      return { label: "Assess risks", view: "risk-register", href: workspaceHref("risk-register") };
+      return { label: t("setup.assessRisks"), view: "risk-register", href: workspaceHref("risk-register") };
     case "auditor_invited":
       return counts(step)
-        ? { label: "Invite an auditor", view: "engagements", href: workspaceHref("engagements") }
-        : { label: "Create an engagement", view: "engagements", href: workspaceHref("engagements") };
+        ? { label: t("setup.inviteAnAuditor"), view: "engagements", href: workspaceHref("engagements") }
+        : { label: t("setup.createAnEngagement"), view: "engagements", href: workspaceHref("engagements") };
     default:
       return frameworksAction();
   }
 }
 
-type StepWords = NonNullable<(typeof stepWords)[StepKey]>;
+/** A step the product cannot do yet is neither counted nor shown. */
+function wordsOf(step: SetupStep) {
+  if (step.state === "not_available" || !i18n.exists(`shell-home:none.${step.key}`)) return;
+  return {
+    key: step.key,
+    none: t(`none.${step.key}`),
+    noneMapped: step.key === "policies_in_force" || step.key === "evidence_collected"
+      ? t(`noneMapped.${step.key}`) : undefined,
+  };
+}
 
-/** The step's words, or nothing for a step the product cannot do yet: it is neither counted nor shown. */
-function wordsOf(step: SetupStep): StepWords | undefined {
-  return step.state === "not_available" ? undefined : stepWords[step.key];
+type StepWords = NonNullable<ReturnType<typeof wordsOf>>;
+
+function progress(key: StepKey, done: number, total: number) {
+  return t(`progress.${key}`, { count: total, done: formatCount(done), total: formatCount(total) });
 }
 
 function countText(words: StepWords, count: SetupCount, checklist: Checklist) {
@@ -242,7 +204,7 @@ function countText(words: StepWords, count: SetupCount, checklist: Checklist) {
     if (words.noneMapped && hasMappedControls(checklist, count.framework)) return words.noneMapped;
     return words.none;
   }
-  return `${count.done} of ${count.total} ${count.total === 1 ? words.one : words.several}`;
+  return progress(words.key, count.done, count.total);
 }
 
 /**
@@ -251,13 +213,13 @@ function countText(words: StepWords, count: SetupCount, checklist: Checklist) {
  */
 function frameworksActiveFact(count: SetupCount, checklist: Checklist) {
   const more = count.total - count.done;
-  if (count.done === 0) return more > 0 ? `No framework active, ${more} available` : "No framework active";
+  if (count.done === 0) return more > 0 ? t("setup.available", { more: formatCount(more) }) : t("setup.noFrameworkActive");
   const names = findStep(checklist, "requirements_mapped")?.counts.flatMap((entry) => entry.framework?.name ?? []) ?? [];
   const [only] = names;
   const active = count.done === 1 && names.length === 1 && only
-    ? `${only} active`
-    : `${count.done} ${count.done === 1 ? "framework" : "frameworks"} active`;
-  return more > 0 ? `${active}, ${more} more available` : active;
+    ? t("setup.single", { only })
+    : t("setup.active", { count: count.done, value: formatCount(count.done) });
+  return more > 0 ? t("setup.more", { active, more: formatCount(more) }) : active;
 }
 
 /**
@@ -270,9 +232,12 @@ function stepFacts(step: SetupStep, checklist: Checklist): string[] {
   if (!words) return [];
   const [only] = step.counts;
   if (step.key === "frameworks_active" && step.counts.length === 1 && only) return [frameworksActiveFact(only, checklist)];
-  if (step.counts.length === 0) return ["Waits for an active framework"];
+  if (step.counts.length === 0) return [t("setup.waitsForAnActiveFramework")];
   if (step.counts.length === 1 && only) return [countText(words, only, checklist)];
-  const summaryNoun = multiFrameworkWords[step.key] ?? words.several;
+  const summaryNoun = multiFrameworkWords[step.key];
+  const summary = (done: number) => summaryNoun
+    ? t("setup.multi", { done: formatCount(done), total: formatCount(step.counts.length), summaryNoun })
+    : progress(words.key, done, step.counts.length);
   if (step.counts.every((count) => count.total === 0)) {
     if (words.noneMapped && step.counts.every((count) => hasMappedControls(checklist, count.framework))) {
       return [words.noneMapped];
@@ -280,10 +245,10 @@ function stepFacts(step: SetupStep, checklist: Checklist): string[] {
     if (!step.counts.some((count) => hasMappedControls(checklist, count.framework))) {
       return [words.none];
     }
-    return [`0 of ${step.counts.length} ${summaryNoun}`];
+    return [summary(0)];
   }
   const done = step.counts.filter(isCountDone).length;
-  return [`${done} of ${step.counts.length} ${summaryNoun}`];
+  return [summary(done)];
 }
 
 function isOpen(step: SetupStep) {
@@ -325,7 +290,7 @@ function StageRow({ stage, checklist, access, expanded }: { expanded: boolean; s
     />
   );
   const act = action && (lacksViewCapability(access, action.view)
-    ? <Text type="supporting" color="secondary">{action.otherRole ?? "An operator with access to it does this."}</Text>
+    ? <Text type="supporting" color="secondary">{action.otherRole ?? t("setup.anOperatorWithAccessToIt")}</Text>
     : <ActionLink href={action.href} label={action.label} />);
   return <RowWithAction summary={summary} action={act} />;
 }
@@ -390,13 +355,13 @@ export default function SetupChecklist({ access, onAccessChange }: {
   );
   return (
     <HomeCard
-      title="Setup checklist"
+      title={t("setup.setupChecklist")}
       headingId={HEADING_ID}
       meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
       footer={stages.length > 0 && (
         <Button
           variant="secondary"
-          label={expanded ? "Show fewer details" : `Show all ${stages.length} ${stages.length === 1 ? "stage" : "stages"}`}
+          label={expanded ? t("setup.showFewerDetails") : t("setup.show", { count: stages.length, value: formatCount(stages.length) })}
           aria-expanded={expanded}
           onClick={() => onNavigateSearch(search, { hash: expanded ? HEADING_ID : "setup-stages" })}
         />
@@ -404,23 +369,23 @@ export default function SetupChecklist({ access, onAccessChange }: {
     >
       {!data ? (
         failed ? (
-          <Text color="secondary">Not available</Text>
+          <Text color="secondary">{t("setup.notAvailable")}</Text>
         ) : (
-          <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={expanded ? 9 : PREVIEW_SIZE} />
+          <DividerRowsSkeleton as="ol" label={t("setup.loadingTheSetupChecklist")} rows={expanded ? 9 : PREVIEW_SIZE} />
         )
       ) : (
         <>
           <ProgressBar
-            label="Setup progress"
+            label={t("setup.setupProgress")}
             value={doneStages.length}
             max={Math.max(stages.length, 1)}
             hasValueLabel
-            formatValueLabel={() => `${doneStages.length} of ${stages.length} stages done`}
+            formatValueLabel={() => t("setup.done", { done: formatCount(doneStages.length), total: formatCount(stages.length) })}
           />
           <ProfilePromptRow access={access} />
           {visibleStages.length > 0 && (
             <TightStack>
-              {!expanded && <Text type="supporting" weight="medium" color="secondary">Next step</Text>}
+              {!expanded && <Text type="supporting" weight="medium" color="secondary">{t("setup.nextStep")}</Text>}
               {stageRows(data)}
             </TightStack>
           )}

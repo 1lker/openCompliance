@@ -585,6 +585,9 @@ pub async fn assigned_pdf(
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
+    let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let mut facts = vec![
         ("Revision", policy.revision.to_string()),
@@ -604,7 +607,7 @@ pub async fn assigned_pdf(
         facts,
         content: policy.content,
     };
-    pdf::respond(policy.title, vec![document], &file_name).await
+    pdf::respond(policy.title, vec![document], &file_name, logo).await
 }
 
 #[utoipa::path(
@@ -732,7 +735,7 @@ pub async fn acknowledge_all(
 /// Records the member's acknowledgement of assignment `id` with the evidence a single
 /// acknowledgement keeps: the exact revision, its digest and the request. Answers `201` for a new
 /// acknowledgement and `200` when `request_id` already recorded it.
-async fn acknowledge_assignment(
+pub async fn acknowledge_assignment(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

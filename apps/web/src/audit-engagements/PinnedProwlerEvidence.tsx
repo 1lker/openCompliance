@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +14,7 @@ import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
@@ -76,6 +78,7 @@ export default function PinnedProwlerEvidence({
   onAuthFailure?: (error?: ApiError) => void;
   headingLevel?: 2 | 3;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [entries, setEntries] = useState<Record<string, PinnedCheckEntryState>>({});
   const [scanIdByDigest, setScanIdByDigest] = useState<Record<string, string>>({});
   const onAuthFailureRef = useRef(onAuthFailure);
@@ -112,10 +115,10 @@ export default function PinnedProwlerEvidence({
         }
         const message =
           failure instanceof ApiError && failure.status === 404
-            ? "This pinned Prowler check revision is no longer available."
+            ? translate("thisPinnedProwlerCheckRevisionIsNoLongerAvailable")
             : failure instanceof ApiError && failure.status === 409
-              ? "This pinned Prowler check revision could not be loaded due to a conflict."
-              : "Could not load pinned Prowler finding details.";
+              ? translate("thisPinnedProwlerCheckRevisionCouldNotBeLoaded")
+              : translate("couldNotLoadPinnedProwlerFindingDetails");
         setEntries((prev) => ({ ...prev, [key]: { kind: "error", message } }));
       }
     },
@@ -187,15 +190,15 @@ export default function PinnedProwlerEvidence({
 
   return (
     <Region
-      title={`Pinned Prowler scanner results (${totalCount})`}
+      title={auditT("pinnedProwlerScannerResultsTotalCount", { totalCount: inlineCount(totalCount) })}
       mark={{ kind: "scanner", id: "prowler" }}
       headingId="pinned-prowler-evidence-heading"
       level={headingLevel}
-      description="Frozen scanner projections captured when this engagement was created. Scanner reported verdicts, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition."
+      description={auditT("frozenScannerProjectionsCapturedWhenThisEngagementWasCreated")}
     >
       <ContentStack>
         {prowlerChecks.length > 0 && (
-          <Rows aria-label="Pinned Prowler scan findings">
+          <Rows aria-label={auditT("pinnedProwlerScanFindings")}>
             {prowlerChecks.map((selection) => {
               const key = selectionKey(selection);
               const state = entries[key] ?? { kind: "loading" as const };
@@ -219,7 +222,7 @@ export default function PinnedProwlerEvidence({
                   status={(prowlerParsed || exceptionActive) ? (
                     <InlineRow>
                       {prowlerParsed && <CheckResultBadge result={prowlerParsed.status} />}
-                      {exceptionActive && <LifecycleText kind="prowler_verdict" state="excepted" />}
+                      {exceptionActive && <AuditLifecycleText kind="prowler_verdict" state="excepted" />}
                     </InlineRow>
                   ) : undefined}
                   onActivate={onInspectCheck ? () => onInspectCheck({
@@ -227,11 +230,11 @@ export default function PinnedProwlerEvidence({
                     checkId: selection.checkId,
                     evidenceRevisionDigest: selection.evidenceRevisionDigest,
                   }) : undefined}
-                  activateLabel={onInspectCheck ? `Inspect ${selection.title}` : undefined}
+                  activateLabel={onInspectCheck ? auditT("inspectTitle", { title: selection.title }) : undefined}
                   isCurrent={isSelected}
                   body={
                     state.kind === "loading" ? (
-                      <RegionSkeleton label={`Loading pinned Prowler finding ${selection.title}`} rows={1} />
+                      <RegionSkeleton label={auditT("loadingPinnedProwlerFindingTitle", { title: selection.title })} rows={1} />
                     ) : state.kind === "error" ? (
                       <PageFailure
                         kind="load"
@@ -246,7 +249,7 @@ export default function PinnedProwlerEvidence({
                     ) : (
                       <PageFailure
                         kind="load"
-                        title="Could not decode pinned Prowler finding details."
+                        title={auditT("couldNotDecodePinnedProwlerFindingDetails")}
                       />
                     )
                   }
@@ -257,7 +260,7 @@ export default function PinnedProwlerEvidence({
         )}
 
         {items.length > 0 && (
-          <Rows aria-label="Pinned Prowler scanner results">
+          <Rows aria-label={auditT("pinnedProwlerScannerResults")}>
             {items.map(({ controlId, evidence }) => {
               const target: DispositionSelection = {
                 kind: "prowler_evidence",
@@ -272,8 +275,7 @@ export default function PinnedProwlerEvidence({
                   key={`${controlId}:${evidence.id}`}
                   align="start"
                   label={
-                    <WrittenText>
-                      Prowler {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
+                    <WrittenText>{auditT("prowler")} {evidence.scannerVersion} · <BreakAtSeparators value={evidence.checkId} />
                     </WrittenText>
                   }
                   description={(
@@ -289,11 +291,11 @@ export default function PinnedProwlerEvidence({
                   )}
                   endContent={onOpenFeedback ? (
                     <MoreMenu
-                      label={`Review actions for ${label}`}
+                      label={auditT("reviewActionsForLabel", { label })}
                       alignment="end"
                       items={[
-                        { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
-                        { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+                        { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
+                        { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
                       ]}
                     />
                   ) : undefined}

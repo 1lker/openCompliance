@@ -1,3 +1,5 @@
+import { dateLabel } from "../i18n/securityOperations";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -5,7 +7,6 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import type { FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { formatDateTime } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, PageFailure } from "../ui/layout";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -60,27 +61,28 @@ export function OverviewAssignPanel({
   onSubmit,
   onAuthFailure,
 }: OverviewAssignPanelProps) {
+  const { t } = useTranslation("security-operations");
   const retryDisabled = busyAction !== undefined || loadingRuns || loadingOlderRuns || reloading;
   return (
     <ContentStack>
-      <Heading level={3}>Assign remediation owner</Heading>
+      <Heading level={3}>{t("remediation.assignRemediationOwner")}</Heading>
       {loadingRuns ? (
-        <RegionSkeleton label="Loading failed scheduled runs" rows={2} />
+        <RegionSkeleton label={t("remediation.loadingFailures")} rows={2} />
       ) : (
         <>
           {runsError !== null && assignableFailures.length > 0 && !suppressRunsError && (
             <PageFailure
               kind="refresh"
               announcement={announceRunsError ? "alert" : "status"}
-              title={runsError === "timeout" ? "Scheduled run lookup timed out" : "Scheduled run list not refreshed"}
+              title={runsError === "timeout" ? t("remediation.runsTimeoutTitle") : t("remediation.runsNotRefreshed")}
               description={
                 runsError === "timeout"
-                  ? "Latest scheduled GitHub runs timed out; showing previously loaded runs."
-                  : "Latest scheduled GitHub runs could not be confirmed; showing previously loaded runs."
+                  ? t("remediation.runsTimedOutCached")
+                  : t("remediation.runsUnconfirmedCached")
               }
               action={(
                 <Button
-                  label="Retry"
+                  label={t("common.retry")}
                   variant="secondary"
                   isDisabled={retryDisabled}
                   onClick={onRetryRuns ?? onRefreshRuns}
@@ -91,12 +93,12 @@ export function OverviewAssignPanel({
           {!runsComplete && runsError === null && (
             <Banner
               status="warning"
-              title="Scheduled run scan incomplete"
-              description="Additional older scheduled runs exist beyond the scanned pages."
+              title={t("remediation.scanIncomplete")}
+              description={t("remediation.olderRunsExist")}
               endContent={
                 runsNextBefore ? (
                   <Button
-                    label="Load older runs"
+                    label={t("remediation.loadOlderRuns")}
                     variant="secondary"
                     isLoading={loadingOlderRuns}
                     isDisabled={busyAction !== undefined || loadingOlderRuns || reloading}
@@ -111,11 +113,11 @@ export function OverviewAssignPanel({
               <InlineRow justify="between">
                 <Text as="p" color="secondary">
                   {runsError === "timeout"
-                    ? "Latest scheduled GitHub runs could not be confirmed because the lookup timed out. Refresh or check for new runs before concluding no failed runs need assignment."
-                    : "Latest scheduled GitHub runs could not be confirmed because the refresh failed. Refresh or check for new runs before concluding no failed runs need assignment."}
+                    ? t("remediation.confirmAfterTimeout")
+                    : t("remediation.confirmAfterFailure")}
                 </Text>
                 <Button
-                  label="Check for new runs"
+                  label={t("remediation.checkNewRuns")}
                   variant="secondary"
                   onClick={onRefreshRuns}
                 />
@@ -123,21 +125,21 @@ export function OverviewAssignPanel({
             ) : (
               <Text as="p" color="secondary">
                 {runsComplete
-                  ? "No unverified failed scheduled runs are available to assign."
-                  : "No unverified failed scheduled runs were found in the scanned pages, and older runs remain uninspected."}
+                  ? t("remediation.noFailures")
+                  : t("remediation.noFailuresOnPages")}
               </Text>
             )
           ) : (
-            <form aria-label="Assign failed scheduled run" onSubmit={onSubmit}>
+            <form aria-label={t("remediation.assignFailure")} onSubmit={onSubmit}>
               <ContentStack>
                 <FormRow>
                   <Selector
-                    label="Failed scheduled run check"
-                    placeholder="Select a failed run check"
+                    label={t("remediation.failedRunCheck")}
+                    placeholder={t("remediation.selectFailed")}
                     options={assignableFailures.map((item) => ({
                       value: `${item.runId}:${item.checkId}`,
-                      label: `Run ${item.runId} · ${item.checkId}`,
-                      description: `Failed · Observed ${formatDateTime(item.observedAt)}`,
+                      label: t("remediation.runLabel", { run: item.runId, check: item.checkId }),
+                      description: t("remediation.failedObserved", { date: dateLabel(item.observedAt, true) }),
                     }))}
                     value={selectedFailureKey || undefined}
                     onChange={onSelectFailureKey}
@@ -146,8 +148,8 @@ export function OverviewAssignPanel({
                   <PersonPicker
                     access={access}
                     role="operator"
-                    label="Remediation owner"
-                    placeholder="Select an operator"
+                    label={t("remediation.remediationOwner")}
+                    placeholder={t("remediation.selectOperator")}
                     value={selectedOwner}
                     onChange={onSelectOwner}
                     onAuthFailure={onAuthFailure}
@@ -159,7 +161,7 @@ export function OverviewAssignPanel({
                   <Button
                     type="submit"
                     variant="primary"
-                    label="Assign owner"
+                    label={t("remediation.assignOwner")}
                     isLoading={busyAction === "assign"}
                     isDisabled={!selectedFailure || !selectedOwner || busyAction !== undefined}
                   />

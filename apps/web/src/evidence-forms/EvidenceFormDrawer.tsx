@@ -15,6 +15,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AnswerFields, answersFor, emptyRow } from "./AnswerFields";
 import { submitForm, titles, type Evidence, type Kind } from "./transport";
@@ -89,9 +90,9 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
 
   return (
     <FormDrawer title={t("evidence.newEvidenceForm")} size="wide" onClose={onClose} onSubmit={submit} submitLabel={t("evidence.saveEvidence")} disabledReason={disabledReason}
-      subtitle={t("evidence.saveARestrictedDocumentAndPinIt")}
       isSubmitting={busy} isDirty={dirty} onFormChange={() => setDirty(true)}
       error={save.isError ? failureMessage(save.error) : undefined}>
+      <FormSection title={t("evidence.basics")} description={t("evidence.saveARestrictedDocumentAndPinIt")}>
       <Selector label={t("evidence.form")} value={kind} options={Object.entries(titles).map(([value, label]) => ({ value, label }))}
         isDisabled={busy} onChange={(value) => {
           if (value && Object.hasOwn(titles, value)) {
@@ -106,12 +107,15 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
         evidenceOn={date} onEvidenceOnChange={(next) => { setDate(next); setDirty(true); }}
         controlsProblem={submitted ? controlsProblem : null} evidenceOnProblem={submitted ? dateProblem : null}
         showDateWhenEmpty isDisabled={busy} />
+      </FormSection>
+      <FormSection title={t("evidence.answers")}>
       <CheckboxInput label={t("evidence.notApplicable")} value={na} isDisabled={busy}
         description={t("evidence.theReasonStaysOnFileAndDoes")}
         onChange={(value) => { setMarks({ ...marks, [kind]: value }); setDirty(true); setSubmitted(false); }} />
       <AnswerFields key={kind} kind={kind} na={na} values={values} rows={rows} submitted={submitted} busy={busy}
         setValues={(next) => { setDrafts({ ...drafts, [kind]: next }); setDirty(true); }}
         setRows={(next) => { setRows(next); setDirty(true); }} />
+      </FormSection>
     </FormDrawer>
   );
 }

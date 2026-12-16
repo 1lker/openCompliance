@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/policiesRisksChecks";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -9,7 +11,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { formatCount } from "../ui/format";
+import { formatNumber } from "../i18n";
 import {
   ContentStack, EmptyState, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary, ViewTabs,
 } from "../ui/layout";
@@ -17,7 +19,6 @@ import { personFact } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
 import {
   exceptionListSearch, exceptionRecordHref, parseExceptionListScope, type ExceptionListScope,
 } from "./readinessRoute";
@@ -26,36 +27,36 @@ import {
 } from "./readinessTransport";
 import { ExceptionScopeError } from "./transport";
 
-const SCOPES: readonly { id: ExceptionListScope; label: string }[] = [
-  { id: "open", label: "Open" },
-  { id: "closed", label: "Closed" },
-];
+const SCOPES = ["open", "closed"] as const;
 
 /** The states behind each tab that have exceptions, as muted facts: "2 pending decision · 5 approved". */
 function countFacts(scope: ExceptionListScope, counts: ExceptionCounts): string[] {
   const parts: [number, string][] = scope === "open"
-    ? [[counts.pending, "pending decision"], [counts.approved, "approved"]]
+    ? [[counts.pending, "exceptions.countPending"], [counts.approved, "exceptions.countApproved"]]
     : [
-      [counts.expired, "expired"],
-      [counts.rejected, "rejected"],
-      [counts.lapsed, "not decided in time"],
-      [counts.withdrawn, "withdrawn"],
-      [counts.undecidable, "can no longer be decided"],
+      [counts.expired, "exceptions.countExpired"],
+      [counts.rejected, "exceptions.countRejected"],
+      [counts.lapsed, "exceptions.countLapsed"],
+      [counts.withdrawn, "exceptions.countWithdrawn"],
+      [counts.undecidable, "exceptions.countUndecidable"],
     ];
-  return parts.filter(([count]) => count > 0).map(([count, label]) => `${formatCount(count)} ${label}`);
+  return parts.filter(([count]) => count > 0)
+    .map(([count, key]) => translate(key, { count, value: formatNumber(count) }));
 }
 
 function rowFacts(row: ExceptionListRow): string[] {
   return [
-    `Owner ${personFact(row.owner, row.ownerActive ? [] : ["no longer an operator"])}`,
-    ...(row.singleOperator ? [NO_INDEPENDENT_APPROVER] : []),
-    ...(row.hasVerifiedRetest ? ["Retest verified"] : []),
+    translate("exceptions.ownerName", {
+      name: personFact(row.owner, row.ownerActive ? [] : [translate("exceptions.formerOperator")]),
+    }),
+    ...(row.singleOperator ? [translate("exceptions.noIndependentApprover")] : []),
+    ...(row.hasVerifiedRetest ? [translate("exceptions.retestVerified")] : []),
   ];
 }
 
 const columns: TableColumn<ExceptionListRow>[] = [{
   key: "exception",
-  header: "Exception",
+  get header() { return translate("exceptions.exception"); },
   width: proportional(1, { minWidth: 0 }),
   renderCell: (row) => {
     const dateLabel = expiryLabel(row.state);
@@ -83,6 +84,7 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
   onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const scope = parseExceptionListScope(search);
   const query = useInfiniteQuery({
     queryKey: exceptionListKeys.scope(access, scope),
@@ -103,9 +105,11 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
   const facts = counts ? countFacts(scope, counts) : [];
   const toolbar = (
     <ViewTabs
-      label="Exception status"
+      label={t("exceptions.status")}
       level="secondary"
-      tabs={SCOPES.map((tab) => ({ ...tab, href: hrefForViewSearch(exceptionListSearch(tab.id)) }))}
+      tabs={SCOPES.map((id) => ({
+        id, label: t(id === "open" ? "exceptions.open" : "exceptions.closed"), href: hrefForViewSearch(exceptionListSearch(id)),
+      }))}
       currentId={scope}
       onSelect={(id) => onNavigateSearch(
         exceptionListSearch(id === "closed" ? "closed" : "open"),
@@ -119,13 +123,13 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
     <Page type="register" tabs={<EvidenceSections current="exceptions" hasDivider={false} />} toolbar={toolbar}>
       <ContentStack>
         {query.isPending ? (
-          <PageSkeleton kind="register" label="Loading exceptions" />
+          <PageSkeleton kind="register" label={t("exceptions.loadingList")} />
         ) : query.isError && !pages.shown ? (
           <PageFailure
             kind="load"
             headingLevel={2}
-            title="Could not load exceptions"
-            description="Try loading exceptions again."
+            title={t("exceptions.listFailed")}
+            description={t("exceptions.listRetry")}
             onRetry={() => void query.refetch()}
           />
         ) : rows.length === 0 ? (
@@ -133,25 +137,25 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
             headingLevel={2}
             variant="first-use"
             hint={scope === "open"
-              ? "An exception proposed on a failed check appears here until it is decided and while it is in force."
-              : "Exceptions that expired, were rejected or withdrawn, or were never decided appear here."}
+              ? t("exceptions.openHint")
+              : t("exceptions.closedHint")}
           >
-            {scope === "open" ? "No open exceptions" : "No closed exceptions"}
+            {scope === "open" ? t("exceptions.noOpen") : t("exceptions.noClosed")}
           </EmptyState>
         ) : (
           <RegisterTable
             kind="records"
-            aria-label={scope === "open" ? "Open exceptions" : "Closed exceptions"}
+            aria-label={scope === "open" ? t("exceptions.openList") : t("exceptions.closedList")}
             data={rows}
             idKey="id"
             columns={columns}
             isOneColumnList
             pagination={(
-              <RecordPages label="Exception pages" page={pages.page} hasMore={pages.hasMore}
+              <RecordPages label={t("exceptions.pages")} page={pages.page} hasMore={pages.hasMore}
                 pageSize={REGISTER_PAGE_SIZE} itemCount={rows.length}
                 isDisabled={query.isFetching} onChange={pages.goTo}
                 failure={pages.pageFailed
-                  ? { title: "Could not load this page of exceptions.", onRetry: pages.retry, isRetrying: query.isFetching }
+                  ? { title: t("exceptions.pageFailed"), onRetry: pages.retry, isRetrying: query.isFetching }
                   : undefined} />
             )}
           />

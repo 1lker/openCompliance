@@ -4,6 +4,7 @@
 /// Read/"viewed" event kinds hidden by default on workspace activity and shown through the read
 /// filter (`reads=include` or `reads=only`).
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
+    "api_token_records_read",
     "api_token_status_read",
     "ai_assistant_read",
     "ai_drafting_settings_read",
@@ -36,6 +37,13 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
 pub const EVENT_LABELS: &[(&str, &str)] = &[
+    ("linear_sync", "Task synced from Linear"),
+    ("asana_sync", "Task synced from Asana"),
+    ("linear_conflict", "Linear sync conflict"),
+    ("asana_conflict", "Asana sync conflict"),
+    ("slack_conflict", "Slack sync conflict"),
+    ("slack_completed", "Task completed in Slack"),
+    ("slack_acknowledged", "Policy acknowledged in Slack"),
     ("access_issued", "Access granted"),
     ("access_revoked", "Access revoked"),
     ("signed_in", "Signed in"),
@@ -60,8 +68,27 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
     ("api_token_created", "API token created"),
+    ("scim_sync", "SCIM directory change"),
+    ("scim_contact_changed", "SCIM contact email changed"),
+    ("scim_mapping_changed", "SCIM group mapping changed"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
+    (
+        "api_token_records_read",
+        "Records requested with an API token",
+    ),
+    (
+        "api_token_evidence_requested",
+        "Evidence submission requested with an API token",
+    ),
+    (
+        "api_token_connector_requested",
+        "Connector run requested with an API token",
+    ),
+    (
+        "api_token_handoff_requested",
+        "Audit handoff requested with an API token",
+    ),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
     ("ai_assistant_write", "Changed by an AI assistant"),
@@ -305,6 +332,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "trust_center_document_withdrawn",
         "Trust Center document withdrawn",
+    ),
+    (
+        "trust_center_update_published",
+        "Trust Center update published",
     ),
     (
         "trust_center_settings_updated",
@@ -961,6 +992,8 @@ mod tests {
         include_str!("../../../../migrations/0347_policy_signatures.sql"),
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),
+        include_str!("../../../../migrations/0412_task_sync.sql"),
+        include_str!("../../../../migrations/0413_trust_updates.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -999,7 +1032,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 413);
+        assert_eq!(db_kinds.len(), 421);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

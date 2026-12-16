@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/people";
+import { i18n } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -29,7 +32,7 @@ import {
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "../people-register/PeopleStatus";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ImportDrawer from "./ImportDrawer";
 import {
@@ -54,8 +57,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
-
-const providerNames = new Intl.ListFormat("en", { type: "conjunction" });
 
 const COVERAGES: Record<"complete" | "partial" | "unknown", Coverage> = {
   complete: "covered",
@@ -94,6 +95,7 @@ function testRows(latestRun: PeopleJoinsRunSummary | null, answered: PeopleJoins
 }
 
 function TestsTable({ rows }: { rows: readonly TestRow[] }) {
+  const { t } = useTranslation("people");
   const result = (row: TestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -103,12 +105,12 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
   const checked = (row: TestRow) => (row.checkedAt ? (
     <TightStack>
       <DateText value={row.checkedAt} withTime />
-      {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+      {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("peopleJoins.openCheck")} />}
     </TightStack>
   ) : null);
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("peopleJoins.test"),
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
@@ -121,17 +123,17 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("peopleJoins.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: result },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checked },
+    { key: "result", header: t("peopleJoins.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: result },
+    { key: "checked", header: t("peopleJoins.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checked },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="People joins tests"
+      aria-label={t("peopleJoins.peopleJoinsTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -149,7 +151,7 @@ type RecordsSource = {
   recordCount: number;
   complete: boolean;
   at: string;
-  atLabel: "Imported" | "As of";
+  atLabel: string;
 };
 
 function fileSource(file: PeopleJoinsScreeningImportSummary | PeopleJoinsTrainingImportSummary): RecordsSource {
@@ -160,7 +162,7 @@ function fileSource(file: PeopleJoinsScreeningImportSummary | PeopleJoinsTrainin
     recordCount: file.recordCount,
     complete: file.complete,
     at: file.importedAt,
-    atLabel: "Imported",
+    atLabel: translate("peopleJoins.imported"),
   };
 }
 
@@ -168,11 +170,11 @@ function snapshotSource(snapshot: PeopleJoinsApiTrainingSnapshotSummary): Record
   return {
     title: providerDisplay[snapshot.provider].label,
     sourceName: null,
-    kind: "Reporting API",
+    kind: translate("peopleJoins.reportingAPI"),
     recordCount: snapshot.recordCount,
     complete: snapshot.complete,
     at: snapshot.asOf,
-    atLabel: "As of",
+    atLabel: translate("peopleJoins.asOf"),
   };
 }
 
@@ -184,7 +186,7 @@ function RecordsRows({ label, sources }: { label: string; sources: readonly Reco
         <ListRow
           key={`${source.title}:${source.at}`}
           title={source.title}
-          status={source.complete ? undefined : <LifecycleText kind="people_joins_roster" state="partial_export" />}
+          status={source.complete ? undefined : <PeopleStatus kind="people_joins_roster" state="partial_export" />}
           meta={(
             <InlineFacts
               items={[
@@ -212,7 +214,7 @@ function rosterFact(status: PeopleJoinsStatus): ReactNode {
     if (connected.length === 0) return <ConnectorHealthText state="not_configured" />;
     return (
       <TightStack>
-        <Text>{providerNames.format(connected.map((provider) => providerDisplay[provider].label))}</Text>
+        <Text>{new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(connected.map((provider) => providerDisplay[provider].label))}</Text>
         <CoverageText coverage="not_started" />
       </TightStack>
     );
@@ -226,21 +228,21 @@ function rosterFact(status: PeopleJoinsStatus): ReactNode {
       </TightStack>
     );
   }
-  const sources = `${roster.sourceLabel}, ${peopleCount(roster.peopleCount)}`;
+  const sources = translate("peopleJoins.sourcePeople", { source: roster.sourceLabel, people: peopleCount(roster.peopleCount) });
   if (roster.conflictCount === 0) return sources;
   // People whose HR records conflict are left out of the roster, and the checks cannot judge them.
   return (
     <TightStack>
       <Text>{sources}</Text>
-      <LifecycleText kind="people_joins_roster" state="records_conflict" detail={peopleCount(roster.conflictCount)} />
+      <PeopleStatus kind="people_joins_roster" state="records_conflict" detail={peopleCount(roster.conflictCount)} />
     </TightStack>
   );
 }
 
 function runFailureText(failure: unknown): string {
   return failure instanceof ApiError && failure.status === 409
-    ? "Another change to the checks was recorded at the same time. Run them again."
-    : "The checks could not run. Try again.";
+    ? translate("peopleJoins.runConflict")
+    : translate("peopleJoins.theChecksCouldNotRunTryAgain");
 }
 
 /**
@@ -248,6 +250,7 @@ function runFailureText(failure: unknown): string {
  * that join feeds. The server validates every file; this page shows what it kept or why it refused the whole file.
  */
 export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("people");
   const toast = useActionToast();
   const { status, lastRun, importScreening, importTraining, run } = usePeopleJoins(access);
   const [importing, setImporting] = useState<ImportKind>();
@@ -268,7 +271,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="People joins could not be loaded"
+          title={t("peopleJoins.peopleJoinsCouldNotBeLoaded")}
           onRetry={() => void status.refetch()}
         />
       </Page>
@@ -281,7 +284,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
   function startRun() {
     toast.clearFailures();
     run.mutate(undefined, {
-      onSuccess: () => toast.done("Checks run"),
+      onSuccess: () => toast.done(translate("peopleJoins.checksRun")),
       onError: (failure) => {
         if (isAuthError(failure)) return;
         toast.failed(runFailureText(failure), { retry: startRun });
@@ -291,7 +294,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
 
   const runButton = (
     <Button
-      label={latestRun ? "Run again" : "Run now"}
+      label={latestRun ? t("peopleJoins.runAgain") : t("peopleJoins.runNow")}
       variant={latestRun ? "secondary" : "primary"}
       isLoading={run.isPending}
       isDisabled={run.isPending}
@@ -300,8 +303,8 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
   );
   const menu = (
     <PageHeaderMenu
-      label="People joins actions"
-      items={[{ label: "Manage connectors", href: workspaceHref("connectors") }, ...connectionHeaderLinks]}
+      label={t("peopleJoins.peopleJoinsActions")}
+      items={[{ label: t("peopleJoins.manageConnectors"), href: workspaceHref("connectors") }, ...connectionHeaderLinks]}
     />
   );
 
@@ -325,18 +328,18 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           kind="refresh"
           headingLevel={2}
           announcement="alert"
-          title="The latest results could not be loaded"
+          title={t("peopleJoins.theLatestResultsCouldNotBeLoaded")}
           onRetry={() => void status.refetch()}
         />
       ) : undefined}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label="HR roster">{rosterFact(state)}</MetadataListItem>
-          <MetadataListItem label="Roster as of">
+          <MetadataListItem label={t("peopleJoins.hrRoster")}>{rosterFact(state)}</MetadataListItem>
+          <MetadataListItem label={t("peopleJoins.rosterAsOf")}>
             {state.hrRosterSources ? <DateText value={state.hrRosterSources.asOf} withTime /> : null}
           </MetadataListItem>
-          <MetadataListItem label="Latest run">
-            {latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet"}
+          <MetadataListItem label={t("peopleJoins.latestRun")}>
+            {latestRun ? <DateText value={latestRun.finishedAt} withTime /> : t("peopleJoins.noRunYet")}
           </MetadataListItem>
         </Facts>
       )}
@@ -350,7 +353,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
             onImport={async (upload) => {
               await importScreening.mutateAsync(upload);
               setImporting(undefined);
-              toast.done("Screening file imported");
+              toast.done(t("peopleJoins.screeningFileImported"));
             }}
           />
           <ImportDrawer
@@ -361,29 +364,29 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
             onImport={async (upload, sourceKind) => {
               await importTraining.mutateAsync({ upload, sourceKind });
               setImporting(undefined);
-              toast.done("Training file imported");
+              toast.done(t("peopleJoins.trainingFileImported"));
             }}
           />
         </>
       )}
     >
-      <Region title="Tests">
+      <Region title={t("peopleJoins.tests")}>
         {latestRun && state.importsAfterLatestRun.length > 0 && (
           <Text as="p" color="secondary" role="status">{importedAfterRunText(state.importsAfterLatestRun)}</Text>
         )}
         {latestRun && !latestRun.complete && (
           <Text as="p" color="secondary" role="status">
-            Some input was missing or partial, so a check reads as insufficient evidence. Open a check to see why.
+            {t("peopleJoins.incompleteInputs")}
           </Text>
         )}
         <TestsTable rows={testRows(latestRun, lastRun)} />
       </Region>
 
       <Region
-        title="Screening records"
+        title={t("peopleJoins.screeningRecords")}
         actions={(
           <Button
-            label="Import screening file"
+            label={t("peopleJoins.importScreeningFile")}
             variant="secondary"
             isDisabled={importOpen}
             onClick={() => { toast.clearFailures(); setImporting("screening"); }}
@@ -391,19 +394,19 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         )}
       >
         {screening ? (
-          <RecordsRows label="Screening records" sources={[fileSource(screening)]} />
+          <RecordsRows label={t("peopleJoins.screeningRecords")} sources={[fileSource(screening)]} />
         ) : (
-          <EmptyState variant="first-use" placement="region" hint={state.setupNote}>
-            No screening file imported yet.
+          <EmptyState variant="first-use" placement="region" hint={t("peopleJoins.setup")}>
+            {t("peopleJoins.noScreeningFileImportedYet")}
           </EmptyState>
         )}
       </Region>
 
       <Region
-        title="Training records"
+        title={t("peopleJoins.trainingRecords")}
         actions={(
           <Button
-            label="Import training file"
+            label={t("peopleJoins.importTrainingFile")}
             variant="secondary"
             isDisabled={importOpen}
             onClick={() => { toast.clearFailures(); setImporting("training"); }}
@@ -411,9 +414,9 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         )}
       >
         {training.length > 0 ? (
-          <RecordsRows label="Training records" sources={training} />
+          <RecordsRows label={t("peopleJoins.trainingRecords")} sources={training} />
         ) : (
-          <EmptyState variant="first-use" placement="region">No training file imported yet.</EmptyState>
+          <EmptyState variant="first-use" placement="region">{t("peopleJoins.noTrainingFileImportedYet")}</EmptyState>
         )}
       </Region>
     </Page>

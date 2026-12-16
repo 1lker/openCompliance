@@ -1,11 +1,11 @@
 export type ExternalSourceSpec = {
   prefix: string;
-  label: string;
-  firstLabel: string;
-  firstPlaceholder: string;
+  labelKey: string;
+  firstLabelKey: string;
+  firstPlaceholderKey: string;
   firstInputMode?: "numeric";
-  secondLabel?: string;
-  secondPlaceholder?: string;
+  secondLabelKey?: string;
+  secondPlaceholderKey?: string;
   secondInputMode?: "numeric";
   splitOn?: "first" | "last";
 };
@@ -13,101 +13,101 @@ export type ExternalSourceSpec = {
 export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
   {
     prefix: "google_admin",
-    label: "Google Workspace admin",
-    firstLabel: "User ID",
-    firstPlaceholder: "user-1",
+    labelKey: "retention.source.googleAdmin",
+    firstLabelKey: "retention.source.userId",
+    firstPlaceholderKey: "retention.source.userExample",
   },
   {
     prefix: "hr_roster",
-    label: "HR roster",
-    firstLabel: "Provider",
-    firstPlaceholder: "bamboohr",
+    labelKey: "retention.source.hrRoster",
+    firstLabelKey: "retention.source.provider",
+    firstPlaceholderKey: "retention.source.hrExample",
   },
   {
     prefix: "vendor_contact",
-    label: "Vendor contact",
-    firstLabel: "Contact ID",
-    firstPlaceholder: "42",
+    labelKey: "retention.source.vendorContact",
+    firstLabelKey: "retention.source.contactId",
+    firstPlaceholderKey: "retention.source.idExample",
     firstInputMode: "numeric",
   },
   {
     prefix: "training_snapshot",
-    label: "Training snapshot",
-    firstLabel: "Provider",
-    firstPlaceholder: "knowbe4",
+    labelKey: "retention.source.training",
+    firstLabelKey: "retention.source.provider",
+    firstPlaceholderKey: "retention.source.trainingExample",
   },
   {
     prefix: "people_joins_screening_import",
-    label: "Pre-employment screening import",
-    firstLabel: "Import ID",
-    firstPlaceholder: "12",
+    labelKey: "retention.source.screeningImport",
+    firstLabelKey: "retention.source.importId",
+    firstPlaceholderKey: "retention.source.importExample",
     firstInputMode: "numeric",
   },
   {
     prefix: "people_joins_training_import",
-    label: "Training completion import",
-    firstLabel: "Import ID",
-    firstPlaceholder: "12",
+    labelKey: "retention.source.trainingImport",
+    firstLabelKey: "retention.source.importId",
+    firstPlaceholderKey: "retention.source.importExample",
     firstInputMode: "numeric",
   },
   {
     prefix: "account_asset",
-    label: "Asset inventory account",
-    firstLabel: "Asset ID",
-    firstPlaceholder: "12",
+    labelKey: "retention.source.assetAccount",
+    firstLabelKey: "retention.source.assetId",
+    firstPlaceholderKey: "retention.source.importExample",
     firstInputMode: "numeric",
   },
   {
     prefix: "azure_devops_identity",
-    label: "Azure DevOps user",
-    firstLabel: "User key",
-    firstPlaceholder: "user-key",
+    labelKey: "retention.source.azureUser",
+    firstLabelKey: "retention.source.userKey",
+    firstPlaceholderKey: "retention.source.keyExample",
   },
   {
     prefix: "azure_devops_pr_author",
-    label: "Azure DevOps pull request author",
-    firstLabel: "Repository",
-    firstPlaceholder: "org/repo",
-    secondLabel: "Pull request number",
-    secondPlaceholder: "42",
+    labelKey: "retention.source.azureAuthor",
+    firstLabelKey: "retention.source.repository",
+    firstPlaceholderKey: "retention.source.repoExample",
+    secondLabelKey: "retention.source.pullRequest",
+    secondPlaceholderKey: "retention.source.idExample",
     secondInputMode: "numeric",
     splitOn: "last",
   },
   {
     prefix: "bitbucket_identity",
-    label: "Bitbucket Cloud user",
-    firstLabel: "Account UUID",
-    firstPlaceholder: "account-uuid",
+    labelKey: "retention.source.bitbucket",
+    firstLabelKey: "retention.source.account",
+    firstPlaceholderKey: "retention.source.uuidExample",
   },
   {
     prefix: "gitlab_identity",
-    label: "GitLab user",
-    firstLabel: "Project ID",
-    firstPlaceholder: "42",
+    labelKey: "retention.source.gitlab",
+    firstLabelKey: "retention.source.projectId",
+    firstPlaceholderKey: "retention.source.idExample",
     firstInputMode: "numeric",
-    secondLabel: "User",
-    secondPlaceholder: "username",
+    secondLabelKey: "retention.source.user",
+    secondPlaceholderKey: "retention.source.usernameExample",
     splitOn: "first",
   },
   {
     prefix: "gitlab_mr_author",
-    label: "GitLab merge request author",
-    firstLabel: "Project ID",
-    firstPlaceholder: "42",
+    labelKey: "retention.source.gitlabAuthor",
+    firstLabelKey: "retention.source.projectId",
+    firstPlaceholderKey: "retention.source.idExample",
     firstInputMode: "numeric",
-    secondLabel: "Merge request number",
-    secondPlaceholder: "18",
+    secondLabelKey: "retention.source.mergeRequest",
+    secondPlaceholderKey: "retention.source.requestExample",
     secondInputMode: "numeric",
     splitOn: "first",
   },
   {
     prefix: "gitlab_retrospective_approval",
-    label: "GitLab retrospective approval",
-    firstLabel: "Project ID",
-    firstPlaceholder: "42",
+    labelKey: "retention.source.gitlabApproval",
+    firstLabelKey: "retention.source.projectId",
+    firstPlaceholderKey: "retention.source.idExample",
     firstInputMode: "numeric",
-    secondLabel: "Merge request number",
-    secondPlaceholder: "18",
+    secondLabelKey: "retention.source.mergeRequest",
+    secondPlaceholderKey: "retention.source.requestExample",
     secondInputMode: "numeric",
     splitOn: "first",
   },
@@ -124,9 +124,9 @@ export function memberOfPeopleRecord(item: { evidenceClass: string; recordId: st
 
 export const MEMBER_PEOPLE_RECORD_SOURCE: ExternalSourceSpec = {
   prefix: "member",
-  label: "Workspace member",
-  firstLabel: "Member ID",
-  firstPlaceholder: "member-id",
+  labelKey: "retention.people.member",
+  firstLabelKey: "retention.source.memberId",
+  firstPlaceholderKey: "retention.source.memberExample",
 };
 
 export function parseExternalPeopleRecord(
@@ -140,7 +140,7 @@ export function parseExternalPeopleRecord(
     const rest = trimmed.slice(firstColon + 1);
     const spec = specs.find((item) => item.prefix === prefix);
     if (spec) {
-      if (spec.secondLabel) {
+      if (spec.secondLabelKey) {
         const splitAt = spec.splitOn === "last" ? rest.lastIndexOf(":") : rest.indexOf(":");
         if (splitAt >= 0) {
           return { prefix, first: rest.slice(0, splitAt), second: rest.slice(splitAt + 1) };
@@ -155,7 +155,7 @@ export function parseExternalPeopleRecord(
 
 export function composeExternalPeopleRecord(spec: ExternalSourceSpec, first: string, second: string): string {
   const left = first.trim();
-  if (!spec.secondLabel) {
+  if (!spec.secondLabelKey) {
     return left ? `${spec.prefix}:${left}` : "";
   }
   const right = second.trim();

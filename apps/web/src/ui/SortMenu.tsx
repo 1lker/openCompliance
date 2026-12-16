@@ -14,32 +14,37 @@ export type SortMenuOption<V extends string> = { value: V; label: string };
  */
 export function SortMenu<V extends string>({
   options,
+  label = translate("sort"),
+  currentOrderLabel,
   value,
   onChange,
 }: {
+  label?: string;
+  currentOrderLabel?: (current: string) => string;
   options: readonly SortMenuOption<V>[];
   value: V;
   onChange: (value: V) => void;
 }) {
   const current = options.find((option) => option.value === value) ?? options[0];
   const currentLabel = current?.label ?? "";
+  const accessibleLabel = currentOrderLabel?.(currentLabel) ?? translate("sortBy", { order: currentLabel });
   // Below 40rem the order sits beside the search as the sort icon alone; its name says the order.
   const narrow = useIsNarrow();
   return (
     <DropdownMenu
       button={{
         label: currentLabel,
-        "aria-label": translate("sortBy", { order: currentLabel }),
+        "aria-label": accessibleLabel,
         variant: "secondary",
         icon: <Icon icon="arrowsUpDown" size="sm" />,
         isIconOnly: narrow,
-        tooltip: narrow ? translate("sortBy", { order: currentLabel }) : undefined,
+        tooltip: narrow ? accessibleLabel : undefined,
       }}
       alignment="end"
       hasChevron={false}
     >
       <DropdownMenuRadioGroup
-        label={translate("sort")}
+        label={label}
         value={value}
         onChange={(next) => {
           const chosen = options.find((option) => option.value === next);

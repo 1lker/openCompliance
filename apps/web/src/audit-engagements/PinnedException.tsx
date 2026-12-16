@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,47 +9,48 @@ import { exceptionReasons, type CheckException } from "../check-exceptions/trans
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineFacts, InlineRow, Rows, TightStack } from "../ui/layout";
-import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { type PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { ExceptionStateText, expiryLabel } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
 
-const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : UNKNOWN_MEMBER_LABEL}</bdi>;
+const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : translate("unknownMember")}</bdi>;
 
 /**
  * The exception of a check an auditor reads in an engagement, read-only: its state, the facts it was
  * granted on, then the proposal and the decision, each with who made it, when, and why.
  */
 export function PinnedException({ exception }: { exception: CheckException }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { decision } = exception;
   const expiry = exception.state === "expired" ? null : expiryLabel(exception.state);
   return (
     <ContentStack as="section" aria-labelledby="pinned-check-exception-heading">
       <TightStack>
         <InlineRow>
-          <Heading level={3} id="pinned-check-exception-heading">Exception</Heading>
+          <Heading level={3} id="pinned-check-exception-heading">{auditT("exception")}</Heading>
           <ExceptionStateText state={exception.state} proposedAt={exception.proposedAt} expiresAt={exception.expiresAt} />
         </InlineRow>
         {decision?.singleOperator && <Text as="p" color="secondary">{singleOperatorText(exception)}</Text>}
       </TightStack>
       <Facts placement="page">
-        <MetadataListItem label="Owner"><MemberPerson person={exception.owner} /></MetadataListItem>
+        <MetadataListItem label={auditT("owner")}><MemberPerson person={exception.owner} /></MetadataListItem>
         {expiry && <MetadataListItem label={expiry}><DateText value={exception.expiresAt} withTime /></MetadataListItem>}
-        {exception.riskTitle && <MetadataListItem label="Accepted risk">{exception.riskTitle}</MetadataListItem>}
+        {exception.riskTitle && <MetadataListItem label={auditT("acceptedRisk")}>{exception.riskTitle}</MetadataListItem>}
         {exception.compensatingControl && (
-          <MetadataListItem label="Compensating control">
-            {exception.compensatingControl.controlTitle}, revision {exception.compensatingControl.controlRevision}
+          <MetadataListItem label={auditT("compensatingControl")}>
+            {auditT("referenceWithRevision", { title: exception.compensatingControl.controlTitle, revision: inlineCount(exception.compensatingControl.controlRevision) })}
           </MetadataListItem>
         )}
       </Facts>
       {exception.reasonCode && (
         <TightStack>
-          <Text type="label">Reason</Text>
+          <Text type="label">{auditT("reason2")}</Text>
           <Text as="p">{exceptionReasons[exception.reasonCode].label}</Text>
         </TightStack>
       )}
       <Rows>
-        <ListItem label={<Text>Proposal</Text>} description={(
+        <ListItem label={<Text>{auditT("proposal")}</Text>} description={(
           <TightStack>
             <InlineFacts
               items={[
@@ -59,7 +62,7 @@ export function PinnedException({ exception }: { exception: CheckException }) {
           </TightStack>
         )} />
         {decision && (
-          <ListItem label={<Text>Decision</Text>} description={(
+          <ListItem label={<Text>{auditT("decision")}</Text>} description={(
             <TightStack>
               <InlineFacts
                 items={[

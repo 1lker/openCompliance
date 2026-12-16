@@ -8,17 +8,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { readableEvidenceClasses } from "../evidence-retention/classScope";
 import { invalidateRetentionRunQueries } from "../evidence-retention/queries";
-import { EVIDENCE_CLASS_LABELS, formatHolders } from "../evidence-retention/types";
+import { EVIDENCE_RETENTION_CLASSES, formatHolders } from "../evidence-retention/types";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, RETENTION_RECORD_ID_MAX, TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import {
   ContentStack,
   Facts,
@@ -40,15 +43,16 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
+  auditDetail,
   dsrBlockedItemsFromError,
-  dsrErrorMessage,
+  dsrErrorKey,
   dsrKeys,
   executeDsrErasure,
   hasPrivacyAccess,
   readDataSubjectRequestEventPage,
 } from "./api";
 import { DsrErasureTargetField } from "./DsrErasureTargetField";
-import { hasIdentifyingValues, isDsrClosed } from "./format";
+import { formatDate, hasIdentifyingValues, isDsrClosed } from "./format";
 import type {
   DataSubjectRequestDetail,
   DsrAuditEvent,
@@ -61,34 +65,29 @@ import type {
 const ISO_DATE_IN_TEXT = /\b(\d{4}-\d{2}-\d{2})\b/g;
 const MAX_LEGAL_BASIS_CHARS = TEXT_MAX;
 
-const EVIDENCE_CLASS_OPTIONS: Array<{ value: DsrEvidenceClass; label: string }> = [
-  { value: "connector_receipts", label: EVIDENCE_CLASS_LABELS.connector_receipts },
-  { value: "uploaded_documents", label: EVIDENCE_CLASS_LABELS.uploaded_documents },
-  { value: "people_records", label: EVIDENCE_CLASS_LABELS.people_records },
-  { value: "activity_log", label: EVIDENCE_CLASS_LABELS.activity_log },
-];
-
-/** Exhaustive human-readable labels for the 12 `dsr_events.kind` values emitted by the API. */
-const EVENT_LABELS: Record<DsrEventKind, string> = {
-  created: "Request logged",
-  edited: "Request details edited",
-  owner_changed: "Owner changed",
-  identity_updated: "Identity verification updated",
-  clock_paused: "Clock paused for identity verification",
-  clock_resumed: "Statutory clock resumed",
-  deadline_extended: "Statutory deadline extended",
-  workflow_updated: "Workflow progress updated",
-  accepted: "Request accepted and system tasks opened",
-  system_task_closed: "System remediation task closed",
-  closed: "Response recorded and request closed",
-  anonymised: "Identifying details anonymized",
-  engagement_selected: "Selected for audit engagement",
-  engagement_removed: "Removed from audit engagement",
+const EVIDENCE_CLASS_KEYS: Record<DsrEvidenceClass, string> = {
+  connector_receipts: "dsr.connectorReceipts",
+  uploaded_documents: "dsr.uploadedDocuments",
+  people_records: "dsr.peopleRecords",
+  activity_log: "dsr.activityLog",
 };
 
-function eventTitle(kind: DsrEventKind): string {
-  return EVENT_LABELS[kind];
-}
+const EVENT_KEYS: Record<DsrEventKind, string> = {
+  created: "dsr.logged",
+  edited: "dsr.detailsEdited",
+  owner_changed: "dsr.ownerChanged",
+  identity_updated: "dsr.identityUpdated",
+  clock_paused: "dsr.verificationPaused",
+  clock_resumed: "dsr.statutoryResumed",
+  deadline_extended: "dsr.statutoryExtended",
+  workflow_updated: "dsr.workflowUpdated",
+  accepted: "dsr.systemTasksOpened",
+  system_task_closed: "dsr.remediationClosed",
+  closed: "dsr.responseClosed",
+  anonymised: "dsr.detailsAnonymized",
+  engagement_selected: "dsr.engagementSelected",
+  engagement_removed: "dsr.removedFromAudit",
+};
 
 function formatEventDetail(detail: string): string {
   return detail.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
@@ -97,22 +96,24 @@ function formatEventDetail(detail: string): string {
 function summarizeHolders(blockers: readonly { label: string; reason?: string | null }[]): string | null {
   if (blockers.length === 0) return null;
   if (blockers.length === 1) {
-    return `Held by ${formatHolders(blockers)}`;
+    return translate("dsr.heldBy", { holders: formatHolders(blockers) });
   }
-  return `Held by ${blockers[0]!.label} (+${blockers.length - 1} more)`;
+  return translate("dsr.moreHolders", { first: blockers[0]!.label, more: formatInlineCount(blockers.length - 1) });
 }
 
 function AuditEventRow({ event }: { event: DsrAuditEvent }) {
+  const { t } = useTranslation("privacy");
+  const detail = auditDetail(event.kind, event.detail);
   return (
     <ListItem
-      label={<Text>{eventTitle(event.kind)}</Text>}
+      label={<Text>{t(EVENT_KEYS[event.kind])}</Text>}
       description={(
         <ItemLines>
           <InlineFacts>
-            <InlineFact>{event.actor ? personName(event.actor) : "Workspace"}</InlineFact>
+            <InlineFact>{event.actor ? personName(event.actor) : t("dsr.workspace")}</InlineFact>
             <InlineFact><DateText value={event.occurredAt} withTime /></InlineFact>
           </InlineFacts>
-          {event.detail && <WrittenText>{formatEventDetail(event.detail)}</WrittenText>}
+          {detail && <WrittenText>{formatEventDetail(detail)}</WrittenText>}
         </ItemLines>
       )}
     />
@@ -136,10 +137,10 @@ function DsrErasureDrawer({
   onExecuted: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const allowedOptions = useMemo(
-    () => EVIDENCE_CLASS_OPTIONS.filter((option) => allowedClasses.includes(option.value)),
-    [allowedClasses],
-  );
+  const { t } = useTranslation("privacy");
+  const allowedOptions = EVIDENCE_RETENTION_CLASSES
+    .filter((value) => allowedClasses.includes(value))
+    .map((value) => ({ value, label: t(EVIDENCE_CLASS_KEYS[value]) }));
   const defaultEvidenceClass: DsrEvidenceClass = allowedClasses.includes("uploaded_documents")
     ? "uploaded_documents"
     : (allowedClasses[0] ?? "uploaded_documents");
@@ -152,7 +153,7 @@ function DsrErasureDrawer({
   const [busy, setBusy] = useState(false);
   const [waitingForTarget, setWaitingForTarget] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -164,7 +165,7 @@ function DsrErasureDrawer({
     setBlockedItems([]);
     setSubmitted(false);
     setWaitingForTarget(false);
-    setError("");
+    setErrorKey("");
   }, [defaultEvidenceClass, isOpen, request.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -175,25 +176,25 @@ function DsrErasureDrawer({
   const requiresLegalBasis = blockedItems.length > 0;
 
   const missingTargetMessage = activeEvidenceClass === "people_records"
-    ? "Choose a workspace member or enter the people record identifier."
+    ? t("dsr.chooseMember")
     : activeEvidenceClass === "uploaded_documents"
-      ? "Choose an uploaded document version to erase."
+      ? t("dsr.chooseDocument")
       : activeEvidenceClass === "connector_receipts"
-        ? "Choose a connector receipt to erase."
-        : "Choose an activity log entry to erase.";
+        ? t("dsr.chooseReceipt")
+        : t("dsr.chooseActivity");
 
   const recordIdError = !trimmedRecordId
     ? missingTargetMessage
     : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
-      ? `Use up to ${RETENTION_RECORD_ID_MAX} characters.`
+      ? t("dsr.useLimit", { value: formatInlineCount(RETENTION_RECORD_ID_MAX) })
       : undefined;
 
   const legalBasisError = !requiresLegalBasis
     ? undefined
     : !trimmedLegalBasis
-      ? "Enter the legal basis for retaining this held record."
+      ? t("dsr.basisRequired")
       : codePointLength(trimmedLegalBasis) > MAX_LEGAL_BASIS_CHARS
-        ? `Use up to ${MAX_LEGAL_BASIS_CHARS.toLocaleString("en")} characters.`
+        ? t("dsr.useLimit", { value: formatNumber(MAX_LEGAL_BASIS_CHARS) })
         : undefined;
 
   const missing = recordIdError ?? legalBasisError;
@@ -214,7 +215,7 @@ function DsrErasureDrawer({
       setLegalBasis("");
       setSubmitted(false);
     }
-    setError("");
+    setErrorKey("");
   }
 
   async function submit() {
@@ -224,7 +225,7 @@ function DsrErasureDrawer({
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const requestId = getRequestId("dsr-erase");
     try {
       const result = await executeDsrErasure(
@@ -246,10 +247,10 @@ function DsrErasureDrawer({
       if (controller.signal.aborted) return;
       rotateRequestId();
       const message = result.tombstones.length > 0 && result.retainedItems.length === 0
-        ? "Evidence removed and deletion receipt recorded."
+        ? translate("dsr.evidenceRemoved")
         : result.retainedItems.length > 0 && result.tombstones.length === 0
-          ? "Retention legal basis recorded."
-          : "Erasure execution completed.";
+          ? translate("dsr.basisRecorded")
+          : translate("dsr.erasureCompleted");
       onExecuted(message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -265,7 +266,7 @@ function DsrErasureDrawer({
         rotateRequestId();
         const items = dsrBlockedItemsFromError(failure);
         if (items.length === 0) {
-          setError("This erasure request could not be completed because the server did not list the retained items. Try again.");
+          setErrorKey("dsr.noRetainedItems");
           return;
         }
         setBlockedItems(items);
@@ -275,7 +276,7 @@ function DsrErasureDrawer({
       if (code === "request_id_reused") {
         rotateRequestId();
       }
-      setError(dsrErrorMessage(failure, "Could not execute erasure for this record. Check the class and record ID and try again."));
+      setErrorKey(dsrErrorKey(failure, "dsr.erasureFailed"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -283,32 +284,38 @@ function DsrErasureDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("actions.cancel")}
       isOpen={isOpen}
       size="wide"
-      title="Execute evidence erasure"
-      subtitle={`${request.requesterRef} · Removes the selected evidence and keeps a deletion receipt.`}
+      title={t("dsr.eraseEvidence")}
+      subtitle={request.requesterRef}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={requiresLegalBasis ? "Record legal basis and execute" : "Execute erasure"}
+      submitLabel={requiresLegalBasis ? t("dsr.recordBasisAndExecute") : t("dsr.executeErasure")}
       isSubmitting={busy}
       isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}
-      disabledReason={waitingForTarget ? "Loading document versions." : submitted && missing ? missing : undefined}
-      error={error || undefined}
+      disabledReason={waitingForTarget ? t("dsr.loadingVersions") : submitted && missing ? missing : undefined}
+      error={errorKey ? t(errorKey) : undefined}
     >
       {blockedItems.length > 0 && (
         <Banner
           status="warning"
           role="status"
-          title="Held record — legal basis required to retain"
+          title={t("dsr.heldRecord")}
           description={blockedItems
-            .map((item) => `${EVIDENCE_CLASS_LABELS[item.evidenceClass]} (${truncateMiddle(item.recordId)}) is held by: ${formatHolders(item.blockers)}.`)
+            .map((item) => t("dsr.heldItem", {
+              label: t(EVIDENCE_CLASS_KEYS[item.evidenceClass]),
+              id: truncateMiddle(item.recordId),
+              holders: formatHolders(item.blockers),
+            }))
             .join(" ")}
         />
       )}
 
       <Selector
-        label="Evidence class"
+        label={t("dsr.evidenceClass")}
+        description={t("dsr.eraseDescription")}
         value={activeEvidenceClass}
         options={allowedOptions}
         onChange={(next) => {
@@ -335,9 +342,9 @@ function DsrErasureDrawer({
 
       {requiresLegalBasis && (
         <TextArea
-          label="Legal basis for retention"
-          description="Record the statutory, regulatory, or legal-hold basis for retaining this held item."
-          placeholder="GDPR Art. 17(3)(b) legal obligation / active audit engagement hold"
+          label={t("dsr.retentionBasis")}
+          description={t("dsr.retentionBasisHint")}
+          placeholder={t("dsr.retentionExample")}
           value={legalBasis}
           onChange={setLegalBasis}
           rows={3}
@@ -371,6 +378,7 @@ export function DsrDetailRetentionSection({
   settings,
   onAccessChange,
 }: DsrDetailRetentionSectionProps) {
+  const { t } = useTranslation("privacy");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const closed = isDsrClosed(request);
@@ -395,12 +403,10 @@ export function DsrDetailRetentionSection({
   const nextBefore = onFirstPage ? request.eventsNextBefore : (laterPage?.nextBefore ?? null);
   const pageFailed = !onFirstPage && eventsQuery.isError && !laterPage;
 
-  const meta = totalEvents === 1 ? "1 event" : `${totalEvents} events`;
+  const meta = t("dsr.events", { count: totalEvents, value: formatInlineCount(totalEvents) });
   const retentionText = settings.retentionDays === null
-    ? "Not set"
-    : settings.retentionDays === 1
-      ? "1 day after closure"
-      : `${settings.retentionDays.toLocaleString("en")} days after closure`;
+    ? t("dsr.notSet")
+    : t("dsr.afterClosure", { count: settings.retentionDays, value: formatNumber(settings.retentionDays) });
 
   const erasureTombstones = request.erasureTombstones ?? [];
   const erasureRetainedItems = request.erasureRetainedItems ?? [];
@@ -425,10 +431,10 @@ export function DsrDetailRetentionSection({
     <>
       {showErasureSection && (
         <Region
-          title="Evidence erasure and legal basis"
+          title={t("dsr.erasureAndBasis")}
           actions={canExecuteErasure ? (
             <Button
-              label="Execute erasure"
+              label={t("dsr.executeErasure")}
               variant="secondary"
               onClick={(event) => {
                 event.currentTarget.focus();
@@ -440,16 +446,16 @@ export function DsrDetailRetentionSection({
           <ContentStack>
             {erasureTombstones.length > 0 && (
               <TightStack>
-                <Heading level={3}>Removed evidence receipts</Heading>
-                <Rows aria-label="Erasure tombstones">
+                <Heading level={3}>{t("dsr.removedReceipts")}</Heading>
+                <Rows aria-label={t("dsr.tombstones")}>
                   {erasureTombstones.map((tombstone) => (
                     <ListItem
                       key={tombstone.id}
                       align="first-line"
                       label={(
                         <InlineRow>
-                          <Text weight="semibold">{EVIDENCE_CLASS_LABELS[tombstone.evidenceClass]}</Text>
-                          <LifecycleText kind="retention" state="tombstoned" />
+                          <Text weight="semibold">{t(EVIDENCE_CLASS_KEYS[tombstone.evidenceClass])}</Text>
+                          <LifecycleText kind="dsr_retention" state="tombstoned" />
                         </InlineRow>
                       )}
                       description={(
@@ -464,7 +470,7 @@ export function DsrDetailRetentionSection({
                               ]}
                             />
                           )}
-                          body={<WrittenText color="secondary">Reason: {tombstone.deletionReason}</WrittenText>}
+                          body={<WrittenText color="secondary">{t("dsr.reasonValue", { value: tombstone.deletionReason })}</WrittenText>}
                         />
                       )}
                     />
@@ -475,8 +481,8 @@ export function DsrDetailRetentionSection({
 
             {erasureRetainedItems.length > 0 && (
               <TightStack>
-                <Heading level={3}>Retained with recorded legal basis</Heading>
-                <Rows aria-label="Retained items with legal basis">
+                <Heading level={3}>{t("dsr.retainedWithBasis")}</Heading>
+                <Rows aria-label={t("dsr.retainedItems")}>
                   {erasureRetainedItems.map((item) => {
                     const hasLegalHold = item.holdBlockers.some((blocker) => blocker.kind === "legal_hold");
                     const holdersSummary = summarizeHolders(item.holdBlockers);
@@ -486,11 +492,11 @@ export function DsrDetailRetentionSection({
                         align="first-line"
                         label={(
                           <InlineRow>
-                            <Text weight="semibold">{EVIDENCE_CLASS_LABELS[item.evidenceClass]}</Text>
+                            <Text weight="semibold">{t(EVIDENCE_CLASS_KEYS[item.evidenceClass])}</Text>
                             {hasLegalHold ? (
-                              <LifecycleText kind="retention" state="active_hold" />
+                              <LifecycleText kind="dsr_retention" state="active_hold" />
                             ) : (
-                              <StatusMark form="plain" label="Retained under legal basis" />
+                              <StatusMark form="plain" label={t("dsr.retainedUnderBasis")} />
                             )}
                           </InlineRow>
                         )}
@@ -507,7 +513,7 @@ export function DsrDetailRetentionSection({
                                 ]}
                               />
                             )}
-                            body={<WrittenText>Legal basis: {item.legalBasis}</WrittenText>}
+                            body={<WrittenText>{t("dsr.basisValue", { value: item.legalBasis })}</WrittenText>}
                           />
                         )}
                       />
@@ -518,7 +524,7 @@ export function DsrDetailRetentionSection({
             )}
 
             {erasureTombstones.length === 0 && erasureRetainedItems.length === 0 && (
-              <Text color="secondary">Nothing erased or retained yet</Text>
+              <Text color="secondary">{t("dsr.nothingErased")}</Text>
             )}
           </ContentStack>
 
@@ -544,50 +550,50 @@ export function DsrDetailRetentionSection({
         </Region>
       )}
 
-      <Region title="Retention and audit trail" meta={meta}>
+      <Region title={t("dsr.retentionAndAudit")} meta={meta}>
         <ContentStack>
           <Facts placement="page">
-            <MetadataListItem label="Retention rule">
+            <MetadataListItem label={t("dsr.retentionRule")}>
               {retentionText}
             </MetadataListItem>
-            <MetadataListItem label="Personal data state">
+            <MetadataListItem label={t("dsr.dataState")}>
               {request.anonymisedAt ? (
                 <StatusMark
                   form="done"
-                  label="Anonymized"
+                  label={t("dsr.anonymized")}
                   detail={<DateText value={request.anonymisedAt} />}
                 />
               ) : closed ? (
                 canReadRequesterDetails && !hasIdentifyingValues(request.requesterDetails) ? (
-                  <StatusMark form="plain" label="No identifying details stored" />
+                  <StatusMark form="plain" label={t("dsr.noIdentifyingDetails")} />
                 ) : (
-                  <StatusMark form="progress" label="Retained until anonymized" />
+                  <StatusMark form="progress" label={t("dsr.retainedUntilAnonymized")} />
                 )
               ) : (
-                <StatusMark form="plain" label="Active request" />
+                <StatusMark form="plain" label={t("dsr.activeRequest")} />
               )}
             </MetadataListItem>
-            <MetadataListItem label={request.anonymisedAt ? "Anonymized by" : "Logged by"}>
+            <MetadataListItem label={request.anonymisedAt ? t("dsr.anonymizedBy") : t("dsr.loggedBy")}>
               <Person person={request.anonymisedAt ? request.anonymisedBy : request.createdBy} />
             </MetadataListItem>
           </Facts>
 
           <TightStack>
-            <Heading level={3}>Audit timeline</Heading>
+            <Heading level={3}>{t("dsr.timeline")}</Heading>
             {pageFailed && (
               <PageFailure
                 kind="load"
-                title="Could not load older audit events"
-                description="Try loading this page of events again."
-                onRetry={() => void eventsQuery.refetch()}
+                title={t("dsr.olderEventsFailed")}
+                description={t("dsr.retryEvents")}
+                action={<RetryButton onClick={() => void eventsQuery.refetch()} />}
               />
             )}
             {events.length === 0 && !pageFailed ? (
-              <Text color="secondary">No audit events recorded yet.</Text>
+              <Text color="secondary">{t("dsr.noEvents")}</Text>
             ) : (
               <ContentStack>
                 {events.length > 0 && (
-                  <Rows kind="log" aria-label="Request audit trail">
+                  <Rows kind="log" aria-label={t("dsr.auditTrail")}>
                     {events.map((event) => (
                       <AuditEventRow key={event.id} event={event} />
                     ))}
@@ -595,7 +601,7 @@ export function DsrDetailRetentionSection({
                 )}
                 {(pageNumber > 1 || nextBefore !== null) && (
                   <Pager
-                    label="Audit trail pages"
+                    label={t("dsr.auditPages")}
                     page={pageNumber}
                     pageSize={REGISTER_PAGE_SIZE}
                     totalItems={totalEvents}

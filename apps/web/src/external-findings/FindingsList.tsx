@@ -1,3 +1,7 @@
+import { formatCount } from "../ui/format";
+import { auditText } from "../i18n/audit-review";
+import { Trans, useTranslation } from "react-i18next";
+import { LIFECYCLES } from "../ui/status/LifecycleText";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,7 +10,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { type MemberViewer, SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -14,7 +18,7 @@ import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from 
 import { personFact } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
 import {
   buildFindingsRouteSearch,
   FINDING_STATUS_OPTIONS,
@@ -46,17 +50,15 @@ function findingCountText(
 ): string {
   const hasMultiplePages = pageNumber > 1 || hasMore;
   if (total !== null) {
-    const noun = total === 1 ? "finding" : "findings";
     if (hasMultiplePages || pageCount < total) {
-      return `${pageCount} of ${total} ${noun}`;
+      return auditText("findingRange", { shown: formatCount(pageCount), count: total, total: formatCount(total) });
     }
-    return `${total} ${noun}`;
+    return auditText("findingCount", { count: total, total: formatCount(total) });
   }
-  const noun = pageCount === 1 ? "finding" : "findings";
   if (hasMultiplePages) {
-    return `${pageCount} ${noun} on page ${pageNumber}`;
+    return auditText("pageFindings", { count: pageCount, total: formatCount(pageCount), page: formatCount(pageNumber) });
   }
-  return `${pageCount} ${noun}`;
+  return auditText("findingCount", { count: pageCount, total: formatCount(pageCount) });
 }
 
 export function FindingsFilterBar({
@@ -76,6 +78,7 @@ export function FindingsFilterBar({
   onSearchChange: (q: string) => void;
   onStatusChange: (status: FindingStatus[]) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const narrow = useIsNarrow();
   const countText = findingCountText(pageCount, total, pageNumber, hasMore);
   return (
@@ -87,17 +90,17 @@ export function FindingsFilterBar({
       )}
     >
       <TextInput
-        label="Search findings"
+        label={t("searchFindings")}
         isLabelHidden
-        placeholder="Search findings"
+        placeholder={t("searchFindings")}
         type="search"
         value={route.q}
         onChange={(value) => onSearchChange(normalizeFindingsSearch(value))}
       />
       <MultiSelector
-        label="Status"
+        label={t("status")}
         isLabelHidden
-        placeholder="Status"
+        placeholder={t("status")}
         hasClear
         value={route.status}
         options={FINDING_STATUS_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
@@ -120,14 +123,15 @@ export function FindingsList({
   onClearFilters,
   onOpenPeek,
 }: FindingsListProps) {
+  const { t } = useTranslation("audit-review");
   const people = useMemberPeople(viewer);
   const narrow = useIsNarrow();
 
   /** "Tester: Lena Fischer (you)": the role as the fact's label, since a name alone does not say which of the two it is. */
   const named = (person: Finding["tester"], memberId: string, label: string) => {
-    if (!person) return <>{label}: {people(memberId)}</>;
-    const notes = memberId === viewer.memberId ? [SIGNED_IN_PERSON_LABEL.toLowerCase()] : [];
-    return `${label}: ${personFact(person, notes)}`;
+    if (!person) return <Trans ns="audit-review" i18nKey="memberRole" values={{ role: label }} components={{ member: <>{people(memberId)}</> }} />;
+    const notes = memberId === viewer.memberId ? [t("youNote")] : [];
+    return t("personRole", { role: label, person: personFact(person, notes) });
   };
 
   const peekHref = (findingId: string) =>
@@ -159,19 +163,20 @@ export function FindingsList({
   // where a narrow screen gives it its own line instead of clipping it.
   const columns: TableColumn<Finding>[] = [{
     key: "title",
-    header: "Finding",
+    header: t("finding"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (finding) => {
-      const tester = named(finding.tester, finding.testerMemberId, "Tester");
-      const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, "Owner");
+      const status = findingStatus(finding);
+      const tester = named(finding.tester, finding.testerMemberId, t("tester"));
+      const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, t("owner"));
       // A long name may end in an ellipsis on the one meta line; the whole names stay on hover.
       const people = [tester, owner].filter((fact): fact is string => typeof fact === "string");
       return (
         <RowSummary
           title={titleLink(finding)}
-          status={<LifecycleText kind="finding" state={findingStatus(finding)} />}
+          status={<StatusMark form={LIFECYCLES.finding[status].form} label={t(status)} />}
           meta={<InlineFacts items={[tester, owner]} />}
-          date={<>Created <DateText value={finding.createdAt} /></>}
+          date={<><Trans ns="audit-review" i18nKey="createdOn" components={{ date: <DateText value={finding.createdAt} /> }} /></>}
           metaTitle={people.length > 0 ? people.join(", ") : undefined}
         />
       );
@@ -180,7 +185,7 @@ export function FindingsList({
 
   const pagination = (route.after !== null || nextAfter !== null) ? (
     <Pager
-      label="External findings pages"
+      label={t("externalFindingsPages")}
       page={pageNumber}
       pageSize={EXTERNAL_FINDINGS_PAGE_SIZE}
       itemCount={findings.length}
@@ -195,10 +200,10 @@ export function FindingsList({
         <ContentStack>
           <EmptyState
             isCompact
-            title="No findings on this page"
-            description="The findings list changed since this page was opened; start again on the first page."
+            title={t("noFindingsOnThisPage")}
+            description={t("theFindingsListChangedSinceThisPageWas")}
             headingLevel={2}
-            actions={<Button label="Go to the first page" variant="secondary" href={getPageHref(1)} />}
+            actions={<Button label={t("goToTheFirstPage")} variant="secondary" href={getPageHref(1)} />}
           />
           {pagination}
         </ContentStack>
@@ -207,10 +212,10 @@ export function FindingsList({
     return (
       <EmptyState
         isCompact
-        title="No findings match"
-        description="Change or clear the filters to see more findings."
+        title={t("noFindingsMatch")}
+        description={t("filterFindingsHint")}
         headingLevel={2}
-        actions={<Button label="Clear filters" variant="secondary" onClick={onClearFilters} />}
+        actions={<Button label={t("clearFilters")} variant="secondary" onClick={onClearFilters} />}
       />
     );
   }
@@ -218,7 +223,7 @@ export function FindingsList({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Findings"
+      aria-label={t("findings")}
       aria-busy={busy || undefined}
       data={findings}
       idKey="id"

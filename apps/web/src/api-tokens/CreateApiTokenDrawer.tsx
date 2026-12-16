@@ -17,10 +17,12 @@ import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem, type FieldProblems } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import { PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { describedItem } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { reachesSection } from "../workspace-session/capabilities";
+import { i18n } from "../i18n";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import {
   apiTokenScopes, listUploadControls, listUploadEvidenceRequests, searchUploadControls, searchUploadEvidenceRequests,
   type ApiTokenControl, type ApiTokenEvidenceRequest, type ApiTokenScope, type ExpiryChoice, type NewApiToken,
@@ -30,7 +32,7 @@ import { noUploadTargetToChoose, UploadTargetChoices, useUploadTargets, withoutG
 type Field = "name" | "scopes" | "customRules" | "uploadTargets" | "expiresOn";
 
 /** The scopes this form grants: an AI assistant token is made by each member for themselves, in AI assistants. */
-const scopeKeys = (Object.keys(apiTokenScopes) as ApiTokenScope[]).filter((scope) => scope !== "ai_assistant");
+const scopeKeys = (Object.keys(apiTokenScopes) as ApiTokenScope[]).filter((scope) => scope !== "ai_assistant" && scope !== "scim");
 /** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
 const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
 
@@ -99,7 +101,12 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   const canUploadRequests = reachesSection(access, "uploadTokenEvidenceRequests");
   const canUploadControls = reachesSection(access, "uploadTokenControls");
   const canUploadEvidence = canUploadRequests || canUploadControls;
-  const availableScopes = scopeKeys.filter((scope) => scope !== "upload_evidence" || canUploadEvidence);
+  const availableScopes = scopeKeys.filter((scope) => {
+    if (scope === "upload_evidence") return canUploadEvidence;
+    if (scope === "create_evidence") return canUploadControls;
+    if (scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
+    return true;
+  });
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
@@ -209,12 +216,13 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   }
 
   return (
-    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size={pushes || uploads ? "wide" : "default"}
+    <FormDrawer title="Create API token" size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
+      <FormSection title="Basics" description="Its value is shown once, when it is created">
       <TextInput label="Name" value={name} isDisabled={busy} hasAutoFocus
         description="The script or tool that uses it. Activity records what the token does under this name."
         onChange={(value) => { setName(value); clearProblem("name"); }}
@@ -223,7 +231,18 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           if (found) setProblems((current) => (current.name ? current : { ...current, name: found.message }));
         }}
         status={fieldStatus(shown, "name")} />
-      <CheckboxList label="Scopes" description={`What the token may do, ${requestsPerMinute} requests a minute at most. It opens no other route and no screen of this app.`}
+      <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
+        min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
+        description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
+        onChange={(value) => { setExpiresOn(value); setFieldError(null); clearProblem("expiresOn"); }}
+        onEntryErrorChange={(entry) => {
+          setDateRejected(entry !== null);
+          if (entry === null) clearProblem("expiresOn");
+        }}
+        status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
+      </FormSection>
+      <FormSection title="Access">
+      <CheckboxList label="Scopes" description={i18n.t("automation.scopes", { count: requestsPerMinute })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
           setScopes(availableScopes.filter((scope) => next.includes(scope)));
@@ -321,15 +340,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           )}
         </>
       )}
-      <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
-        min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
-        description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
-        onChange={(value) => { setExpiresOn(value); setFieldError(null); clearProblem("expiresOn"); }}
-        onEntryErrorChange={(entry) => {
-          setDateRejected(entry !== null);
-          if (entry === null) clearProblem("expiresOn");
-        }}
-        status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
+      </FormSection>
     </FormDrawer>
   );
 }

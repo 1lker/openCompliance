@@ -1,3 +1,6 @@
+import { i18n } from "../i18n";
+import { formatDate } from "../ui/format";
+import { formatInlineCount, translate } from "./labels";
 import { formatAnswerLabel, type QuestionnaireAnswers } from "./questionnaireRules";
 import {
   dataSharedLabels,
@@ -10,13 +13,13 @@ import {
 } from "./transport";
 
 const ANSWER_TYPE_LABELS: Record<AnswerType, string> = {
-  short_text: "Short text",
-  yes_no: "Yes / No",
-  yes_no_na: "Yes / No / Not applicable",
-  single_choice: "Single choice",
-  multi_choice: "Multiple choice",
-  date: "Date (YYYY-MM-DD)",
-  document_or_url: "Document or URL",
+  get short_text() { return translate("shortText"); },
+  get yes_no() { return translate("booleanAnswer"); },
+  get yes_no_na() { return translate("nullableAnswer"); },
+  get single_choice() { return translate("singleChoice"); },
+  get multi_choice() { return translate("multipleChoice"); },
+  get date() { return translate("dateYYYYMMDD"); },
+  get document_or_url() { return translate("documentOrURL"); },
 };
 
 /**
@@ -55,8 +58,8 @@ export function questionnaireFileSlug(vendorName: string, tier: VendorTier): str
 }
 
 function optionsSummary(question: ReviewQuestion): string {
-  if (question.answerType === "yes_no") return "Yes; No";
-  if (question.answerType === "yes_no_na") return "Yes; No; Not applicable";
+  if (question.answerType === "yes_no") return translate("booleanOptions");
+  if (question.answerType === "yes_no_na") return translate("nullableOptions");
   return (question.options ?? []).map((option) => option.label).join("; ");
 }
 
@@ -134,6 +137,7 @@ export function buildQuestionnaireJson(
 const PRINT_STYLES = [
   'body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 2rem auto; max-width: 52rem; line-height: 1.5; padding: 0 1.25rem; }',
   "header { border-bottom: 1px solid #d1d5db; padding-bottom: 1rem; margin-bottom: 1.5rem; }",
+  ".logo { display: block; max-width: 12rem; max-height: 3rem; margin: 0 0 1.25rem; }",
   "h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }",
   ".facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-size: 0.875rem; color: #374151; margin: 0; }",
   ".domain { margin: 1.5rem 0; }",
@@ -159,16 +163,22 @@ function createFactSpan(doc: Document, label: string, value: string): HTMLSpanEl
   return span;
 }
 
-/** Populates `doc` with the printable questionnaire using DOM nodes only (no `document.write` or HTML strings). */
+/**
+ * Populates `doc` with the printable questionnaire using DOM nodes only (no `document.write` or HTML strings).
+ * `logoSource` is the workspace's logo, which stands above the title: a `data:` image address for a file that
+ * leaves the app, or the app's own logo address for a page the app opens (its content policy allows images from
+ * the app only, so a `data:` address would be blocked there). Any other address is left out.
+ */
 export function populatePrintableQuestionnaireDocument(
   doc: Document,
   vendor: Pick<Vendor, "name">,
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
+  logoSource?: string | null,
 ): void {
-  const title = `${vendor.name} — Vendor review questionnaire`;
-  doc.documentElement.lang = "en";
+  const title = translate("printTitle", { name: vendor.name });
+  doc.documentElement.lang = i18n.language;
   doc.head.replaceChildren();
   doc.body.replaceChildren();
 
@@ -179,14 +189,25 @@ export function populatePrintableQuestionnaireDocument(
   doc.head.append(meta, titleEl, styleEl);
 
   const header = doc.createElement("header");
+  if (
+    logoSource
+    && (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoSource)
+      || logoSource.startsWith(`${window.location.origin}/api/workspace/logo`))
+  ) {
+    const logo = doc.createElement("img");
+    logo.className = "logo";
+    logo.alt = "";
+    logo.src = logoSource;
+    header.append(logo);
+  }
   header.append(createTextElement(doc, "h1", title));
   const facts = doc.createElement("p");
   facts.className = "facts";
   facts.append(
-    createFactSpan(doc, "Tier:", tierLabels[questionSet.tier]),
-    createFactSpan(doc, "Data shared:", dataSharedLabels[questionSet.dataShared]),
-    createFactSpan(doc, "Questions:", String(questionSet.questions.length)),
-    createFactSpan(doc, "Date:", exportedOn),
+    createFactSpan(doc, translate("printTier"), tierLabels[questionSet.tier]),
+    createFactSpan(doc, translate("printData"), dataSharedLabels[questionSet.dataShared]),
+    createFactSpan(doc, translate("printQuestions"), formatInlineCount(questionSet.questions.length)),
+    createFactSpan(doc, translate("printDate"), i18n.language === "en" ? exportedOn : formatDate(exportedOn)),
   );
   header.append(facts);
 
@@ -211,12 +232,12 @@ export function populatePrintableQuestionnaireDocument(
       const article = doc.createElement("article");
       article.className = "question";
       article.append(createTextElement(doc, "h3", question.text));
-      const answerTypeLine = `Answer type: ${ANSWER_TYPE_LABELS[question.answerType]}${choices ? ` · Options: ${choices}` : ""}`;
+      const answerTypeLine = translate(choices ? "printChoices" : "printAnswer", { type: ANSWER_TYPE_LABELS[question.answerType], choices });
       article.append(createTextElement(doc, "p", answerTypeLine, "meta"));
       if (question.conditionalOn) {
-        article.append(createTextElement(doc, "p", `Applies when: ${question.conditionalOn.note}`, "meta"));
+        article.append(createTextElement(doc, "p", translate("printCondition", { note: question.conditionalOn.note }), "meta"));
       }
-      article.append(createTextElement(doc, "p", `Evidence expected: ${question.evidenceExpected}`, "meta"));
+      article.append(createTextElement(doc, "p", translate("printEvidence", { evidence: question.evidenceExpected }), "meta"));
       article.append(createTextElement(doc, "div", answer || "\u00A0", "answer"));
       section.append(article);
     }
@@ -239,9 +260,10 @@ export function buildPrintableQuestionnaireHtml(
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
+  logoData?: string | null,
 ): string {
   const doc = document.implementation.createHTMLDocument("");
-  populatePrintableQuestionnaireDocument(doc, vendor, questionSet, answers, exportedOn);
+  populatePrintableQuestionnaireDocument(doc, vendor, questionSet, answers, exportedOn, logoData);
   return `<!doctype html>\n${doc.documentElement.outerHTML}`;
 }
 
@@ -260,7 +282,8 @@ export function downloadTextFile(content: string, fileName: string, mimeType: st
 
 /**
  * Opens a standalone printable questionnaire tab built with DOM nodes and triggers the browser print dialog.
- * Falls back to downloading the standalone printable HTML file when pop-ups are blocked.
+ * Falls back to downloading the standalone printable HTML file when pop-ups are blocked. The tab loads the logo
+ * from the app (`logo.path`, such as `logoSource(brand)`); the downloaded file carries it inside (`logo.data`).
  */
 export function printQuestionnaireDocument(
   vendor: Pick<Vendor, "name">,
@@ -268,10 +291,11 @@ export function printQuestionnaireDocument(
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
   fallbackFileName: string,
+  logo?: { path?: string; data?: string | null },
 ): "printed" | "downloaded" {
   const popup = window.open("", "_blank");
   if (!popup) {
-    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn);
+    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn, logo?.data);
     downloadTextFile(html, fallbackFileName, "text/html;charset=utf-8");
     return "downloaded";
   }
@@ -280,8 +304,16 @@ export function printQuestionnaireDocument(
   } catch {
     // Some browsers disallow mutating opener on newly opened windows.
   }
-  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn);
+  // The new tab has no address of its own, so the logo's is written in full.
+  const logoAddress = logo?.path ? new URL(logo.path, window.location.origin).href : undefined;
+  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn, logoAddress);
   popup.focus();
-  popup.print();
+  // A logo is drawn before the print dialog opens, or it would print as an empty box.
+  const image = popup.document.querySelector<HTMLImageElement>("img.logo");
+  if (image) {
+    void image.decode().catch(() => image.remove()).finally(() => popup.print());
+  } else {
+    popup.print();
+  }
   return "printed";
 }

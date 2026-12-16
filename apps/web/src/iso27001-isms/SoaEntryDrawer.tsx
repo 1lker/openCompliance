@@ -1,3 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -19,6 +21,7 @@ import {
   ItemLines,
   RequirementCode,
 } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -41,15 +44,15 @@ import { Notice } from "../ui/states";
 import { TextLink } from "../ui/layout/TextLink";
 
 const APPLICABILITY_OPTIONS = [
-  { value: "applicable", label: "Applicable" },
-  { value: "excluded", label: "Excluded" },
+  { value: "applicable", get label() { return translate("applicableStatus"); } },
+  { value: "excluded", get label() { return translate("excludedStatus"); } },
 ];
 
 const IMPLEMENTATION_OPTIONS = [
-  { value: "", label: "Not set" },
-  { value: "not_implemented", label: IMPLEMENTATION_STATUS_LABELS.not_implemented },
-  { value: "in_progress", label: IMPLEMENTATION_STATUS_LABELS.in_progress },
-  { value: "implemented", label: IMPLEMENTATION_STATUS_LABELS.implemented },
+  { value: "", get label() { return translate("notSet"); } },
+  { value: "not_implemented", get label() { return IMPLEMENTATION_STATUS_LABELS.not_implemented; } },
+  { value: "in_progress", get label() { return IMPLEMENTATION_STATUS_LABELS.in_progress; } },
+  { value: "implemented", get label() { return IMPLEMENTATION_STATUS_LABELS.implemented; } },
 ];
 
 function domainLabel(domain: string): string {
@@ -79,6 +82,7 @@ export default function SoaEntryDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [openedDraft] = useState(() => version.status === "draft");
   const isEditable = openedDraft && canManage;
 
@@ -89,34 +93,34 @@ export default function SoaEntryDrawer({
         onClose={onClose}
         returnFocusFallbackRef={returnFocusFallbackRef}
         title={`${entry.annexACode} — ${entry.annexATitle}`}
-        subtitle={`Version ${version.versionNumber} · ${version.status === "approved" ? "Approved (immutable)" : "Draft"}`}
+        subtitle={t("versionWithStatus", { versionNumber: formatCount(version.versionNumber), value: version.status === "approved" ? t("approvedImmutable") : t("draft") })}
       >
-        <PeekBlock title="Control applicability">
+        <PeekBlock title={t("controlApplicability")}>
           <Facts placement="stack">
-            <MetadataListItem label="Annex A code">
+            <MetadataListItem label={t("annexACode")}>
               <Text><RequirementCode>{entry.annexACode}</RequirementCode></Text>
             </MetadataListItem>
-            <MetadataListItem label="Domain">{domainLabel(entry.domain)}</MetadataListItem>
-            <MetadataListItem label="Applicability">
-              <Text>{entry.applicable ? "Applicable" : "Excluded"}</Text>
+            <MetadataListItem label={t("domain")}>{domainLabel(entry.domain)}</MetadataListItem>
+            <MetadataListItem label={t("applicability")}>
+              <Text>{entry.applicable ? t("applicableStatus") : t("excludedStatus")}</Text>
             </MetadataListItem>
-            <MetadataListItem label="Implementation status">
+            <MetadataListItem label={t("implementationStatus")}>
               <Text>{implementationStatusLabel(entry.implementationStatus)}</Text>
             </MetadataListItem>
           </Facts>
         </PeekBlock>
 
-        <PeekBlock title="Justification">
+        <PeekBlock title={t("justification")}>
           {entry.justification ? (
             <WrittenText>{entry.justification}</WrittenText>
           ) : (
-            <Text color="secondary">No justification recorded.</Text>
+            <Text color="secondary">{t("noJustificationRecorded")}</Text>
           )}
         </PeekBlock>
 
-        <PeekBlock title="Linked workspace controls">
+        <PeekBlock title={t("linkedWorkspaceControls")}>
           {entry.linkedControls.length > 0 ? (
-            <DividerRows aria-label="Linked workspace controls">
+            <DividerRows aria-label={t("linkedWorkspaceControls")}>
               {entry.linkedControls.map((ctrl) => (
                 <ItemLines
                   key={ctrl.controlId}
@@ -125,12 +129,12 @@ export default function SoaEntryDrawer({
                       {ctrl.controlTitle}
                     </TextLink>
                   )}
-                  supporting={`Revision ${ctrl.controlRevision}`}
+                  supporting={t("linkedControlRevision", { controlRevision: formatCount(ctrl.controlRevision) })}
                 />
               ))}
             </DividerRows>
           ) : (
-            <Text color="secondary">No workspace controls linked to this Annex A entry.</Text>
+            <Text color="secondary">{t("noWorkspaceControlsLinkedToThisAnnex")}</Text>
           )}
         </PeekBlock>
       </InfoDrawer>
@@ -170,6 +174,7 @@ function DraftEntryFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   // Pin the opened draft version and entry on mount so TanStack Query background/focus refetches
   // never bump expectedRevision behind the operator's back or overwrite what they are typing,
   // while keeping SoaEntryDrawer's key free of revision so onSaved's unwindPeek never remounts.
@@ -288,7 +293,7 @@ function DraftEntryFormDrawer({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      onSaved(updated, `${openedEntry.annexACode} updated in draft v${updated.version.versionNumber}.`);
+      onSaved(updated, t("updatedInDraftV", { annexACode: openedEntry.annexACode, versionNumber: formatCount(updated.version.versionNumber) }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
@@ -298,14 +303,14 @@ function DraftEntryFormDrawer({
       const code = apiErrorCode(failure);
       if (code === "revision_changed") {
         setRevisionConflict(true);
-        setError("This Statement of Applicability draft changed since you opened it. Reload the draft before saving again.");
+        setError(t("thisStatementOfApplicabilityDraftChangedSince"));
         return;
       }
       if (code === "iso27001_soa_not_draft") {
-        setError("This Statement of Applicability version has already been approved and cannot be edited.");
+        setError(t("thisStatementOfApplicabilityVersionHasAlready"));
         return;
       }
-      setError("Could not save this Statement of Applicability entry. Try again.");
+      setError(t("couldNotSaveThisStatementOfApplicability"));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -318,13 +323,14 @@ function DraftEntryFormDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={`${openedEntry.annexACode} — ${openedEntry.annexATitle}`}
-      subtitle={`Draft v${openedVersion.versionNumber} · Revision ${openedVersion.revision}`}
+      subtitle={t("draftVRevision", { versionNumber: formatCount(openedVersion.versionNumber), revision: formatCount(openedVersion.revision) })}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Save entry"
+      submitLabel={t("saveEntry")}
       isSubmitting={busy}
       isDirty={isDirty}
       formRef={formRef}
@@ -332,20 +338,20 @@ function DraftEntryFormDrawer({
       error={revisionConflict ? undefined : error || undefined}
       disabledReason={
         justificationTooLong
-          ? `Keep the justification within ${SHORT_REASON_MAX} characters.`
+          ? t("keepTheJustificationWithinCharacters", { limit: formatCount(SHORT_REASON_MAX) })
           : tooManyControls
-            ? `Link at most ${LINKED_ITEMS_MAX} workspace controls.`
+            ? t("linkAtMostWorkspaceControls", { limit: formatCount(LINKED_ITEMS_MAX) })
             : undefined
       }
     >
       {revisionConflict && (
         <Notice
           status="error"
-          title="Draft changed since you opened it"
+          title={t("draftChangedSinceYouOpenedIt")}
           description={error}
           action={(
             <Button
-              label="Reload draft"
+              label={t("reloadDraft")}
               variant="secondary"
               onClick={() => {
                 onReload();
@@ -356,110 +362,114 @@ function DraftEntryFormDrawer({
         />
       )}
 
-      <Facts placement="stack">
-        <MetadataListItem label="Annex A code">
-          <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
-        </MetadataListItem>
-        <MetadataListItem label="Domain">{domainLabel(openedEntry.domain)}</MetadataListItem>
-        <MetadataListItem label="Current linked controls">
-          <Text hasTabularNumbers>{openedEntry.linkedControls.length}</Text>
-        </MetadataListItem>
-      </Facts>
+      <FormSection title={t("controlLabel")}>
+        <Facts placement="stack">
+          <MetadataListItem label={t("annexACode")}>
+            <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
+          </MetadataListItem>
+          <MetadataListItem label={t("domain")}>{domainLabel(openedEntry.domain)}</MetadataListItem>
+          <MetadataListItem label={t("currentLinkedControls")}>
+            <Text hasTabularNumbers>{formatCount(openedEntry.linkedControls.length)}</Text>
+          </MetadataListItem>
+        </Facts>
+      </FormSection>
 
       {suggestion && (
-        <PeekBlock title="Suggested exclusion for review">
+        <FormSection title={t("suggestedExclusionForReview")}>
           <Banner
             status="warning"
-            title="Currently applicable — nothing is excluded until you confirm"
-            description={`Starter control “${suggestion.starterControlTitle}” is marked as a suggested exclusion. Confirming switches this Annex A control to excluded so you can write your workspace's justification.`}
+            title={t("currentlyApplicableNothingIsExcludedUntilYou")}
+            description={t("starterControlIsMarkedAsASuggested", { starterControlTitle: suggestion.starterControlTitle })}
           />
           <Actions stretchBelow="narrow">
             <Button
-              label="Confirm exclusion"
+              label={t("confirmExclusion")}
               variant="secondary"
               isDisabled={busy}
               onClick={handleConfirmSuggestedExclusion}
             />
             <Button
-              label="Keep applicable (dismiss suggestion)"
+              label={t("keepApplicableDismissSuggestion")}
               variant="secondary"
               isDisabled={busy}
               onClick={handleDismissSuggestion}
             />
           </Actions>
-        </PeekBlock>
+        </FormSection>
       )}
 
-      <Selector
-        label="Applicability"
-        description="Excluded controls require a written justification before this Statement of Applicability can be approved."
-        options={APPLICABILITY_OPTIONS}
-        value={applicable ? "applicable" : "excluded"}
-        onChange={(value) => {
-          if (value === "applicable") setApplicable(true);
-          else if (value === "excluded") setApplicable(false);
-          setError("");
-        }}
-        isDisabled={busy}
-      />
+      <FormSection title={t("applicabilityAndControls")}>
+        <Selector
+          label={t("applicability")}
+          description={t("excludedControlsRequireAWrittenJustificationBefore")}
+          options={APPLICABILITY_OPTIONS}
+          value={applicable ? "applicable" : "excluded"}
+          onChange={(value) => {
+            if (value === "applicable") setApplicable(true);
+            else if (value === "excluded") setApplicable(false);
+            setError("");
+          }}
+          isDisabled={busy}
+        />
 
-      <TextArea
-        label="Justification"
-        description={applicable
-          ? "Optional rationale for why this Annex A control is included."
-          : `Required explanation for excluding this Annex A control (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
-        value={justification}
-        onChange={(value) => {
-          setJustification(value);
-          setError("");
-        }}
-        rows={4}
-        maxLength={SHORT_REASON_MAX}
-        isOptional={applicable}
-        isDisabled={busy}
-        status={
-          (submitted && justificationMissing)
-            ? { type: "error", message: "Provide a justification when excluding an Annex A control." }
-            : justificationTooLong
-              ? { type: "error", message: `Keep the justification within ${SHORT_REASON_MAX} characters.` }
-              : undefined
-        }
-      />
-
-      <Selector
-        label="Implementation status"
-        options={IMPLEMENTATION_OPTIONS}
-        value={implementationStatus}
-        onChange={(value) => {
-          if (value === "" || value === "not_implemented" || value === "in_progress" || value === "implemented") {
-            setImplementationStatus(value);
+        <TextArea
+          label={t("justification")}
+          description={applicable
+            ? t("optionalRationaleForWhyThisAnnexA")
+            : t("requiredExplanationForExcludingThisAnnexA", { limit: formatCount(SHORT_REASON_MAX) })}
+          value={justification}
+          onChange={(value) => {
+            setJustification(value);
+            setError("");
+          }}
+          rows={4}
+          maxLength={SHORT_REASON_MAX}
+          isOptional={applicable}
+          isDisabled={busy}
+          status={
+            (submitted && justificationMissing)
+              ? { type: "error", message: t("provideAJustificationWhenExcludingAnAnnex") }
+              : justificationTooLong
+                ? { type: "error", message: t("keepTheJustificationWithinCharacters", { limit: formatCount(SHORT_REASON_MAX) }) }
+                : undefined
           }
-          setError("");
-        }}
-        isOptional
-        isDisabled={busy}
-      />
+        />
 
-      <MultiSelector
-        triggerDisplay="labels"
-        label="Linked workspace controls"
-        description="Workspace controls implementing this Annex A control."
-        placeholder={controlsQuery.isLoading ? "Loading controls" : "Choose controls"}
-        options={controlOptions}
-        value={linkedControlIds}
-        onChange={(next) => {
-          setLinkedControlIds(next);
-          setError("");
-        }}
-        isOptional
-        isLoading={controlsQuery.isLoading}
-        isDisabled={busy}
-        status={tooManyControls ? { type: "error", message: `Select at most ${LINKED_ITEMS_MAX} controls.` } : undefined}
-      />
+        <Selector
+          label={t("implementationStatus")}
+          options={IMPLEMENTATION_OPTIONS}
+          value={implementationStatus}
+          onChange={(value) => {
+            if (value === "" || value === "not_implemented" || value === "in_progress" || value === "implemented") {
+              setImplementationStatus(value);
+            }
+            setError("");
+          }}
+          isOptional
+          isDisabled={busy}
+        />
+
+        <MultiSelector
+          triggerDisplay="labels"
+          label={t("linkedWorkspaceControls")}
+          description={t("workspaceControlsImplementingThisAnnexAControl")}
+          placeholder={controlsQuery.isLoading ? t("loadingControls") : t("chooseControls")}
+          options={controlOptions}
+          value={linkedControlIds}
+          onChange={(next) => {
+            setLinkedControlIds(next);
+            setError("");
+          }}
+          isOptional
+          isLoading={controlsQuery.isLoading}
+          isDisabled={busy}
+          status={tooManyControls ? { type: "error", message: t("selectAtMostControls", { limit: formatCount(LINKED_ITEMS_MAX) }) } : undefined}
+        />
+      </FormSection>
 
       {openedEntry.linkedControls.length > 0 && (
-        <PeekBlock title="Open linked controls">
-          <DividerRows aria-label="Open linked controls">
+        <FormSection title={t("openLinkedControls")}>
+          <DividerRows aria-label={t("openLinkedControls")}>
             {openedEntry.linkedControls.map((ctrl) => (
               <ItemLines
                 key={ctrl.controlId}
@@ -470,13 +480,13 @@ function DraftEntryFormDrawer({
                 )}
                 supporting={
                   ctrl.evidenceDefined === false
-                    ? `Revision ${ctrl.controlRevision} · Evidence not defined`
-                    : `Revision ${ctrl.controlRevision}`
+                    ? t("revisionEvidenceNotDefined", { controlRevision: formatCount(ctrl.controlRevision) })
+                    : t("linkedControlRevision", { controlRevision: formatCount(ctrl.controlRevision) })
                 }
               />
             ))}
           </DividerRows>
-        </PeekBlock>
+        </FormSection>
       )}
     </FormDrawer>
   );

@@ -1,3 +1,5 @@
+import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -14,8 +16,8 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import { Facts } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -49,17 +51,17 @@ function toDateValue(value: string): DateInputProps["value"] {
 
 const SOURCE_OPTIONS = (Object.keys(NONCONFORMITY_SOURCE_LABELS) as NonconformitySourceKind[]).map((value) => ({
   value,
-  label: NONCONFORMITY_SOURCE_LABELS[value],
+  get label() { return NONCONFORMITY_SOURCE_LABELS[value]; },
 }));
 
 const SEVERITY_OPTIONS = (Object.keys(SEVERITY_LABELS) as Severity[]).map((value) => ({
   value,
-  label: SEVERITY_LABELS[value],
+  get label() { return SEVERITY_LABELS[value]; },
 }));
 
 const EDIT_STATUS_OPTIONS = [
-  { value: "open", label: NONCONFORMITY_STATUS_LABELS.open },
-  { value: "action_completed", label: NONCONFORMITY_STATUS_LABELS.action_completed },
+  { value: "open", get label() { return NONCONFORMITY_STATUS_LABELS.open; } },
+  { value: "action_completed", get label() { return NONCONFORMITY_STATUS_LABELS.action_completed; } },
 ];
 
 export type NonconformitySeed = {
@@ -80,7 +82,7 @@ export function seedFromAuditFinding(audit: InternalAuditDetail, finding: Intern
     controlId: finding.controlId,
     internalAuditId: audit.audit.id,
     internalAuditFindingId: finding.id,
-    sourceLabel: `IA-${audit.audit.id}: ${audit.audit.title}`,
+    sourceLabel: translate("ia", { id: audit.audit.id, title: audit.audit.title }),
   };
 }
 
@@ -108,6 +110,7 @@ export function NonconformityFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const nc = existing?.nonconformity;
   const [initial] = useState(() => {
     const discovered = nc?.discoveredOn ?? todayUtcDate();
@@ -187,7 +190,7 @@ export function NonconformityFormDrawer({
 
   const controlOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
-    map.set("", { value: "", label: "No linked control" });
+    map.set("", { value: "", label: t("noLinkedControl") });
     if (nc?.controlId && nc.controlTitle) {
       map.set(nc.controlId, { value: nc.controlId, label: nc.controlTitle });
     }
@@ -199,13 +202,13 @@ export function NonconformityFormDrawer({
 
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const missing = (() => {
-    if (!title.trim()) return "Enter a title.";
-    if (titleTooLong) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (!description.trim()) return "Describe the corrective action.";
-    if (!ownerMemberId) return "Choose an owner.";
-    if (!ISO_DATE.test(dueOn)) return "Choose a due date.";
+    if (!title.trim()) return t("enterATitle");
+    if (titleTooLong) return t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) });
+    if (!description.trim()) return t("describeTheCorrectiveAction");
+    if (!ownerMemberId) return t("chooseAnOwner");
+    if (!ISO_DATE.test(dueOn)) return t("chooseADueDate");
     if (canManageProgram && needsDueReason && !dueReason.trim()) {
-      return "Enter a reason for overriding the default due date.";
+      return t("enterAReasonForOverridingTheDefault");
     }
     return null;
   })();
@@ -276,7 +279,7 @@ export function NonconformityFormDrawer({
           );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("nc");
-      onSaved(saved, existing ? "Corrective action updated." : "Corrective action recorded.");
+      onSaved(saved, existing ? t("correctiveActionUpdated") : t("correctiveActionRecorded"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -285,19 +288,19 @@ export function NonconformityFormDrawer({
       }
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "due_reason_required") {
-          setError("Enter a reason for overriding the default due date.");
+          setError(t("enterAReasonForOverridingTheDefault"));
           return;
         }
         if (failure.code === "stale_revision") {
-          setError("This corrective action changed since you opened it. Close this panel and refresh.");
+          setError(t("thisCorrectiveActionChangedSinceYouOpened"));
           return;
         }
         if (failure.code === "effectiveness_review_required") {
-          setError("Closing a corrective action requires an independent effectiveness review.");
+          setError(t("closingACorrectiveActionRequiresAnIndependent"));
           return;
         }
       }
-      setError("Could not save the corrective action. Try again.");
+      setError(t("couldNotSaveTheCorrectiveActionTry"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -305,176 +308,179 @@ export function NonconformityFormDrawer({
 
   return (
     <FormDrawer
-      title={existing ? "Edit corrective action" : "New corrective action"}
-      subtitle={existing && nc
-        ? `Saves revision ${nc.revision + 1} of NC-${nc.id}`
-        : seed?.sourceLabel
-          ? `Linked to ${seed.sourceLabel}`
-          : "Record the issue, containment, root cause, and corrective action."}
+      cancelLabel={t("cancel")}
+      title={existing ? t("editCorrectiveAction") : t("newCorrectiveAction")}
+      subtitle={existing && nc ? t("savesRevisionOfNC", { value: formatCount(nc.revision + 1), id: nc.id }) : seed?.sourceLabel ? t("linkedTo", { sourceLabel: seed.sourceLabel }) : undefined}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={existing ? "Save revision" : "Create corrective action"}
+      submitLabel={existing ? t("saveRevision") : t("createCorrectiveAction")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      {!existing && (
-        <Selector
-          label="Source"
-          options={SOURCE_OPTIONS}
-          value={sourceKind}
-          onChange={(value) => {
-            if (
-              value === "internal_audit"
-              || value === "external_audit"
-              || value === "incident"
-              || value === "failed_check"
-              || value === "review"
-            ) {
-              setSourceKind(value);
-            }
-          }}
-          isDisabled={busy || Boolean(seed?.internalAuditId)}
-        />
-      )}
-      <TextInput
-        label="Title"
-        value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Description"
-        value={description}
-        onChange={setDescription}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isDisabled={busy}
-      />
-      {existing ? (
-        <Selector
-          label="Status"
-          options={EDIT_STATUS_OPTIONS}
-          value={status}
-          onChange={(value) => {
-            if (value === "open" || value === "action_completed") setStatus(value);
-          }}
-          isDisabled={busy}
-        />
-      ) : (
-        <>
+      <FormSection title={t("basics")} description={existing || seed?.sourceLabel ? undefined : t("recordTheIssueContainmentRootCauseAnd")}>
+        {!existing && (
           <Selector
-            label="Severity"
-            options={SEVERITY_OPTIONS}
-            value={severity}
+            label={t("source")}
+            options={SOURCE_OPTIONS}
+            value={sourceKind}
             onChange={(value) => {
-              if (value === "critical" || value === "high" || value === "medium" || value === "low") {
-                handleSeverityChange(value);
+              if (
+                value === "internal_audit"
+                || value === "external_audit"
+                || value === "incident"
+                || value === "failed_check"
+                || value === "review"
+              ) {
+                setSourceKind(value);
               }
             }}
-            isDisabled={busy}
+            isDisabled={busy || Boolean(seed?.internalAuditId)}
           />
-          <DateField
-            label="Discovered on (UTC)"
-            value={toDateValue(discoveredOn)}
-            onChange={(value) => handleDiscoveredChange(value ?? "")}
-            isDisabled={busy}
-          />
-        </>
-      )}
-      {canManageProgram ? (
-        <>
-          <PersonPicker
-            access={access}
-            role="operator"
-            label="Owner"
-            description="Carries out the corrective action. Another member must review effectiveness."
-            value={ownerMemberId}
-            onChange={setOwnerMemberId}
-            knownPeople={knownPeople}
-            onAuthFailure={onAccessChange}
-            isRequired
-            isDisabled={busy}
-          />
-          <DateField
-            label="Due date (UTC)"
-            description={`Default for ${SEVERITY_LABELS[severity].toLowerCase()} severity: ${formatDate(computedDefaultDue)} (${REMEDIATION_DEFAULT_DAYS[severity]} days).`}
-            value={toDateValue(dueOn)}
+        )}
+        <TextInput
+          label={t("title")}
+          value={title}
+          onChange={setTitle}
+          status={titleTooLong ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) }) } : undefined}
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("description")}
+          value={description}
+          onChange={setDescription}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+        {existing ? (
+          <Selector
+            label={t("status")}
+            options={EDIT_STATUS_OPTIONS}
+            value={status}
             onChange={(value) => {
-              setDueCustomized(true);
-              setDueOn(value ?? "");
+              if (value === "open" || value === "action_completed") setStatus(value);
             }}
             isDisabled={busy}
           />
-          {(needsDueReason || dueReason.trim() !== "") && (
-            <TextArea
-              label="Reason for due date override"
-              value={dueReason}
-              onChange={setDueReason}
-              rows={2}
-              maxLength={GOVERNANCE_TEXT_MAX}
-              isOptional={!needsDueReason}
+        ) : (
+          <FieldPair>
+            <Selector
+              label={t("severity")}
+              options={SEVERITY_OPTIONS}
+              value={severity}
+              onChange={(value) => {
+                if (value === "critical" || value === "high" || value === "medium" || value === "low") {
+                  handleSeverityChange(value);
+                }
+              }}
               isDisabled={busy}
             />
-          )}
-          <Selector
-            label="Related control"
-            options={controlOptions}
-            value={controlId}
-            onChange={(value) => setControlId(value ?? "")}
-            isOptional
-            isDisabled={busy}
-          />
-        </>
-      ) : nc ? (
-        <Facts placement="stack">
-          <MetadataListItem label="Owner">
-            <Person person={nc.owner} inline />
-          </MetadataListItem>
-          <MetadataListItem label="Due date">
-            <DateText value={nc.dueOn} />
-          </MetadataListItem>
-          {nc.controlId && (
-            <MetadataListItem label="Related control">
-              <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
+            <DateField
+              label={t("discoveredOnUTC")}
+              value={toDateValue(discoveredOn)}
+              onChange={(value) => handleDiscoveredChange(value ?? "")}
+              isDisabled={busy}
+            />
+          </FieldPair>
+        )}
+      </FormSection>
+      <FormSection title={t("ownershipAndSchedule")}>
+        {canManageProgram ? (
+          <>
+            <PersonPicker
+              access={access}
+              role="operator"
+              label={t("owner")}
+              description={t("carriesOutTheCorrectiveActionAnotherMember")}
+              value={ownerMemberId}
+              onChange={setOwnerMemberId}
+              knownPeople={knownPeople}
+              onAuthFailure={onAccessChange}
+              isRequired
+              isDisabled={busy}
+            />
+            <DateField
+              label={t("dueDateUTC")}
+              description={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
+              value={toDateValue(dueOn)}
+              onChange={(value) => {
+                setDueCustomized(true);
+                setDueOn(value ?? "");
+              }}
+              isDisabled={busy}
+            />
+            {(needsDueReason || dueReason.trim() !== "") && (
+              <TextArea
+                label={t("reasonForDueDateOverride")}
+                value={dueReason}
+                onChange={setDueReason}
+                rows={2}
+                maxLength={GOVERNANCE_TEXT_MAX}
+                isOptional={!needsDueReason}
+                isDisabled={busy}
+              />
+            )}
+            <Selector
+              label={t("relatedControl")}
+              options={controlOptions}
+              value={controlId}
+              onChange={(value) => setControlId(value ?? "")}
+              isOptional
+              isDisabled={busy}
+            />
+          </>
+        ) : nc ? (
+          <Facts placement="stack">
+            <MetadataListItem label={t("owner")}>
+              <Person person={nc.owner} inline />
             </MetadataListItem>
-          )}
-        </Facts>
-      ) : null}
-      <TextArea
-        label="Immediate correction (containment)"
-        description="Action taken to contain or fix the immediate symptom."
-        value={correction}
-        onChange={setCorrection}
-        rows={2}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Root cause analysis"
-        description="Why the issue happened, not just the symptom."
-        value={rootCause}
-        onChange={setRootCause}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Corrective action plan"
-        description="Permanent action to prevent recurrence. Required before closing as effective."
-        value={correctiveAction}
-        onChange={setCorrectiveAction}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
+            <MetadataListItem label={t("dueDate")}>
+              <DateText value={nc.dueOn} />
+            </MetadataListItem>
+            {nc.controlId && (
+              <MetadataListItem label={t("relatedControl")}>
+                <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
+              </MetadataListItem>
+            )}
+          </Facts>
+        ) : null}
+      </FormSection>
+      <FormSection title={t("correctiveAction")}>
+        <TextArea
+          label={t("immediateCorrectionContainment")}
+          description={t("actionTakenToContainOrFixThe")}
+          value={correction}
+          onChange={setCorrection}
+          rows={2}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("rootCauseAnalysis")}
+          description={t("whyTheIssueHappenedNotJustThe")}
+          value={rootCause}
+          onChange={setRootCause}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("correctiveActionPlan")}
+          description={t("permanentActionToPreventRecurrenceRequiredBefore")}
+          value={correctiveAction}
+          onChange={setCorrectiveAction}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }
@@ -496,6 +502,7 @@ export function EffectivenessReviewDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const nc = detail.nonconformity;
   const isSameAsOwner = access.memberId === nc.ownerMemberId;
   const initialReviewedOnRef = useRef(todayUtcDate());
@@ -510,15 +517,15 @@ export function EffectivenessReviewDrawer({
 
   const missingCorrectiveAction = outcome === "effective" && !(nc.correctiveAction ?? "").trim();
   const missing = isSameAsOwner
-    ? "Another member must review effectiveness."
+    ? t("anotherMemberMustReviewEffectiveness")
     : !ISO_DATE.test(reviewedOn)
-      ? "Choose the review date."
+      ? t("chooseTheReviewDate")
       : outcome === null
-        ? "Choose whether the corrective action was effective."
+        ? t("chooseWhetherTheCorrectiveActionWasEffective")
         : missingCorrectiveAction
-          ? "Record a corrective action plan before closing it as effective."
+          ? t("recordACorrectiveActionPlanBeforeClosing")
           : !notes.trim()
-            ? "Describe the evidence verified during this effectiveness review."
+            ? t("describeTheEvidenceVerifiedDuringThisEffectiveness")
             : null;
 
   const isDirty = reviewedOn !== initialReviewedOnRef.current
@@ -544,8 +551,8 @@ export function EffectivenessReviewDrawer({
       onSaved(
         updated,
         outcome === "effective"
-          ? "Effectiveness verified and corrective action closed."
-          : "Effectiveness review recorded; corrective action stays open.",
+          ? t("effectivenessVerifiedAndCorrectiveActionClosed")
+          : t("effectivenessReviewRecordedCorrectiveActionStaysOpen"),
       );
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -555,19 +562,19 @@ export function EffectivenessReviewDrawer({
       }
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "same_person_effectiveness_review") {
-          setError("You own this corrective action. Another member must record its effectiveness review.");
+          setError(t("youOwnThisCorrectiveActionAnotherMember"));
           return;
         }
         if (failure.code === "corrective_action_required") {
-          setError("Record a corrective action plan before closing this corrective action as effective.");
+          setError(t("planRequiredToClose"));
           return;
         }
         if (failure.code === "nonconformity_already_closed") {
-          setError("This corrective action is already closed.");
+          setError(t("thisCorrectiveActionIsAlreadyClosed"));
           return;
         }
       }
-      setError("Could not record the effectiveness review. Try again.");
+      setError(t("couldNotRecordTheEffectivenessReviewTry"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -575,13 +582,14 @@ export function EffectivenessReviewDrawer({
 
   return (
     <FormDrawer
-      title="Record effectiveness review"
-      subtitle={`Records revision ${nc.revision + 1} of NC-${nc.id} · ${nc.title}`}
+      cancelLabel={t("cancel")}
+      title={t("recordEffectivenessReview")}
+      subtitle={t("recordsRevisionOfNC", { value: formatCount(nc.revision + 1), id: nc.id, title: nc.title })}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={outcome === "effective" ? "Verify and close" : "Record review"}
+      submitLabel={outcome === "effective" ? t("verifyAndClose") : t("recordReview")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
@@ -591,18 +599,18 @@ export function EffectivenessReviewDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="Independent reviewer required"
-          description="You own this corrective action. Another member must review effectiveness before it can be closed."
+          title={t("independentReviewerRequired")}
+          description={t("independentReviewerNeeded")}
         />
       )}
       <DateField
-        label="Reviewed on (UTC)"
+        label={t("reviewedOnUTC")}
         value={toDateValue(reviewedOn)}
         onChange={(value) => setReviewedOn(value ?? "")}
         isDisabled={busy || isSameAsOwner}
       />
       <RadioList
-        label="Outcome"
+        label={t("outcome")}
         value={outcome ?? ""}
         onChange={(value) => {
           if (value === "effective" || value === "not_effective") setOutcome(value);
@@ -610,12 +618,12 @@ export function EffectivenessReviewDrawer({
         isDisabled={busy || isSameAsOwner}
         isRequired
       >
-        <RadioListItem label="Effective — close corrective action" value="effective" />
-        <RadioListItem label="Not effective — keep open" value="not_effective" />
+        <RadioListItem label={t("effectiveCloseCorrectiveAction")} value="effective" />
+        <RadioListItem label={t("notEffectiveKeepOpen")} value="not_effective" />
       </RadioList>
       <TextArea
-        label="Effectiveness review notes"
-        description="State the objective evidence examined to verify whether the corrective action prevented recurrence."
+        label={t("effectivenessReviewNotes")}
+        description={t("stateTheObjectiveEvidenceExaminedToVerify")}
         value={notes}
         onChange={setNotes}
         rows={4}

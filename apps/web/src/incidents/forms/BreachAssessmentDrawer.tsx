@@ -1,6 +1,8 @@
+import { formatCount, translate } from "../../i18n/incidents-actions-registers";
+import { checklistItems } from "../constants";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -11,11 +13,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
-import { useIsNarrow } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
-import { FormDrawer, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
+import { FormSection } from "../../ui/forms/FormSection";
+import { FormDrawer, FormDrawerHeaderContent, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { scrollDrawerToTop } from "../../ui/overlay/scrollDrawerToTop";
 import { Person } from "../../ui/Person";
@@ -125,7 +127,7 @@ type BreachDraft = {
 
 const riskOptions = BREACH_RISK_LEVELS.map((value) => ({
   value,
-  label: BREACH_RISK_LABELS[value],
+  get label() { return BREACH_RISK_LABELS[value]; },
 }));
 
 const exemptionOptions = ART34_EXEMPTION_BASES.map((value) => ({
@@ -187,11 +189,11 @@ function countProblem(
   rejected: boolean,
 ): FieldProblem<BreachField> | null {
   if (rejected) {
-    return { field, message: "Enter a non-negative whole number." };
+    return { field, message: translate("enterANonNegativeWholeNumber") };
   }
   if (value === undefined) return null;
   if (!Number.isSafeInteger(value) || value < 0) {
-    return { field, message: "Enter a non-negative whole number." };
+    return { field, message: translate("enterANonNegativeWholeNumber") };
   }
   return null;
 }
@@ -202,14 +204,14 @@ function tagListProblem(
   noun: string,
 ): FieldProblem<BreachField> | null {
   if (raw.includes("\0")) {
-    return { field, message: `Enter valid ${noun}.` };
+    return { field, message: translate("enterValid", { noun }) };
   }
   const items = parseTagList(raw);
   if (items.length > MAX_LINKED_SELECTIONS) {
-    return { field, message: `Enter at most ${MAX_LINKED_SELECTIONS} ${noun}.` };
+    return { field, message: translate("enterAtMost", { limit: formatCount(MAX_LINKED_SELECTIONS), noun }) };
   }
   if (items.some((item) => charCount(item) > MAX_TITLE_CHARS)) {
-    return { field, message: `Keep each entry to ${MAX_TITLE_CHARS} characters or fewer.` };
+    return { field, message: translate("keepEachEntryToCharactersOrFewer", { limit: formatCount(MAX_TITLE_CHARS) }) };
   }
   return null;
 }
@@ -223,9 +225,9 @@ type BreachStep = "breach" | "authority" | "subjects";
 const BREACH_STEPS: readonly BreachStep[] = ["breach", "authority", "subjects"];
 
 const BREACH_STEP_LABELS: Record<BreachStep, string> = {
-  breach: "Breach and impact",
-  authority: "Authority",
-  subjects: "Data subjects",
+  get breach() { return translate("breachAndImpact"); },
+  get authority() { return translate("authority"); },
+  get subjects() { return translate("dataSubjects"); },
 };
 
 type BreachDateField = "awareAt" | "processorControllerInformedAt" | "authorityNotifiedAt" | "dataSubjectsNotifiedAt";
@@ -283,15 +285,15 @@ function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boole
  * Continue, which checks the step shown, so no step is announced as completed that was not.
  */
 function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boolean; onStep: (next: BreachStep) => void }) {
-  const narrow = useIsNarrow();
+  const { t } = useTranslation("incidents-actions-registers");
   const refusalHeld = useFormDrawerRefusalHeld();
   const active = BREACH_STEPS.indexOf(step);
   const locked = isBusy || refusalHeld;
   return (
     <Stepper
       activeStep={active}
-      label="Breach assessment"
-      orientation={narrow ? "vertical" : "horizontal"}
+      label={t("breachAssessment")}
+      orientation="horizontal"
       onStepClick={(index) => {
         const next = BREACH_STEPS[index];
         if (!locked && next && index < active) onStep(next);
@@ -306,12 +308,13 @@ function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boo
 
 /** Who last recorded a notification decision, and when. */
 function LastDecided({ by, at }: { by: BreachAssessment["authorityDecidedBy"]; at: string | null }) {
+  const { t } = useTranslation("incidents-actions-registers");
   if (!by) return null;
   return (
     <InlineFacts
       items={[
         <InlineRow key="by" as="span">
-          <Text type="supporting" color="secondary">Last decided by</Text>
+          <Text type="supporting" color="secondary">{t("lastDecidedBy")}</Text>
           <Person person={by} inline />
         </InlineRow>,
         at ? <DateText key="at" value={at} withTime /> : null,
@@ -346,6 +349,7 @@ function BreachAssessmentDrawerBody({
   onSaved,
   onAccessChange,
 }: BreachAssessmentDrawerProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const [opened, setOpened] = useState<BreachDraft>(() => buildBreachDraft(incident.breachAssessment));
   const [draft, setDraft] = useState<BreachDraft>(opened);
@@ -394,20 +398,20 @@ function BreachAssessmentDrawerBody({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
-  const art33Items = settings?.art33Checklist.length ? settings.art33Checklist : DEFAULT_ART33_CHECKLIST;
-  const art34Items = settings?.art34Checklist.length ? settings.art34Checklist : DEFAULT_ART34_CHECKLIST;
+  const art33Items = checklistItems(settings?.art33Checklist, DEFAULT_ART33_CHECKLIST);
+  const art34Items = checklistItems(settings?.art34Checklist, DEFAULT_ART34_CHECKLIST);
   const isProcessor = draft.processingRole === "processor" || draft.processingRole === "both";
   const upgradingFromSecurity = incident.kind === "security";
-  const submitLabel = upgradingFromSecurity ? "Flag breach" : "Save assessment";
+  const submitLabel = upgradingFromSecurity ? t("flagBreach") : t("saveAssessment");
   const lastStep = step === "subjects";
 
   const parsedAware = useMemo(
-    () => parseUtcDateTime(draft.awareAt, "Awareness time", false),
+    () => parseUtcDateTime(draft.awareAt, t("awarenessTime"), false),
     [draft.awareAt],
   );
   const parsedAuthorityNotified = useMemo(
     () => (draft.authorityNotificationDecision === "notify"
-      ? parseUtcDateTime(draft.authorityNotifiedAt, "Authority notified time", false)
+      ? parseUtcDateTime(draft.authorityNotifiedAt, t("authorityNotifiedTime"), false)
       : { kind: "empty" as const }),
     [draft.authorityNotificationDecision, draft.authorityNotifiedAt],
   );
@@ -489,7 +493,7 @@ function BreachAssessmentDrawerBody({
       ? null
       : {
         field: "authorityDecisionReasoning",
-        message: "Enter written reasoning for the supervisory authority notification decision.",
+        message: t("enterWrittenReasoningForTheSupervisoryAuthority"),
       };
   }
 
@@ -499,14 +503,14 @@ function BreachAssessmentDrawerBody({
         ? null
         : {
           field: "delayReason",
-          message: "Enter written reasons for the delay when notification is past the 72-hour deadline.",
+          message: t("enterWrittenReasonsForTheDelayWhen"),
         };
     }
     return isValidOptionalText(draft.delayReason, MAX_TEXT_CHARS)
       ? null
       : {
         field: "delayReason",
-        message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.`,
+        message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }),
       };
   }
 
@@ -516,7 +520,7 @@ function BreachAssessmentDrawerBody({
       ? null
       : {
         field: "dataSubjectsDecisionReasoning",
-        message: "Enter written reasoning for the data subject notification decision.",
+        message: t("enterWrittenReasoningForTheDataSubject"),
       };
   }
 
@@ -526,13 +530,13 @@ function BreachAssessmentDrawerBody({
   ): FieldProblem<BreachField> | null {
     return isValidOptionalText(value, MAX_TEXT_CHARS)
       ? null
-      : { field, message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field, message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function validateNotificationRef(value: string): FieldProblem<BreachField> | null {
     return isValidOptionalText(value, MAX_TITLE_CHARS)
       ? null
-      : { field: "authorityNotificationRef", message: `Use up to ${MAX_TITLE_CHARS} characters.` };
+      : { field: "authorityNotificationRef", message: t("useUpToCharacters", { limit: formatCount(MAX_TITLE_CHARS) }) };
   }
 
   function blurDate(
@@ -549,15 +553,15 @@ function BreachAssessmentDrawerBody({
 
   function parsedDates() {
     return {
-      aware: parseUtcDateTime(draft.awareAt, "Awareness time", false),
+      aware: parseUtcDateTime(draft.awareAt, t("awarenessTime"), false),
       controllerInformed: isProcessor
-        ? parseUtcDateTime(draft.processorControllerInformedAt, "Controller informed time", false)
+        ? parseUtcDateTime(draft.processorControllerInformedAt, t("controllerInformedTime"), false)
         : { kind: "empty" as const },
       authorityNotified: draft.authorityNotificationDecision === "notify"
-        ? parseUtcDateTime(draft.authorityNotifiedAt, "Authority notified time", false)
+        ? parseUtcDateTime(draft.authorityNotifiedAt, t("authorityNotifiedTime"), false)
         : { kind: "empty" as const },
       subjectsNotified: draft.dataSubjectsNotificationDecision === "notify"
-        ? parseUtcDateTime(draft.dataSubjectsNotifiedAt, "Data subjects notified time", false)
+        ? parseUtcDateTime(draft.dataSubjectsNotifiedAt, t("dataSubjectsNotifiedTime"), false)
         : { kind: "empty" as const },
     };
   }
@@ -573,9 +577,9 @@ function BreachAssessmentDrawerBody({
       }
       return {
         dates,
-        problem: tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, "data subject categories")
+        problem: tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, t("dataSubjectCategories"))
           ?? countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected)
-          ?? tagListProblem("personalDataCategories", draft.personalDataCategoriesText, "personal data categories")
+          ?? tagListProblem("personalDataCategories", draft.personalDataCategoriesText, t("personalDataCategories"))
           ?? countProblem("approximateRecords", draft.approximateRecords, recordsRejected)
           ?? validateOptionalLong("likelyConsequences", draft.likelyConsequences)
           ?? validateOptionalLong("measuresTaken", draft.measuresTaken)
@@ -589,12 +593,12 @@ function BreachAssessmentDrawerBody({
         if (aware.kind !== "valid") {
           dates.authorityNotifiedAt = {
             part: "date",
-            message: "Enter awareness time before recording when the authority was notified.",
+            message: t("enterAwarenessTimeBeforeRecordingWhenThe"),
           };
         } else if (compareIsoInstants(authorityNotified.iso, aware.iso) < 0) {
           dates.authorityNotifiedAt = {
             part: "time",
-            message: "Authority notification time cannot be earlier than awareness time.",
+            message: t("authorityNotificationTimeCannotBeEarlierThan"),
           };
         }
       }
@@ -604,7 +608,7 @@ function BreachAssessmentDrawerBody({
           ?? (draft.authorityNotificationDecision === "notify"
             ? (
               validateNotificationRef(draft.authorityNotificationRef)
-              ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, "phased update references")
+              ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun"))
             )
             : null)
           ?? validateDelayReason(),
@@ -719,7 +723,7 @@ function BreachAssessmentDrawerBody({
         syncSavedIncident(response.incident);
         onSaved(
           response.incident,
-          upgradingFromSecurity ? "Personal data breach flagged." : "Breach assessment saved.",
+          upgradingFromSecurity ? t("personalDataBreachFlagged") : t("breachAssessmentSaved"),
         );
       },
       undefined,
@@ -737,13 +741,10 @@ function BreachAssessmentDrawerBody({
 
   const breachStep = (
     <>
-      <Heading level={3} accessibilityLevel={4}>
-        Awareness clock and role
-      </Heading>
-
+      <FormSection title={t("awarenessClockAndRole")}>
       <RadioList
-        label="Processing role"
-        description="Controllers notify authorities within 72 hours; processors notify controllers (GDPR Art. 33)."
+        label={t("processingRole")}
+        description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
         value={draft.processingRole}
         onChange={(value) => {
           if ((BREACH_PROCESSING_ROLES as readonly string[]).includes(value)) {
@@ -759,11 +760,11 @@ function BreachAssessmentDrawerBody({
       </RadioList>
 
       <DateTimeField
-        label="Awareness"
-        description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
+        label={t("awareness")}
+        description={t("breachConfirmed")}
         value={draft.awareAt}
         onChange={(value) => { setDraft((current) => ({ ...current, awareAt: value })); clearDate("awareAt"); clearDate("authorityNotifiedAt"); }}
-        onBlur={() => blurDate("awareAt", "Awareness time", draft.awareAt)}
+        onBlur={() => blurDate("awareAt", t("awarenessTime"), draft.awareAt)}
         isOptional
         isDisabled={write.busy}
         error={dateProblems.awareAt ?? null}
@@ -773,15 +774,15 @@ function BreachAssessmentDrawerBody({
         placement="stack"
         items={[
           {
-            label: "72-hour deadline",
+            label: t("label72HourDeadline"),
             value: effectiveDeadline ? (
               <Text><DateText value={effectiveDeadline} withTime /></Text>
             ) : (
-              <Text color="secondary">Not set</Text>
+              <Text color="secondary">{t("notSet")}</Text>
             ),
           },
           ...(incident.breachAssessment ? [{
-            label: "Current notification clock",
+            label: t("currentNotificationClock"),
             value: <BreachClockText breach={incident.breachAssessment} />,
           }] : []),
         ]}
@@ -789,14 +790,14 @@ function BreachAssessmentDrawerBody({
 
       {isProcessor && (
         <DateTimeField
-          label="Controller informed"
-          description="UTC time the controller was notified (GDPR Art. 33(2))."
+          label={t("controllerInformed")}
+          description={t("controllerNotified")}
           value={draft.processorControllerInformedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, processorControllerInformedAt: value }));
             clearDate("processorControllerInformedAt");
           }}
-          onBlur={() => blurDate("processorControllerInformedAt", "Controller informed time", draft.processorControllerInformedAt)}
+          onBlur={() => blurDate("processorControllerInformedAt", t("controllerInformedTime"), draft.processorControllerInformedAt)}
           isOptional
           isDisabled={write.busy}
           error={dateProblems.processorControllerInformedAt ?? null}
@@ -804,7 +805,7 @@ function BreachAssessmentDrawerBody({
       )}
 
       <CheckboxList
-        label="Affected security area"
+        label={t("affectedSecurityArea")}
         value={draft.breachTypes}
         onChange={(values) => setDraft((current) => ({ ...current, breachTypes: values.filter(isCiaType) }))}
         isOptional
@@ -816,8 +817,8 @@ function BreachAssessmentDrawerBody({
       </CheckboxList>
 
       <Selector
-        label="Risk to people"
-        description="Risk to rights and freedoms (GDPR Art. 33–34)."
+        label={t("riskToPeople")}
+        description={t("riskToRightsAndFreedomsGDPRArt")}
         options={riskOptions}
         value={draft.riskToIndividuals}
         onChange={(value) => setDraft((current) => ({ ...current, riskToIndividuals: isRiskLevel(value) ? value : null }))}
@@ -826,13 +827,12 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
       />
 
-      <Heading level={3} accessibilityLevel={4}>
-        Affected people, data, and mitigation
-      </Heading>
+      </FormSection>
 
+      <FormSection title={t("affectedPeopleDataAndMitigation")}>
       <TextInput
-        label="Categories of data subjects"
-        description="Comma-separated categories, such as Customers, Employees, Contractors."
+        label={t("categoriesOfDataSubjects")}
+        description={t("commaSeparatedCategoriesSuchAsCustomersEmployees")}
         value={draft.dataSubjectCategoriesText}
         onChange={(value) => {
           setDraft((current) => ({ ...current, dataSubjectCategoriesText: value }));
@@ -840,7 +840,7 @@ function BreachAssessmentDrawerBody({
         }}
         onBlur={() => {
           if (draft.dataSubjectCategoriesText.trim()) {
-            const next = tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, "data subject categories");
+            const next = tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, t("dataSubjectCategories"));
             if (next) setProblem((current) => current ?? next);
           }
         }}
@@ -850,8 +850,8 @@ function BreachAssessmentDrawerBody({
       />
 
       <NumberInput
-        label="Approximate data subjects"
-        description="Approximate number of affected individuals."
+        label={t("approximateDataSubjects")}
+        description={t("approximateNumberOfAffectedIndividuals")}
         value={draft.approximateDataSubjects}
         min={0}
         isIntegerOnly
@@ -878,8 +878,8 @@ function BreachAssessmentDrawerBody({
       />
 
       <TextInput
-        label="Categories of personal data records"
-        description="Comma-separated categories, such as Names, Email addresses, Billing records."
+        label={t("categoriesOfPersonalDataRecords")}
+        description={t("commaSeparatedCategoriesSuchAsNamesEmail")}
         value={draft.personalDataCategoriesText}
         onChange={(value) => {
           setDraft((current) => ({ ...current, personalDataCategoriesText: value }));
@@ -887,7 +887,7 @@ function BreachAssessmentDrawerBody({
         }}
         onBlur={() => {
           if (draft.personalDataCategoriesText.trim()) {
-            const next = tagListProblem("personalDataCategories", draft.personalDataCategoriesText, "personal data categories");
+            const next = tagListProblem("personalDataCategories", draft.personalDataCategoriesText, t("personalDataCategories"));
             if (next) setProblem((current) => current ?? next);
           }
         }}
@@ -897,8 +897,8 @@ function BreachAssessmentDrawerBody({
       />
 
       <NumberInput
-        label="Approximate personal data records"
-        description="Approximate number of personal data records concerned."
+        label={t("approximatePersonalDataRecords")}
+        description={t("approximateNumberOfPersonalDataRecordsConcerned")}
         value={draft.approximateRecords}
         min={0}
         isIntegerOnly
@@ -925,8 +925,8 @@ function BreachAssessmentDrawerBody({
       />
 
       <TextArea
-        label="Likely consequences"
-        description="Anticipated effects on affected people (GDPR Art. 33(3)(c))."
+        label={t("likelyConsequences")}
+        description={t("anticipatedEffectsOnAffectedPeopleGDPRArt")}
         value={draft.likelyConsequences}
         onChange={(value) => { setDraft((current) => ({ ...current, likelyConsequences: value })); clearField("likelyConsequences"); }}
         onBlur={() => {
@@ -943,8 +943,8 @@ function BreachAssessmentDrawerBody({
       />
 
       <TextArea
-        label="Measures taken or proposed"
-        description="Steps taken to address the breach and limit harm (GDPR Art. 33(3)(d))."
+        label={t("measuresTakenOrProposed")}
+        description={t("stepsTakenToAddressTheBreachAnd")}
         value={draft.measuresTaken}
         onChange={(value) => { setDraft((current) => ({ ...current, measuresTaken: value })); clearField("measuresTaken"); }}
         onBlur={() => {
@@ -961,8 +961,8 @@ function BreachAssessmentDrawerBody({
       />
 
       <TextInput
-        label="DPO or contact point"
-        description="Contact name and details for questions (GDPR Art. 33(3)(b))."
+        label={t("dpoOrContactPoint")}
+        description={t("contactNameAndDetailsForQuestionsGDPR")}
         value={draft.dpoContact}
         onChange={(value) => { setDraft((current) => ({ ...current, dpoContact: value })); clearField("dpoContact"); }}
         onBlur={() => {
@@ -975,14 +975,16 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
         status={fieldStatus(problem, "dpoContact")}
       />
+      </FormSection>
     </>
   );
 
   const authorityStep = (
     <>
+      <FormSection title={t("decision")}>
       <RadioList
-        label="Authority notification decision"
-        description="Required before closing. Reasoning is recorded even when not notifying (GDPR Art. 33(5))."
+        label={t("authorityNotificationDecision")}
+        description={t("requiredBeforeClosingReasoningIsRecordedEven")}
         value={draft.authorityNotificationDecision}
         onChange={(value) => {
           if ((NOTIFICATION_DECISIONS as readonly string[]).includes(value)) {
@@ -1006,8 +1008,8 @@ function BreachAssessmentDrawerBody({
 
       {draft.authorityNotificationDecision !== "pending" && (
         <TextArea
-          label="Authority decision reasoning"
-          description="Why notification is required or why risk to people is unlikely (GDPR Art. 33(5))."
+          label={t("authorityDecisionReasoning")}
+          description={t("whyNotificationIsRequiredOrWhyRisk")}
           value={draft.authorityDecisionReasoning}
           onChange={(value) => {
             setDraft((current) => ({ ...current, authorityDecisionReasoning: value }));
@@ -1027,23 +1029,23 @@ function BreachAssessmentDrawerBody({
       {draft.authorityNotificationDecision === "notify" && (
         <>
           <DateTimeField
-            label="Authority notified"
-            description="UTC timestamp when the supervisory authority filing was submitted."
+            label={t("authorityNotified")}
+            description={t("authoritySubmitted")}
             value={draft.authorityNotifiedAt}
             onChange={(value) => {
               setDraft((current) => ({ ...current, authorityNotifiedAt: value }));
               clearDate("authorityNotifiedAt");
               clearField("delayReason");
             }}
-            onBlur={() => blurDate("authorityNotifiedAt", "Authority notified time", draft.authorityNotifiedAt)}
+            onBlur={() => blurDate("authorityNotifiedAt", t("authorityNotifiedTime"), draft.authorityNotifiedAt)}
             isOptional
             isDisabled={write.busy}
             error={dateProblems.authorityNotifiedAt ?? null}
           />
 
           <TextInput
-            label="Authority notification reference"
-            description="Case or submission reference returned by the supervisory authority."
+            label={t("authorityNotificationReference")}
+            description={t("caseOrSubmissionReferenceReturnedByThe")}
             value={draft.authorityNotificationRef}
             onChange={(value) => {
               setDraft((current) => ({ ...current, authorityNotificationRef: value }));
@@ -1061,8 +1063,8 @@ function BreachAssessmentDrawerBody({
           />
 
           <TextInput
-            label="Phased update references"
-            description="Comma-separated references for follow-up filings (GDPR Art. 33(4))."
+            label={t("phasedUpdateReferences")}
+            description={t("commaSeparatedReferencesForFollowUpFilings")}
             value={draft.phasedUpdateRefsText}
             onChange={(value) => {
               setDraft((current) => ({ ...current, phasedUpdateRefsText: value }));
@@ -1070,7 +1072,7 @@ function BreachAssessmentDrawerBody({
             }}
             onBlur={() => {
               if (draft.phasedUpdateRefsText.trim()) {
-                const next = tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, "phased update references");
+                const next = tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun"));
                 if (next) setProblem((current) => current ?? next);
               }
             }}
@@ -1084,15 +1086,15 @@ function BreachAssessmentDrawerBody({
       {isNotifiedLate && (
         <Banner
           status="warning"
-          title="Authority notification is past the 72-hour deadline"
-          description="Written reasons for the delay are required (GDPR Art. 33(1)). The breach stays marked notified late."
+          title={t("authorityNotificationIsPastThe72Hour")}
+          description={t("writtenReasonsForTheDelayAreRequired")}
         />
       )}
 
       {showDelayReason && (
         <TextArea
-          label="Reason for delay"
-          description="Required when authority notification is more than 72 hours after awareness (GDPR Art. 33(1))."
+          label={t("reasonForDelay")}
+          description={t("requiredWhenAuthorityNotificationIsMoreThan")}
           value={draft.delayReason}
           onChange={(value) => { setDraft((current) => ({ ...current, delayReason: value })); clearField("delayReason"); }}
           onBlur={() => {
@@ -1107,9 +1109,12 @@ function BreachAssessmentDrawerBody({
         />
       )}
 
+      </FormSection>
+
+      <FormSection title={t("checklist")}>
       <CheckboxList
-        label="Authority notification checklist"
-        description="GDPR Art. 33"
+        label={t("authorityNotificationChecklist")}
+        description={t("gdprArt33")}
         value={draft.art33Checklist}
         onChange={(values) => setDraft((current) => ({ ...current, art33Checklist: values }))}
         hasDividers
@@ -1126,14 +1131,16 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+      </FormSection>
     </>
   );
 
   const subjectsStep = (
     <>
+      <FormSection title={t("decision")}>
       <RadioList
-        label="Data subjects notification decision"
-        description="Required before closing. Notify without undue delay when high risk is likely (GDPR Art. 34)."
+        label={t("dataSubjectsNotificationDecision")}
+        description={t("requiredBeforeClosingNotifyWithoutUndueDelay")}
         value={draft.dataSubjectsNotificationDecision}
         onChange={(value) => {
           if ((NOTIFICATION_DECISIONS as readonly string[]).includes(value)) {
@@ -1156,8 +1163,8 @@ function BreachAssessmentDrawerBody({
 
       {draft.dataSubjectsNotificationDecision !== "pending" && (
         <TextArea
-          label="Data subjects decision reasoning"
-          description="Why people must be notified, or why high risk is unlikely or exempt (GDPR Art. 34(3))."
+          label={t("dataSubjectsDecisionReasoning")}
+          description={t("whyPeopleMustBeNotifiedOrWhy")}
           value={draft.dataSubjectsDecisionReasoning}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsDecisionReasoning: value }));
@@ -1176,8 +1183,8 @@ function BreachAssessmentDrawerBody({
 
       {draft.dataSubjectsNotificationDecision === "not_required" && (
         <Selector
-          label="Notification exemption"
-          description="Basis for not notifying affected people despite high risk (GDPR Art. 34(3))."
+          label={t("notificationExemption")}
+          description={t("basisForNotNotifyingAffectedPeopleDespite")}
           options={exemptionOptions}
           value={draft.dataSubjectsExemptionBasis}
           onChange={(value) => setDraft((current) => ({
@@ -1192,23 +1199,26 @@ function BreachAssessmentDrawerBody({
 
       {draft.dataSubjectsNotificationDecision === "notify" && (
         <DateTimeField
-          label="Data subjects notified"
-          description="UTC timestamp when affected people were informed."
+          label={t("dataSubjectsNotified")}
+          description={t("peopleInformed")}
           value={draft.dataSubjectsNotifiedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsNotifiedAt: value }));
             clearDate("dataSubjectsNotifiedAt");
           }}
-          onBlur={() => blurDate("dataSubjectsNotifiedAt", "Data subjects notified time", draft.dataSubjectsNotifiedAt)}
+          onBlur={() => blurDate("dataSubjectsNotifiedAt", t("dataSubjectsNotifiedTime"), draft.dataSubjectsNotifiedAt)}
           isOptional
           isDisabled={write.busy}
           error={dateProblems.dataSubjectsNotifiedAt ?? null}
         />
       )}
 
+      </FormSection>
+
+      <FormSection title={t("checklist")}>
       <CheckboxList
-        label="Data subject notice checklist"
-        description="GDPR Art. 34"
+        label={t("dataSubjectNoticeChecklist")}
+        description={t("gdprArt34")}
         value={draft.art34Checklist}
         onChange={(values) => setDraft((current) => ({ ...current, art34Checklist: values }))}
         hasDividers
@@ -1225,19 +1235,22 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+      </FormSection>
     </>
   );
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
-      title={upgradingFromSecurity ? "Flag personal data breach" : "Breach assessment"}
+      title={upgradingFromSecurity ? t("flagPersonalDataBreach") : t("breachAssessment")}
       subtitle={incident.reference}
       size="wide"
+      backLabel={t("back")}
       stepKey={step}
       onClose={onClose}
       onSubmit={lastStep ? submit : continueToNextStep}
-      submitLabel={lastStep ? submitLabel : "Continue"}
+      submitLabel={lastStep ? submitLabel : t("continue")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
@@ -1245,7 +1258,9 @@ function BreachAssessmentDrawerBody({
       formRef={formRef}
       onBack={step !== "breach" ? () => goToStep(BREACH_STEPS[BREACH_STEPS.indexOf(step) - 1] ?? "breach") : undefined}
     >
-      <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      <FormDrawerHeaderContent>
+        <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      </FormDrawerHeaderContent>
       <ContentStack containerRef={stepContainer}>
         <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
           {BREACH_STEP_LABELS[step]}

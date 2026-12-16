@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/securityOperations";
+import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
@@ -18,15 +21,16 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
+import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABEL_KEYS, CHANGE_TEXT_MAX } from "./constants";
 import {
   ChangeApiError,
   ChangeScopeError,
-  changeErrorMessage,
+  changeErrorKey,
   implementChangeRecord,
 } from "./transport";
 import type { ChangeImplementationDrawerProps, ChangeOutcome } from "./types";
@@ -36,10 +40,10 @@ type ImplementationField = "actualDate" | "actualTime" | "outcome" | "notes";
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-const OUTCOME_DESCRIPTIONS: Record<ChangeOutcome, string> = {
-  successful: "The change was applied and post-change verification succeeded.",
-  rolled_back: "The change was reverted using the rollback plan.",
-  failed: "The change failed to apply or verify cleanly.",
+const OUTCOME_DESCRIPTION_KEYS: Record<ChangeOutcome, string> = {
+  successful: "changes.successfulHelp",
+  rolled_back: "changes.rolledBackHelp",
+  failed: "changes.failedHelp",
 };
 
 function nowUtcParts(): { date: string; time: string } {
@@ -79,21 +83,21 @@ function validateField(
   switch (field) {
     case "actualDate":
       if (dateRejected || !isValidIsoCalendarDate(state.actualDate)) {
-        return { field, message: "Enter a valid implementation date (UTC)." };
+        return { field, message: "changes.invalidImplementationDate" };
       }
       return null;
     case "actualTime":
       if (!UTC_TIME_PATTERN.test(state.actualTime.trim())) {
-        return { field, message: "Enter a 24-hour UTC time as HH:MM, such as 14:30." };
+        return { field, message: "changes.invalidTime" };
       }
       return null;
     case "outcome":
       return state.outcome !== null && CHANGE_OUTCOMES.includes(state.outcome)
         ? null
-        : { field, message: "Choose an implementation outcome." };
+        : { field, message: "changes.outcomeRequired" };
     case "notes":
       return [...state.notes.trim()].length > CHANGE_TEXT_MAX
-        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
+        ? { field, message: "changes.maxCharacters" }
         : null;
   }
 }
@@ -101,8 +105,8 @@ function validateField(
 const VALIDATION_ORDER: readonly ImplementationField[] = ["actualDate", "actualTime", "outcome", "notes"];
 
 const IMPLEMENT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  invalid_state_transition: "Implementation cannot be recorded for this change in its current state.",
-  request_id_reused: "This implementation request could not be reused. Try saving again.",
+  invalid_state_transition: "changes.implementationBlocked",
+  request_id_reused: "changes.implementationReused",
 };
 
 /**
@@ -118,6 +122,7 @@ export function ChangeImplementationDrawer({
   onSaved,
   onAccessChange,
 }: ChangeImplementationDrawerProps) {
+  const { t } = useTranslation("security-operations");
   const [openedTime, setOpenedTime] = useState(() => nowUtcParts());
   const [actualDate, setActualDate] = useState(openedTime.date);
   const [actualTime, setActualTime] = useState(openedTime.time);
@@ -132,8 +137,8 @@ export function ChangeImplementationDrawer({
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [docsError, setDocsError] = useState("");
   const [docsReloadKey, setDocsReloadKey] = useState(0);
-  const [problem, setProblem] = useState<FieldProblem<ImplementationField> | null>(null);
-  const [errorText, setErrorText] = useState("");
+  const [problemKey, setProblem] = useState<FieldProblem<ImplementationField> | null>(null);
+  const [errorKey, setErrorKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
 
@@ -161,7 +166,7 @@ export function ChangeImplementationDrawer({
     setDocSearch("");
     setDocCursors([]);
     setProblem(null);
-    setErrorText("");
+    setErrorKey("");
     setBusy(false);
     requestIdRef.current = createRequestId();
   }, [isOpen, record?.id]);
@@ -196,7 +201,7 @@ export function ChangeImplementationDrawer({
           onAccessChange(failure);
           return;
         }
-        setDocsError("Evidence documents could not be loaded. You can still record implementation without linking documents.");
+        setDocsError("changes.documentsLoadFailed");
       },
     ).finally(() => {
       if (!controller.signal.aborted) setLoadingDocs(false);
@@ -235,7 +240,11 @@ export function ChangeImplementationDrawer({
 
   const selectedDocIds = useMemo(() => selectedDocs.map((doc) => doc.id), [selectedDocs]);
 
-  const serverError = useServerError(errorText, problem);
+  const problem = problemKey && {
+    field: problemKey.field,
+    message: t(problemKey.message, { limit: formatCount(CHANGE_TEXT_MAX) }),
+  };
+  const serverError = useServerError(errorKey ? t(errorKey) : "", problem);
   const open = Boolean(isOpen && record);
 
   const isUnapprovedNormal = Boolean(record && record.changeType === "normal" && record.state !== "approved");
@@ -281,7 +290,7 @@ export function ChangeImplementationDrawer({
     if (outcome === null) return;
 
     setProblem(null);
-    setErrorText("");
+    setErrorKey("");
     serverError.submitted();
     setBusy(true);
     submitControllerRef.current?.abort();
@@ -304,8 +313,8 @@ export function ChangeImplementationDrawer({
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
       const message = result.change.state === "implemented_without_approval"
-        ? `${result.change.title} recorded as implemented without approval.`
-        : `Implementation recorded for ${result.change.title}.`;
+        ? t("changes.unapprovedImplementation", { title: result.change.title })
+        : t("changes.implementationSaved", { title: result.change.title });
       onSaved(result.change, message);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -320,8 +329,8 @@ export function ChangeImplementationDrawer({
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
         requestIdRef.current = createRequestId();
       }
-      setErrorText(
-        changeErrorMessage(failure, "Could not record the implementation. Try again.", IMPLEMENT_ERROR_OVERRIDES),
+      setErrorKey(
+        changeErrorKey(failure, "changes.implementationFailed", IMPLEMENT_ERROR_OVERRIDES),
       );
     } finally {
       if (submitControllerRef.current === controller) {
@@ -347,12 +356,12 @@ export function ChangeImplementationDrawer({
   return (
     <FormDrawer
       isOpen={open}
-      title="Record implementation"
+      title={t("changes.recordImplementation")}
       subtitle={record?.title}
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Record implementation"
+      submitLabel={t("changes.recordImplementation")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
@@ -363,20 +372,20 @@ export function ChangeImplementationDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="Implementing before approval"
-          description="This normal change has not been approved yet. Recording implementation now will mark it as Implemented without approval so the register reflects what happened."
+          title={t("changes.beforeApproval")}
+          description={t("changes.beforeApprovalHelp")}
         />
       )}
 
-      {isEmergencyAwaitingPostHoc && (
-        <Text color="secondary">
-          This emergency change remains marked emergency permanently and requires independent follow-up approval after implementation.
-        </Text>
-      )}
-
-      <FormRow>
+      <FormSection
+        title={t("changes.implementation")}
+        description={isEmergencyAwaitingPostHoc
+          ? t("changes.emergencyHelp")
+          : undefined}
+      >
+      <FieldPair>
         <DateField
-          label="Actual date (UTC)"
+          label={t("changes.actualDate")}
           value={toDateFieldValue(actualDate)}
           isDisabled={busy}
           onChange={(next) => {
@@ -397,11 +406,11 @@ export function ChangeImplementationDrawer({
             validateOnBlur("actualDate", { actualDate: value }, rejected);
           }}
           status={fieldStatus(problem, "actualDate")
-            ?? (dateRejected ? { type: "error", message: "Enter a valid implementation date (UTC)." } : undefined)}
+            ?? (dateRejected ? { type: "error", message: t("changes.invalidImplementationDate") } : undefined)}
         />
         <TextInput
-          label="Actual time (UTC)"
-          placeholder="14:30"
+          label={t("changes.actualTimeUTC")}
+          placeholder={t("changes.exampleActual")}
           value={actualTime}
           isDisabled={busy}
           onChange={(next) => {
@@ -412,10 +421,10 @@ export function ChangeImplementationDrawer({
           onBlur={() => validateOnBlur("actualTime")}
           status={fieldStatus(problem, "actualTime")}
         />
-      </FormRow>
+      </FieldPair>
 
       <RadioList
-        label="Outcome"
+        label={t("changes.outcome")}
         value={outcome ?? ""}
         isDisabled={busy}
         status={fieldStatus(problem, "outcome")}
@@ -431,16 +440,16 @@ export function ChangeImplementationDrawer({
           <RadioListItem
             key={value}
             value={value}
-            label={CHANGE_OUTCOME_LABELS[value]}
-            description={OUTCOME_DESCRIPTIONS[value]}
+            label={t(CHANGE_OUTCOME_LABEL_KEYS[value])}
+            description={t(OUTCOME_DESCRIPTION_KEYS[value])}
             align="first-line"
           />
         ))}
       </RadioList>
 
       <TextArea
-        label="Implementation notes"
-        description="Execution details, post-change verification checks, or rollback observations."
+        label={t("changes.implementationNotes")}
+        description={t("changes.implementationNotesHelp")}
         isOptional
         value={notes}
         rows={3}
@@ -453,11 +462,12 @@ export function ChangeImplementationDrawer({
         onBlur={() => validateOnBlur("notes")}
         status={fieldStatus(problem, "notes")}
       />
+      </FormSection>
 
-      <ContentStack>
+      <FormSection title={t("changes.evidence")}>
         <TextInput
-          label="Search evidence documents"
-          description="Link before/after screenshots, audit logs or config exports."
+          label={t("changes.searchDocuments")}
+          description={t("changes.searchDocumentsHelp")}
           type="search"
           startIcon="search"
           hasClear
@@ -473,9 +483,9 @@ export function ChangeImplementationDrawer({
         {selectedDocs.length > 0 && (
           <ItemLines>
             <Text type="supporting" color="secondary">
-              {selectedDocs.length === 1 ? "1 evidence document selected" : `${selectedDocs.length} evidence documents selected`}
+              {t("changes.selectedCount", { count: selectedDocs.length, value: formatInlineCount(selectedDocs.length) })}
             </Text>
-            <TokenList aria-label="Selected evidence documents">
+            <TokenList aria-label={t("changes.selectedDocuments")}>
               {selectedDocs.map((doc) => (
                 <Token
                   key={doc.id}
@@ -494,11 +504,11 @@ export function ChangeImplementationDrawer({
         {docsError && (
           <PageFailure
             kind="load"
-            title={docsError}
+            title={t(docsError)}
             action={(
               <Button
                 type="button"
-                label="Retry"
+                label={t("changes.retry")}
                 variant="secondary"
                 isDisabled={busy || loadingDocs}
                 onClick={() => setDocsReloadKey((count) => count + 1)}
@@ -508,20 +518,20 @@ export function ChangeImplementationDrawer({
         )}
 
         {documents === null && loadingDocs && !docsError && (
-          <RegionSkeleton label="Loading evidence documents" rows={2} />
+          <RegionSkeleton label={t("changes.loadingDocuments")} rows={2} />
         )}
 
         {documents !== null && documents.length === 0 && !docsError && (
           <Text color="secondary">
             {docSearch.trim()
-              ? "No evidence documents match your search."
-              : "No evidence documents are uploaded yet. You can record implementation now without linking documents."}
+              ? t("changes.noMatchingDocuments")
+              : t("changes.noUploadedDocuments")}
           </Text>
         )}
 
         {documents !== null && documents.length > 0 && (
           <CheckboxList
-            label="Evidence documents"
+            label={t("changes.evidenceDocuments")}
             value={selectedDocIds.filter((id) => documents.some((doc) => doc.id === id))}
             hasDividers
             isDisabled={busy}
@@ -535,7 +545,10 @@ export function ChangeImplementationDrawer({
                 label={<Text as="span" dir="auto">{doc.title}</Text>}
                 description={(
                   <Text type="supporting">
-                    {classificationLabels[doc.classification]} · Version {doc.versionCount}
+                    {t("changes.classificationVersion", {
+                      classification: classificationLabels[doc.classification],
+                      value: formatInlineCount(doc.versionCount),
+                    })}
                   </Text>
                 )}
               />
@@ -545,7 +558,7 @@ export function ChangeImplementationDrawer({
 
         {(docPage > 1 || olderDocuments !== null) && !docsError && (
           <Pager
-            label="Evidence document pages"
+            label={t("changes.documentPages")}
             page={docPage}
             pageSize={REGISTER_PAGE_SIZE}
             itemCount={documents?.length ?? 0}
@@ -554,7 +567,7 @@ export function ChangeImplementationDrawer({
             onChange={handleDocumentPageChange}
           />
         )}
-      </ContentStack>
+      </FormSection>
     </FormDrawer>
   );
 }

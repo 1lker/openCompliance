@@ -1,17 +1,16 @@
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import { ContentStack, FoldedRows, InlineFacts, Region, RegisterTable, RequirementCode, RowSummary } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import {
-  countText,
-  familyLabels,
   matchCountText,
   matchesAnswer,
-  nounCount,
   requirementText,
   SafeguardStatusText,
-  safeguardName,
+  safeguardText,
 } from "./labels";
 import type { AnswerFilter } from "./route";
 import { SAFEGUARD_FAMILIES, type Safeguard, type SafeguardAnswer } from "./transport";
@@ -36,6 +35,7 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
   /** Shown in place of the sections when the filter matches no safeguard. */
   empty: ReactNode;
 }) {
+  const { t } = useTranslation("privacy");
   const answerOf = new Map(answers.map((answer) => [answer.safeguardId, answer]));
   const [foldable] = useState(() => new Set(SAFEGUARD_FAMILIES.filter((family) => {
     const rows = safeguards.filter((safeguard) => safeguard.family === family);
@@ -53,14 +53,14 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
           onOpen(safeguard.id);
         }}
       >
-        {safeguardName(safeguard)}
+        {safeguardText(safeguard, "name")}
       </Link>
     );
   }
 
   const columns: TableColumn<SafeguardRow>[] = [{
     key: "safeguard",
-    header: "Safeguard",
+    header: t("hipaa.safeguard"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: ({ safeguard, answer }) => (
       <RowSummary
@@ -88,7 +88,7 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
         const table = (
           <RegisterTable
             kind="records"
-            aria-label={familyLabels[family]}
+            aria-label={t(`hipaa.family.${family}`)}
             data={matches}
             idKey={({ safeguard }) => safeguard.id}
             columns={columns}
@@ -99,14 +99,14 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
         return (
           <Region
             key={family}
-            title={familyLabels[family]}
+            title={t(`hipaa.family.${family}`)}
             meta={filter === "all"
-              ? `${countText(answered, rows.length)} answered`
-              : matchCountText(matches.length, rows.length, true, "safeguard", "safeguards")}
+              ? t("hipaa.answeredProgress", { done: formatInlineCount(answered), total: formatInlineCount(rows.length) })
+              : matchCountText(matches.length, rows.length, true, "safeguard")}
           >
             {isFolded ? (
               <FoldedRows
-                label={nounCount(rows.length, "safeguard", "safeguards")}
+                label={t("hipaa.safeguards", { count: rows.length, total: formatInlineCount(rows.length) })}
                 defaultIsOpen={rows.some(({ safeguard }) => safeguard.id === openId)}
               >
                 {table}

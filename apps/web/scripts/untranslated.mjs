@@ -44,19 +44,56 @@ const evidenceConnectors = new Set([
   "routes/screens/ConnectorCoverageScreen.tsx", "ui/status/EvidenceRequestStateText.tsx",
   "collection-coverage/CollectionCoverageText.tsx",
 ]);
+const registerScreens = new Set([
+  "activity/ActivityExportDialog.tsx", "activity/ActivityRecordFilter.tsx", "activity/WorkspaceActivity.tsx",
+  "applicability-statements/StatementExportAction.tsx", "handoff-package/HandoffExportPanel.tsx",
+  "external-findings/FindingDetailSheet.tsx", "external-findings/FindingPeek.tsx",
+  "external-findings/FindingsFeedback.tsx", "external-findings/RecordReportDrawer.tsx",
+  "internal-audits/NonconformitiesSection.tsx", "internal-audits/NonconformityDrawers.tsx",
+  "internal-audits/NonconformityRecord.tsx",
+]);
 const directories = new Set([
+  "people-register", "hr-roster", "people-joins", "program-profile", "comments",
+  "my-work", "settings", "members", "responsibilities", "program-scope", "evidence-retention",
+  "recovery", "migrations", "ai-assistants", "first-setup", "unsubscribe", "connector-screen",
+  "vendors",
+  "policies", "policy-acknowledgements", "risk-register", "starter-risks",
+  "check-exceptions", "custom-rules", "check-drafts",
+  "assets", "incidents", "iso27001-isms",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
+  "vulnerabilities", "prowler-scans", "change-records", "test-catalog", "remediation",
+  "scoped-control-evidence", "setup-check",
+]);
+const shellHome = new Set([
+  "App.tsx", "WorkspaceFeedback.tsx", "WorkspaceOverview.tsx", "WorkspaceShell.tsx", "WorkspaceNotFound.tsx",
+  "example-roles/ExampleRoleNotice.tsx", "example-roles/ExampleWorkspaceTag.tsx", "program-profile/ProfilePromptRow.tsx",
+  "routes/GuardedReloadButton.tsx", "routes/ViewUnavailable.tsx", "routes/WorkspaceRouteOutlet.tsx",
+  "server-setup/ServerCapabilityNotSetUp.tsx", "ui/AccountMenu.tsx", "ui/CommandMenu.tsx", "ui/DateText.tsx",
+  "ui/NotSetUp.tsx", "ui/layout/AppSidebar.tsx", "ui/layout/ArrivalBackLink.tsx", "ui/layout/HomeCards.tsx",
+  "ui/layout/Page.tsx", "ui/layout/WayfindingBreadcrumbs.tsx", "ui/layout/WorkspaceShellFrame.tsx",
+  "ui/status/SetupStageText.tsx",
 ]);
 function migrated(file) {
   if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
     "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
   const [area] = file.split("/");
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
-  return evidenceConnectors.has(file) || directories.has(area) || area.endsWith("-connection");
+  return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
-const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/"];
+const translatedAreas = [
+  "trust-center/", "routes/screens/TrustCenterScreen.tsx", "routes/screens/PublicTrustCenter",
+  "auditor-review/", "AuditorReview.tsx", "internal-audits/", "external-findings/", "ExternalFindings.tsx",
+  "handoff-package/", "applicability-statements/", "routes/screens/InternalAuditsScreen.tsx",
+  "routes/screens/FindingsScreen.tsx", "routes/screens/ApplicabilityStatementsScreen.tsx",
+  "audit-engagements/", "audits/", "AuditEngagements.tsx", "routes/screens/EngagementsScreen.tsx", "routes/screens/AuditsIndexScreen.tsx",
+  "controls/", "framework-packs/", "control-reviews/", "starter-controls/",
+  "ui/MyWorkLayout.tsx",
+  "home/", "inbox/", "notifications/", "about/", "ui/states/",
+  "processing-activities/", "data-subject-requests/", "gdpr/", "privacy/", "hipaa-risk-assessment/",
+  "cookie-banner/", "routes/screens/CookieBannerScreen.tsx", "security-questionnaires/",
+];
 
 // A review list, since names and product terms can intentionally stay in English.
 const attributes = new Set(["label", "title", "placeholder", "description", "aria-label", "alt", "emptyText"]);

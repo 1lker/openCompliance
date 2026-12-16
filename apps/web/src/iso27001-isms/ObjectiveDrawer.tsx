@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -11,6 +13,7 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField, toDateValue } from "../ui/DateField";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -25,9 +28,9 @@ import {
 import { Notice } from "../ui/states";
 
 const STATUS_OPTIONS: { value: IsmsObjectiveStatus; label: string }[] = [
-  { value: "active", label: OBJECTIVE_STATUS_LABELS.active },
-  { value: "met", label: OBJECTIVE_STATUS_LABELS.met },
-  { value: "retired", label: OBJECTIVE_STATUS_LABELS.retired },
+  { value: "active", get label() { return OBJECTIVE_STATUS_LABELS.active; } },
+  { value: "met", get label() { return OBJECTIVE_STATUS_LABELS.met; } },
+  { value: "retired", get label() { return OBJECTIVE_STATUS_LABELS.retired; } },
 ];
 
 export default function ObjectiveDrawer({
@@ -45,6 +48,7 @@ export default function ObjectiveDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const initialRef = useRef({
     title: existing?.title ?? "",
     description: existing?.description ?? "",
@@ -62,7 +66,7 @@ export default function ObjectiveDrawer({
   const [ownerMemberId, setOwnerMemberId] = useState(initialRef.current.ownerMemberId);
   const [status, setStatus] = useState<IsmsObjectiveStatus>(initialRef.current.status);
   const [selectedControls, setSelectedControls] = useState<NamedControl[]>(() =>
-    initialRef.current.linkedControlIds.map((id) => ({ id, title: `Control ${id}` })),
+    initialRef.current.linkedControlIds.map((id) => ({ id, title: t("controlById", { id }) })),
   );
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -122,15 +126,15 @@ export default function ObjectiveDrawer({
   const measurementTooLong = codePointLength(trimmedMeasurementMethod) > TEXT_MAX;
 
   const missingReason = (() => {
-    if (!trimmedTitle) return "Enter an objective title.";
-    if (titleTooLong) return `Keep the title within ${TITLE_MAX} characters.`;
-    if (!trimmedDescription) return "Describe what the objective achieves.";
-    if (descriptionTooLong) return `Keep the description within ${TEXT_MAX} characters.`;
-    if (!trimmedMeasurementMethod) return "Explain how the objective is measured.";
-    if (measurementTooLong) return `Keep the measurement method within ${TEXT_MAX} characters.`;
-    if (!isControlDate(targetOn)) return "Choose a valid target date.";
-    if (!ownerMemberId) return "Choose an owner for this objective.";
-    if (linkedControlIds.length > LINKED_ITEMS_MAX) return `Link at most ${LINKED_ITEMS_MAX} controls.`;
+    if (!trimmedTitle) return t("enterAnObjectiveTitle");
+    if (titleTooLong) return t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) });
+    if (!trimmedDescription) return t("describeWhatTheObjectiveAchieves");
+    if (descriptionTooLong) return t("keepTheDescriptionWithinCharacters", { limit: formatCount(TEXT_MAX) });
+    if (!trimmedMeasurementMethod) return t("explainHowTheObjectiveIsMeasured");
+    if (measurementTooLong) return t("keepTheMeasurementMethodWithinCharacters", { limit: formatCount(TEXT_MAX) });
+    if (!isControlDate(targetOn)) return t("chooseAValidTargetDate");
+    if (!ownerMemberId) return t("chooseAnOwnerForThisObjective");
+    if (linkedControlIds.length > LINKED_ITEMS_MAX) return t("linkAtMostControls", { limit: formatCount(LINKED_ITEMS_MAX) });
     return null;
   })();
 
@@ -180,7 +184,7 @@ export default function ObjectiveDrawer({
           );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("isms-obj");
-      onSaved(response.objective, existing ? "ISMS objective updated." : "ISMS objective recorded.");
+      onSaved(response.objective, existing ? t("ismsObjectiveUpdated") : t("ismsObjectiveRecorded"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
@@ -190,13 +194,13 @@ export default function ObjectiveDrawer({
       const code = apiErrorCode(failure);
       if (code === "revision_changed") {
         setRevisionConflict(true);
-        setError("This ISMS objective changed since you opened it. Reload before saving again.");
+        setError(t("thisISMSObjectiveChangedSinceYouOpened"));
         return;
       }
       if (code === "request_id_reused") {
         requestIdRef.current = createRequestId("isms-obj");
       }
-      setError("Could not save the ISMS objective. Try again.");
+      setError(t("couldNotSaveTheISMSObjectiveTry"));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -207,13 +211,14 @@ export default function ObjectiveDrawer({
 
   return (
     <FormDrawer
-      title={existing ? "Edit ISMS objective" : "Add ISMS objective"}
-      subtitle={existing ? `Revision ${existing.revision + 1}` : undefined}
+      cancelLabel={t("cancel")}
+      title={existing ? t("editISMSObjective") : t("addISMSObjective")}
+      subtitle={existing ? t("nextRevision", { value: formatCount(existing.revision + 1) }) : undefined}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel={existing ? "Save objective" : "Add objective"}
+      submitLabel={existing ? t("saveObjective") : t("addObjective")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={revisionConflict ? undefined : error || undefined}
@@ -222,11 +227,11 @@ export default function ObjectiveDrawer({
       {revisionConflict && (
         <Notice
           status="error"
-          title="Objective changed since you opened it"
+          title={t("objectiveChangedSinceYouOpenedIt")}
           description={error}
           action={(
             <Button
-              label="Reload objectives"
+              label={t("reloadObjectives")}
               variant="secondary"
               onClick={() => {
                 onReload();
@@ -237,97 +242,102 @@ export default function ObjectiveDrawer({
         />
       )}
 
-      <TextInput
-        label="Objective title"
-        value={title}
-        onChange={(value) => { setTitle(value); resetCreateRequestId(); setError(""); }}
-        isDisabled={busy}
-        status={
-          submitted && !trimmedTitle
-            ? { type: "error", message: "Enter an objective title." }
-            : titleTooLong
-              ? { type: "error", message: `Keep within ${TITLE_MAX} characters.` }
-              : undefined
-        }
-      />
+      <FormSection title={t("basics")}>
+        <TextInput
+          label={t("objectiveTitle")}
+          value={title}
+          onChange={(value) => { setTitle(value); resetCreateRequestId(); setError(""); }}
+          isDisabled={busy}
+          status={
+            submitted && !trimmedTitle
+              ? { type: "error", message: t("enterAnObjectiveTitle") }
+              : titleTooLong
+                ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TITLE_MAX) }) }
+                : undefined
+          }
+        />
 
-      <TextArea
-        label="Description"
-        value={description}
-        onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
-        rows={3}
-        maxLength={TEXT_MAX}
-        isDisabled={busy}
-        status={
-          submitted && !trimmedDescription
-            ? { type: "error", message: "Describe the objective." }
-            : descriptionTooLong
-              ? { type: "error", message: `Keep within ${TEXT_MAX} characters.` }
-              : undefined
-        }
-      />
+        <TextArea
+          label={t("description")}
+          value={description}
+          onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
+          rows={3}
+          maxLength={TEXT_MAX}
+          isDisabled={busy}
+          status={
+            submitted && !trimmedDescription
+              ? { type: "error", message: t("describeTheObjective") }
+              : descriptionTooLong
+                ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TEXT_MAX) }) }
+                : undefined
+          }
+        />
 
-      <TextArea
-        label="Measurement method"
-        value={measurementMethod}
-        onChange={(value) => { setMeasurementMethod(value); resetCreateRequestId(); setError(""); }}
-        rows={3}
-        maxLength={TEXT_MAX}
-        isDisabled={busy}
-        status={
-          submitted && !trimmedMeasurementMethod
-            ? { type: "error", message: "Specify how this objective is measured." }
-            : measurementTooLong
-              ? { type: "error", message: `Keep within ${TEXT_MAX} characters.` }
-              : undefined
-        }
-      />
+        <TextArea
+          label={t("measurementMethod")}
+          value={measurementMethod}
+          onChange={(value) => { setMeasurementMethod(value); resetCreateRequestId(); setError(""); }}
+          rows={3}
+          maxLength={TEXT_MAX}
+          isDisabled={busy}
+          status={
+            submitted && !trimmedMeasurementMethod
+              ? { type: "error", message: t("specifyHowThisObjectiveIsMeasured") }
+              : measurementTooLong
+                ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TEXT_MAX) }) }
+                : undefined
+          }
+        />
+      </FormSection>
 
-      <DateField
-        label="Target date" utcSuffix={false}
-        value={toDateValue(targetOn)}
-        onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
-        isDisabled={busy}
-        status={submitted && !isControlDate(targetOn) ? { type: "error", message: "Choose a target date." } : undefined}
-      />
+      <FormSection title={t("ownershipAndTarget")}>
+        <PersonPicker
+          access={access}
+          role="operator"
+          label={t("owner")}
+          value={ownerMemberId}
+          onChange={(memberId) => { setOwnerMemberId(memberId); resetCreateRequestId(); setError(""); }}
+          knownPeople={knownPeople}
+          onAuthFailure={onAccessChange}
+          isRequired
+          isDisabled={busy}
+          status={submitted && !ownerMemberId ? { type: "error", message: t("chooseAnOwner") } : undefined}
+        />
+        <FieldPair>
+          <DateField
+            label={t("targetDate")} utcSuffix={false}
+            value={toDateValue(targetOn)}
+            onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
+            isDisabled={busy}
+            status={submitted && !isControlDate(targetOn) ? { type: "error", message: t("chooseATargetDate") } : undefined}
+          />
 
-      <PersonPicker
-        access={access}
-        role="operator"
-        label="Owner"
-        value={ownerMemberId}
-        onChange={(memberId) => { setOwnerMemberId(memberId); resetCreateRequestId(); setError(""); }}
-        knownPeople={knownPeople}
-        onAuthFailure={onAccessChange}
-        isRequired
-        isDisabled={busy}
-        status={submitted && !ownerMemberId ? { type: "error", message: "Choose an owner." } : undefined}
-      />
+          <Selector
+            label={t("status")}
+            options={STATUS_OPTIONS}
+            value={status}
+            onChange={(value) => {
+              if (value === "active" || value === "met" || value === "retired") setStatus(value);
+              resetCreateRequestId();
+              setError("");
+            }}
+            isDisabled={busy}
+          />
+        </FieldPair>
 
-      <Selector
-        label="Status"
-        options={STATUS_OPTIONS}
-        value={status}
-        onChange={(value) => {
-          if (value === "active" || value === "met" || value === "retired") setStatus(value);
-          resetCreateRequestId();
-          setError("");
-        }}
-        isDisabled={busy}
-      />
-
-      <ControlPicker
-        access={access}
-        label="Linked workspace controls"
-        isMultiple
-        isOptional
-        value={selectedControls}
-        onChange={(next) => { setSelectedControls(next); resetCreateRequestId(); setError(""); }}
-        isDisabled={busy}
-        onAccessError={(failure) => {
-          if (isAuthError(failure)) onAccessChange(failure);
-        }}
-      />
+        <ControlPicker
+          access={access}
+          label={t("linkedWorkspaceControls")}
+          isMultiple
+          isOptional
+          value={selectedControls}
+          onChange={(next) => { setSelectedControls(next); resetCreateRequestId(); setError(""); }}
+          isDisabled={busy}
+          onAccessError={(failure) => {
+            if (isAuthError(failure)) onAccessChange(failure);
+          }}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

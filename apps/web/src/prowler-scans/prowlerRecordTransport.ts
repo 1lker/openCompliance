@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -674,24 +675,24 @@ export function hasActiveFindingsFilters(filters: ProwlerFindingsFilters): boole
 export function scopeItemKindLabel(kind: ProwlerScopeItemKind): string {
   switch (kind) {
     case "check":
-      return "Check";
+      return translate("prowler.check");
     case "region":
-      return "Region";
+      return translate("prowler.region");
     case "service":
-      return "Service";
+      return translate("prowler.service");
     case "check_region":
-      return "Check × region";
+      return translate("prowler.checkRegion");
   }
 }
 
 export function reportedVerdictLabel(verdict: ProwlerReportedVerdict): string {
   switch (verdict) {
     case "pass":
-      return "Passed";
+      return translate("prowler.pass");
     case "fail":
-      return "Failed";
+      return translate("prowler.fail");
     case "insufficient_evidence":
-      return "Insufficient evidence";
+      return translate("prowler.insufficient");
   }
 }
 

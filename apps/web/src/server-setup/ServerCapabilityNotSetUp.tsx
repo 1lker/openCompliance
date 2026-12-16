@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { i18n } from "../i18n";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { Region, Rows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -12,6 +13,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 /** A capability the server administrator turns on in the server's own settings, never on a page. */
 export type ServerCapability = "document-storage" | "handoff-signing" | "notifications";
 
+const t = i18n.getFixedT(null, "shell-home");
 const GUIDE_BASE_URL = "https://github.com/1lker/openCompliance/blob/main/docs";
 
 /** Each capability's own section of the self-hosting guides, where its setting names are. */
@@ -22,16 +24,14 @@ export const serverCapabilityGuideHref: Record<ServerCapability, string> = {
 };
 
 const capabilityLabels: Record<ServerCapability, string> = {
-  "document-storage": "Document storage",
-  "handoff-signing": "Audit handoff signing",
-  notifications: "Email and webhook notifications",
+  get "document-storage"() { return t("states.storage"); },
+  get "handoff-signing"() { return t("states.signing"); },
+  get notifications() { return t("states.channels"); },
 };
 
 /** Where it is turned on, and that the steps follow. */
-const SERVER_ADVICE = "Your server administrator turns it on in the server's settings, not on this page.";
 
 /** The example workspace's server is shared, so it offers the guide and no steps. */
-const EXAMPLE_ADVICE = "The example workspace cannot turn it on. Turn it on on your own server, as the guide describes.";
 
 function Step({ label, detail }: { label: string; detail?: ReactNode }) {
   return <ListItem align="start" label={<Text>{label}</Text>} description={detail} />;
@@ -43,40 +43,40 @@ function Step({ label, detail }: { label: string; detail?: ReactNode }) {
  * what to do on this page afterwards. The setting names stay in the guide; this page names only what a person copies.
  */
 export function ServerTurnOnSteps({ capability }: { capability: ServerCapability }) {
-  const { t } = useTranslation("evidence-connectors");
+  const { t: evidence } = useTranslation("evidence-connectors");
   const label = capabilityLabels[capability];
   return (
-    <Region title={t("connectors.howToTurnItOn")}>
-      <Rows listStyle="decimal" aria-label={`Steps to turn on ${label.toLowerCase()}`}>
+    <Region title={evidence("connectors.howToTurnItOn")}>
+      <Rows listStyle="decimal" aria-label={t("states.steps", { label: label.toLocaleLowerCase(i18n.language) })}>
         {capability === "document-storage" && (
           <>
             <Step
-              label="Add this Compose file to the ones the server already starts with, then restart it:"
+              label={t("states.compose")}
               detail={<CodeBlock code="-f compose.evidence-store.yaml" isWrapped />}
             />
-            <Step label="Keep the document volume on an encrypted disk, and back it up with the database." />
-            <Step label="Reload this page." />
+            <Step label={t("states.encrypt")} />
+            <Step label={t("states.reload")} />
           </>
         )}
         {capability === "handoff-signing" && (
           <>
             <Step
-              label="Create the server's encryption secret in a file outside the checkout, readable only by the server:"
+              label={t("states.secret")}
               detail={<CodeBlock code="openssl rand -base64 32 > encryption-secret && chmod 0400 encryption-secret" isWrapped />}
             />
             <Step
-              label="Point the server's settings at that file, as the guide describes, add this Compose file to the ones the server already starts with, then restart it:"
+              label={t("states.config")}
               detail={<CodeBlock code="-f compose.encryption-secret.yaml" isWrapped />}
             />
-            <Step label="Back the file up with the database. A signing key cannot be read under a lost secret." />
-            <Step label="Reload this page. The first export creates the signing key." />
+            <Step label={t("states.backup")} />
+            <Step label={t("states.export")} />
           </>
         )}
         {capability === "notifications" && (
           <>
-            <Step label="Add your mail server, a webhook address, or both, to the server's settings, as the guide lists. Keep each password and signing secret in a file outside the checkout." />
-            <Step label="Restart the server." />
-            <Step label="Reload this page, then send a test message." />
+            <Step label={t("states.mail")} />
+            <Step label={t("states.restart")} />
+            <Step label={t("states.send")} />
           </>
         )}
       </Rows>
@@ -118,7 +118,7 @@ export function ServerCapabilityNotSetUp({
         access={access}
         consequence={consequence}
         setupGuideHref={serverCapabilityGuideHref[capability]}
-        guideAdvice={isExampleWorkspace ? EXAMPLE_ADVICE : SERVER_ADVICE}
+        guideAdvice={isExampleWorkspace ? t("states.exampleSetup") : t("states.serverSetup")}
       />
       {showSteps && isOperator && settled && !isExampleWorkspace && <ServerTurnOnSteps capability={capability} />}
     </>

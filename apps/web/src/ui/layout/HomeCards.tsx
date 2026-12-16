@@ -1,3 +1,5 @@
+import { formatCount } from "../format";
+import { useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,9 +9,9 @@ import "../ui.css";
 import "./home-cards.css";
 
 /**
- * Home's cards (DESIGN.md pattern 4, card direction of 16 Dec 2026). They share the record page's section card: a
- * hairline frame, a tinted title bar with the title semibold, and the same insets (tokens only), so Home and a record read as
- * one product. Screens pass content only; every space and frame lives here and in `home-cards.css`.
+ * Home's cards (DESIGN.md pattern 4). A hairline frame on the surface with the title semibold on the card's own
+ * surface, with no tinted bar, so Home reads as open as the registers. Screens pass content only; every space and
+ * frame lives here and in `home-cards.css`.
  */
 
 /** What a card or group is about, as its accent: `danger` for late work, `attention` for work due now. */
@@ -17,7 +19,7 @@ export type HomeTone = "danger" | "attention" | "neutral";
 
 /** A count beside a title, as a quiet pill; tinted when the tone says the count is late or due. */
 function CountPill({ count, tone = "neutral" }: { count: number; tone?: HomeTone }) {
-  return <span className="oc-home-count" data-tone={tone}>{count}</span>;
+  return <span className="oc-home-count" data-tone={tone}>{formatCount(count)}</span>;
 }
 
 /**
@@ -60,15 +62,14 @@ export function HomeCard({
 
 /**
  * One group of work that folds: its label and count are the trigger (a heading holding a button, so the group is
- * named in the outline and its state is announced). `framed` draws it as a card of its own with the tinted bar as the
- * trigger; otherwise it is a band inside a card, apart from the band above by a hairline. `footer` ends the group.
+ * named in the outline and its state is announced). It is a band inside a card (`HomePanel isFlush`), apart from the band
+ * above by a hairline. `footer` ends the group.
  */
 export function HomeGroup({
   label,
   count,
   tone = "neutral",
   defaultIsOpen = true,
-  framed = false,
   footer,
   children,
 }: {
@@ -76,7 +77,6 @@ export function HomeGroup({
   count?: number;
   tone?: HomeTone;
   defaultIsOpen?: boolean;
-  framed?: boolean;
   footer?: ReactNode;
   children?: ReactNode;
 }) {
@@ -84,7 +84,7 @@ export function HomeGroup({
   const bodyId = useId();
   const headId = useId();
   return (
-    <div role="group" className="oc-home-group" data-framed={framed ? "true" : undefined} data-tone={tone} data-open={isOpen ? "true" : "false"} aria-labelledby={headId}>
+    <div role="group" className="oc-home-group" data-tone={tone} data-open={isOpen ? "true" : "false"} aria-labelledby={headId}>
       <h3 className="oc-home-group-head" id={headId}>
         <button type="button" className="oc-home-group-trigger" aria-expanded={isOpen} aria-controls={bodyId} onClick={() => setIsOpen(!isOpen)}>
           <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />
@@ -97,16 +97,6 @@ export function HomeGroup({
         {isOpen && footer && <div className="oc-home-group-foot">{footer}</div>}
       </div>
     </div>
-  );
-}
-
-/** A card's large figure: the number, then its unit in secondary ink ("15 days left"). */
-export function HomeFigure({ value, unit }: { value: ReactNode; unit?: ReactNode }) {
-  return (
-    <span className="oc-home-figure">
-      <span className="oc-home-figure-value">{value}</span>
-      {unit && <>{" "}<span className="oc-home-figure-unit">{unit}</span></>}
-    </span>
   );
 }
 
@@ -141,7 +131,7 @@ export function StatLines({ items, label }: { items: readonly HomeStat[]; label:
           <span className="oc-home-stat-line">
             {item.swatch && <span className="oc-home-swatch" data-swatch={item.swatch} aria-hidden />}
             <span className="oc-home-stat-label">{item.label}</span>
-            <span className="oc-home-stat-count">{item.count.toLocaleString("en-GB")}</span>
+            <span className="oc-home-stat-count">{formatCount(item.count)}</span>
           </span>
         );
         return (
@@ -192,6 +182,7 @@ export function StackedBar({ parts }: { parts: readonly { key: string; count: nu
  * with the step's name under it. On a phone only the current step's name shows, with "2 of 4" beside it.
  */
 export function PhaseTrack({ steps, current, label }: { steps: readonly string[]; current: number; label: string }) {
+  const { t } = useTranslation("shell-home");
   return (
     <div className="oc-home-phases">
       <ol className="oc-home-phase-track" aria-label={label}>
@@ -202,7 +193,7 @@ export function PhaseTrack({ steps, current, label }: { steps: readonly string[]
               <span className="oc-home-phase-bar" aria-hidden />
               <span className="oc-home-phase-name">
                 {step}
-                {state === "done" && <VisuallyHidden> (done)</VisuallyHidden>}
+                {state === "done" && <VisuallyHidden>{t("home.finished")}</VisuallyHidden>}
               </span>
             </li>
           );
@@ -210,7 +201,7 @@ export function PhaseTrack({ steps, current, label }: { steps: readonly string[]
       </ol>
       {current < steps.length && (
         <span className="oc-home-phase-now" aria-hidden>
-          {steps[current]} · {current + 1} of {steps.length}
+          {t("home.phase", { step: steps[current], current: formatCount(current + 1), total: formatCount(steps.length) })}
         </span>
       )}
     </div>
@@ -231,9 +222,17 @@ export function MeterLine({ name, figure, bar, detail }: { name: ReactNode; figu
   );
 }
 
-/** Several meter lines, apart at the card's inner rhythm. */
-export function MeterList({ label, children }: { label: string; children?: ReactNode }) {
-  return <div className="oc-home-meters" role="group" aria-label={label}>{children}</div>;
+/**
+ * Several meter lines, apart at the card's inner rhythm. With `heading` the list is a named part of a card that holds
+ * more than one: the name stands above its lines, and a hairline parts it from the list before it.
+ */
+export function MeterList({ label, heading, children }: { label: string; heading?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="oc-home-meters" role="group" aria-label={label} data-headed={heading ? "true" : undefined}>
+      {heading && <Text type="supporting" color="secondary" weight="medium">{heading}</Text>}
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -243,6 +242,61 @@ export function MeterList({ label, children }: { label: string; children?: React
  */
 export function UrgencyText({ tone = "neutral", children }: { tone?: HomeTone; children?: ReactNode }) {
   return <span className="oc-urgency" data-tone={tone}>{children}</span>;
+}
+
+/** What a summary tile's figure says: `danger` for late or failed work, plain otherwise. */
+export type HomeSummaryTone = "danger" | "neutral";
+
+/**
+ * Home's summary band: the few figures that say how the program stands, side by side in one frame with a hairline
+ * between them (two by two on a phone). Each tile is a count with its noun, never a score.
+ */
+export function HomeSummary({ label, children }: { label: string; children?: ReactNode }) {
+  return <section className="oc-home-summary" aria-label={label}>{children}</section>;
+}
+
+/**
+ * One figure of the summary band: a quiet label, the figure with its unit, then a few quiet lines (`details`) and
+ * a small chart (`chart`). With `href` the whole tile is the link to the records counted.
+ */
+export function HomeSummaryTile({ label, value, unit, tone = "neutral", details, chart, action, href, linkLabel }: {
+  label: string;
+  value?: ReactNode;
+  unit?: ReactNode;
+  tone?: HomeSummaryTone;
+  /** One line each; absent lines (`false`, `null`) are left out. */
+  details?: readonly ReactNode[];
+  chart?: ReactNode;
+  /** One quiet link under the tile's own link (`Open Evidence`), for a second place to go. */
+  action?: ReactNode;
+  href?: string;
+  /** The link's whole name for a screen reader ("Overdue: 5 items"). */
+  linkLabel?: string;
+}) {
+  const lines = (details ?? []).filter((line) => line !== false && line !== null && line !== undefined);
+  const body = (
+    <span className="oc-home-summary-tile-body">
+      <span className="oc-home-summary-label">{label}</span>
+      {value !== undefined && (
+        <span className="oc-home-figure" data-tone={tone}>
+          <span className="oc-home-figure-value">{value}</span>
+          {unit && <>{" "}<span className="oc-home-figure-unit">{unit}</span></>}
+        </span>
+      )}
+      {lines.length > 0 && (
+        <span className="oc-home-summary-detail">
+          {lines.map((line, index) => <span key={index}>{line}</span>)}
+        </span>
+      )}
+      {chart && <span className="oc-home-summary-chart">{chart}</span>}
+    </span>
+  );
+  return (
+    <div className="oc-home-summary-tile">
+      {href ? <Link href={href} color="inherit" label={linkLabel}>{body}</Link> : body}
+      {action && <span className="oc-home-summary-action">{action}</span>}
+    </div>
+  );
 }
 
 /**
@@ -278,18 +332,17 @@ export function HomePanel({ isFlush = false, children }: { isFlush?: boolean; ch
 }
 
 /**
- * Home in focus. From 1024 px two columns from the top: the work, each group of it a card, wide at the start, and
- * beside it a rail of the program's cards (the next audit, the coverage region with the checks and the frameworks,
- * the setup checklist). The
- * recent record follows the work. Below 1024 px one column: the next audit first (`lead`), then the work, the coverage
- * region, setup and the recent record.
+ * Home in focus. The summary band at full width, then from 1024 px two columns: the work, one card, wide at the
+ * start, and beside it a rail of the program's cards (the coverage region with the frameworks and people, then
+ * `setup`: the setup checklist and the recent record). `activity` puts a part under the work instead. Below 1024 px
+ * one column: the band, the work, the coverage region, then the rest.
  *
- * Source order is the wide layout's (the work, then the rail, then the recent record), so Tab goes down the work and
- * then down the rail; the next audit's place before the work on a phone is the flex order's alone.
+ * Source order is the reading order at every width, so Tab goes down the band, the work and then the rail.
  * The coverage region's heading (`coverageLabel`) is read, not drawn.
  */
-export function HomeFocus({ lead, main, coverage, coverageLabel, setup, activity }: {
-  lead?: ReactNode;
+export function HomeFocus({ summary, main, coverage, coverageLabel, setup, activity }: {
+  /** The summary band, at full width above the two columns. */
+  summary?: ReactNode;
   main?: ReactNode;
   coverage?: ReactNode;
   coverageLabel: string;
@@ -298,10 +351,10 @@ export function HomeFocus({ lead, main, coverage, coverageLabel, setup, activity
 }) {
   const id = useId();
   return (
-    <div className="oc-home-focus" data-has-main={main ? "true" : undefined}>
+    <div className="oc-home-focus" data-has-main={main ? "true" : undefined} data-has-summary={summary ? "true" : undefined}>
+      {summary && <div className="oc-home-focus-summary">{summary}</div>}
       {main && <div className="oc-home-focus-main">{main}</div>}
       <div className="oc-home-focus-rail">
-        {lead && <div className="oc-home-focus-lead">{lead}</div>}
         <section className="oc-home-focus-coverage" aria-labelledby={id}>
           <VisuallyHidden as="h2" id={id}>{coverageLabel}</VisuallyHidden>
           {coverage}

@@ -1,5 +1,7 @@
 # API tokens
 
+Use the [oc command-line client](cli.md) to read records, submit evidence, run connector checks and export signed audit handoffs. Its four additional scopes require a newly issued token.
+
 A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. The token's value is shown once, when it is created, and cannot be shown again; the server keeps only its public start and a keyed SHA-256 digest of its secret part. Send it as a bearer token:
 
 ```sh
@@ -9,6 +11,19 @@ curl -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" http://127.0.0.1:3000
 The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's checks passed, failed or lack evidence, and when the latest was checked. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
+
+## SCIM 2.0 provisioning
+
+In **Settings → SCIM provisioning**, copy the workspace base URL and create a bearer token. Enter both in the identity provider. The token has only the `scim` scope. To rotate it, create a replacement, switch the provider over, confirm a sync and revoke the old token. Revoking a token stops future requests. Existing memberships stay in place.
+
+The base URL is `/api/v1/scim/v2/{workspace}`. Send JSON with `Content-Type: application/scim+json`. Both `/Users` and `/Groups` support GET and POST. Individual records support GET, PUT, PATCH and DELETE. List requests accept one-based `startIndex`, `count` (up to 200) and equality filters on `id`, `externalId`, `userName` for users and `displayName` for groups.
+
+- Send a unique `userName` and a primary email. An email address as the username works on its own. An existing active member with the same email causes a conflict. SCIM cannot adopt a manually managed account. Sign-in stays separate. Issue the first invitation from **Members**.
+- Group members reference SCIM user IDs. In **Settings → SCIM provisioning → Group access**, an administrator can map a synced group to **Compliance manager**, **Control owner**, **Contributor** or **Approver**. Group names never grant access. Renames keep the mapping on the same group ID. A replacement group starts unmapped, even with the same name. Select **No additional access** to remove a grant. Grants combine across mapped groups, with Participant as the default. Manually changed roles and custom assignments take precedence. Administrator access is always manual.
+- Setting `active` to `false` ends access and starts offboarding. Setting it back to `true` restores the same member with the current group assignments. DELETE ends access and removes the SCIM resource, keeping the departure history.
+- **Recent changes** shows the latest 20 entries. The workspace keeps 1,000 recent entries and a separate history of all mapping changes. Token-driven changes include the responsible token. Email changes record the affected member without copying email addresses into history.
+- SCIM has 20 times the standard per-token request budget (1,200 requests per minute by default). On HTTP 429, respect `Retry-After`.
+- The workspace uses `displayName` or `name.formatted` for a person's name. PATCH requests can also include individual name parts, title, preferred language and work phone fields. These additional attributes are accepted without storing them.
 
 ## Custom rules and pushed results
 

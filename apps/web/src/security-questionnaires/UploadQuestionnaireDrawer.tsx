@@ -2,6 +2,8 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
@@ -17,13 +19,17 @@ import { base64Of, createQuestionnaire, type QuestionnaireDetail } from "./trans
 type Field = "title" | "requester" | "file" | "dueOn";
 
 /** What the server said about a file it could not read, in the words of the field. */
-const FILE_PROBLEMS: Record<string, string> = {
-  questionnaire_file_unreadable: "Upload a CSV file or an Excel workbook (.xlsx).",
-  questionnaire_has_no_questions: "No questions were found. Put the questions in a column headed Question, or one per row.",
-  questionnaire_text_too_long: "A question or section in this file is too long to keep.",
-  import_too_large: "This file is too large to upload.",
-  payload_too_large: "This file is too large to upload.",
+const FILE_PROBLEMS = {
+  questionnaire_file_unreadable: "questionnaires.fileUnreadable",
+  questionnaire_has_no_questions: "questionnaires.fileEmpty",
+  questionnaire_text_too_long: "questionnaires.fileTooLong",
+  import_too_large: "questionnaires.fileTooLarge",
+  payload_too_large: "questionnaires.fileTooLarge",
 };
+
+function fileProblem(code: string) {
+  return Object.hasOwn(FILE_PROBLEMS, code) ? FILE_PROBLEMS[code as keyof typeof FILE_PROBLEMS] : undefined;
+}
 
 /**
  * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. The server splits the file into
@@ -40,6 +46,7 @@ export default function UploadQuestionnaireDrawer({
   onUploaded: (detail: QuestionnaireDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [title, setTitle] = useState("");
   const [requester, setRequester] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -47,7 +54,7 @@ export default function UploadQuestionnaireDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
-  const serverError = useServerError(error, problems);
+  const serverError = useServerError(error && t(error), problems);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -58,10 +65,10 @@ export default function UploadQuestionnaireDrawer({
     if (mutation.current) return;
     const input = { title: trimProgramText(title), requester: trimProgramText(requester) };
     const next: Partial<Record<Field, string>> = {};
-    if (!isValidText(input.title, TITLE_MAX) || input.title.includes("\n")) next.title = "Name the questionnaire in one line.";
-    if (!isValidText(input.requester, TITLE_MAX) || input.requester.includes("\n")) next.requester = "Name who sent it.";
-    if (!file) next.file = "Choose the questionnaire file.";
-    if (dueOn && !isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
+    if (!isValidText(input.title, TITLE_MAX) || input.title.includes("\n")) next.title = "questionnaires.invalidTitle";
+    if (!isValidText(input.requester, TITLE_MAX) || input.requester.includes("\n")) next.requester = "questionnaires.invalidSender";
+    if (!file) next.file = "questionnaires.chooseFile";
+    if (dueOn && !isControlDate(dueOn)) next.dueOn = "questionnaires.invalidDue";
     setProblems(next);
     if (Object.keys(next).length || !file) return;
 
@@ -77,26 +84,27 @@ export default function UploadQuestionnaireDrawer({
       const detail = await createQuestionnaire(access, body, requestKey.current.id, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       requestKey.current = undefined;
-      toast.done(detail.questions.length === 1 ? "1 question found." : `${detail.questions.length} questions found.`);
+      toast.done(t("questionnaires.found", { count: detail.questions.length, value: formatInlineCount(detail.questions.length) }));
       onUploaded(detail);
     } catch (failure) {
       if (controller.signal.aborted) return;
       const code = apiErrorCode(failure) ?? "";
+      const problem = fileProblem(code);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAuthFailure(failure);
         onClose();
       } else if (failure instanceof ControlScopeError) {
         onAuthFailure();
         onClose();
-      } else if (FILE_PROBLEMS[code] || (failure instanceof ApiError && failure.status === 413)) {
-        setProblems({ file: FILE_PROBLEMS[code] ?? FILE_PROBLEMS.payload_too_large });
+      } else if (problem || (failure instanceof ApiError && failure.status === 413)) {
+        setProblems({ file: problem ?? FILE_PROBLEMS.payload_too_large });
       } else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("A questionnaire was already uploaded with these details changed. Check them and upload again.");
+        setError("questionnaires.uploadConflict");
       } else if (failure instanceof ApiError && failure.status === 400) {
-        setError("Check the name, the sender and the due date, then upload again.");
+        setError("questionnaires.uploadInvalid");
       } else {
-        setError("Could not upload the questionnaire. Try again.");
+        setError("questionnaires.uploadFailed");
       }
     } finally {
       if (mutation.current === controller) mutation.current = null;
@@ -104,21 +112,22 @@ export default function UploadQuestionnaireDrawer({
     }
   }
 
-  const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
+  const status = (field: Field) => problems[field] ? { type: "error" as const, message: t(problems[field]) } : undefined;
   return (
     <FormDrawer
-      title="Upload questionnaire"
+      title={t("questionnaires.uploadQuestionnaire")}
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={() => void submit()}
-      submitLabel="Upload"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("questionnaires.upload")}
       isSubmitting={busy}
       isDirty={Boolean(title || requester || file || dueOn)}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
       <FileInput
-        label="File"
-        description="A CSV file or an Excel workbook (.xlsx) with the questions in a column headed Question."
+        label={t("questionnaires.file")}
+        description={t("questionnaires.fileHint")}
         accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         value={file}
         status={status("file")}
@@ -129,16 +138,16 @@ export default function UploadQuestionnaireDrawer({
           if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
         }}
       />
-      <TextInput label="Name" value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
+      <TextInput label={t("questionnaires.name")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
       <TextInput
-        label="Sent by"
-        description="The customer or prospect who asked for it."
+        label={t("questionnaires.sender")}
+        description={t("questionnaires.senderHint")}
         value={requester}
         onChange={setRequester}
         status={status("requester")}
         isDisabled={busy}
       />
-      <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      <DateField label={t("questionnaires.dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
     </FormDrawer>
   );
 }

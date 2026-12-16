@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { translate } from "./labels";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { vendorMarks, type MarkRef } from "../ui/marks/manifest";
@@ -11,28 +13,28 @@ import {
 
 /** The category names the catalog's 14 category tokens stand for. */
 export const categoryLabels: Record<VendorCategory, string> = {
-  "ai-providers": "AI providers",
-  "analytics-and-product": "Analytics and product",
-  "cloud-infrastructure": "Cloud infrastructure",
-  "communication-and-email-delivery": "Communication and email delivery",
-  "crm-support-and-marketing": "CRM, support and marketing",
-  "data-and-databases": "Data and databases",
-  "developer-and-code": "Developer and code",
-  "e-signature-and-documents": "E-signature and documents",
-  "identity-and-access": "Identity and access",
-  "monitoring-and-incident": "Monitoring and incident",
-  "payments-and-finance": "Payments and finance",
-  "people-hr-and-recruiting": "People, HR and recruiting",
-  "productivity-and-collaboration": "Productivity and collaboration",
-  "security-and-endpoint": "Security and endpoint",
+  get "ai-providers"() { return translate("aiProviders"); },
+  get "analytics-and-product"() { return translate("analyticsAndProduct"); },
+  get "cloud-infrastructure"() { return translate("cloudInfrastructure"); },
+  get "communication-and-email-delivery"() { return translate("communicationAndEmailDelivery"); },
+  get "crm-support-and-marketing"() { return translate("crmSupportAndMarketing"); },
+  get "data-and-databases"() { return translate("dataAndDatabases"); },
+  get "developer-and-code"() { return translate("developerAndCode"); },
+  get "e-signature-and-documents"() { return translate("eSignatureAndDocuments"); },
+  get "identity-and-access"() { return translate("identityAndAccess"); },
+  get "monitoring-and-incident"() { return translate("monitoringAndIncident"); },
+  get "payments-and-finance"() { return translate("paymentsAndFinance"); },
+  get "people-hr-and-recruiting"() { return translate("peopleHRAndRecruiting"); },
+  get "productivity-and-collaboration"() { return translate("productivityAndCollaboration"); },
+  get "security-and-endpoint"() { return translate("securityAndEndpoint"); },
 };
 
 /** How an operator obtains a stated certification, in the words the catalog's own access values name. */
 export const certificationAccessLabels = {
-  public: "Public",
-  "trust-portal": "Trust portal",
-  "on-request": "On request",
-  gated: "Sign-in or NDA required",
+  get public() { return translate("public"); },
+  get "trust-portal"() { return translate("trustPortal"); },
+  get "on-request"() { return translate("onRequest"); },
+  get gated() { return translate("signInOrNDARequired"); },
 } as const;
 
 /** The connector whose mark a catalog vendor shares, by catalog ID. */
@@ -98,13 +100,13 @@ export function catalogMark(vendor: Pick<CatalogVendor, "id">): MarkRef | null {
 /** A lowercase token as a sentence: `employee-personal-data` reads `Employee personal data`. */
 export function sentenceFromToken(token: string): string {
   const words = token.replace(/-/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return translate(token, { defaultValue: words.charAt(0).toUpperCase() + words.slice(1) });
 }
 
 /** The name of a country by its two-letter code; a code the runtime does not know stays as the code. */
 export function countryName(code: string): string {
   try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+    return new Intl.DisplayNames([i18n.language], { type: "region" }).of(code) ?? code;
   } catch {
     return code;
   }

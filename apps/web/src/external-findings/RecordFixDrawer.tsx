@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -11,6 +12,7 @@ import {
   type DocumentLimits,
 } from "../evidence-documents/transport";
 import { createRequestId } from "../shared/requestId";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { chosenFileError } from "./helpers";
 
@@ -35,6 +37,7 @@ export function RecordFixDrawer({
   onSubmit,
   onClose,
 }: RecordFixDrawerProps) {
+  const { t } = useTranslation("audit-review");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
@@ -54,11 +57,11 @@ export function RecordFixDrawer({
   }
 
   const trimmedTitle = title.trim();
-  const missing = !file ? "Choose the fix document." : !trimmedTitle ? "Name the fix document." : undefined;
+  const missing = !file ? t("chooseTheFixDocument") : !trimmedTitle ? t("nameTheFixDocument") : undefined;
   const fileError = chosenFileError(file, fileLimits);
 
   const isDirty = file !== null || title !== "" || classification !== "internal";
-  const label = isReplacing ? "Replace fix" : "Record fix";
+  const label = isReplacing ? t("replaceFix") : t("recordFix");
 
   function handleSubmit() {
     if (busy || !file || missing) return;
@@ -72,9 +75,6 @@ export function RecordFixDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={label}
-      subtitle={isReplacing
-        ? "Replaces the unverified fix document. Earlier fix documents stay in task history."
-        : "Uploads the fix document so program management can verify it."}
       onClose={onClose}
       onSubmit={handleSubmit}
       submitLabel={label}
@@ -83,46 +83,48 @@ export function RecordFixDrawer({
       disabledReason={missing}
       error={error || undefined}
     >
-      <FileInput
-        label="Fix document"
-        value={file}
-        accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-        description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
-        isDisabled={busy}
-        status={submitted && fileError ? { type: "error", message: fileError } : undefined}
-        onChange={(next) => {
-          const chosen = Array.isArray(next) ? next[0] ?? null : next;
-          setFile(chosen);
-          requestIdRef.current = undefined;
-          if (chosen && !title.trim()) {
-            setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-          }
-        }}
-      />
-      <TextInput
-        label="Document title"
-        value={title}
-        isDisabled={busy}
-        onChange={(next) => {
-          setTitle(next);
-          requestIdRef.current = undefined;
-        }}
-      />
-      <Selector
-        label="Classification"
-        value={classification}
-        isDisabled={busy}
-        onChange={(value) => {
-          if (value) {
-            setClassification(value as Classification);
+      <FormSection title={t("document")} description={isReplacing ? t("replacesTheUnverifiedFixDocumentEarlierFixDocuments") : t("uploadsTheFixDocumentSoProgramManagementCan")}>
+        <FileInput
+          label={t("fixDocument")}
+          value={file}
+          accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
+          description={fileLimits ? t("fileLimit", { types: allowedTypesText(fileLimits), size: formatBytes(fileLimits.maxBytes) }) : undefined}
+          isDisabled={busy}
+          status={submitted && fileError ? { type: "error", message: fileError } : undefined}
+          onChange={(next) => {
+            const chosen = Array.isArray(next) ? next[0] ?? null : next;
+            setFile(chosen);
             requestIdRef.current = undefined;
-          }
-        }}
-        options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
-          value,
-          label: classificationLabels[value],
-        }))}
-      />
+            if (chosen && !title.trim()) {
+              setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+            }
+          }}
+        />
+        <TextInput
+          label={t("documentTitle")}
+          value={title}
+          isDisabled={busy}
+          onChange={(next) => {
+            setTitle(next);
+            requestIdRef.current = undefined;
+          }}
+        />
+        <Selector
+          label={t("classification")}
+          value={classification}
+          isDisabled={busy}
+          onChange={(value) => {
+            if (value) {
+              setClassification(value as Classification);
+              requestIdRef.current = undefined;
+            }
+          }}
+          options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
+            value,
+            label: classificationLabels[value],
+          }))}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

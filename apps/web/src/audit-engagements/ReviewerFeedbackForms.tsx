@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -50,6 +52,7 @@ export function ReviewerFeedbackDrawers({
   activeDrawer: FeedbackDrawerKind;
   onClose: () => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [disposition, setDisposition] = useState<RecordedDisposition | null>(null);
@@ -152,7 +155,7 @@ export function ReviewerFeedbackDrawers({
       // Retire committed form immediately before awaiting GET refresh.
       dispositionToken.rotateRequestId();
       closeDisposition();
-      toast.done("Disposition recorded.");
+      toast.done(auditT("dispositionRecorded"));
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted("disposition", disposition);
     } catch (error: unknown) {
@@ -160,8 +163,8 @@ export function ReviewerFeedbackDrawers({
       if (isRecordLevelForbiddenError(error)) {
         setDispositionError(
           error.code === "audit_record_withdrawn"
-            ? "Access to this record has been withdrawn."
-            : "This engagement requires a redacted copy before a disposition can be recorded.",
+            ? auditT("accessToThisRecordHasBeenWithdrawn")
+            : auditT("thisEngagementRequiresARedactedCopyBeforeADisposition"),
         );
         return;
       }
@@ -175,9 +178,9 @@ export function ReviewerFeedbackDrawers({
       }
       if (error instanceof EngagementApiError && error.code === "request_id_reused") {
         dispositionToken.rotateRequestId();
-        setDispositionError("This request ID conflicted with a prior submission. Submit again to retry.");
+        setDispositionError(auditT("thisRequestIDConflictedWithAPriorSubmissionSubmit"));
       } else {
-        setDispositionError("Could not record disposition. Try again.");
+        setDispositionError(auditT("couldNotRecordDispositionTryAgain"));
       }
     } finally {
       dispositionPending.current = false;
@@ -211,7 +214,7 @@ export function ReviewerFeedbackDrawers({
       // Retire committed form immediately before awaiting GET refresh.
       followUpToken.rotateRequestId();
       closeFollowUp();
-      toast.done("Follow-up opened.");
+      toast.done(auditT("followUpOpened"));
       void invalidateIso27001ReadinessForEngagement(queryClient, access);
       onCommitted("follow_up");
     } catch (error: unknown) {
@@ -219,8 +222,8 @@ export function ReviewerFeedbackDrawers({
       if (isRecordLevelForbiddenError(error)) {
         setFollowUpError(
           error.code === "audit_record_withdrawn"
-            ? "Access to this record has been withdrawn."
-            : "This engagement requires a redacted copy before a follow-up can be opened.",
+            ? auditT("accessToThisRecordHasBeenWithdrawn")
+            : auditT("thisEngagementRequiresARedactedCopyBeforeAFollow"),
         );
         return;
       }
@@ -234,9 +237,9 @@ export function ReviewerFeedbackDrawers({
       }
       if (error instanceof EngagementApiError && error.code === "request_id_reused") {
         followUpToken.rotateRequestId();
-        setFollowUpError("This request ID conflicted with a prior submission. Submit again to retry.");
+        setFollowUpError(auditT("thisRequestIDConflictedWithAPriorSubmissionSubmit"));
       } else {
-        setFollowUpError("Could not open follow-up. Try again.");
+        setFollowUpError(auditT("couldNotOpenFollowUpTryAgain"));
       }
     } finally {
       followUpPending.current = false;
@@ -246,33 +249,34 @@ export function ReviewerFeedbackDrawers({
 
   const isCheckOrReport = selection.kind === "check" || selection.kind === "report";
   const dispositionSubtitle = selectionLabel
-    ? `Bound to ${selectionLabel}.`
+    ? auditT("boundToSelectionLabel", { selectionLabel })
     : isCheckOrReport
-      ? "Tracked separately from automated check outcomes and bound to this pinned revision."
-      : "Bound to this pinned evidence record.";
+      ? auditT("trackedSeparatelyFromAutomatedCheckOutcomesAndBoundTo")
+      : auditT("boundToThisPinnedEvidenceRecord");
   const followUpSubtitle = selectionLabel
-    ? `Ask the operator for clarification on ${selectionLabel}.`
-    : "Ask the operator for clarification on this selected item.";
+    ? auditT("askTheOperatorForClarificationOnSelectionLabel", { selectionLabel })
+    : auditT("requestClarificationFromTheOperatorOnThisSelectedItem");
 
   return (
     <>
       <FormDrawer
-        title="Record disposition"
-        subtitle={dispositionSubtitle}
+        title={auditT("recordDisposition")}
+        subtitle={selectionLabel ? dispositionSubtitle : undefined}
         size="wide"
         isOpen={activeDrawer === "disposition"}
         onClose={closeDisposition}
         onSubmit={() => void submitDisposition()}
-        submitLabel="Record disposition"
+        submitLabel={auditT("recordDisposition")}
         isSubmitting={dispositionBusy}
         isDirty={disposition !== null || rationale.trim().length > 0}
         disabledReason={disposition === null
-          ? "Choose a disposition."
-          : !isValidFeedbackText(rationale) ? "Add a rationale before recording a disposition." : undefined}
+          ? auditT("chooseADisposition")
+          : !isValidFeedbackText(rationale) ? auditT("addARationaleBeforeRecordingADisposition") : undefined}
         error={dispositionError || undefined}
       >
         <RadioList
-          label="Disposition"
+          label={auditT("disposition")}
+          description={selectionLabel ? undefined : dispositionSubtitle}
           value={disposition ?? ""}
           onChange={(value) => {
             if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
@@ -282,13 +286,13 @@ export function ReviewerFeedbackDrawers({
           isDisabled={dispositionBusy}
           isRequired
         >
-          <RadioListItem label="Accepted" value="accepted" />
-          <RadioListItem label="Follow-up requested" value="follow_up_requested" />
-          <RadioListItem label="Exception noted" value="exception_noted" />
+          <RadioListItem label={auditT("accepted")} value="accepted" />
+          <RadioListItem label={auditT("followUpRequested")} value="follow_up_requested" />
+          <RadioListItem label={auditT("exceptionNoted")} value="exception_noted" />
         </RadioList>
         <TextArea
-          label="Disposition rationale"
-          description={`Up to ${TEXT_MAX.toLocaleString("en")} characters.`}
+          label={auditT("dispositionRationale")}
+          description={auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })}
           value={rationale}
           onChange={setRationale}
           isRequired
@@ -298,21 +302,20 @@ export function ReviewerFeedbackDrawers({
       </FormDrawer>
 
       <FormDrawer
-        title="Open follow-up question"
-        subtitle={followUpSubtitle}
+        title={auditT("openFollowUpQuestion")}
         size="wide"
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
         onSubmit={() => void submitFollowUp()}
-        submitLabel="Open follow-up"
+        submitLabel={auditT("openFollowUp")}
         isSubmitting={followUpBusy}
         isDirty={prompt.trim().length > 0}
-        disabledReason={!isValidFeedbackText(prompt) ? "Enter a question before opening a follow-up." : undefined}
+        disabledReason={!isValidFeedbackText(prompt) ? auditT("enterAQuestionBeforeOpeningAFollowUp") : undefined}
         error={followUpError || undefined}
       >
         <TextArea
-          label="Follow-up prompt"
-          description="Request clarification from the operator on this selected item."
+          label={auditT("followUpPrompt")}
+          description={followUpSubtitle}
           value={prompt}
           onChange={setPrompt}
           isRequired
@@ -342,6 +345,7 @@ export function ReviewerFeedbackActions({
   subjectLabel?: string;
   buttonVariant?: "secondary" | "ghost";
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [activeDrawer, setActiveDrawer] = useState<FeedbackDrawerKind>(null);
   const item = feedbackSelectionKey(selection);
 
@@ -352,14 +356,14 @@ export function ReviewerFeedbackActions({
   return (
     <>
       <Button
-        label="Record disposition"
-        aria-label={subjectLabel ? `Record disposition for ${subjectLabel}` : undefined}
+        label={auditT("recordDisposition")}
+        aria-label={subjectLabel ? auditT("recordDispositionForSubjectLabel", { subjectLabel }) : undefined}
         variant={buttonVariant}
         onClick={() => setActiveDrawer("disposition")}
       />
       <Button
-        label="Open follow-up"
-        aria-label={subjectLabel ? `Open follow-up for ${subjectLabel}` : undefined}
+        label={auditT("openFollowUp")}
+        aria-label={subjectLabel ? auditT("openFollowUpForSubjectLabel", { subjectLabel }) : undefined}
         variant={buttonVariant}
         onClick={() => setActiveDrawer("follow_up")}
       />
@@ -383,15 +387,16 @@ export function ReviewerFeedbackForms({
 }: {
   onOpenMode: (mode: Exclude<FeedbackDrawerKind, null>) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <>
       <Button
-        label="Record disposition"
+        label={auditT("recordDisposition")}
         variant="primary"
         onClick={() => onOpenMode("disposition")}
       />
       <Button
-        label="Open follow-up"
+        label={auditT("openFollowUp")}
         variant="secondary"
         onClick={() => onOpenMode("follow_up")}
       />

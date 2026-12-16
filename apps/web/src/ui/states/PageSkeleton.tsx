@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -335,54 +336,6 @@ function HomeCardHead({ width, hasAction = false }: { width: string; hasAction?:
   );
 }
 
-/** Home's next audit card: the large figure, the audit's name and period, the phase track, the review count. */
-function HomeAuditCardSkeleton() {
-  return (
-    <section className="oc-home-card">
-      <HomeCardHead width="5rem" />
-      <div className="oc-home-card-body">
-        <span className="oc-skeleton-stack">
-          <Line size="display" width="6.5rem" />
-          <Line width="min(85%, 18rem)" />
-          <Line width="35%" isNarrowOnly />
-          <Line size="meta" width="min(50%, 9rem)" />
-        </span>
-        {/* The phase track's own frame, so its names fold into one line under it where the card is narrow. */}
-        <div className="oc-home-phases">
-          <span className="oc-home-phase-track">
-            {[0, 1, 2, 3].map((index) => (
-              <span key={index} className="oc-home-phase">
-                <Skeleton width="100%" height="var(--spacing-1-5)" radius="rounded" />
-                <span className="oc-home-phase-name"><Line size="meta" width="75%" /></span>
-              </span>
-            ))}
-          </span>
-          <span className="oc-home-phase-now"><Line size="meta" width="8rem" /></span>
-        </div>
-      </div>
-      <div className="oc-home-card-foot"><Line size="meta" width="6.5rem" /></div>
-    </section>
-  );
-}
-
-/** Home's checks card: the stacked bar, a count line per result, the link to the rest. */
-function HomeChecksCardSkeleton() {
-  return (
-    <section className="oc-home-card">
-      <HomeCardHead width="7.5rem" />
-      <div className="oc-home-card-body">
-        <Skeleton width="100%" height="var(--spacing-3)" radius="rounded" />
-        <span className="oc-skeleton-stats">
-          {["5rem", "8.5rem", "4.5rem"].map((width, index) => (
-            <span key={index} className="oc-skeleton-stat"><Line width={width} /><Line width="2rem" /></span>
-          ))}
-        </span>
-      </div>
-      <div className="oc-home-card-foot"><Line width="7rem" /></div>
-    </section>
-  );
-}
-
 /** Home's frameworks card: a meter per framework (name and figure, bar, count). */
 function HomeMetersCardSkeleton() {
   return (
@@ -418,34 +371,45 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
   );
 }
 
+/** Home's summary band: four tiles, each a label, a figure and a line. */
+function HomeSummarySkeleton() {
+  return (
+    <div className="oc-home-summary">
+      {["5rem", "4rem", "6rem", "6.5rem"].map((width, index) => (
+        <div key={index} className="oc-home-summary-tile">
+          <span className="oc-home-summary-tile-body">
+            <Line size="meta" width={width} />
+            <Line size="display" width="4.5rem" />
+            <Line size="meta" width="min(80%, 10rem)" />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
- * Companion skeleton for Home (`Page type="dashboard"`): the same two columns from 1024 px (`HomeFocus`), the work as
- * a titled stack of cards with rows, beside it the rail of the program's cards (the next audit, the checks, the
- * frameworks), and the recent record under the work. Below 1024 px one column in Home's order.
+ * Companion skeleton for Home (`Page type="dashboard"`): the summary band, then the same two columns from 1024 px
+ * (`HomeFocus`), the work as one titled card of rows, beside it the rail of the program's cards (the frameworks, the
+ * recent record). Below 1024 px one column in Home's order.
  */
 function DashboardSkeletonBody() {
+  const { t } = useTranslation("shell-home");
   return (
     <HomeFocus
-      coverageLabel="Coverage"
-      lead={<HomeAuditCardSkeleton />}
+      coverageLabel={t("home.coverage")}
+      summary={<HomeSummarySkeleton />}
       main={(
         <section className="oc-home-stack">
           <div className="oc-home-stack-head">
             <Line width="8rem" />
             <Control width="6.5rem" height="var(--size-element-md)" />
           </div>
-          <HomeRowsCardSkeleton rows={3} titleWidth="5.5rem" />
-          <HomeRowsCardSkeleton rows={1} titleWidth="6.5rem" />
-          <HomeRowsCardSkeleton rows={1} titleWidth="7.5rem" />
+          <HomeRowsCardSkeleton rows={5} titleWidth="5.5rem" />
         </section>
       )}
-      coverage={(
-        <>
-          <HomeChecksCardSkeleton />
-          <HomeMetersCardSkeleton />
-        </>
-      )}
-      activity={<HomeRowsCardSkeleton rows={5} titleWidth="7.5rem" hasAction hasStatus={false} />}
+      coverage={<HomeMetersCardSkeleton />}
+      setup={<HomeRowsCardSkeleton rows={5} titleWidth="7.5rem" hasAction hasStatus={false} />}
     />
   );
 }

@@ -1,15 +1,11 @@
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { GDPR_ROLE_LABELS, type GdprProfile, type GdprProfileInput, type GdprWorkspaceRole } from "./transport";
-
-const ROLE_DESCRIPTIONS: Record<GdprWorkspaceRole, string> = {
-  controller: "You decide why and how personal data is processed.",
-  processor: "You process personal data only on your customers' instructions.",
-  controller_and_processor: "You do both, for different processing.",
-};
+import { GDPR_ROLES, type GdprProfile, type GdprProfileInput, type GdprWorkspaceRole } from "./transport";
 
 /** A blank text is sent as `null`; anything else trimmed. */
 function textOrNull(value: string): string | null {
@@ -35,6 +31,7 @@ export default function GdprRoleDrawer({
   onSave: (input: GdprProfileInput) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [role, setRole] = useState<GdprWorkspaceRole | "">(profile?.role ?? "");
   const [dpo, setDpo] = useState(profile?.dpoContact ?? "");
   const [representative, setRepresentative] = useState(profile?.representativeContact ?? "");
@@ -45,11 +42,11 @@ export default function GdprRoleDrawer({
     || representative !== (profile?.representativeContact ?? "")
     || authority !== (profile?.leadSupervisoryAuthority ?? "");
   const disabledReason = !role
-    ? "Choose whether you act as a controller, a processor or both."
+    ? t("gdpr.choose")
     : tooLong(dpo, TEXT_MAX) || tooLong(representative, TEXT_MAX)
-      ? `Keep each contact on one line, up to ${TEXT_MAX} characters.`
+      ? t("gdpr.contactLimit", { limit: formatInlineCount(TEXT_MAX) })
       : tooLong(authority, TITLE_MAX)
-        ? `Keep the supervisory authority to ${TITLE_MAX} characters.`
+        ? t("gdpr.authorityLimit", { limit: formatInlineCount(TITLE_MAX) })
         : undefined;
 
   function submit() {
@@ -64,39 +61,44 @@ export default function GdprRoleDrawer({
 
   return (
     <FormDrawer
-      title="GDPR role"
-      subtitle="What the GDPR asks of you depends on your role."
+      title={t("gdpr.role")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save GDPR role"
+      submitLabel={t("gdpr.save")}
+      cancelLabel={t("actions.cancel")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={disabledReason}
       error={error}
     >
-      <RadioList label="Your role" value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
-        {(Object.keys(GDPR_ROLE_LABELS) as GdprWorkspaceRole[]).map((value) => (
-          <RadioListItem key={value} value={value} label={GDPR_ROLE_LABELS[value]} description={ROLE_DESCRIPTIONS[value]} />
+      <RadioList label={t("gdpr.yourRole")} description={t("gdpr.roleHelp")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
+        {GDPR_ROLES.map((value) => (
+          <RadioListItem
+            key={value}
+            value={value}
+            label={t(`gdpr.roles.${value}`)}
+            description={t(`gdpr.descriptions.${value}`)}
+          />
         ))}
       </RadioList>
       <TextInput
-        label="Data protection officer"
-        description="Name and contact, when you have designated one."
+        label={t("gdpr.officer")}
+        description={t("gdpr.officerHelp")}
         value={dpo}
         onChange={setDpo}
         isDisabled={busy}
         isOptional
       />
       <TextInput
-        label="Representative in the Union"
-        description="Name and contact, when you are established outside the Union."
+        label={t("gdpr.representative")}
+        description={t("gdpr.representativeHelp")}
         value={representative}
         onChange={setRepresentative}
         isDisabled={busy}
         isOptional
       />
       <TextInput
-        label="Lead supervisory authority"
+        label={t("gdpr.authority")}
         value={authority}
         onChange={setAuthority}
         isDisabled={busy}

@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
 import { hrefForViewSearch } from "../routes/paths";
@@ -54,6 +56,7 @@ export function useExternalFindings({
   onNavigateSearch,
   onAccessChange,
 }: UseExternalFindingsOptions) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { workspaceId, memberId, role } = access;
   const isOperator = role === "operator";
   const isTester = role === "tester";
@@ -399,7 +402,7 @@ export function useExternalFindings({
           return;
         }
         if (hasLoadedActive && requestedReportPage !== loadedPageForActive) {
-          setLoadOlderReportsError("Could not load older reports. Try again.");
+          setLoadOlderReportsError(t("couldNotLoadOlderReportsTryAgain"));
           setReportPaging((current) => (
             current.findingId === activeFindingId
               ? { ...current, failedPage: requestedReportPage }
@@ -496,9 +499,10 @@ export function useExternalFindings({
       const visible = listState.findings;
       if (visible.length > 0) {
         const targetIndex = visible.findIndex((item) => item.id === targetId);
-        const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
+        const table = `table[aria-label="${CSS.escape(auditText("findings"))}"]`;
+        const rows = document.querySelectorAll<HTMLTableRowElement>(`${table} tbody tr`);
         const targetLink = rows[targetIndex >= 0 ? targetIndex : 0]?.querySelector<HTMLElement>("a[href]")
-          ?? document.querySelector<HTMLElement>('table[aria-label="Findings"] tbody a[href]');
+          ?? document.querySelector<HTMLElement>(`${table} tbody a[href]`);
         if (targetLink && !targetLink.closest("dialog")) {
           focusRestoredTarget(targetLink);
           return;

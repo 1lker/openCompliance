@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Text } from "@astryxdesign/core/Text";
 import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
@@ -122,12 +123,14 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
  *   ancestors (an area name) read as regular-weight secondary text.
  */
 export function WayfindingBreadcrumbs({
-  label = "Page location",
+  label: providedLabel,
   areaBreadcrumbs,
   screenBreadcrumbs,
   hasAreaTabs = false,
   title,
 }: WayfindingBreadcrumbsProps): ReactNode {
+  const { t } = useTranslation("shell-home");
+  const label = providedLabel ?? t("shell.location");
   if (isValidElement<BreadcrumbsElementProps>(screenBreadcrumbs) && screenBreadcrumbs.type === Breadcrumbs) {
     const screenItems = flattenBreadcrumbChildren(screenBreadcrumbs.props.children);
     const firstItem = screenItems[0];

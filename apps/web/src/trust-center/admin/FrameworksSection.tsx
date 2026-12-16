@@ -1,9 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
 import { Region } from "../../ui/Region";
-import { TrustFrameworkStatusText } from "../../ui/status/TrustFrameworkStatusText";
+import { FrameworkStatusText } from "../TrustStatus";
 import { groupTrustFrameworks } from "./frameworkGroups";
 import type { TrustCenterDocument, TrustCenterFramework } from "../types";
 
@@ -24,23 +25,24 @@ export default function FrameworksSection({
   busy: boolean;
   onEdit: () => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const titleOf = (id: string | null) => documents.find((doc) => doc.id === id && doc.status === "published")?.publicTitle;
   return (
     <Region
-      title="Frameworks"
+      title={t("framework.title")}
       actions={enabled && frameworks.length > 0 ? (
-        <Button label="Edit status" variant="secondary" isDisabled={busy} onClick={onEdit} />
+        <Button label={t("framework.change")} variant="secondary" isDisabled={busy} onClick={onEdit} />
       ) : undefined}
     >
       {frameworks.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No active frameworks"
-          description="Activate a framework to list it on the public Trust Center."
+          title={t("framework.empty")}
+          description={t("framework.activate")}
         />
       ) : (
-        <DividerRows as="ul" aria-label="Active frameworks">
+        <DividerRows as="ul" aria-label={t("framework.active")}>
           {groupTrustFrameworks(frameworks).map((framework) => {
             const certificate = titleOf(framework.certificateId);
             const parts = framework.parts.length > 0 ? framework.parts.join(", ") : undefined;
@@ -51,7 +53,7 @@ export default function FrameworksSection({
                 supporting={framework.status || certificate || parts ? (
                   <InlineFacts>
                     {parts && <InlineFact>{parts}</InlineFact>}
-                    {framework.status && <InlineFact><TrustFrameworkStatusText state={framework.status} /></InlineFact>}
+                    {framework.status && <InlineFact><FrameworkStatusText state={framework.status} /></InlineFact>}
                     {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
                   </InlineFacts>
                 ) : undefined}

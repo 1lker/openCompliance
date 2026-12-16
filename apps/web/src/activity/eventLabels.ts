@@ -9,6 +9,7 @@ import {
 } from "../evidence-retention/types";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
+import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import { controlEventLabels } from "./controlEventLabels";
 import {
   isDsrEventKind,
@@ -44,7 +45,13 @@ import {
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
+const syncKinds = new Set([
+  "linear_sync", "asana_sync", "linear_conflict", "asana_conflict",
+  "slack_conflict", "slack_completed", "slack_acknowledged",
+]);
+
 const labels = new Map<string, string | (() => string)>([
+  ...Array.from(syncKinds, (kind): [string, () => string] => [kind, () => i18n.t(`taskSync.${kind}`)]),
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
@@ -58,8 +65,15 @@ const labels = new Map<string, string | (() => string)>([
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["api_token_created", "API token created"],
+  ["scim_sync", () => i18n.t("scim:scim_sync")],
+  ["scim_contact_changed", () => i18n.t("scim:scim_contact_changed")],
+  ["scim_mapping_changed", () => i18n.t("scim:scim_mapping_changed")],
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
+  ["api_token_records_read", () => i18n.t("automation.events.api_token_records_read")],
+  ["api_token_evidence_requested", () => i18n.t("automation.events.api_token_evidence_requested")],
+  ["api_token_connector_requested", () => i18n.t("automation.events.api_token_connector_requested")],
+  ["api_token_handoff_requested", () => i18n.t("automation.events.api_token_handoff_requested")],
   ["api_token_status_read", "Status read with an API token"],
   ["ai_drafting_settings_read", "AI drafting settings viewed"],
   ["ai_drafting_settings_saved", "AI drafting settings saved"],
@@ -320,6 +334,7 @@ const labels = new Map<string, string | (() => string)>([
   ["trust_center_document_published", "Trust Center document published"],
   ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
+  ["trust_center_update_published", () => i18n.t("trust-updates:activityPublished")],
   ["trust_center_settings_updated", "Trust Center settings updated"],
   ["trust_center_access_approved", "Trust Center access request approved"],
   ["trust_center_access_declined", "Trust Center access request declined"],
@@ -406,6 +421,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  * Kept in parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
+  "api_token_records_read",
   "api_token_status_read",
   "ai_drafting_settings_read",
   "ai_assistant_read",
@@ -496,6 +512,12 @@ export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return "Signed in";
   }
+  if (syncKinds.has(event.kind)) {
+    const [type = "", id] = (event.syncRecord ?? "").split(" ");
+    const label = eventKindLabel(event.kind);
+    if (!["task", "action", "policy", "identity"].includes(type)) return label;
+    return [label, [i18n.t(`taskSync.${type}`), id].filter(Boolean).join(" ")].join(" · ");
+  }
   return eventKindLabel(event.kind);
 }
 
@@ -521,6 +543,7 @@ export { SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL };
 export function systemActorLabel(id: string): string | null {
   if (id === "system") return "System";
   if (id === SYSTEM_RETENTION_ACTOR) return SYSTEM_RETENTION_ACTOR_LABEL;
+  if (id === TRUST_CENTER_ACTOR) return trustCenterActor().displayName;
   return null;
 }
 
@@ -532,6 +555,7 @@ export function eventActor(event: ActivityEvent) {
     }
     return eventPerson(event.actor, event.actorMemberId);
   }
+  if (event.memberId === TRUST_CENTER_ACTOR) return trustCenterActor();
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
     return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
   }

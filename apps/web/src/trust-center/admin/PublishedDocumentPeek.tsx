@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -6,6 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { formatBytes } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
+import { formatCount } from "../../ui/format";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
 import { ContentStack, Facts, InlineFact, InlineFacts, TightStack } from "../../ui/layout";
@@ -13,7 +15,7 @@ import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../../ui/overlay/PeekBlock";
 import { PeekPanel } from "../../ui/overlay/PeekPanel";
 import { Person } from "../../ui/Person";
-import { LifecycleText } from "../../ui/status/LifecycleText";
+import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { publicDocumentDownloadHref } from "../transport";
 import type { TrustCenterDocument } from "../types";
@@ -108,6 +110,7 @@ function PublishedDocumentPeekBody({
   onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const activeDocument = notFound ? undefined : document;
   const published = activeDocument?.status === "published";
   const statusTimestamp = activeDocument
@@ -117,7 +120,10 @@ function PublishedDocumentPeekBody({
 
   return (
     <PeekPanel
-      title={activeDocument ? activeDocument.publicTitle : "Document not found"}
+      title={activeDocument ? activeDocument.publicTitle : t("document.notFound")}
+      status={activeDocument ? (
+        <TrustStatus kind="trust_center_document" state={activeDocument.status} detail={statusDetail} />
+      ) : undefined}
       isOpen
       isBusy={isBusy}
       onClose={onClose}
@@ -127,21 +133,21 @@ function PublishedDocumentPeekBody({
       headerEndContent={activeDocument && published ? (
         <MoreMenu
           data-trust-center-peek-actions={activeDocument.id}
-          label={`More actions for ${activeDocument.publicTitle}`}
+          label={t("document.more", { title: activeDocument.publicTitle })}
           alignment="end"
           items={[
             {
-              label: "Edit details",
+              label: t("document.editDetails"),
               isDisabled: isBusy,
               onClick: () => onRequestEdit(activeDocument),
             },
             {
-              label: "Publish newer version",
+              label: t("publish.newer"),
               isDisabled: isBusy,
               onClick: () => onRequestNewerVersion(activeDocument),
             },
             {
-              label: "Withdraw document",
+              label: t("document.withdraw"),
               variant: "destructive" as const,
               isDisabled: isBusy,
               onClick: () => onRequestWithdraw(activeDocument),
@@ -152,7 +158,7 @@ function PublishedDocumentPeekBody({
       focusKey={documentId}
       footer={activeDocument ? (
         <Button
-          label="Open in Evidence"
+          label={t("publish.openEvidence")}
           variant="secondary"
           href={workspaceHref("evidence", { section: "documents", document: activeDocument.documentId })}
         />
@@ -163,38 +169,33 @@ function PublishedDocumentPeekBody({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Document not found"
-            description="This Trust Center publication could not be found in this workspace."
+            title={t("document.notFound")}
+            description={t("document.missing")}
           />
         </ContentStack>
       ) : (
         <>
           <ContentStack id={TRUST_CENTER_PEEK_ID}>
-            <LifecycleText
-              kind="trust_center_document"
-              state={activeDocument.status}
-              detail={statusDetail}
-            />
             <Facts placement="peek">
               {activeDocument.documentTitle !== activeDocument.publicTitle ? (
-                <MetadataListItem label="Document">
+                <MetadataListItem label={t("document.name")}>
                   <TightStack>
                     <WrittenText><bdi>{activeDocument.documentTitle}</bdi></WrittenText>
-                    <Text type="supporting" color="secondary">Version {activeDocument.documentVersion}</Text>
+                    <Text type="supporting" color="secondary">{t("document.number", { version: formatCount(activeDocument.documentVersion) })}</Text>
                   </TightStack>
                 </MetadataListItem>
               ) : (
-                <MetadataListItem label="Version">
-                  <Text hasTabularNumbers>{activeDocument.documentVersion}</Text>
+                <MetadataListItem label={t("document.version")}>
+                  <Text hasTabularNumbers>{formatCount(activeDocument.documentVersion)}</Text>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="File">
+              <MetadataListItem label={t("document.file")}>
                 <InlineFacts tone="body">
                   <InlineFact><bdi>{activeDocument.fileName}</bdi></InlineFact>
                   <InlineFact>{formatBytes(activeDocument.sizeBytes)}</InlineFact>
                 </InlineFacts>
               </MetadataListItem>
-              <MetadataListItem label="Published by">
+              <MetadataListItem label={t("document.publisher")}>
                 <Person
                   person={activeDocument.publishedBy}
                   secondary={!published ? <DateText value={activeDocument.publishedAt} withTime /> : undefined}
@@ -202,7 +203,7 @@ function PublishedDocumentPeekBody({
                 />
               </MetadataListItem>
               {activeDocument.updatedBy && (
-                <MetadataListItem label="Updated by">
+                <MetadataListItem label={t("document.editor")}>
                   <Person
                     person={activeDocument.updatedBy}
                     secondary={activeDocument.updatedAt ? <DateText value={activeDocument.updatedAt} withTime /> : undefined}
@@ -211,7 +212,7 @@ function PublishedDocumentPeekBody({
                 </MetadataListItem>
               )}
               {!published && activeDocument.withdrawnBy && (
-                <MetadataListItem label="Withdrawn by">
+                <MetadataListItem label={t("document.remover")}>
                   <Person
                     person={activeDocument.withdrawnBy}
                     secondary={activeDocument.withdrawnAt ? <DateText value={activeDocument.withdrawnAt} withTime /> : undefined}
@@ -222,14 +223,14 @@ function PublishedDocumentPeekBody({
             </Facts>
           </ContentStack>
           {activeDocument.publicSummary && (
-            <PeekBlock title="Public summary">
+            <PeekBlock title={t("document.summary")}>
               <WrittenText>{activeDocument.publicSummary}</WrittenText>
             </PeekBlock>
           )}
-          <PeekBlock title="Details">
+          <PeekBlock title={t("document.details")}>
             <Facts placement="peek">
-              <MetadataListItem label="Fingerprint">
-                <Identifier value={activeDocument.digest} label="document fingerprint" />
+              <MetadataListItem label={t("document.fingerprint")}>
+                <Identifier value={activeDocument.digest} label={t("document.digest")} />
               </MetadataListItem>
             </Facts>
           </PeekBlock>
@@ -239,7 +240,7 @@ function PublishedDocumentPeekBody({
                 href={publicDocumentDownloadHref(slug, activeDocument.id)}
                 download={activeDocument.fileName}
               >
-                Download public copy
+                {t("document.download")}
               </Link>
             </PeekBlock>
           )}

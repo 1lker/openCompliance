@@ -4,21 +4,21 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import { ApiError, type WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { ControlScopeError } from "../controls/transport";
 import { scopeHref } from "../program-scope/route";
 import {
   heldPeriods,
-  NeverInScope,
+  lastInScopeDay,
   neverInScopeRetiredOn,
-  ScopeDates,
-  ScopeLifecycle,
 } from "../program-scope/ScopeStatus";
 import {
   isProgramRecordId,
   readScopeEntry,
-  scopeKinds,
   type ScopeDetail,
 } from "../program-scope/transport";
 import { riskRegisterKeys } from "../risk-register/queries";
@@ -30,9 +30,11 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import type { VendorRoute } from "../vendors/route";
 import { loadVendor, type VendorDetail } from "../vendors/transport";
@@ -218,12 +220,17 @@ function LinkedVendorPeek({
 }
 
 function ScopeInScopeFact({ detail }: { detail: ScopeDetail }) {
+  const { t } = useTranslation("privacy");
   const [held] = heldPeriods(detail.periods);
-  if (held) return <ScopeDates from={held.inScopeFrom} retiredOn={held.retiredOn} />;
-  const never = neverInScopeRetiredOn(detail.entry.inScopeFrom, detail.entry.retiredOn);
-  return never
-    ? <NeverInScope retiredOn={never} />
-    : <ScopeDates from={detail.entry.inScopeFrom} retiredOn={detail.entry.retiredOn} />;
+  const { inScopeFrom, retiredOn } = held ?? detail.entry;
+  const never = neverInScopeRetiredOn(inScopeFrom, retiredOn);
+  if (never) {
+    return <Trans t={t} i18nKey="processing.scope.never" components={{ date: <DateText value={never} /> }} />;
+  }
+  const from = <DateText value={inScopeFrom} />;
+  return retiredOn
+    ? <Trans t={t} i18nKey="processing.scope.period" components={{ from, until: <DateText value={lastInScopeDay(retiredOn)} /> }} />
+    : <Trans t={t} i18nKey="processing.scope.openEnded" components={{ from }} />;
 }
 
 function LinkedScopeEntryPeek({
@@ -241,6 +248,7 @@ function LinkedScopeEntryPeek({
   onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("privacy");
   const validId = isProgramRecordId(entryId);
   const query = useQuery({
     queryKey: ["processing-activities", ...sessionScopeKey(access), "linked-scope", entryId],
@@ -257,8 +265,15 @@ function LinkedScopeEntryPeek({
 
   return (
     <PeekPanel
-      title={missing ? "Scope entry" : (entry?.name ?? fallbackTitle)}
-      subtitle={entry ? scopeKinds[entry.kind] : undefined}
+      title={missing ? t("processing.scopeEntry") : (entry?.name ?? fallbackTitle)}
+      subtitle={entry ? t(`processing.scope.${entry.kind}`) : undefined}
+      status={entry ? (
+        <LifecycleText
+          kind="processing_scope"
+          state={entry.status}
+          date={entry.status === "pending" ? entry.inScopeFrom : entry.status === "retiring" ? entry.retiredOn ?? undefined : undefined}
+        />
+      ) : undefined}
       isOpen
       wholeTimes
       focusKey={`scope:${entryId}`}
@@ -266,7 +281,7 @@ function LinkedScopeEntryPeek({
       footer={entry ? (
         <OriginScope origin={originLabel}>
           <Button
-            label="Open in Program scope"
+            label={t("processing.openScope")}
             variant="secondary"
             href={scopeHref({
               filter: entry.status === "retired" ? "retired" : "active",
@@ -280,36 +295,34 @@ function LinkedScopeEntryPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Scope entry not found"
-          description="It may not exist in this workspace."
+          title={t("processing.scopeNotFound")}
+          description={t("processing.scopeNotFoundHint")}
         />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"
           headingLevel={3}
           accessibilityLevel={2}
-          title="Could not load this scope entry."
-          onRetry={() => void query.refetch()}
+          title={t("processing.scopeFailed")}
+          action={<RetryButton onClick={() => void query.refetch()} />}
         />
       ) : !detail || !entry ? (
-        <PeekSkeleton label="Loading scope entry" />
+        <PeekSkeleton label={t("processing.scopeLoading")} />
       ) : (
         <ContentStack>
-          <ScopeLifecycle entry={entry} />
-          <WrittenText as="p">{entry.description}</WrittenText>
           <Facts placement="peek">
-            <MetadataListItem label="In scope">
+            <MetadataListItem label={t("processing.inScope")}>
               <ScopeInScopeFact detail={detail} />
             </MetadataListItem>
-            <MetadataListItem label="Linked">
+            <MetadataListItem label={t("processing.linked")}>
               <Text>
-                {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} ·{" "}
-                {entry.linkedRisks} {entry.linkedRisks === 1 ? "risk" : "risks"}
+                {t("processing.controlCount", { count: entry.linkedControls, number: formatInlineCount(entry.linkedControls) })} ·{" "}
+                {t("processing.riskCount", { count: entry.linkedRisks, number: formatInlineCount(entry.linkedRisks) })}
               </Text>
             </MetadataListItem>
-            <MetadataListItem label="Current revision">
+            <MetadataListItem label={t("processing.currentRevision")}>
               <InlineRow>
-                <Text>Revision {entry.revision}</Text>
+                <Text>{t("processing.revisionNumber", { number: formatInlineCount(entry.revision) })}</Text>
                 {entry.revisedBy && (
                   <>
                     <Text type="supporting" color="secondary" aria-hidden="true">·</Text>
@@ -323,6 +336,9 @@ function LinkedScopeEntryPeek({
               </InlineRow>
             </MetadataListItem>
           </Facts>
+          <PeekBlock title={t("processing.description")}>
+            <WrittenText as="p">{entry.description}</WrittenText>
+          </PeekBlock>
         </ContentStack>
       )}
     </PeekPanel>

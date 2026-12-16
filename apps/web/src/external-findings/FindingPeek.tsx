@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -8,7 +12,6 @@ import { Facts, PageFailure, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
-import { LifecycleText } from "../ui/status/LifecycleText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingPeekSkeleton } from "./FindingsFeedback";
@@ -56,6 +59,7 @@ export function FindingPeek({
   onOpenReportDrawer,
   remediation,
 }: FindingPeekProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const people = useMemberPeople(viewer);
   const matchesFocus = !focusKey || (
     detailState.kind === "ready"
@@ -70,7 +74,7 @@ export function FindingPeek({
       ? { kind: "loading", findingId: focusKey }
       : detailState;
   const details = activeDetailState.kind === "ready" ? activeDetailState.details : undefined;
-  const title = details?.title ?? summary?.title ?? "External finding";
+  const title = details?.title ?? summary?.title ?? t("externalFinding");
   const status = details
     ? findingStatus(details, details.reports)
     : summary
@@ -79,10 +83,10 @@ export function FindingPeek({
 
   const footer = details ? (
     <>
-      <Button label="Open full record" variant="secondary" href={fullRecordHref} />
+      <Button label={t("openFullRecord")} variant="secondary" href={fullRecordHref} />
       {isTester ? (
         <Button
-          label={isRetest ? "Record retest" : "Record original report"}
+          label={isRetest ? t("recordRetest") : t("recordOriginalReport")}
           variant="primary"
           onClick={onOpenReportDrawer}
         />
@@ -93,15 +97,14 @@ export function FindingPeek({
   const reportCountText = !details
     ? undefined
     : details.nextBeforeRevision != null
-      ? `${details.reports.length} newest`
-      : details.reports.length === 1
-        ? "1 revision"
-        : `${details.reports.length} revisions`;
+      ? t("latestReports", { total: formatCount(details.reports.length) })
+      : t("revisionCount", { count: details.reports.length, total: formatCount(details.reports.length) });
 
-  return (
+  return withRegisterLocale(
     <PeekPanel
       title={title}
-      subtitle="External finding"
+      subtitle={t("externalFinding")}
+      status={details && status ? <RegisterLifecycle kind="finding" state={status} /> : undefined}
       isOpen={isOpen}
       focusKey={focusKey}
       onClose={onClose}
@@ -115,56 +118,55 @@ export function FindingPeek({
       ) : activeDetailState.kind === "unavailable" ? (
         <EmptyState
           isCompact
-          title="Finding unavailable"
-          description="This finding could not be found or you do not have access to it."
+          title={t("findingUnavailable")}
+          description={t("thisFindingCouldNotBeFoundOr")}
           headingLevel={3}
         />
       ) : activeDetailState.kind === "error" ? (
         <PageFailure
           kind="load"
-          title="Could not load finding details"
-          description="The finding and its report history could not be retrieved. Try again."
+          title={t("couldNotLoadFindingDetails")}
+          description={t("theFindingAndItsReportHistoryCould")}
           onRetry={onRetry}
         />
       ) : details ? (
         <>
           <PeekBlock>
-            {status && <LifecycleText kind="finding" state={status} />}
             <Facts placement="peek">
-              <MetadataListItem label="Assigned tester">
+              <MetadataListItem label={t("assignedTester")}>
                 {people(details.tester ?? details.testerMemberId)}
               </MetadataListItem>
-              <MetadataListItem label="Remediation owner">
+              <MetadataListItem label={t("remediationOwner")}>
                 {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
               </MetadataListItem>
-              <MetadataListItem label="Assigned by">
+              <MetadataListItem label={t("assignedBy")}>
                 {people(details.createdBy ?? details.createdByMemberId)}
               </MetadataListItem>
-              <MetadataListItem label="Created">
+              <MetadataListItem label={t("created")}>
                 <DateText value={details.createdAt} withTime />
               </MetadataListItem>
               {remediation.task && (
-                <MetadataListItem label="Remediation">
+                <MetadataListItem label={t("remediation")}>
                   <TightStack>
                     <RemediationStatusText status={remediation.task.status} />
                     {remediation.task.owner && (
                       <Person person={remediation.task.owner} operator={!remediation.task.unowned} />
                     )}
                     {remediation.task.unowned && remediation.task.owner && (
-                      <LifecycleText kind="remediation" state="needs_owner" />
+                      <RegisterLifecycle kind="remediation" state="needs_owner" />
                     )}
                   </TightStack>
                 </MetadataListItem>
               )}
               {reportCountText && (
-                <MetadataListItem label="Reports">
+                <MetadataListItem label={t("reports")}>
                   <Text hasTabularNumbers>{reportCountText}</Text>
                 </MetadataListItem>
               )}
             </Facts>
           </PeekBlock>
 
-          <PeekBlock title="Scope">
+          <PeekBlock title={t("scope")}>
             <WrittenText as="p">{details.scope}</WrittenText>
           </PeekBlock>
         </>

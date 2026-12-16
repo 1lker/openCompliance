@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -60,6 +61,7 @@ export function PeopleRecordField({
   isDisabled?: boolean;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const membersRequires = viewRequirements.members?.requires;
   const canReadMembers = membersRequires !== undefined && meets(access, membersRequires);
   const canReadAssignmentMembers = meets(access, "contribution:own_controls");
@@ -92,8 +94,8 @@ export function PeopleRecordField({
     [includeManualMemberSource],
   );
   const externalOptions = useMemo(
-    () => externalSpecs.map((spec) => ({ value: spec.prefix, label: spec.label })),
-    [externalSpecs],
+    () => externalSpecs.map((spec) => ({ value: spec.prefix, label: t(spec.labelKey) })),
+    [externalSpecs, t],
   );
 
   const [externalDraft, setExternalDraft] = useState(() => parseExternalPeopleRecord(value, externalSpecs));
@@ -130,17 +132,17 @@ export function PeopleRecordField({
   const memberOptions: PickerPerson[] = useMemo(() => {
     return (membersQuery.data ?? [])
       .map((member): PickerPerson => {
-        const roleText = member.role ? memberRoles[member.role] : "Deactivated";
+        const roleText = member.role ? memberRoles[member.role] : t("retention.people.deactivated");
         const detail = [roleText, distinctContactEmail(member.displayName, member.contactEmail)].filter(Boolean).join(" · ");
         return {
           memberId: member.memberId,
           displayName: memberLabel(member),
           detail: detail || undefined,
-          disabledReason: member.tombstonedAt ? "Already deleted" : undefined,
+          disabledReason: member.tombstonedAt ? t("retention.people.deleted") : undefined,
         };
       })
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
-  }, [membersQuery.data]);
+  }, [membersQuery.data, t]);
 
   const matchedSpec = externalSpecs.find((item) => item.prefix === externalDraft.prefix);
   const activeSpec = matchedSpec ?? externalSpecs[0]!;
@@ -168,7 +170,7 @@ export function PeopleRecordField({
     <>
       {canPickMember && (
         <RadioList
-          label="People record target"
+          label={t("retention.people.target")}
           value={mode}
           onChange={(next) => {
             const nextMode: PeopleRecordMode = next === "other" ? "other" : "member";
@@ -182,23 +184,23 @@ export function PeopleRecordField({
           }}
           isDisabled={isDisabled}
         >
-          <RadioListItem value="member" label="Workspace member" />
-          <RadioListItem value="other" label="Other people record" />
+          <RadioListItem value="member" label={t("retention.people.member")} />
+          <RadioListItem value="other" label={t("retention.people.other")} />
         </RadioList>
       )}
 
       {mode === "member" && canPickMember ? (
         canReadMembers ? (
           membersQuery.isPending ? (
-            <RegionSkeleton label="Loading workspace members" rows={2} />
+            <RegionSkeleton label={t("retention.people.loading")} rows={2} />
           ) : membersQuery.isError ? (
             canReadAssignmentMembers ? (
               <PersonPicker
                 access={access}
                 role="operator"
                 onAuthFailure={(failure) => onAccessChange?.(failure)}
-                label="Workspace member"
-                description="Choose Other people record for a vendor contact, deactivated member or external account."
+                label={t("retention.people.member")}
+                description={t("retention.people.otherHint")}
                 value={memberDraft}
                 onChange={selectMember}
                 status={status}
@@ -207,11 +209,11 @@ export function PeopleRecordField({
             ) : (
               <PageFailure
                 kind="load"
-                title="Workspace members could not be loaded"
-                description="Try loading members again, or switch to Other people record."
+                title={t("retention.people.loadFailed")}
+                description={t("retention.people.retryHint")}
                 action={(
                   <Button
-                    label="Retry"
+                    label={t("retention.people.retry")}
                     variant="secondary"
                     isDisabled={isDisabled}
                     onClick={() => void membersQuery.refetch()}
@@ -221,7 +223,7 @@ export function PeopleRecordField({
             )
           ) : (
             <PersonPicker
-              label="Workspace member"
+              label={t("retention.people.member")}
               people={memberOptions}
               value={memberDraft}
               onChange={selectMember}
@@ -234,8 +236,8 @@ export function PeopleRecordField({
             access={access}
             role="operator"
             onAuthFailure={(failure) => onAccessChange?.(failure)}
-            label="Workspace member"
-            description="Choose Other people record for a vendor contact, deactivated member or external account."
+            label={t("retention.people.member")}
+            description={t("retention.people.otherHint")}
             value={memberDraft}
             onChange={selectMember}
             status={status}
@@ -245,7 +247,7 @@ export function PeopleRecordField({
       ) : (
         <>
           <Selector
-            label="Identity source"
+            label={t("retention.people.source")}
             options={externalOptions}
             value={activeSpec.prefix}
             onChange={(next) => {
@@ -254,11 +256,11 @@ export function PeopleRecordField({
             }}
             isDisabled={isDisabled}
           />
-          {activeSpec.secondLabel ? (
+          {activeSpec.secondLabelKey ? (
             <FormRow>
               <TextInput
-                label={activeSpec.firstLabel}
-                placeholder={activeSpec.firstPlaceholder}
+                label={t(activeSpec.firstLabelKey)}
+                placeholder={t(activeSpec.firstPlaceholderKey)}
                 inputMode={activeSpec.firstInputMode}
                 value={activeFirst}
                 onChange={(first) => updateExternal({ prefix: activeSpec.prefix, first, second: activeSecond })}
@@ -269,8 +271,8 @@ export function PeopleRecordField({
                 hasSpellCheck={false}
               />
               <TextInput
-                label={activeSpec.secondLabel}
-                placeholder={activeSpec.secondPlaceholder}
+                label={t(activeSpec.secondLabelKey)}
+                placeholder={activeSpec.secondPlaceholderKey ? t(activeSpec.secondPlaceholderKey) : undefined}
                 inputMode={activeSpec.secondInputMode}
                 value={activeSecond}
                 onChange={(second) => updateExternal({ prefix: activeSpec.prefix, first: activeFirst, second })}
@@ -283,8 +285,8 @@ export function PeopleRecordField({
             </FormRow>
           ) : (
             <TextInput
-              label={activeSpec.firstLabel}
-              placeholder={activeSpec.firstPlaceholder}
+              label={t(activeSpec.firstLabelKey)}
+              placeholder={t(activeSpec.firstPlaceholderKey)}
               inputMode={activeSpec.firstInputMode}
               value={activeFirst}
               onChange={(first) => updateExternal({ prefix: activeSpec.prefix, first, second: "" })}

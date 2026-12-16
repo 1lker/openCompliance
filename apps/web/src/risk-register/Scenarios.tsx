@@ -1,3 +1,4 @@
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -16,7 +17,7 @@ export function Scenarios({ scenarios }: { scenarios: Scenario[] }) {
   return (
     <DividerRows aria-label={t("riskHistory.scenarios")}>
       {scenarios.map((scenario, index) => (
-        <Facts key={index} placement="stack" aria-label={t("riskHistory.scenario", { number: index + 1 })}>
+        <Facts key={index} placement="stack" aria-label={t("riskHistory.scenario", { number: formatInlineCount(index + 1) })}>
           {fields.map((field) => (
             <MetadataListItem key={field} label={t(`riskHistory.${field}`)}>
               <Text>{scenario[field]}</Text>
@@ -40,9 +41,9 @@ export function ScenarioEditor({ scenarios, locked, error, onChange }: {
       {scenarios.map((scenario, index) => (
         <ContentStack key={index}>
           <InlineRow justify="between">
-            <Text weight="semibold">{t("riskHistory.scenario", { number: index + 1 })}</Text>
+            <Text weight="semibold">{t("riskHistory.scenario", { number: formatInlineCount(index + 1) })}</Text>
             <Button type="button" variant="ghost" icon={<Icon icon="close" />}
-              label={t("riskHistory.remove", { number: index + 1 })} isDisabled={locked}
+              label={t("riskHistory.remove", { number: formatInlineCount(index + 1) })} isDisabled={locked}
               onClick={() => onChange(scenarios.filter((_, position) => position !== index))} />
           </InlineRow>
           {fields.map((field) => (

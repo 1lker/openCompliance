@@ -13,6 +13,7 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Actions, EmptyState, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -260,7 +261,7 @@ function GitlabProjectDecisionDrawerInner({
     <FormDrawer
       isOpen
       title={t("providers.gitlab.decideGitLabProject")}
-      subtitle={t("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}
+      subtitle={project.pathWithNamespace}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -270,6 +271,7 @@ function GitlabProjectDecisionDrawerInner({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.project")}>
       <Facts placement="stack">
         <MetadataListItem label={t("providers.common.project")}>
           <MachineText>{project.pathWithNamespace}</MachineText>
@@ -285,6 +287,8 @@ function GitlabProjectDecisionDrawerInner({
         </MetadataListItem>
       </Facts>
 
+      </FormSection>
+      <FormSection title={t("providers.common.decision")} description={t("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}
@@ -327,6 +331,7 @@ function GitlabProjectDecisionDrawerInner({
           status={submitted && disabledReason ? { type: "error", message: disabledReason } : undefined}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

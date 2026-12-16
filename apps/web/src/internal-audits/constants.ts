@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { translate } from "../i18n/incidents-actions-registers";
 import type {
   FindingGrade,
   InternalAuditStatus,
@@ -19,48 +21,48 @@ export {
 } from "../shared/limits";
 
 export const AUDIT_STATUS_LABELS: Record<InternalAuditStatus, string> = {
-  planned: "Planned",
-  in_progress: "In progress",
-  completed: "Completed",
+  get planned() { return auditText("planned"); },
+  get in_progress() { return auditText("inProgress"); },
+  get completed() { return auditText("completed"); },
 };
 
 export const FINDING_GRADE_LABELS: Record<FindingGrade, string> = {
-  major_nonconformity: "Major nonconformity",
-  minor_nonconformity: "Minor nonconformity",
-  observation: "Observation",
-  opportunity: "Opportunity for improvement",
+  get major_nonconformity() { return auditText("majorNonconformity"); },
+  get minor_nonconformity() { return auditText("minorNonconformity"); },
+  get observation() { return auditText("observation"); },
+  get opportunity() { return auditText("opportunityForImprovement"); },
 };
 
 export const REVIEW_STATUS_LABELS: Record<ManagementReviewStatus, string> = {
-  draft: "Draft",
-  completed: "Completed",
+  get draft() { return auditText("draft"); },
+  get completed() { return auditText("completed"); },
 };
 
 export const REVIEW_INPUT_STATUS_LABELS: Record<ManagementReviewInputStatus, string> = {
-  pending: "Pending",
-  addressed: "Addressed",
-  not_applicable: "Not applicable",
+  get pending() { return auditText("pending"); },
+  get addressed() { return auditText("addressed"); },
+  get not_applicable() { return auditText("notApplicable"); },
 };
 
 export const NONCONFORMITY_STATUS_LABELS: Record<NonconformityStatus, string> = {
-  open: "Open",
-  action_completed: "Action completed",
-  closed: "Closed",
+  get open() { return translate("open"); },
+  get action_completed() { return translate("actionCompleted"); },
+  get closed() { return translate("closed"); },
 };
 
 export const NONCONFORMITY_SOURCE_LABELS: Record<NonconformitySourceKind, string> = {
-  internal_audit: "Internal audit",
-  external_audit: "External audit",
-  incident: "Incident",
-  failed_check: "Failed check",
-  review: "Management review",
+  get internal_audit() { return translate("internalAudit"); },
+  get external_audit() { return translate("externalAudit"); },
+  get incident() { return translate("incident"); },
+  get failed_check() { return translate("failedCheck"); },
+  get review() { return translate("managementReview"); },
 };
 
 export const SEVERITY_LABELS: Record<Severity, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
+  get critical() { return translate("critical"); },
+  get high() { return translate("high"); },
+  get medium() { return translate("medium"); },
+  get low() { return translate("low"); },
 };
 
 /** Product remediation defaults (FedRAMP POA&M days from remediation_tasks/constants.rs). */
@@ -81,50 +83,50 @@ export const MANAGEMENT_REVIEW_INPUTS: readonly {
   {
     key: "prior_actions",
     order: 1,
-    topic: "Follow-up on actions from prior management reviews",
-    guidance: "Open and closed decisions from previous management review minutes.",
+    get topic() { return auditText("followUpOnActionsFromPriorManagementReviews"); },
+    get guidance() { return auditText("openAndClosedDecisionsFromPreviousManagementReview"); },
   },
   {
     key: "context_and_scope_changes",
     order: 2,
-    topic: "Changes in business context, scope, and interested-party expectations",
-    guidance: "Program scope changes, new products or regions, contract shifts, and regulatory changes.",
+    get topic() { return auditText("changesInBusinessContextScopeAndInterestedParty"); },
+    get guidance() { return auditText("programScopeChangesNewProductsOrRegionsContract"); },
   },
   {
     key: "performance_and_control_health",
     order: 3,
-    topic: "Program performance, metrics, and control health",
-    guidance: "Check pass and fail trends, overdue evidence requests, control reviews, policies, and remediation aging.",
+    get topic() { return auditText("programPerformanceMetricsAndControlHealth"); },
+    get guidance() { return auditText("checkPassAndFailTrendsOverdueEvidenceRequests"); },
   },
   {
     key: "incidents_and_exercises",
     order: 4,
-    topic: "Security incidents, data breaches, requests, and exercise outcomes",
-    guidance: "Incident summaries, breach reviews, data subject request deadlines, and recovery test outcomes.",
+    get topic() { return auditText("securityIncidentsDataBreachesRequestsAndExerciseOutcomes"); },
+    get guidance() { return auditText("incidentSummariesBreachReviewsDataSubjectRequestDeadlines"); },
   },
   {
     key: "audit_results_and_nonconformities",
     order: 5,
-    topic: "Internal and external audit results, nonconformities, and corrective actions",
-    guidance: "Latest internal audit report, external audit exceptions, and corrective action closure status.",
+    get topic() { return auditText("internalAndExternalAuditResultsNonconformitiesAndCorrective"); },
+    get guidance() { return auditText("latestInternalAuditReportExternalAuditExceptionsAnd"); },
   },
   {
     key: "risk_assessment_and_exceptions",
     order: 6,
-    topic: "Risk assessment results, risk treatment plan, and active exceptions",
-    guidance: "High risks, risk acceptances, Statement of Applicability updates, and active check exceptions.",
+    get topic() { return auditText("riskAssessmentResultsRiskTreatmentPlanAndActive"); },
+    get guidance() { return auditText("highRisksRiskAcceptancesStatementOfApplicabilityUpdates"); },
   },
   {
     key: "supplier_security",
     order: 7,
-    topic: "Third-party and supplier security status",
-    guidance: "Critical vendor reviews, overdue assessments, and subprocessor changes.",
+    get topic() { return auditText("thirdPartyAndSupplierSecurityStatus"); },
+    get guidance() { return auditText("criticalVendorReviewsOverdueAssessmentsAndSubprocessorChanges"); },
   },
   {
     key: "stakeholder_feedback_and_improvement",
     order: 8,
-    topic: "Stakeholder feedback, resource needs, and continual improvement decisions",
-    guidance: "Customer audit feedback, staffing or tooling budget requests, and formal leadership approvals.",
+    get topic() { return auditText("stakeholderFeedbackResourceNeedsAndContinualImprovementDecisions"); },
+    get guidance() { return auditText("customerAuditFeedbackStaffingOrToolingBudgetRequests"); },
   },
 ];
 
@@ -134,13 +136,11 @@ export const MANAGEMENT_REVIEW_INPUT_BY_KEY = Object.fromEntries(
 
 /** Clause 9.3.3 output categories recorded in management reviews. */
 export const DECISION_CATEGORY_LABELS: Record<ManagementReviewDecisionCategory, string> = {
-  continual_improvement: "Continual improvement",
-  isms_changes: "ISMS, scope, policy or Statement of Applicability changes",
-  resource_allocation: "Resource, staffing or tooling allocation",
-  general: "General leadership decision",
+  get continual_improvement() { return auditText("continualImprovement"); },
+  get isms_changes() { return auditText("ismsScopePolicyOrStatementOfApplicabilityChanges"); },
+  get resource_allocation() { return auditText("resourceStaffingOrToolingAllocation"); },
+  get general() { return auditText("generalLeadershipDecision"); },
 };
-
-export const CADENCE_HELPER_NOTE = "Intervals stay unset until your team sets them.";
 
 export function isReadyForEffectivenessReview(
   memberId: string,

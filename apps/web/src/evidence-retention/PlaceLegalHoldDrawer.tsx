@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -14,17 +17,17 @@ import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { EVIDENCE_RETENTION_CLASSES } from "./classScope";
 import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
   isRetentionScopeFailure,
-  retentionErrorMessage,
+  retentionErrorKey,
   RetentionScopeError,
 } from "./transport";
 import {
-  EVIDENCE_CLASS_LABELS,
-  EVIDENCE_RETENTION_CLASSES,
   RETENTION_REASON_MAX,
   RETENTION_TITLE_MAX,
   type EvidenceRetentionClass,
@@ -33,11 +36,6 @@ import {
 export { PeopleRecordField } from "./PeopleRecordField";
 
 type HoldScope = "class" | "record";
-
-const CLASS_OPTIONS = EVIDENCE_RETENTION_CLASSES.map((value) => ({
-  value,
-  label: EVIDENCE_CLASS_LABELS[value],
-}));
 
 export function PlaceLegalHoldDrawer({
   open,
@@ -58,6 +56,7 @@ export function PlaceLegalHoldDrawer({
   onPlaced?: (holdId?: string) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const toast = useActionToast();
   const mutation = usePlaceLegalHoldMutation(access);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -120,21 +119,21 @@ export function PlaceLegalHoldDrawer({
   const recordIdError = scope === "record"
     ? (!trimmedRecordId
       ? (evidenceClass === "people_records"
-        ? "Choose a workspace member or external account to hold."
-        : "Choose a record to hold.")
+        ? t("retention.place.chooseMember")
+        : t("retention.place.chooseRecord"))
       : codePointLength(trimmedRecordId) > RETENTION_RECORD_ID_MAX
-        ? `Enter at most ${RETENTION_RECORD_ID_MAX} characters.`
+        ? t("retention.error.limit", { limit: formatInlineCount(RETENTION_RECORD_ID_MAX) })
         : null)
     : null;
   const titleError = !trimmedTitle
-    ? "Enter a title or matter reference for this legal hold."
+    ? t("retention.place.titleRequired")
     : codePointLength(trimmedTitle) > RETENTION_TITLE_MAX
-      ? `Enter at most ${RETENTION_TITLE_MAX} characters.`
+      ? t("retention.error.limit", { limit: formatInlineCount(RETENTION_TITLE_MAX) })
       : null;
   const reasonError = !trimmedReason
-    ? "Enter the reason for placing this legal hold."
+    ? t("retention.place.reasonRequired")
     : codePointLength(trimmedReason) > RETENTION_REASON_MAX
-      ? `Enter at most ${RETENTION_REASON_MAX.toLocaleString()} characters.`
+      ? t("retention.error.limit", { limit: formatNumber(RETENTION_REASON_MAX) })
       : null;
 
   const isDirty = (
@@ -164,7 +163,7 @@ export function PlaceLegalHoldDrawer({
       {
         onSuccess: (response) => {
           rotateRequestId();
-          toast.done(`Legal hold "${response.hold.title}" placed.`);
+          toast.done(t("retention.place.placed", { title: response.hold.title }));
           onPlaced?.(response.hold.id);
           onClose();
         },
@@ -175,7 +174,7 @@ export function PlaceLegalHoldDrawer({
             } else if (failure instanceof ApiError) {
               onAccessChange?.(failure);
             }
-            setError(retentionErrorMessage(failure, "Legal hold could not be placed. Try again."));
+            setError(retentionErrorKey(failure, "retention.place.failed"));
             return;
           }
           if (
@@ -184,7 +183,7 @@ export function PlaceLegalHoldDrawer({
           ) {
             rotateRequestId();
           }
-          setError(retentionErrorMessage(failure, "Legal hold could not be placed. Try again."));
+          setError(retentionErrorKey(failure, "retention.place.failed"));
         },
       },
     );
@@ -192,28 +191,31 @@ export function PlaceLegalHoldDrawer({
 
   return (
     <FormDrawer
-      title="Place legal hold"
-      subtitle="Prevents scheduled deletion and erasure until released."
+      cancelLabel={t("cancel")}
+      title={t("retention.placeHold")}
       isOpen={open}
       onClose={onClose}
       onSubmit={handleSubmit}
-      submitLabel="Place legal hold"
+      submitLabel={t("retention.placeHold")}
       isSubmitting={mutation.isPending}
       isSubmitDisabled={targetWaiting}
       disabledReason={targetWaiting
-        ? "Loading document versions."
+        ? t("retention.place.loading")
         : submitted && (usesTargetPicker || hasPresetRecord) && recordIdError
           ? recordIdError
           : undefined}
       isDirty={isDirty}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
+      <FormSection title={t("retention.place.scopeSection")} description={t("retention.place.subtitle")}>
       <Selector
-        label="Evidence class"
+        label={t("retention.evidenceClass")}
         value={evidenceClass}
-        options={CLASS_OPTIONS}
+        options={EVIDENCE_RETENTION_CLASSES.map((value) => ({
+          value, label: t(`retention.classes.${value}`),
+        }))}
         onChange={(value) => {
           if (value) {
             const nextClass = value as EvidenceRetentionClass;
@@ -230,7 +232,7 @@ export function PlaceLegalHoldDrawer({
       />
 
       <RadioList
-        label="Hold scope"
+        label={t("retention.place.scope")}
         value={scope}
         onChange={(value) => {
           const nextScope = value as HoldScope;
@@ -246,14 +248,14 @@ export function PlaceLegalHoldDrawer({
         }}
         isDisabled={mutation.isPending}
       >
-        <RadioListItem value="class" label="Entire evidence class" />
-        <RadioListItem value="record" label="Specific record" />
+        <RadioListItem value="class" label={t("retention.entireClass")} />
+        <RadioListItem value="record" label={t("retention.place.specific")} />
       </RadioList>
 
       {scope === "record" && (
         hasPresetOptions && recordOptions ? (
           <Selector
-            label="Record ID"
+            label={t("retention.recordId")}
             value={recordId}
             options={[...recordOptions]}
             onChange={(value) => {
@@ -267,13 +269,13 @@ export function PlaceLegalHoldDrawer({
         ) : hasPresetRecord ? (
           <ContentStack>
             <Facts placement="stack">
-              <MetadataListItem label="Record">
-                <Identifier value={recordId} label="record" />
+              <MetadataListItem label={t("retention.record")}>
+                <Identifier value={recordId} label={t("retention.place.recordLabel")} />
               </MetadataListItem>
             </Facts>
             <Actions>
               <Button
-                label="Choose another record"
+                label={t("retention.place.chooseOther")}
                 variant="secondary"
                 isDisabled={mutation.isPending}
                 onClick={() => {
@@ -304,9 +306,11 @@ export function PlaceLegalHoldDrawer({
         )
       )}
 
+      </FormSection>
+      <FormSection title={t("retention.deletions.details")}>
       <TextInput
-        label="Title"
-        description="Matter name or hold reference."
+        label={t("retention.place.title")}
+        description={t("retention.place.titleHint")}
         value={title}
         onChange={(value) => {
           setTitle(value);
@@ -318,8 +322,8 @@ export function PlaceLegalHoldDrawer({
       />
 
       <TextArea
-        label="Reason"
-        description="Recorded in Activity log and shown wherever this hold blocks deletion."
+        label={t("retention.reason")}
+        description={t("retention.place.reasonHint")}
         value={reason}
         onChange={(value) => {
           setReason(value);
@@ -331,6 +335,7 @@ export function PlaceLegalHoldDrawer({
         status={(submitted || touched.reason) && reasonError ? { type: "error", message: reasonError } : undefined}
         isDisabled={mutation.isPending}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

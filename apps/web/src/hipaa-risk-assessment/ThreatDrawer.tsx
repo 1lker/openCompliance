@@ -6,14 +6,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { riskRegisterKeys } from "../risk-register/queries";
 import { riskRecordHref } from "../risk-register/route";
 import {
-  impactScores,
   isRiskScore,
-  likelihoodScores,
   readRisk,
   RISK_SCORES,
   type RiskScore,
@@ -25,12 +25,13 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Facts } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { ratingBand, RiskBandText, sourceLabels } from "./labels";
+import { ratingBand, RiskBandText, threatText } from "./labels";
 import { useAssessmentCacheSync } from "./queries";
 import {
   addThreatToRiskRegister,
@@ -41,9 +42,6 @@ import {
   type ThreatRatingInput,
 } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
-
-const likelihoodOptions = RISK_SCORES.map((value) => ({ value: String(value), label: likelihoodScores[value] }));
-const impactOptions = RISK_SCORES.map((value) => ({ value: String(value), label: impactScores[value] }));
 
 /** A picked score, or null while the field is empty. */
 function scoreOf(value: string | null): RiskScore | null {
@@ -64,6 +62,7 @@ function LinkedRisk({ access, riskId, onAccessChange }: {
   riskId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const risk = useQuery({
     queryKey: riskRegisterKeys.detail(access, riskId),
     queryFn: ({ signal }) => readRisk(access, riskId, withRequestTimeout(signal)),
@@ -73,7 +72,7 @@ function LinkedRisk({ access, riskId, onAccessChange }: {
   useEffect(() => {
     if (isScopeFailure) onAccessChange();
   }, [isScopeFailure, onAccessChange]);
-  return <Link href={riskRecordHref(riskId)}><bdi>{risk.data?.title ?? "Linked risk"}</bdi></Link>;
+  return <Link href={riskRecordHref(riskId)}><bdi>{risk.data?.title ?? t("hipaa.linkedRisk")}</bdi></Link>;
 }
 
 /** A completed version's rating, read only (DESIGN.md 1.6: an `InfoDrawer` for what cannot change), in the form's order. */
@@ -84,33 +83,34 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const likelihood = rating?.applicable ? rating.likelihood : null;
   const impact = rating?.applicable ? rating.impact : null;
   const applies = likelihood !== null && impact !== null;
   return (
-    <InfoDrawer title={threat.title} subtitle={sourceLabels[threat.source]} size="default" isOpen onClose={onClose}>
-      <PeekBlock>
-        <Text color="secondary">{threat.description}</Text>
-      </PeekBlock>
-      <PeekBlock>
+    <InfoDrawer title={threatText(threat, "title")} subtitle={t(`hipaa.source.${threat.source}`)} size="default" isOpen onClose={onClose}>
+      <PeekBlock title={t("hipaa.rating")}>
         <Facts
           placement="stack"
           items={[
-            { label: "Rating", value: rating === undefined ? "Not rated" : applies ? null : "Does not apply" },
-            { label: "Likelihood", value: likelihood !== null ? likelihoodScores[likelihood] : null },
-            { label: "Impact", value: impact !== null ? impactScores[impact] : null },
+            { label: t("hipaa.rating"), value: rating === undefined ? t("hipaa.notRated") : applies ? null : t("hipaa.doesNotApply") },
+            { label: t("hipaa.likelihood"), value: likelihood !== null ? t(`hipaa.likelihoodScore.${likelihood}`) : null },
+            { label: t("hipaa.impact"), value: impact !== null ? t(`hipaa.impactScore.${impact}`) : null },
             {
-              label: "Risk",
+              label: t("hipaa.risk"),
               value: likelihood !== null && impact !== null ? <RiskBandText band={ratingBand(likelihood, impact)} /> : null,
             },
-            { label: "Note", value: rating?.note ? <WrittenText>{rating.note}</WrittenText> : null },
+            { label: t("hipaa.note"), value: rating?.note ? <WrittenText>{rating.note}</WrittenText> : null },
             {
-              label: "Risk register",
+              label: t("hipaa.riskRegister"),
               value: rating?.riskId ? <LinkedRisk access={access} riskId={rating.riskId} onAccessChange={onAccessChange} /> : null,
             },
-            { label: "Rated", value: rating ? <LastRating rating={rating} /> : null },
+            { label: t("hipaa.rated"), value: rating ? <LastRating rating={rating} /> : null },
           ]}
         />
+      </PeekBlock>
+      <PeekBlock title={t("processing.description")}>
+        <Text color="secondary">{threatText(threat, "description")}</Text>
       </PeekBlock>
     </InfoDrawer>
   );
@@ -134,6 +134,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   onAccessChange: (error?: ApiError) => void;
   onStale: () => void;
 }) {
+  const { t } = useTranslation("privacy");
   const openedApplies = rating?.applicable ?? true;
   const openedLikelihood = rating?.likelihood == null ? null : String(rating.likelihood);
   const openedImpact = rating?.impact == null ? null : String(rating.impact);
@@ -150,8 +151,8 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   const likelihoodScore = scoreOf(likelihood);
   const impactScore = scoreOf(impact);
   const missing = applies && (likelihoodScore === null || impactScore === null)
-    ? "Choose a likelihood and an impact."
-    : codePointLength(trimmedNote) > TEXT_MAX ? `Keep the note to ${TEXT_MAX.toLocaleString("en")} characters.`
+    ? t("hipaa.chooseRating")
+    : codePointLength(trimmedNote) > TEXT_MAX ? t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })
       : undefined;
   const isDirty = applies !== openedApplies || note !== (rating?.note ?? "")
     || (applies && (likelihood !== openedLikelihood || impact !== openedImpact));
@@ -176,10 +177,10 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
       (_requestId, signal) => rateThreat(access, assessment.id, threat.key, rated, signal),
       (saved) => {
         sync.ratingSaved(assessment, saved);
-        toast.done("Rating saved");
+        toast.done(t("hipaa.ratingSaved"));
         onClose();
       },
-      "The rating could not be saved. Try again.",
+      "hipaa.saveRatingFailed",
     );
   }
 
@@ -196,20 +197,21 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
       (linked) => {
         sync.ratingSaved(assessment, linked);
         sync.riskAdded();
-        toast.done("Risk added to the register");
+        toast.done(t("hipaa.added"));
         onClose();
       },
-      "The risk could not be added. Try again.",
+      "hipaa.addFailed",
     );
   }
 
   return (
     <FormDrawer
-      title={threat.title}
-      subtitle={sourceLabels[threat.source]}
+      title={threatText(threat, "title")}
+      subtitle={t(`hipaa.source.${threat.source}`)}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save rating"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("hipaa.saveRating")}
       isSubmitting={write.busy && !adding}
       isSecondarySubmitting={write.busy && adding}
       isDirty={isDirty}
@@ -218,7 +220,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
       isSubmitDisabled={Boolean(missing)}
       secondaryActions={canAdd ? (
         <Button
-          label="Save to risk register"
+          label={t("hipaa.saveRisk")}
           variant="secondary"
           isLoading={write.busy && adding}
           isDisabled={Boolean(missing) || (write.busy && !adding)}
@@ -226,61 +228,64 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
         />
       ) : undefined}
     >
-      <Text color="secondary">{threat.description}</Text>
-      <CheckboxInput
-        label="Does not apply"
-        value={!applies}
-        onChange={(checked) => { clear(); setApplies(!checked); }}
-        isDisabled={write.busy}
-      />
-      {applies && (
-        <>
-          <Selector
-            label="Likelihood"
-            description={`Suggested: ${likelihoodScores[threat.suggestedLikelihood]}`}
-            placeholder="Not set"
-            options={likelihoodOptions}
-            value={likelihood ?? undefined}
-            onChange={(value) => { clear(); setLikelihood(value); }}
-            isDisabled={write.busy}
-          />
-          <Selector
-            label="Impact"
-            description={`Suggested: ${impactScores[threat.suggestedImpact]}`}
-            placeholder="Not set"
-            options={impactOptions}
-            value={impact ?? undefined}
-            onChange={(value) => { clear(); setImpact(value); }}
-            isDisabled={write.busy}
-          />
-          {likelihoodScore !== null && impactScore !== null && (
-            <Facts
-              placement="stack"
-              items={[{ label: "Risk", value: <RiskBandText band={ratingBand(likelihoodScore, impactScore)} /> }]}
-            />
-          )}
-        </>
-      )}
-      <TextArea
-        label="Note"
-        isOptional
-        rows={3}
-        value={note}
-        onChange={(value) => { clear(); setNote(value); }}
-        isDisabled={write.busy}
-      />
-      {rating && (
-        <Facts
-          placement="stack"
-          items={[
-            {
-              label: "Risk register",
-              value: rating.riskId ? <LinkedRisk access={access} riskId={rating.riskId} onAccessChange={onAccessChange} /> : null,
-            },
-            { label: "Last rated", value: <LastRating rating={rating} /> },
-          ]}
+      <FormSection title={t("hipaa.rating")} description={threatText(threat, "description")}>
+        <CheckboxInput
+          label={t("hipaa.doesNotApply")}
+          value={!applies}
+          onChange={(checked) => { clear(); setApplies(!checked); }}
+          isDisabled={write.busy}
         />
-      )}
+        {applies && (
+          <>
+            <FieldPair>
+              <Selector
+                label={t("hipaa.likelihood")}
+                description={t("hipaa.suggested", { score: t(`hipaa.likelihoodScore.${threat.suggestedLikelihood}`) })}
+                placeholder={t("hipaa.notSet")}
+                options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.likelihoodScore.${value}`) }))}
+                value={likelihood ?? undefined}
+                onChange={(value) => { clear(); setLikelihood(value); }}
+                isDisabled={write.busy}
+              />
+              <Selector
+                label={t("hipaa.impact")}
+                description={t("hipaa.suggested", { score: t(`hipaa.impactScore.${threat.suggestedImpact}`) })}
+                placeholder={t("hipaa.notSet")}
+                options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.impactScore.${value}`) }))}
+                value={impact ?? undefined}
+                onChange={(value) => { clear(); setImpact(value); }}
+                isDisabled={write.busy}
+              />
+            </FieldPair>
+            {likelihoodScore !== null && impactScore !== null && (
+              <Facts
+                placement="stack"
+                items={[{ label: t("hipaa.risk"), value: <RiskBandText band={ratingBand(likelihoodScore, impactScore)} /> }]}
+              />
+            )}
+          </>
+        )}
+        <TextArea
+          label={t("hipaa.note")}
+          isOptional
+          rows={3}
+          value={note}
+          onChange={(value) => { clear(); setNote(value); }}
+          isDisabled={write.busy}
+        />
+        {rating && (
+          <Facts
+            placement="stack"
+            items={[
+              {
+                label: t("hipaa.riskRegister"),
+                value: rating.riskId ? <LinkedRisk access={access} riskId={rating.riskId} onAccessChange={onAccessChange} /> : null,
+              },
+              { label: t("hipaa.lastRated"), value: <LastRating rating={rating} /> },
+            ]}
+          />
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

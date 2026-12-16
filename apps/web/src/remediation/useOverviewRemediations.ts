@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -42,6 +43,7 @@ export function useOverviewRemediations({
   const stateKindRef = useRef<OverviewLoadState["kind"]>(state.kind);
   stateKindRef.current = state.kind;
   const reloading = state.kind === "ready" && loadingPrimary;
+  const { t } = useTranslation("security-operations");
   const [feedback, setFeedback] = useState<ActionFeedback>();
   const [showAssignForm, setShowAssignForm] = useState(false);
   const [activeVerifyTaskId, setActiveVerifyTaskId] = useState<string | null>(null);
@@ -68,8 +70,8 @@ export function useOverviewRemediations({
     setFeedback({
       status: "warning",
       source: "permission",
-      title: "Operator access required",
-      description: "Only workspace operators can manage GitHub remediations.",
+      title: "remediation.accessTitle",
+      description: "remediation.manageGitHub",
     });
   }, []);
 
@@ -93,9 +95,8 @@ export function useOverviewRemediations({
     isGenCurrent,
     handleAuthError,
     setFeedback,
-    assignErrorTitle: "Could not assign remediation",
-    verifyErrorTitle: "Could not verify remediation",
-    verifyFallbackDescription: "The verification proof could not be recorded.",
+    assignErrorKey: "remediation.assignError",
+    verifyFallbackKey: "remediation.proofError",
   });
 
   const cancelScheduleRuns = useCallback((resetData: boolean) => {
@@ -168,10 +169,10 @@ export function useOverviewRemediations({
         setFeedback({
           status: "error",
           source: "runs",
-          title: timedOut ? "Scheduled run lookup timed out" : "Could not load scheduled runs",
+          title: timedOut ? "remediation.runsTimeoutTitle" : "remediation.loadRunsTitle",
           description: timedOut
-            ? "Scheduled GitHub runs did not respond before the timeout. Refresh or try again."
-            : "Scheduled runs could not be loaded for selection. Try again.",
+            ? "remediation.githubTimeout"
+            : "remediation.runSelectionError",
         });
       }
     } finally {
@@ -312,10 +313,10 @@ export function useOverviewRemediations({
         setFeedback({
           status: "error",
           source: "remediations",
-          title: timedOut ? "Remediation request timed out" : "Could not load remediation tasks",
+          title: timedOut ? "remediation.requestTimeout" : "remediation.loadTasksError",
           description: timedOut
-            ? "Remediation history did not respond before the timeout. Try again or use Refresh."
-            : "Try loading the remediation history again.",
+            ? "remediation.historyTimeout"
+            : "remediation.retryHistory",
         });
       }
     } finally {
@@ -399,7 +400,11 @@ export function useOverviewRemediations({
     loadedAt,
     busyPage,
     pageRetryDirection,
-    feedback,
+    feedback: feedback && {
+      ...feedback,
+      title: t(feedback.title),
+      description: feedback.description ? t(feedback.description) : undefined,
+    },
     showAssignForm,
     activeVerifyTaskId,
     runs,

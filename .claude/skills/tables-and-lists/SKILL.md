@@ -20,12 +20,15 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 - One 1 px `--color-border` hairline between rows, none above the first or below the last; square fill, no radius,
   no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
-- Rows, hairlines and the header rule sit on the content edge; only the hover and focus fill reaches `--spacing-3`
-  past it, drawn behind the row. The gutter checkbox sits outside.
+- A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
+  runs from content edge to content edge, level with the tab line and the hairlines, and the text sits `--spacing-3`
+  inside; inside a card the text stays on the card's content line and the fill reaches `--spacing-3` past it. Never
+  give a row a negative margin, a square fill or a fill wider than its column (`--oc-row-reach`, `--oc-row-inset`).
 - Row title: medium weight, primary ink, a `Link` with `href` (peek or record); never semibold, never accent.
 - Meta line: one line, secondary, ellipsis; at most three facts. Status at the end of the title line.
 - Log rows have `--spacing-3` block padding. No page CSS on `.oc-register-table`.
-- Row actions: one ghost `⋯` (`RowHoverActions`); on wide hover screens it overlays the status instead of a column.
+- Row actions: one ghost `⋯` (`RowHoverActions`), always there in secondary ink, in its own place after the status.
+  Never draw anything over a row's status and never hide the status on hover.
 
 ## Columns
 
@@ -40,16 +43,20 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - The group label names the state, so its rows drop that chip. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.
 - `FoldedRows`: one quiet trigger at the list end, never a band.
+- My work's queue is the one dense list: `WorkGroup` bands (sticky, muted, tone dot, count, chevron, select-all) over
+  40 px `WorkListRow` lines without hairlines (`src/ui/MyWorkLayout.tsx`, DESIGN.md "My work's queue is a dense list").
+  Lateness always sits beside its due date. Do not copy the band or the hairline-free rows to a register.
 
 ## Filters, sort, paging, selection
 
-- `FilterBar`: search (hairline box, no fill), facet chips (`--radius-element`, never pills): unapplied dashed `+ Field`,
-  applied solid `Field | value ×`, default-valued solid with a chevron; `SegmentedControl` for a mode, count, then
+- `FilterBar`: search (hairline box, no fill), facet buttons (`--radius-element`, never pills, always a
+  solid hairline, never a dashed edge or a plus): unapplied `Field ⌄` in secondary ink, applied tinted
+  `Field | value ×`, default-valued primary ink with a chevron; `SegmentedControl` for a mode, count, then
   `SortMenu` last. Pages pass no `variant`. Below 40rem facets fold into `NarrowFilters`.
 - Paging: `Pager` via `RegisterTable pagination` (`26–50`, `1–25 of 143`, en dash; outlined `Previous page` /
   `Next page`), never a guessed total. Cursor lists: `RecordPages` / `CursorPagination` (`Page 3`). "Load more" only on
   newest-first logs. Never Astryx `Pagination` (lint).
-- Selection: on wide fine-pointer screens checkboxes hang in the gutter, show on row hover or focus and on every row
+- Selection: on wide fine-pointer screens checkboxes sit inside the row before the title, show on row hover or focus and on every row
   once one is selected; select-all stays hidden until a row is selected, and shows on its own focus. The selection
   toolbar (`SelectionToolbarFrame`) replaces the filter bar in place; sticky at the bottom below 40rem.
 

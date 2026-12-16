@@ -1,8 +1,9 @@
+import { formatCount, translate } from "../../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -12,6 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateField } from "../../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineRow } from "../../ui/layout";
+import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { BreachClockText, NotificationDecisionText } from "../display";
@@ -69,21 +71,21 @@ function missingBreachPrerequisites(incident: IncidentDetail): string[] {
   const assessment = incident.breachAssessment;
   const missing: string[] = [];
   if (!assessment || assessment.authorityNotificationDecision === "pending") {
-    missing.push("Supervisory authority notification decision is pending.");
+    missing.push(translate("supervisoryAuthorityNotificationDecisionIsPending"));
   } else if (!trimText(assessment.authorityDecisionReasoning ?? "")) {
-    missing.push("Supervisory authority decision reasoning is missing.");
+    missing.push(translate("supervisoryAuthorityDecisionReasoningIsMissing"));
   }
   if (!assessment || assessment.dataSubjectsNotificationDecision === "pending") {
-    missing.push("Data subject notification decision is pending.");
+    missing.push(translate("dataSubjectNotificationDecisionIsPending"));
   } else if (!trimText(assessment.dataSubjectsDecisionReasoning ?? "")) {
-    missing.push("Data subject decision reasoning is missing.");
+    missing.push(translate("dataSubjectDecisionReasoningIsMissing"));
   }
   if (
     assessment
     && assessment.clockState === "notified_late"
     && !trimText(assessment.delayReason ?? "")
   ) {
-    missing.push("Written reason for delayed notification is missing.");
+    missing.push(translate("writtenReasonForDelayedNotificationIsMissing"));
   }
   return missing;
 }
@@ -103,6 +105,7 @@ export function CloseIncidentDrawer({
   onAccessChange,
   onOpenBreachAssessment,
 }: CloseIncidentDrawerProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [rootCause, setRootCause] = useState(incident.rootCause ?? "");
   const [correctiveActions, setCorrectiveActions] = useState(incident.correctiveActions ?? "");
   const [lessonsLearned, setLessonsLearned] = useState(incident.lessonsLearned ?? "");
@@ -175,7 +178,7 @@ export function CloseIncidentDrawer({
   function validateRootCause(): FieldProblem<CloseField> | null {
     return isValidIncidentText(rootCause, MAX_TEXT_CHARS)
       ? null
-      : { field: "rootCause", message: `Enter the root cause in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field: "rootCause", message: t("enterTheRootCauseInUpTo", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function validateCorrectiveActions(): FieldProblem<CloseField> | null {
@@ -183,7 +186,7 @@ export function CloseIncidentDrawer({
       ? null
       : {
         field: "correctiveActions",
-        message: `Enter corrective actions in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.`,
+        message: t("enterCorrectiveActionsInUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }),
       };
   }
 
@@ -192,7 +195,7 @@ export function CloseIncidentDrawer({
       ? null
       : {
         field: "lessonsLearned",
-        message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.`,
+        message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }),
       };
   }
 
@@ -200,19 +203,19 @@ export function CloseIncidentDrawer({
     if (!isValidIncidentText(item.title, MAX_TITLE_CHARS)) {
       return {
         field: `followUp:${item.key}:title`,
-        message: `Enter a follow-up action title of up to ${MAX_TITLE_CHARS} characters.`,
+        message: t("enterAFollowUpActionTitleOf", { limit: formatCount(MAX_TITLE_CHARS) }),
       };
     }
     if (!item.ownerMemberId.trim()) {
       return {
         field: `followUp:${item.key}:owner`,
-        message: "Choose an owner for this follow-up item.",
+        message: t("chooseAnOwnerForThisFollowUp"),
       };
     }
     if (item.dueOn.trim() && !isValidUtcDate(item.dueOn.trim())) {
       return {
         field: `followUp:${item.key}:dueOn`,
-        message: "Enter a valid UTC due date.",
+        message: t("enterAValidUTCDueDate"),
       };
     }
     return null;
@@ -222,16 +225,16 @@ export function CloseIncidentDrawer({
     if (write.busy) return;
     if (missingBreach.length > 0) {
       write.setError(
-        `Cannot close personal data breach until notification documentation is complete: ${missingBreach.join(" ")}`,
+        t("cannotClosePersonalDataBreachUntilNotification", { value: missingBreach.join(" ") }),
       );
       return;
     }
     if (followUps.length > MAX_LINKED_SELECTIONS) {
-      write.setError(`Add at most ${MAX_LINKED_SELECTIONS} follow-up items when closing an incident.`);
+      write.setError(t("addAtMostFollowUpItemsWhen", { limit: formatCount(MAX_LINKED_SELECTIONS) }));
       return;
     }
 
-    const parsedResolved = parseUtcDateTime(resolvedAt, "Resolved time", false);
+    const parsedResolved = parseUtcDateTime(resolvedAt, t("resolvedTime"), false);
     const nextDateProblem = parsedResolved.kind === "invalid"
       ? { part: parsedResolved.part, message: parsedResolved.message }
       : null;
@@ -272,7 +275,7 @@ export function CloseIncidentDrawer({
       ),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, `${response.incident.reference} closed.`);
+        onSaved(response.incident, t("incidentClosed", { reference: response.incident.reference }));
       },
     );
   }
@@ -280,21 +283,17 @@ export function CloseIncidentDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Close incident"
-      subtitle={
-        blockedByBreach
-          ? `${incident.reference} · ${incident.title}`
-          : `${incident.reference} · Record root cause, corrective actions, and follow-up items.`
-      }
+      title={t("closeIncident")}
+      subtitle={`${incident.reference} · ${incident.title}`}
       size="wide"
       onClose={onClose}
       onSubmit={blockedByBreach ? onOpenBreachAssessment : submit}
       submitLabel={
         blockedByBreach
-          ? (onOpenBreachAssessment ? "Open breach assessment" : undefined)
-          : "Close incident"
+          ? (onOpenBreachAssessment ? t("openBreachAssessment") : undefined)
+          : t("closeIncident")
       }
-      cancelLabel={blockedByBreach ? "Close" : "Cancel"}
+      cancelLabel={blockedByBreach ? t("close") : t("cancel")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={blockedByBreach ? undefined : (write.error || undefined)}
@@ -305,21 +304,20 @@ export function CloseIncidentDrawer({
         blockedByBreach ? (
           <Banner
             status="warning"
-            title="Complete breach notification decisions before closing"
+            title={t("completeBreachNotificationDecisionsBeforeClosing")}
             description={missingBreach.join(" ")}
             endContent={!onOpenBreachAssessment ? (
               <Link href={incidentDetailHref(incident.id, { tab: "breach" })} color="inherit">
-                Open breach assessment
-              </Link>
+                {t("openBreachAssessment")}</Link>
             ) : undefined}
           />
         ) : (
-          <ContentStack>
+          <FormSection title={t("breachNotification")}>
             <Facts
               placement="page"
               items={[
                 {
-                  label: "Authority notification",
+                  label: t("authorityNotification"),
                   value: (
                     <NotificationDecisionText
                       decision={incident.breachAssessment?.authorityNotificationDecision ?? "pending"}
@@ -327,7 +325,7 @@ export function CloseIncidentDrawer({
                   ),
                 },
                 {
-                  label: "Data subject notification",
+                  label: t("dataSubjectNotification"),
                   value: (
                     <NotificationDecisionText
                       decision={incident.breachAssessment?.dataSubjectsNotificationDecision ?? "pending"}
@@ -335,20 +333,20 @@ export function CloseIncidentDrawer({
                   ),
                 },
                 {
-                  label: "72-hour clock",
+                  label: t("label72HourClock"),
                   value: <BreachClockText breach={incident.breachAssessment} />,
                 },
               ]}
             />
-            <Divider />
-          </ContentStack>
+          </FormSection>
         )
       )}
 
       {!blockedByBreach && (
         <>
+          <FormSection title={t("sectionReview")}>
           <TextArea
-            label="Root cause"
+            label={t("rootCause")}
             value={rootCause}
             onChange={(value) => { setRootCause(value); clearField("rootCause"); }}
             onBlur={() => { if (rootCause.trim()) setProblem((current) => current ?? validateRootCause()); }}
@@ -360,7 +358,7 @@ export function CloseIncidentDrawer({
           />
 
           <TextArea
-            label="Corrective actions"
+            label={t("correctiveActions")}
             value={correctiveActions}
             onChange={(value) => { setCorrectiveActions(value); clearField("correctiveActions"); }}
             onBlur={() => { if (correctiveActions.trim()) setProblem((current) => current ?? validateCorrectiveActions()); }}
@@ -371,7 +369,7 @@ export function CloseIncidentDrawer({
           />
 
           <TextArea
-            label="Lessons learned"
+            label={t("lessonsLearned")}
             value={lessonsLearned}
             onChange={(value) => { setLessonsLearned(value); clearField("lessonsLearned"); }}
             onBlur={() => { if (lessonsLearned.trim()) setProblem((current) => current ?? validateLessonsLearned()); }}
@@ -383,37 +381,22 @@ export function CloseIncidentDrawer({
           />
 
           <DateTimeField
-            label="Resolved"
-            description="When service impact ended (UTC)."
+            label={t("resolved")}
+            description={t("whenServiceImpactEndedUTC")}
             value={resolvedAt}
             onChange={(value) => { setResolvedAt(value); setDateProblem(null); }}
             onBlur={() => {
               if (!resolvedAt.date.trim() && !resolvedAt.time.trim()) return;
-              const parsed = parseUtcDateTime(resolvedAt, "Resolved time", false);
+              const parsed = parseUtcDateTime(resolvedAt, t("resolvedTime"), false);
               setDateProblem(parsed.kind === "invalid" ? { part: parsed.part, message: parsed.message } : null);
             }}
             isOptional
             isDisabled={write.busy}
             error={dateProblem}
           />
+          </FormSection>
 
-          <Divider />
-          <ContentStack>
-            <InlineRow justify="between">
-              <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
-                Follow-up items
-              </Heading>
-              <Button
-                type="button"
-                label="Add follow-up item"
-                variant="secondary"
-                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
-                onClick={addFollowUp}
-              />
-            </InlineRow>
-            <Text color="secondary">
-              Track corrective actions assigned after closure.
-            </Text>
+          <FormSection title={t("followUpItems")} description={t("trackCorrectiveActionsAssignedAfterClosure")}>
 
             {followUps.map((item, index) => {
               const number = index + 1;
@@ -425,18 +408,18 @@ export function CloseIncidentDrawer({
                 <ContentStack key={item.key} role="group" aria-labelledby={itemHeadingId}>
                   {index > 0 && <Divider />}
                   <InlineRow justify="between">
-                    <Text id={itemHeadingId} type="label">Follow-up item {number}</Text>
+                    <Text id={itemHeadingId} type="label">{t("followUpItem", { number: formatCount(number) })}</Text>
                     <Button
                       type="button"
-                      label="Remove"
-                      aria-label={`Remove follow-up item ${number}`}
+                      label={t("remove")}
+                      aria-label={t("removeFollowUpItem", { number: formatCount(number) })}
                       variant="ghost"
                       isDisabled={write.busy}
                       onClick={() => removeFollowUp(item.key)}
                     />
                   </InlineRow>
                   <TextInput
-                    label="Title"
+                    label={t("title")}
                     value={item.title}
                     onChange={(value) => { updateFollowUp(item.key, { title: value }); clearField(titleField); }}
                     onBlur={() => {
@@ -448,10 +431,11 @@ export function CloseIncidentDrawer({
                     isDisabled={write.busy}
                     status={fieldStatus(problem, titleField)}
                   />
+                  <FieldPair>
                   <PersonPicker
                     access={access}
                     role="operator"
-                    label="Owner"
+                    label={t("owner")}
                     value={item.ownerMemberId}
                     onChange={(value) => { updateFollowUp(item.key, { ownerMemberId: value }); clearField(ownerField); }}
                     onAuthFailure={onAccessChange}
@@ -460,17 +444,27 @@ export function CloseIncidentDrawer({
                     status={fieldStatus(problem, ownerField)}
                   />
                   <DateField
-                    label="Due date (UTC)"
+                    label={t("dueDateUTC")}
                     value={isValidUtcDate(item.dueOn) ? (item.dueOn as DateInputProps["value"]) : undefined}
                     onChange={(value) => { updateFollowUp(item.key, { dueOn: value ?? "" }); clearField(dueField); }}
                     isOptional
                     isDisabled={write.busy}
                     status={fieldStatus(problem, dueField)}
                   />
+                  </FieldPair>
                 </ContentStack>
               );
             })}
-          </ContentStack>
+            <InlineRow>
+              <Button
+                type="button"
+                label={t("addFollowUpItem")}
+                variant="secondary"
+                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
+                onClick={addFollowUp}
+              />
+            </InlineRow>
+          </FormSection>
         </>
       )}
     </FormDrawer>

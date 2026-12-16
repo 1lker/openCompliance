@@ -8,17 +8,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   anonymiseDataSubjectRequest,
-  dsrErrorMessage,
+  dsrReasonKey,
   extendDataSubjectRequestDeadline,
   pauseDataSubjectRequestClock,
   recordDataSubjectRequestResponse,
@@ -28,6 +31,7 @@ import {
   updateDataSubjectRequestSettings,
 } from "./api";
 import {
+  formatDate,
   ART19_STATUS_LABELS,
   DSR_ART19_STATUSES,
   DSR_MIN_RETENTION_DAYS,
@@ -69,8 +73,9 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
+  const { t } = useTranslation("privacy");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const [reasonCode, setReasonCode] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -78,12 +83,12 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
 
   async function run<T>(
     execute: (signal: AbortSignal) => Promise<T>,
-    fallbackMessage: string,
+    fallbackKey: string,
     onSuccess: (result: T) => void,
     fieldReasonCodes: readonly string[] = [],
   ) {
     setBusy(true);
-    setError("");
+    setErrorKey("");
     setReasonCode(null);
     const next = new AbortController();
     controller.current = next;
@@ -101,7 +106,7 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
       if (code && fieldReasonCodes.includes(code)) {
         setReasonCode(code);
       } else {
-        setError(dsrErrorMessage(failure, fallbackMessage));
+        setErrorKey(dsrReasonKey(code, fallbackKey));
       }
     } finally {
       if (controller.current === next) controller.current = null;
@@ -111,10 +116,10 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
 
   return {
     busy,
-    error,
+    error: errorKey ? t(errorKey) : undefined,
     reasonCode,
     clearErrors: () => {
-      setError("");
+      setErrorKey("");
       setReasonCode(null);
     },
     run,
@@ -140,6 +145,7 @@ export function VerifyIdentityDialog(props: VerifyIdentityDialogProps) {
 }
 
 function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessChange }: VerifyIdentityDialogProps) {
+  const { t } = useTranslation("privacy");
   const initialStatus: DsrVerificationStatus = request.identityVerificationStatus;
   const initialMethod = request.identityVerificationMethod ?? "";
   const initialVerifiedOn = request.identityVerifiedOn ?? "";
@@ -154,9 +160,9 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
   const isDirty = status !== initialStatus || method !== initialMethod || verifiedOn !== initialVerifiedOn;
 
   const verifiedDateError = status === "verified" && !isIsoDate(verifiedOn)
-    ? "Enter the UTC date identity was verified."
+    ? t("dsr.verificationDateRequired")
     : status === "verified" && verifiedOn < request.receivedOn
-      ? `Verification date cannot be before receipt (${formatDate(request.receivedOn)}).`
+      ? t("dsr.verificationBefore", { date: formatDate(request.receivedOn) })
       : "";
 
   function submit() {
@@ -176,26 +182,28 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
         },
         signal,
       ),
-      "Identity verification could not be updated. Try again.",
-      (response) => onSaved(response.request, "Identity verification updated."),
+      "dsr.identitySaveFailed",
+      (response) => onSaved(response.request, translate("dsr.identitySaved")),
     );
   }
 
   return (
     <FormDrawer
-      title="Update identity verification"
-      subtitle={`${request.requesterRef} · Verify identity proportionally under GDPR Art. 12(6).`}
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.updateIdentity")}
+      subtitle={request.requesterRef}
       isOpen
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save verification"
+      submitLabel={t("dsr.saveVerification")}
       isSubmitting={mutation.busy}
       isDirty={isDirty}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       <Selector
-        label="Verification status"
+        label={t("dsr.verificationStatus")}
+        description={t("dsr.verifyDescription")}
         value={status}
         options={DSR_VERIFICATION_STATUSES.map((value) => ({
           value,
@@ -210,16 +218,16 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
         isDisabled={mutation.busy}
       />
       <TextInput
-        label="Verification method"
+        label={t("dsr.verificationMethod")}
         isOptional
-        description="Prefer an authenticated account session or verified account email over government ID."
+        description={t("dsr.verificationHint")}
         value={method}
         onChange={(value) => { setMethod(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy}
       />
       {status === "verified" && (
         <DateField
-          label="Verified on (UTC)"
+          label={t("dsr.verifiedOn")}
           presentation="native"
           value={asIsoDate(verifiedOn)}
           onChange={(value) => { setVerifiedOn(value ?? ""); mutation.clearErrors(); }}
@@ -250,6 +258,7 @@ export function PauseClockDialog(props: PauseClockDialogProps) {
 }
 
 function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChange }: PauseClockDialogProps) {
+  const { t } = useTranslation("privacy");
   const [pausedOn, setPausedOn] = useState(todayUtcDate());
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -257,11 +266,11 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
   const mutation = useDialogMutation(onAccessChange);
 
   const dateError = !isIsoDate(pausedOn)
-    ? "Enter the UTC date the identity-verification wait started."
+    ? t("dsr.pauseDateRequired")
     : pausedOn < request.receivedOn
-      ? `Pause date cannot be before receipt (${formatDate(request.receivedOn)}).`
+      ? t("dsr.pauseBefore", { date: formatDate(request.receivedOn) })
       : mutation.reasonCode === "invalid_pause_date" || mutation.reasonCode === "pause_interval_overlaps"
-        ? dsrErrorMessage(new ApiError(400, mutation.reasonCode), "Enter a valid pause date.")
+        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidPauseDate"))
         : "";
 
   function submit() {
@@ -277,30 +286,31 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
         { reason: "identity_verification_wait", pausedOn, note: note.trim() || null },
         signal,
       ),
-      "The statutory clock could not be paused. Try again.",
-      (response) => onSaved(response.request, "Clock paused for identity verification."),
+      "dsr.pauseFailed",
+      (response) => onSaved(response.request, translate("dsr.pausedForVerification")),
       ["invalid_pause_date", "pause_interval_overlaps"],
     );
   }
 
   return (
     <FormDialog
-      title="Pause clock for identity verification"
-      subtitle={`${request.requesterRef} · Pause only while waiting to verify the requester's identity.`}
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.pauseForIdentity")}
+      subtitle={t("dsr.pauseOnly", { ref: request.requesterRef })}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Pause clock"
+      submitLabel={t("dsr.pause")}
       isSubmitting={mutation.busy}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
       useFormLayout={false}
     >
       <Text color="secondary">
-        Verified wait days are added to the statutory deadline once the clock is resumed, and the pause stays in the audit trail.
+        {t("dsr.pauseHint")}
       </Text>
       <FormLayout defaultOptionality="required">
         <DateField
-          label="Paused on (UTC)"
+          label={t("dsr.pausedOn")}
           presentation="native"
           value={asIsoDate(pausedOn)}
           onChange={(value) => { setPausedOn(value ?? ""); mutation.clearErrors(); }}
@@ -308,9 +318,9 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
           isDisabled={mutation.busy}
         />
         <TextArea
-          label="Wait note"
+          label={t("dsr.waitNote")}
           isOptional
-          description="Record what verification proof was requested without storing government IDs."
+          description={t("dsr.waitNoteHint")}
           value={note}
           onChange={(value) => { setNote(value); mutation.clearErrors(); }}
           rows={3}
@@ -341,6 +351,7 @@ export function ResumeClockDialog(props: ResumeClockDialogProps) {
 }
 
 function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChange }: ResumeClockDialogProps) {
+  const { t } = useTranslation("privacy");
   const pausedOn = request.activePause?.pausedOn ?? request.receivedOn;
   const [resumedOn, setResumedOn] = useState(todayUtcDate() >= pausedOn ? todayUtcDate() : pausedOn);
   const [submitted, setSubmitted] = useState(false);
@@ -348,11 +359,11 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
   const mutation = useDialogMutation(onAccessChange);
 
   const dateError = !isIsoDate(resumedOn)
-    ? "Enter the UTC date the statutory clock resumed."
+    ? t("dsr.resumeDateRequired")
     : resumedOn < pausedOn
-      ? `Resume date cannot be before pause started (${formatDate(pausedOn)}).`
+      ? t("dsr.resumeBefore", { date: formatDate(pausedOn) })
       : mutation.reasonCode === "invalid_resume_date"
-        ? dsrErrorMessage(new ApiError(400, "invalid_resume_date"), "Enter a valid resume date.")
+        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidResumeDate"))
         : "";
 
   function submit() {
@@ -363,30 +374,31 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
     }
     void mutation.run(
       (signal) => resumeDataSubjectRequestClock(access, request.id, { resumedOn }, signal),
-      "The statutory clock could not be resumed. Try again.",
-      (response) => onSaved(response.request, "Statutory clock resumed."),
+      "dsr.resumeFailed",
+      (response) => onSaved(response.request, translate("dsr.resumedStatutory")),
       ["invalid_resume_date"],
     );
   }
 
   return (
     <FormDialog
-      title="Resume statutory clock"
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.resumeStatutory")}
       subtitle={request.requesterRef}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Resume clock"
+      submitLabel={t("dsr.resume")}
       isSubmitting={mutation.busy}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
       useFormLayout={false}
     >
       <Text color="secondary">
-        Paused for identity verification since <DateText value={pausedOn} />. Resuming recalculates the statutory deadline with the exact wait days.
+        <Trans ns="privacy" i18nKey="dsr.resumeHint" components={{ date: <DateText value={pausedOn} /> }} />
       </Text>
       <FormLayout defaultOptionality="required">
         <DateField
-          label="Resumed on (UTC)"
+          label={t("dsr.resumedOn")}
           presentation="native"
           value={asIsoDate(resumedOn)}
           onChange={(value) => { setResumedOn(value ?? ""); mutation.clearErrors(); }}
@@ -427,6 +439,7 @@ export function ExtendDeadlineDialog(props: ExtendDeadlineDialogProps) {
 }
 
 function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessChange }: ExtendDeadlineDialogProps) {
+  const { t } = useTranslation("privacy");
   const [additionalMonths, setAdditionalMonths] = useState<"1" | "2" | null>(null);
   const [reason, setReason] = useState("");
   const [notifiedOn, setNotifiedOn] = useState("");
@@ -439,26 +452,26 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
   const noticeDeadline = request.extensionNoticeDueOn;
   const pauseAdjusted = noticeDeadline > request.initialDueOn;
   const isDirty = additionalMonths !== null || reason !== "" || notifiedOn !== "";
-  const monthsError = additionalMonths === null ? "Choose how many further months to extend by." : "";
+  const monthsError = additionalMonths === null ? t("dsr.extensionRequired") : "";
 
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
-    ? "Enter the reason for extending the statutory deadline."
+    ? t("dsr.extensionReasonRequired")
     : mutation.reasonCode === "extension_reason_required"
-      ? dsrErrorMessage(new ApiError(400, "extension_reason_required"), "Enter the reason for extending the statutory deadline.")
+      ? t(dsrReasonKey(mutation.reasonCode, "dsr.extensionReasonRequired"))
       : "";
 
   const dateError = !isIsoDate(notifiedOn)
-    ? "Enter the date the requester was notified of the extension."
+    ? t("dsr.extensionNoticeRequired")
     : notifiedOn < request.receivedOn
-      ? `Notification date cannot be before receipt (${formatDate(request.receivedOn)}).`
+      ? t("dsr.noticeBefore", { date: formatDate(request.receivedOn) })
       : notifiedOn > noticeDeadline
         ? pauseAdjusted
-          ? `Notify the requester on or before the pause-adjusted initial deadline (${formatDate(noticeDeadline)}).`
-          : `Notify the requester on or before the initial one-month deadline (${formatDate(noticeDeadline)}).`
+          ? t("dsr.notifyAdjusted", { date: formatDate(noticeDeadline) })
+          : t("dsr.notifyInitial", { date: formatDate(noticeDeadline) })
         : mutation.reasonCode === "extension_notification_date_required"
           || mutation.reasonCode === "extension_notice_outside_initial_month"
-          ? dsrErrorMessage(new ApiError(400, mutation.reasonCode), "Enter a valid notification date.")
+          ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidNoticeDate"))
           : "";
 
   function submit() {
@@ -478,27 +491,29 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
         },
         signal,
       ),
-      "The statutory deadline could not be extended. Try again.",
-      (response) => onSaved(response.request, "Statutory deadline extended."),
+      "dsr.extensionFailed",
+      (response) => onSaved(response.request, translate("dsr.extendedStatutory")),
       EXTENSION_FIELD_REASONS,
     );
   }
 
   return (
     <FormDrawer
-      title="Extend statutory deadline"
-      subtitle={`${request.requesterRef} · GDPR Art. 12(3) allows one extension of up to 2 months with notice inside the first month.`}
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.extendStatutory")}
+      subtitle={request.requesterRef}
       isOpen
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Extend deadline"
+      submitLabel={t("dsr.extend")}
       isSubmitting={mutation.busy}
       isDirty={isDirty}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       <RadioList
-        label="Additional months"
+        label={t("dsr.additionalMonths")}
+        description={t("dsr.extensionDescription")}
         value={additionalMonths ?? ""}
         onChange={(value) => {
           if (value === "1" || value === "2") {
@@ -509,15 +524,15 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
         status={submitted && monthsError ? { type: "error", message: monthsError } : undefined}
         isDisabled={mutation.busy}
       >
-        <RadioListItem value="1" label="1 further calendar month" />
-        <RadioListItem value="2" label="2 further calendar months" />
+        <RadioListItem value="1" label={t("dsr.furtherMonths", { count: 1, value: formatInlineCount(1) })} />
+        <RadioListItem value="2" label={t("dsr.furtherMonths", { count: 2, value: formatInlineCount(2) })} />
       </RadioList>
       <DateField
-        label="Requester notified on (UTC)"
+        label={t("dsr.notifiedOnUtc")}
         presentation="native"
         description={pauseAdjusted
-          ? `Must be on or before ${formatDate(noticeDeadline)} (initial one-month deadline adjusted for completed verification pauses).`
-          : `Must be on or before the initial one-month deadline (${formatDate(noticeDeadline)}).`}
+          ? t("dsr.mustBeAdjusted", { date: formatDate(noticeDeadline) })
+          : t("dsr.mustBeInitial", { date: formatDate(noticeDeadline) })}
         value={asIsoDate(notifiedOn)}
         onChange={(value) => {
           setNotifiedOn(value ?? "");
@@ -531,8 +546,8 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
         isDisabled={mutation.busy}
       />
       <TextArea
-        label="Extension reason"
-        description="Explain why the request is complex or numerous under GDPR Art. 12(3)."
+        label={t("dsr.extensionReason")}
+        description={t("dsr.extensionHint")}
         value={reason}
         onChange={(value) => {
           setReason(value);
@@ -574,6 +589,7 @@ export function RecordOutcomeDialog(props: RecordOutcomeDialogProps) {
 }
 
 function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessChange }: RecordOutcomeDialogProps) {
+  const { t } = useTranslation("privacy");
   const initialRespondedOn = todayUtcDate();
   const initialEvidenceRef = request.responseEvidenceRef ?? "";
   const initialArt19Status = request.art19NoticeStatus;
@@ -607,26 +623,26 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     || thirdPartyRedacted !== initialRedacted;
 
   const dateError = !isIsoDate(respondedOn)
-    ? "Enter the UTC date the response was sent."
+    ? t("dsr.responseDateRequired")
     : respondedOn < request.receivedOn
-      ? `Response date cannot be before receipt (${formatDate(request.receivedOn)}).`
+      ? t("dsr.responseBefore", { date: formatDate(request.receivedOn) })
       : mutation.reasonCode === "invalid_response_date"
-        ? dsrErrorMessage(new ApiError(400, "invalid_response_date"), "Enter a valid response date.")
+        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidResponseDate"))
         : "";
 
-  const outcomeError = outcome === null ? "Choose the outcome of this request." : "";
+  const outcomeError = outcome === null ? t("dsr.outcomeRequired") : "";
 
   const refusalError = outcome === "refused" && !refusalReason.trim()
-    ? "Enter the reason for refusing this request."
+    ? t("dsr.refusalReasonRequired")
     : mutation.reasonCode === "refusal_reason_required"
-      ? dsrErrorMessage(new ApiError(400, "refusal_reason_required"), "Enter the reason for refusing this request.")
+      ? t(dsrReasonKey(mutation.reasonCode, "dsr.refusalReasonRequired"))
       : "";
 
   const art19DateError = request.art19Applicable && art19Status === "sent" && art19NotifiedOn !== ""
     ? !isIsoDate(art19NotifiedOn)
-      ? "Enter a valid UTC notification date."
+      ? t("dsr.invalidNoticeDateUtc")
       : art19NotifiedOn < request.receivedOn
-        ? `Notification date cannot be before receipt (${formatDate(request.receivedOn)}).`
+        ? t("dsr.noticeBefore", { date: formatDate(request.receivedOn) })
         : ""
     : "";
 
@@ -637,9 +653,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
   const openTasks = openSystemTaskCount(request);
   const hasOpenTasks = openTasks > 0;
   const closureBlocked = request.clockPaused || hasOpenTasks;
-  const openTasksReason = openTasks === 1
-    ? "Close the remaining open system remediation task before recording the final response."
-    : `Close all ${openTasks} open system remediation tasks before recording the final response.`;
+  const openTasksReason = t("dsr.closeOpenTasks", { count: openTasks, value: formatInlineCount(openTasks) });
 
   function submit() {
     setSubmitted(true);
@@ -666,50 +680,52 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         },
         signal,
       ),
-      "The response could not be recorded. Try again.",
-      (response) => onSaved(response.request, "Response recorded and request closed."),
+      "dsr.responseFailed",
+      (response) => onSaved(response.request, translate("dsr.responseSaved")),
       RESPONSE_FIELD_REASONS,
     );
   }
 
   return (
     <FormDrawer
-      title="Record response and close request"
-      subtitle={`${request.requesterRef} · Statutory deadline ${formatDate(request.effectiveDueOn)}`}
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.recordAndClose")}
+      subtitle={t("dsr.responseDeadline", { ref: request.requesterRef, date: formatDate(request.effectiveDueOn) })}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Record response"
+      submitLabel={t("dsr.recordResponse")}
       isSubmitting={mutation.busy}
       isSubmitDisabled={closureBlocked}
       disabledReason={request.clockPaused
-        ? "Resume the identity-verification pause before recording the final response."
+        ? t("dsr.resumeBeforeResponse")
         : hasOpenTasks
           ? openTasksReason
           : undefined}
       isDirty={isDirty}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       {request.clockPaused && (
         <Banner
           status="warning"
           role="status"
-          title="Clock is paused"
-          description="Resume the identity-verification pause before recording the final response."
+          title={t("dsr.clockIsPaused")}
+          description={t("dsr.resumeBeforeResponse")}
         />
       )}
       {!request.clockPaused && hasOpenTasks && (
         <Banner
           status="warning"
           role="status"
-          title={openTasks === 1 ? "1 system remediation task is still open" : `${openTasks} system remediation tasks are still open`}
+          title={t("dsr.openTaskCount", { count: openTasks, value: formatInlineCount(openTasks) })}
           description={openTasksReason}
         />
       )}
+      <FormSection title={t("dsr.sectionResponse")}>
       <RadioList
-        label="Outcome"
+        label={t("dsr.outcome")}
         value={outcome ?? ""}
         onChange={(value) => {
           setOutcome(value as DsrOutcome);
@@ -726,12 +742,12 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         <Banner
           status="warning"
           role="status"
-          title="The requester's identity is not verified"
-          description="You can still record this response. The closed request will show identity as not verified."
+          title={t("dsr.unverifiedRequester")}
+          description={t("dsr.unverifiedResponse")}
         />
       )}
       <DateField
-        label="Response date (UTC)"
+        label={t("dsr.responseDateUtc")}
         presentation="native"
         value={asIsoDate(respondedOn)}
         onChange={(value) => {
@@ -745,14 +761,14 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
       />
       {willBeLate && (
         <Text color="secondary">
-          This date is after the statutory deadline ({formatDate(request.effectiveDueOn)}). The request will stay permanently marked as answered late.
+          {t("dsr.lateWarning", { date: formatDate(request.effectiveDueOn) })}
         </Text>
       )}
       {outcome === "refused" && (
         <>
           <TextArea
-            label="Refusal reason"
-            description="State the reasons communicated to the requester, including complaint and judicial remedy rights under GDPR Art. 12(4)."
+            label={t("dsr.refusalReason")}
+            description={t("dsr.refusalHint")}
             value={refusalReason}
             onChange={(value) => { setRefusalReason(value); mutation.clearErrors(); }}
             onBlur={() => setTouchedRefusal(true)}
@@ -764,27 +780,37 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             isDisabled={mutation.busy || closureBlocked}
           />
           <TextInput
-            label="Refusal legal basis"
+            label={t("dsr.refusalBasis")}
             isOptional
-            description="For example GDPR Art. 12(5) manifestly unfounded or Art. 17(3) statutory retention."
+            description={t("dsr.refusalBasisHint")}
             value={refusalLegalBasis}
             onChange={(value) => { setRefusalLegalBasis(value); mutation.clearErrors(); }}
             isDisabled={mutation.busy || closureBlocked}
           />
         </>
       )}
+      </FormSection>
+      <FormSection title={t("dsr.sectionEvidence")}>
       <TextInput
-        label="Evidence reference"
+        label={t("dsr.evidenceReference")}
         isOptional
-        description="Delivery proof, ticket ID, or document reference for what was sent. Never paste personal data."
+        description={t("dsr.evidenceHint")}
         value={evidenceRef}
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy || closureBlocked}
       />
+      <CheckboxInput
+        label={t("dsr.thirdPartyRedacted")}
+        description={t("dsr.redactionHint")}
+        value={thirdPartyRedacted}
+        onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
+        isDisabled={mutation.busy || closureBlocked}
+      />
+      </FormSection>
       {request.art19Applicable && (
-        <>
+        <FormSection title={t("dsr.sectionRecipientNotice")}>
           <Selector
-            label="Article 19 recipient notice"
+            label={t("dsr.article19Notice")}
             value={art19Status}
             options={DSR_ART19_STATUSES.map((value) => ({
               value,
@@ -800,7 +826,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           />
           {art19Status === "sent" && (
             <DateField
-              label="Recipients notified on (UTC)"
+              label={t("dsr.recipientsNotified")}
               isOptional
               presentation="native"
               value={asIsoDate(art19NotifiedOn)}
@@ -810,24 +836,17 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             />
           )}
           <TextArea
-            label="Article 19 recipient note"
+            label={t("dsr.recipientNote")}
             isOptional
-            description="List downstream subprocessors or recipients notified, or why notice was impossible or disproportionate."
+            description={t("dsr.recipientNoteHint")}
             value={art19RecipientsNote}
             onChange={(value) => { setArt19RecipientsNote(value); mutation.clearErrors(); }}
             rows={2}
             maxLength={DSR_TEXT_MAX}
             isDisabled={mutation.busy || closureBlocked}
           />
-        </>
+        </FormSection>
       )}
-      <CheckboxInput
-        label="Third-party rights and personal data redacted"
-        description="Confirm that other individuals' data and secrets were redacted where required (GDPR Art. 15(4))."
-        value={thirdPartyRedacted}
-        onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
-        isDisabled={mutation.busy || closureBlocked}
-      />
     </FormDrawer>
   );
 }
@@ -851,22 +870,23 @@ export function AnonymiseRequestDialog(props: AnonymiseRequestDialogProps) {
 }
 
 function AnonymiseRequestDialogBody({ access, request, onClose, onSaved, onAccessChange }: AnonymiseRequestDialogProps) {
+  const { t } = useTranslation("privacy");
   const mutation = useDialogMutation(onAccessChange);
 
   return (
     <ConfirmDialog
       onClose={onClose}
-      title={`Anonymize ${request.requesterRef}?`}
-      description="Identifying requester details will be permanently removed. The pseudonymous reference, statutory deadline, response date, and compliance audit trail stay recorded."
-      error={mutation.error || undefined}
-      actionLabel={mutation.error ? "Retry anonymization" : "Anonymize request"}
-      cancelLabel="Cancel"
+      title={t("dsr.anonymizeQuestion", { ref: request.requesterRef })}
+      description={t("dsr.anonymizationHint")}
+      error={mutation.error}
+      actionLabel={mutation.error ? t("dsr.retryAnonymization") : t("dsr.anonymize")}
+      cancelLabel={t("actions.cancel")}
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => anonymiseDataSubjectRequest(access, request.id, signal),
-          "This request could not be anonymized. Try again.",
-          (response) => onSaved(response.request, `${request.requesterRef} anonymized.`),
+          "dsr.anonymizationFailed",
+          (response) => onSaved(response.request, translate("dsr.anonymizedRequest", { ref: request.requesterRef })),
         );
       }}
     />
@@ -895,6 +915,7 @@ export function DsrSettingsDialog(props: DsrSettingsDialogProps) {
 }
 
 function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessChange }: DsrSettingsDialogProps) {
+  const { t } = useTranslation("privacy");
   const [retentionText, setRetentionText] = useState(
     settings.retentionDays === null ? "" : String(settings.retentionDays),
   );
@@ -910,7 +931,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
       || !Number.isSafeInteger(parsedRetention)
       || parsedRetention < DSR_MIN_RETENTION_DAYS
     )
-    ? "Leave blank for no retention period, or enter a positive whole number of days."
+    ? t("dsr.retentionHint")
     : "";
 
   function submit() {
@@ -921,36 +942,37 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
     }
     void mutation.run(
       (signal) => updateDataSubjectRequestSettings(access, { retentionDays: parsedRetention }, signal),
-      "Retention settings could not be saved. Try again.",
+      "dsr.retentionFailed",
       (response) => onSaved(
         response.settings,
         response.settings.retentionDays === null
-          ? "Retention period cleared."
-          : "Retention settings saved.",
+          ? translate("dsr.retentionCleared")
+          : translate("dsr.retentionSaved"),
       ),
     );
   }
 
   return (
     <FormDialog
-      title="Retention settings"
-      subtitle="Days after closure before closed requests can be anonymized."
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.retentionSettings")}
+      subtitle={t("dsr.retentionAfterClosure")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save settings"
+      submitLabel={t("dsr.saveSettings")}
       isSubmitting={mutation.busy}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       <TextInput
-        label="Closed-request retention (days)"
+        label={t("dsr.retentionDays")}
         isOptional
         type="text"
         inputMode="numeric"
-        placeholder="Not set"
+        placeholder={t("dsr.notSet")}
         description={settings.retentionDays === null
-          ? "Leave blank to clear; currently not set."
-          : `Currently ${settings.retentionDays.toLocaleString("en")} ${settings.retentionDays === 1 ? "day" : "days"}. Leave blank to clear; the deadline audit trail is always kept.`}
+          ? t("dsr.retentionUnset")
+          : t("dsr.currentRetention", { count: settings.retentionDays, value: formatNumber(settings.retentionDays) })}
         value={retentionText}
         onChange={(value) => { setRetentionText(value); mutation.clearErrors(); }}
         status={submitted && retentionError ? { type: "error", message: retentionError } : undefined}
@@ -987,33 +1009,26 @@ function RunRetentionDialogBody({
   onCompleted,
   onAccessChange,
 }: RunRetentionDialogProps) {
+  const { t } = useTranslation("privacy");
   const mutation = useDialogMutation(onAccessChange);
 
-  const countText = eligibleCount === 0
-    ? `No closed requests are currently past the ${retentionDays}-day retention period.`
-    : eligibleCount === 1
-      ? `1 closed request is past the ${retentionDays}-day retention period.`
-      : `${eligibleCount} closed requests are past the ${retentionDays}-day retention period.`;
+  const countText = t("dsr.eligible", { count: eligibleCount, value: formatInlineCount(eligibleCount), days: formatInlineCount(retentionDays) });
 
   return (
     <ConfirmDialog
       onClose={onClose}
-      title="Apply retention anonymization?"
-      description={`${countText} Identifying requester details will be permanently removed while keeping pseudonymous references, statutory deadlines, and the compliance audit trail.`}
-      error={mutation.error || undefined}
-      actionLabel={mutation.error ? "Retry retention run" : "Anonymize eligible requests"}
-      cancelLabel="Cancel"
+      title={t("dsr.confirmRetention")}
+      description={t("dsr.retentionWarning", { summary: countText })}
+      error={mutation.error}
+      actionLabel={mutation.error ? t("dsr.retryRetention") : t("dsr.anonymizeEligible")}
+      cancelLabel={t("actions.cancel")}
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => runDataSubjectRequestRetention(access, signal),
-          "Retention anonymization could not run. Try again.",
+          "dsr.retentionRunFailed",
           (result) => {
-            const message = result.anonymisedCount === 0
-              ? "No closed requests needed anonymization."
-              : result.anonymisedCount === 1
-                ? "1 closed request anonymized."
-                : `${result.anonymisedCount} closed requests anonymized.`;
+            const message = translate("dsr.anonymizedCount", { count: result.anonymisedCount, value: formatInlineCount(result.anonymisedCount) });
             onCompleted(result, message);
           },
         );

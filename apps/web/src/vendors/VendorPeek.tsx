@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -62,6 +64,7 @@ export function VendorPeek({
   onNavigate?: (event: MouseEvent) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const detail = state.data?.vendor.id === route.peekId ? state.data : null;
   const missing = state.status === "missing";
   const vendor = missing ? null : (detail?.vendor ?? summary);
@@ -69,7 +72,7 @@ export function VendorPeek({
   const mark = vendor ? vendorMark(vendor.catalogVendorId) ?? undefined : undefined;
   const primary = vendor && detail ? primaryTask(vendor, { canManage, canApprove }) : null;
   const subtitle = vendor
-    ? `${vendor.processingRole === "subprocessor" ? "Subprocessor · Vendor" : "Vendor"} · Revision ${vendor.revision}`
+    ? t(vendor.processingRole === "subprocessor" ? "peekSubprocessor" : "peekRevision", { number: formatInlineCount(vendor.revision) })
     : undefined;
 
   // The first review starts at the questionnaire when the viewer can read it, and otherwise at the review form.
@@ -83,7 +86,7 @@ export function VendorPeek({
     <>
       <NavigationRoot onClick={onNavigate}>
         <Button
-          label="Open full record"
+          label={t("openFullRecord")}
           variant="secondary"
           href={vendorRecordHref(route, vendor.id)}
         />
@@ -108,16 +111,17 @@ export function VendorPeek({
 
   return (
     <PeekPanel
-      title={vendor?.name ?? "Vendor"}
+      title={vendor?.name ?? t("vendor")}
       mark={mark}
       subtitle={subtitle}
+      status={vendor ? <VendorStatusText status={vendor.status} /> : undefined}
       isOpen
       focusKey={route.peekId}
       onClose={onClose}
       onPrevious={previousId ? () => onStep(previousId) : undefined}
       onNext={nextId ? () => onStep(nextId) : undefined}
       headerEndContent={vendor && menuItems.length > 0 ? (
-        <MoreMenu label={`More actions for ${vendor.name}`} alignment="end" items={menuItems} />
+        <MoreMenu label={t("moreActions", { name: vendor.name })} alignment="end" items={menuItems} />
       ) : undefined}
       footer={footer}
     >
@@ -125,17 +129,17 @@ export function VendorPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Vendor not found"
-          description="It may not exist, or it may not be shared with you."
+          title={t("vendorNotFound")}
+          description={t("missingHint")}
         />
       ) : !vendor && state.status === "failed" ? (
         <PageFailure
           kind="load"
-          title="The vendor could not be loaded."
+          title={t("vendorLoadFailed")}
           onRetry={onRetry}
         />
       ) : !vendor ? (
-        <PeekSkeleton label="Loading vendor" />
+        <PeekSkeleton label={t("loadingVendor")} />
       ) : (
         <PeekBlock>
           <ContentStack>
@@ -143,17 +147,15 @@ export function VendorPeek({
               <PageFailure
                 kind="refresh"
                 announcement="alert"
-                title="The vendor details could not be loaded."
+                title={t("detailsLoadFailed")}
                 onRetry={onRetry}
               />
             )}
-            <VendorStatusText status={vendor.status} />
-            <Text>{vendor.service}</Text>
             <Facts
               placement="peek"
               items={[
                 {
-                  label: "Owner",
+                  label: t("owner"),
                   value: (
                     <OwnerField
                       access={access}
@@ -169,22 +171,25 @@ export function VendorPeek({
                   ),
                 },
                 {
-                  label: "Tier",
+                  label: t("tier"),
                   value: (
                     <Text color={vendor.tier ? undefined : "secondary"}>
-                      {vendor.tier ? tierLabels[vendor.tier] : "No tier"}
+                      {vendor.tier ? tierLabels[vendor.tier] : t("noTier")}
                     </Text>
                   ),
                 },
                 // What the vendor receives sets its tier's floor, so a reviewer reads it beside the tier.
-                { label: "Data shared", value: <Text>{dataSharedLabels[vendor.dataShared]}</Text> },
-                { label: "Next review", value: <ReviewDue vendor={vendor} /> },
-                { label: "Certificate", value: <CertificateText vendor={vendor} /> },
+                { label: t("dataShared"), value: <Text>{dataSharedLabels[vendor.dataShared]}</Text> },
+                { label: t("nextReview"), value: <ReviewDue vendor={vendor} /> },
+                { label: t("certificate"), value: <CertificateText vendor={vendor} /> },
                 ...(detail
-                  ? [{ label: "Reviews", value: <Text hasTabularNumbers>{detail.reviews.length}</Text> }]
+                  ? [{ label: t("reviews"), value: <Text hasTabularNumbers>{formatInlineCount(detail.reviews.length)}</Text> }]
                   : []),
               ]}
             />
+            <PeekBlock title={t("serviceProvided")}>
+              <Text>{vendor.service}</Text>
+            </PeekBlock>
           </ContentStack>
         </PeekBlock>
       )}
