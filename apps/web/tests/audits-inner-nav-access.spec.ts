@@ -1,4 +1,4 @@
-import { navigationToggle } from "./support/workspaceNavigation";
+import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { releasedTeam } from "./support/auditTeam";
@@ -156,11 +156,12 @@ test(
     await selectAuditsSection(page, "Management reviews");
     await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("reviews");
 
+    const workspaceNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     if (compact) await navigationToggle(page).click();
-    await page.getByRole("link", { name: "Corrective actions", exact: true }).click();
+    await followRailLink(workspaceNav, "Corrective actions");
     await expect(page).toHaveURL("/corrective-actions");
     if (compact) await navigationToggle(page).click();
-    await page.getByRole("link", { name: "Audits", exact: true }).click();
+    await followRailLink(workspaceNav, "Audits");
     await expect(page).toHaveURL("/audits/engagements");
     await page.getByRole("link", { name: singleEngagement.title, exact: true }).click();
     await expect(page).toHaveURL("/audits/engagements?engagement=eng-1");

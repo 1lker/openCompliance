@@ -37,8 +37,9 @@ test("the account row names the signed-in member and the workspace, and never th
   const area = await openAccountArea(page);
   const trigger = area.getByRole("button", { name: /Priya Shah/ });
   await expect(trigger).toBeVisible();
-  await expect(trigger).toContainText("Operator");
-  await expect(trigger).toContainText("Northwind Labs");
+  // From 1024 px the rail shows the avatar alone: the name and the facts are the trigger's name and tooltip.
+  await expect(trigger).toHaveAccessibleName(/\bOperator\b/);
+  await expect(trigger).toHaveAccessibleName(/Northwind Labs/);
   await expect(area.getByText(operator.workspaceId, { exact: true })).toHaveCount(0);
   await expect(area.getByText(operator.memberId, { exact: true })).toHaveCount(0);
 });
@@ -50,7 +51,7 @@ test("a member with no display name reads Name not set, and a workspace with no 
   const area = await openAccountArea(page);
   const trigger = area.getByRole("button", { name: /Name not set/ });
   await expect(trigger).toBeVisible();
-  await expect(trigger).toContainText("Operator");
+  await expect(trigger).toHaveAccessibleName(/\bOperator\b/);
   await expect(area.getByText(operator.workspaceId, { exact: true })).toHaveCount(0);
   await expect(area.getByText(operator.memberId, { exact: true })).toHaveCount(0);
 });
@@ -77,7 +78,7 @@ test("an administrator names the workspace in Settings, and the account row then
   // The account row sits behind Settings, so Settings closes first.
   await page.getByRole("button", { name: "Close settings", exact: true }).click();
   const area = await openAccountArea(page);
-  await expect(area.getByRole("button", { name: /Priya Shah/ })).toContainText("Northwind Labs");
+  await expect(area.getByRole("button", { name: /Priya Shah/ })).toHaveAccessibleName(/Northwind Labs/);
 });
 
 test("a name the server refuses keeps the dialog open with what was typed", async ({ page }) => {

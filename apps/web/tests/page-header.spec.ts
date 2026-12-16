@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, readRailLinks } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -538,8 +538,7 @@ test("each navigation label is the title of the page it opens", async ({ page })
   await mockOperatorWorkspace(page);
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const links = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
-    .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
+  const links = await readRailLinks(await openNavigation(page));
   expect(links.length).toBeGreaterThan(0);
   // Settings opens its default section on desktop (>= 1024 px) and uses the area title below 1024 px. Audits is "Audits" at
   // every width: its sections are tabs under that title.
@@ -555,8 +554,7 @@ test("each navigation label is the title of the page it opens", async ({ page })
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(viewPaths.overview);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  const narrowLinks = await (await openNavigation(page)).getByRole("group").getByRole("link").evaluateAll((anchors) => anchors
-    .map((anchor) => ({ label: anchor.textContent?.trim() ?? "", href: anchor.getAttribute("href") ?? "" })));
+  const narrowLinks = await readRailLinks(await openNavigation(page));
   expect(narrowLinks).toEqual(links);
   for (const [href, expectedTitle] of [
     [viewPaths.settings, "Workspace"],

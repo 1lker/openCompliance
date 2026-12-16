@@ -72,9 +72,9 @@ export const rail = (page: Page) => page.getByRole("navigation", { name: "Worksp
 export const railItem = (page: Page, name: string) => rail(page).getByRole("link", { name, exact: true });
 
 /**
- * Records the rail as drawn in each frame of a page load: every copy of it in the page with its width, every item's
- * name and box, and the account row's top edge. A frame is kept only when it differs from the one before, so a rail
- * that holds still leaves one entry.
+ * Records the rail as drawn in each frame of a page load: every copy of it in the page with its width, every rail icon's
+ * and panel row's name and box, and the account row's top edge. A frame is kept only when it differs from the one
+ * before, so a rail that holds still leaves one entry.
  */
 export async function recordRailFrames(page: Page) {
   await page.addInitScript(() => {
@@ -82,7 +82,7 @@ export async function recordRailFrames(page: Page) {
     Object.assign(window, { railFrames: frames });
     const sample = () => {
       const navs = [...document.querySelectorAll('nav[aria-label="Workspace navigation"]')].map((nav) => {
-        const items = [...nav.querySelectorAll<HTMLElement>(".workspace-sidebar-link")].map((item) => {
+        const items = [...nav.querySelectorAll<HTMLElement>(".oc-rail-btn, .oc-panel-link")].map((item) => {
           const box = item.getBoundingClientRect();
           const name = item.getAttribute("aria-label") || item.textContent?.trim() || "";
           return `${name} at ${Math.round(box.left)},${Math.round(box.top)}, ${Math.round(box.width)} wide`;

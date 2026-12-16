@@ -4,12 +4,18 @@ import { resolvePinnedSettingsItem, resolveWorkflowNavGroups } from "../src/work
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { mockReadiness } from "./support/readiness";
 import { doubleTextSize, splitWords } from "./support/textZoom";
+import { followRailLink, railLink, readRailLinks, readRailPages, type RailPageLink } from "./support/workspaceNavigation";
 
 const tester: WorkspaceAccess = {
   workspaceId: operator.workspaceId,
   memberId: "lena-novak",
   role: "tester",
 };
+
+/** Page links in label order, so two lists of the same pages compare equal whatever order each reads them in. */
+function byLabel(links: readonly RailPageLink[]): RailPageLink[] {
+  return [...links].sort((a, b) => a.label.localeCompare(b.label));
+}
 
 function tabBar(page: Page) {
   return page.getByRole("navigation", { name: "Primary navigation", exact: true });
@@ -72,15 +78,16 @@ test(
     await expect(sheet).toBeVisible();
     await expect(more).toHaveAttribute("aria-expanded", "true");
 
+    // The sheet lists one section's pages at a time under the section tabs; across the tabs it offers every rail page.
     const expected = railItems(operator, "overview");
-    await expect(sheet.getByRole("link")).toHaveText(expected.map((item) => item.label));
+    expect(byLabel(await readRailLinks(sheet))).toEqual(byLabel(expected.map(({ label, href }) => ({ label, href }))));
     for (const item of expected) {
-      const link = sheet.getByRole("link", { name: item.label, exact: true });
+      const link = await railLink(sheet, item.label);
       await expect(link).toHaveAttribute("href", item.href);
       await link.scrollIntoViewIfNeeded();
       await link.click({ trial: true });
     }
-    await expect(sheet.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(await railLink(sheet, "Home")).toHaveAttribute("aria-current", "page");
     await expect(sheet.locator(".workspace-rail-dock").getByRole("button").first()).toBeVisible();
 
     if (browserName === "chromium") {
@@ -98,7 +105,7 @@ test(
 
     await more.click();
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("link", { name: "Controls", exact: true }).click();
+    await followRailLink(sheet, "Controls");
     await expect(page).toHaveURL(/\/controls$/);
     await expect(sheet).toBeHidden();
     await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
@@ -139,10 +146,11 @@ test("below 640 px the bar holds only the places the member's rail holds", { tag
   await bar.getByRole("button", { name: "More", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole("link")).toHaveText(railItems(tester, "my-work").map((item) => item.label));
+  const pages = await readRailPages(sheet);
+  expect([...pages].sort()).toEqual(railItems(tester, "my-work").map((item) => item.label).sort());
   await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(1);
   // The list above comes from the same rule the sheet uses, so name one operator-only place outright.
-  await expect(sheet.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
+  expect(pages).not.toContain("Controls");
 });
 
 test("with text at 200%, the bottom bar keeps each word whole and inside its item", { tag: "@narrow" }, async ({ page }) => {

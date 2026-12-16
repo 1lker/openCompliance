@@ -10,6 +10,7 @@ import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections"
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
+import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
 import { useInboxUnread } from "./inbox/useInboxUnread";
@@ -191,6 +192,12 @@ function WorkspaceRailDock({
       )}
     />
   );
+}
+
+/** The name at the top of the section panel: the workspace's own, or the product's while no administrator has named it. */
+function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
+  const { workspaceName } = useSessionNames(access);
+  return <>{workspaceName ?? "Open Compliance"}</>;
 }
 
 /** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
@@ -451,7 +458,10 @@ export default function WorkspaceShell({
       inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
-      workspaceNote={access && (identity.settled ? identity.isExampleWorkspace : rememberedRail.account?.isExampleWorkspace) ? "Example workspace" : undefined}
+      workspaceName={access ? <WorkspacePanelName access={access} /> : undefined}
+      workspaceNote={access && (identity.settled ? identity.isExampleWorkspace : rememberedRail.account?.isExampleWorkspace)
+        ? <ExampleWorkspaceTag />
+        : undefined}
       railPending={railPending}
       onNavigate={onNavigate}
       overlays={(

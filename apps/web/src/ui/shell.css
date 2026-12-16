@@ -34,15 +34,6 @@
   max-inline-size: 100%;
 }
 
-.signed-workspace nav.workspace-sidebar {
-  background-color: var(--oc-rail-bg);
-}
-
-.workspace-rail-heading {
-  min-inline-size: 0;
-  border-radius: var(--radius-element);
-}
-
 .oc-brand-mark {
   display: inline-flex;
   align-items: center;
@@ -55,124 +46,11 @@
   color: var(--color-background-surface);
 }
 
-.rail-collapse-btn {
-  color: var(--color-icon-secondary);
-  border-radius: var(--radius-inner);
-}
-
-.rail-collapse-btn:hover {
-  color: var(--color-text-primary);
-}
-
-.rail-collapsed-expand {
-  padding-block-start: var(--spacing-0-5, var(--spacing-1));
-}
-
-/*
- * The command menu's trigger at the top of the rail (`ui/CommandMenu.tsx`): a quiet search row, rail-coloured with a
- * hairline, its label at the start and the shortcut at the end, as a search field reads.
- */
-.oc-rail-search {
-  padding-block: var(--spacing-1) var(--spacing-0-5, var(--spacing-1));
-  padding-inline: var(--spacing-2);
-}
-
-.oc-command-trigger {
-  justify-content: flex-start;
-  background-color: var(--oc-card-bg);
-  border: 1px solid var(--color-border);
-  box-shadow: none;
-  color: var(--color-text-secondary);
-  font-weight: var(--font-weight-normal);
-}
-
-.oc-command-trigger > span:first-child {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-}
-
-.oc-command-trigger > span:first-child > span:last-child {
-  margin-inline-start: auto;
-}
-
-.oc-command-trigger:hover {
-  color: var(--color-text-primary);
-  border-color: var(--color-border-emphasized);
-}
-
-/* Inbox, Search and Collapse share the open rail's heading row with the product name, so each takes 24 px there. */
-@media (pointer: fine) {
-  .oc-rail-heading-actions > * > button,
-  .oc-rail-heading-actions > * > a,
-  .oc-rail-heading-actions > button {
-    inline-size: var(--spacing-6);
-    block-size: var(--spacing-6);
-    min-inline-size: var(--spacing-6);
-  }
-}
-
-/*
- * With the inbox in the heading row, Collapse sits over the brand mark (8 px in, as the mark is) so the product name
- * keeps its full width. It shows when the row is hovered or the button has keyboard focus, and the mark steps back;
- * on a touch screen, which cannot hover, it always shows.
- */
-.workspace-rail-heading:has(.oc-rail-collapse-over-mark) {
-  position: relative;
-}
-
-.oc-rail-collapse-over-mark {
-  position: absolute;
-  inset-inline-start: var(--spacing-2);
-  inset-block-start: 50%;
-  translate: 0 -50%;
-  display: inline-flex;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.oc-rail-collapse-over-mark .rail-collapse-btn {
-  inline-size: var(--spacing-6);
-  block-size: var(--spacing-6);
-  min-inline-size: var(--spacing-6);
-  background-color: var(--oc-rail-bg);
-}
-
-.oc-brand-mark {
-  transition: opacity 120ms ease;
-}
-
-.workspace-rail-heading:has(.oc-rail-collapse-over-mark):hover .oc-rail-collapse-over-mark,
-.oc-rail-collapse-over-mark:focus-within {
-  opacity: 1;
-}
-
-.workspace-rail-heading:has(.oc-rail-collapse-over-mark):hover .oc-brand-mark,
-.workspace-rail-heading:has(.oc-rail-collapse-over-mark):has(.oc-rail-collapse-over-mark:focus-within) .oc-brand-mark {
-  opacity: 0;
-}
-
-@media (hover: none) {
-  .oc-rail-collapse-over-mark {
-    opacity: 1;
-  }
-
-  .workspace-rail-heading:has(.oc-rail-collapse-over-mark) .oc-brand-mark {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .oc-rail-collapse-over-mark,
-  .oc-brand-mark {
-    transition: none;
-  }
-}
-
 .oc-command-trigger-icon {
   color: var(--color-icon-secondary);
 }
 
-/* The inbox beside Search: its unread count sits on the icon's top end corner, as a small tinted pill. */
+/* The inbox beside the menu button in the compact top bar: its unread count sits on the icon's top end corner. */
 .oc-inbox-trigger {
   position: relative;
   display: inline-flex;
@@ -192,7 +70,8 @@
 }
 
 @media (forced-colors: active) {
-  .oc-inbox-count {
+  .oc-inbox-count,
+  .oc-count-pill {
     border: var(--border-width) solid CanvasText;
   }
 }
@@ -206,166 +85,8 @@ dialog.oc-command-menu {
   min-inline-size: 0;
 }
 
-.workspace-sidebar-section {
-  padding-block: 0;
-}
-
-/* Keep the full section gap when Privacy ends Program so Audits starts below the fold on short laptops. */
-.workspace-sidebar-section-grouped {
-  margin-block-start: var(--spacing-5);
-}
-
-@media (max-height: 800px) {
-  .workspace-rail-nav-scope:not(:has(a[href="/privacy"])) .workspace-sidebar-section-grouped {
-    margin-block-start: var(--spacing-3);
-  }
-}
-
-.workspace-sidebar-pinned-section {
-  padding-block: 0;
-}
-
-.workspace-sidebar-section > div:first-child:not([class*="visually"]) {
-  padding-inline: var(--spacing-2);
-  padding-block: 0;
-}
-
-.workspace-sidebar-section > div:first-child span {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-secondary);
-}
-
-.workspace-sidebar-link {
-  border-radius: var(--radius-inner);
-}
-
-.workspace-rail-nav-scope:not([data-rail-collapsed="true"]) .workspace-sidebar-link {
-  padding-inline: var(--spacing-2);
-}
-
-/* Keep both Audits links in view on the full desktop rail without shrinking the section gaps. */
-@media (pointer: fine) and (width >= 64rem) and (height > 800px) {
-  .workspace-rail-items:has(a[href="/access-reviews"]):has(a[href="/corrective-actions"]) .workspace-sidebar-link {
-    min-block-size: var(--size-element-sm);
-    padding-block: var(--spacing-1);
-  }
-}
-
-.workspace-rail-nav-scope,
-.workspace-rail-items,
-.workspace-rail-footer {
-  display: contents;
-}
-
-.workspace-rail-skeleton {
-  padding-block: var(--spacing-1);
-  padding-inline: var(--spacing-2);
-}
-
-.workspace-rail-dock-skeleton {
-  padding-block: var(--spacing-1) var(--spacing-0-5);
-}
-
-.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-items) {
-  padding-block-start: var(--spacing-1);
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-emphasized) transparent;
-}
-
-.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-bottom="true"] > div:has(> .workspace-rail-items),
-.astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] .workspace-rail-items,
-.workspace-more-sheet[data-oc-rail-overflow-bottom="true"] .workspace-rail-items {
-  scroll-padding-block-end: var(--spacing-10);
-}
-
-.signed-workspace nav.workspace-sidebar > div:first-child {
-  border-block-end: 1px solid transparent;
-}
-
-.signed-workspace nav.workspace-sidebar > div:first-child::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: calc(100% + 1px);
-  block-size: var(--spacing-4);
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    var(--oc-rail-bg),
-    color-mix(in srgb, var(--oc-rail-bg) 0%, transparent)
-  );
-  opacity: 0;
-}
-
-.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-top="true"] > div:first-child {
-  border-block-end-color: var(--color-border);
-}
-
-.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-top="true"] > div:first-child::after {
-  opacity: 1;
-}
-
-.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-footer) {
-  z-index: 1;
-  border-block-start: 1px solid transparent;
-  background-color: var(--oc-rail-bg);
-}
-
-.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-footer[data-has-pinned-nav="true"]) {
-  border-block-start-color: var(--color-border);
-}
-
-.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-footer)::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: calc(100% + 1px);
-  block-size: var(--spacing-3);
-  pointer-events: none;
-  background: linear-gradient(
-    to top,
-    var(--oc-rail-bg),
-    color-mix(in srgb, var(--oc-rail-bg) 0%, transparent)
-  );
-  opacity: 0;
-}
-
-.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-bottom="true"] > div:has(> .workspace-rail-footer) {
-  box-shadow: 0 calc(-1 * var(--spacing-2)) var(--spacing-3) calc(-1 * var(--spacing-2)) var(--color-shadow);
-}
-
-.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-bottom="true"] > div:has(> .workspace-rail-footer)::before {
-  opacity: 1;
-}
-
-.workspace-sidebar-link:hover {
-  background-color: var(--color-overlay-hover);
-  color: var(--color-text-primary);
-}
-
 .astryx-mobile-nav-drawer {
   background-color: var(--oc-card-bg);
-}
-
-/*
- * The current rail and drawer item is the selected fill alone: no card, ring, accent bar or
- * weight change. Hovering it layers the hover fill over the selected one.
- */
-.workspace-sidebar-link[aria-current="page"] {
-  background-color: var(--color-overlay-pressed);
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-normal);
-}
-
-.workspace-sidebar-link[aria-current="page"]:hover {
-  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
-}
-
-/* Forced colors drop the fill, so the current item is marked by a border in the system highlight colour. */
-@media (forced-colors: active) {
-  .workspace-sidebar-link[aria-current="page"] {
-    border: var(--border-width) solid Highlight;
-  }
 }
 
 .astryx-mobile-nav-drawer nav {
@@ -376,99 +97,8 @@ dialog.oc-command-menu {
   padding: 0;
 }
 
-.astryx-mobile-nav-drawer nav::before,
-.workspace-more-sheet::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 0;
-  z-index: 1;
-  block-size: var(--spacing-4);
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    var(--oc-card-bg),
-    color-mix(in srgb, var(--oc-card-bg) 0%, transparent)
-  );
-  opacity: 0;
-}
-
-.astryx-mobile-nav-drawer[data-oc-rail-overflow-top="true"] nav::before,
-.workspace-more-sheet[data-oc-rail-overflow-top="true"]::before {
-  opacity: 1;
-}
-
-.astryx-mobile-nav-drawer nav > div:has(> .workspace-rail-items) {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-block-size: 0;
-}
-
-.astryx-mobile-nav-drawer .workspace-rail-items,
-.workspace-more-sheet .workspace-rail-items {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-block-size: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  touch-action: pan-y pinch-zoom;
-  padding-inline: var(--spacing-2);
-  padding-block: var(--spacing-2);
-}
-
-.astryx-mobile-nav-drawer div:has(> .workspace-rail-footer),
-.workspace-more-sheet div:has(> .workspace-rail-footer) {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-  margin-block-start: 0;
-  border-block-start: 1px solid transparent;
-  padding-inline: var(--spacing-2);
-  padding-block: var(--spacing-1) var(--spacing-2);
-  background-color: var(--oc-card-bg);
-}
-
-.astryx-mobile-nav-drawer div:has(> .workspace-rail-footer[data-has-pinned-nav="true"]),
-.workspace-more-sheet div:has(> .workspace-rail-footer[data-has-pinned-nav="true"]) {
-  border-block-start-color: var(--color-border);
-}
-
-.astryx-mobile-nav-drawer div:has(> .workspace-rail-footer)::before,
-.workspace-more-sheet div:has(> .workspace-rail-footer)::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: calc(100% + 1px);
-  block-size: var(--spacing-4);
-  pointer-events: none;
-  background: linear-gradient(
-    to top,
-    var(--oc-card-bg),
-    color-mix(in srgb, var(--oc-card-bg) 0%, transparent)
-  );
-  opacity: 0;
-}
-
-.astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer),
-.workspace-more-sheet[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer) {
-  box-shadow: 0 calc(-1 * var(--spacing-2)) var(--spacing-3) calc(-1 * var(--spacing-2)) var(--color-shadow);
-}
-
-.astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer)::before,
-.workspace-more-sheet[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer)::before {
-  opacity: 1;
-}
-
 .workspace-rail-dock {
-  padding-block: 0 var(--spacing-0-5);
   min-inline-size: 0;
-}
-
-.workspace-rail-dock-collapsed {
-  padding-block: var(--spacing-1) var(--spacing-0-5);
 }
 
 .workspace-public-dock {
@@ -489,7 +119,6 @@ dialog.oc-command-menu {
 }
 
 @media (pointer: coarse), (width < 64rem) {
-  .workspace-sidebar-link,
   .workspace-public-dock-action,
   .workspace-top-actions button {
     min-block-size: var(--spacing-11);
@@ -500,16 +129,11 @@ dialog.oc-command-menu {
     min-inline-size: var(--spacing-11);
     min-block-size: var(--spacing-11);
   }
-
-  .astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] .workspace-rail-items,
-  .workspace-more-sheet[data-oc-rail-overflow-bottom="true"] .workspace-rail-items {
-    scroll-padding-block-end: var(--spacing-11);
-  }
 }
 
 /*
- * Below 640 px the shell swaps the top bar's menu button for a bottom bar (Home, My work, More); More opens the
- * whole rail in a bottom sheet. The page keeps room for the bar at its end, so the bar never covers content.
+ * Below 640 px the shell swaps the top bar's menu button for a bottom bar (Inbox, Home, My work, More); More opens the
+ * whole navigation in a bottom sheet. The page keeps room for the bar at its end, so the bar never covers content.
  */
 .signed-workspace[data-oc-tab-bar="true"] {
   /* An item: its padding, the icon pill, the gap and one line of its word; then the bar's own padding and top edge. */
@@ -598,7 +222,7 @@ dialog.oc-command-menu {
   }
 }
 
-/* The sheet lays the rail out as the drawer does: the items scroll, Settings and the account row stay at the foot. */
+/* The sheet lays the navigation out as the drawer does: the list scrolls, Settings and the account row stay at the foot. */
 .workspace-more-sheet {
   --oc-card-bg: var(--color-background-surface);
   position: relative;
@@ -622,7 +246,7 @@ dialog.oc-command-menu {
     box-sizing: border-box;
     block-size: calc(100% - 2 * var(--spacing-2));
     margin-block: var(--spacing-2);
-    margin-inline-end: var(--spacing-2);
+    margin-inline: 0 var(--spacing-2);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-container);
     box-shadow: var(--shadow-low);
@@ -708,53 +332,76 @@ dialog.oc-command-menu {
   }
 }
 
-
-/* ───────────────── Design B: two-tier sidebar (icon rail + section panel) ───────────────── */
-
-.oc-count-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: 18px;
-  block-size: 16px;
-  padding-inline: 5px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background-surface);
-  color: var(--color-text-secondary);
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-  box-sizing: border-box;
-}
-
+/*
+ * The two-tier navigation from 1024 px (DESIGN.md "Navigation"): a 56 px icon rail of sections beside a 220 px panel
+ * that lists one section's pages. The rail's foot (Search and Expand when collapsed, Settings, the account) comes after
+ * the panel in the document, so Tab goes from a section's icon into its pages before it reaches the foot.
+ */
 .oc-two-tier {
-  display: flex;
+  display: grid;
+  grid-template-columns: 56px auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   block-size: 100%;
   min-block-size: 0;
 }
 
-/* Tier one: the 56 px rail. */
+.oc-two-tier[data-collapsed="true"] {
+  grid-template-columns: 56px;
+}
+
+/* A quiet count: a hairline pill in secondary ink, never an accent blob. */
+.oc-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-inline-size: 18px;
+  block-size: 16px;
+  padding-inline: 5px;
+  border-radius: var(--radius-full);
+  border: var(--border-width) solid var(--color-border);
+  background-color: var(--color-background-surface);
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+/* Tier one: the icon rail. On a very short window its icons scroll; the foot stays below them. */
 .oc-icon-rail {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex: none;
-  inline-size: 56px;
-  padding-block: 12px 12px;
-  box-sizing: border-box;
+  min-block-size: 0;
+  padding-block: var(--spacing-3) var(--spacing-1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.oc-rail-foot {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding-block: var(--spacing-1) var(--spacing-3);
 }
 
 .oc-rail-brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   inline-size: 36px;
   block-size: 36px;
   margin-block-end: 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
 }
 
 .oc-rail-brand .oc-brand-mark {
@@ -763,64 +410,60 @@ dialog.oc-command-menu {
   border-radius: 7px;
 }
 
-.oc-rail-brand:focus-visible,
-.oc-rail-btn:focus-visible,
-.oc-panel-link:focus-visible,
-.oc-panel-search:focus-visible,
-.oc-drawer-chip:focus-visible,
-.oc-drawer-settings:focus-visible {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: 1px;
-}
-
 .oc-rail-sections {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
+/* The inbox sits under Home with a short rule after it: the member's own things above, the workspace's sections below. */
 .oc-rail-inbox {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin-block-end: 4px;
 }
 
-.oc-rail-sep {
+.oc-rail-inbox:not(:last-child)::after {
+  content: "";
   inline-size: 20px;
   block-size: 1px;
-  margin-block: 6px 4px;
+  margin-block: 10px 6px;
   background-color: var(--color-border);
 }
 
 .oc-rail-btn {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   inline-size: 36px;
   block-size: 36px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background: transparent;
   color: var(--color-icon-secondary, var(--color-text-secondary));
   cursor: pointer;
   text-decoration: none;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
-.oc-rail-btn:hover {
+.oc-rail-btn:hover,
+.oc-rail-btn[aria-expanded="true"] {
   background-color: var(--color-overlay-hover);
   color: var(--color-text-primary);
 }
 
+/* The current section (or the current page, for Inbox and Settings): a white tile with a hairline. */
 .oc-rail-btn[data-active="true"] {
   background-color: var(--color-background-surface);
   color: var(--color-text-primary);
-  box-shadow: 0 0 0 1px var(--color-border), 0 1px 2px rgb(0 0 0 / 0.04);
+  box-shadow: 0 0 0 var(--border-width) var(--color-border), var(--shadow-low);
 }
 
 .oc-rail-count {
@@ -835,16 +478,10 @@ dialog.oc-command-menu {
   pointer-events: none;
 }
 
-.oc-rail-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin-block-start: auto;
-}
-
 .oc-rail-account {
-  margin-block-start: 6px;
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--spacing-1);
 }
 
 .oc-rail-account .oc-account-trigger-collapsed {
@@ -852,28 +489,48 @@ dialog.oc-command-menu {
   block-size: 36px;
   min-inline-size: 36px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 
-/* Tier two: the 220 px section panel. */
+.oc-rail-account-skeleton {
+  display: block;
+  inline-size: 28px;
+  block-size: 28px;
+  margin: 4px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-overlay-pressed);
+}
+
+.oc-rail-brand:focus-visible,
+.oc-rail-btn:focus-visible,
+.oc-panel-link:focus-visible,
+.oc-panel-search:focus-visible,
+.oc-drawer-chip:focus-visible,
+.oc-drawer-settings:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 1px;
+}
+
+/* Tier two: the section panel. */
 .oc-section-panel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   display: flex;
   flex-direction: column;
-  flex: none;
   inline-size: 220px;
   min-block-size: 0;
-  padding-block: 12px;
-  padding-inline-end: 12px;
+  padding-block: var(--spacing-3);
+  padding-inline-end: var(--spacing-3);
   box-sizing: border-box;
 }
 
 .oc-panel-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  block-size: 36px;
+  gap: var(--spacing-2);
+  min-block-size: 36px;
   margin-block-end: 14px;
-  padding-inline: 8px 4px;
+  padding-inline: var(--spacing-2) var(--spacing-1);
 }
 
 .oc-panel-workspace {
@@ -885,49 +542,23 @@ dialog.oc-command-menu {
   min-inline-size: 0;
 }
 
-.oc-panel-workspace-name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 14px;
-  line-height: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--color-text-primary);
-}
-
+.oc-panel-workspace-name,
 .oc-panel-workspace-note {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.oc-panel-workspace-name {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.oc-panel-workspace-note {
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-text-secondary);
-}
-
-.oc-panel-kbd {
-  display: inline-flex;
-  align-items: center;
-  block-size: 20px;
-  padding-inline: 6px;
-  border: 1px solid var(--color-border);
-  border-radius: 5px;
-  background-color: var(--oc-rail-bg);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-}
-
-.oc-panel-badge {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background-surface);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 500;
   color: var(--color-text-secondary);
 }
 
@@ -937,26 +568,26 @@ dialog.oc-command-menu {
 }
 
 .oc-panel-search-wrap {
-  padding-inline: 4px 0;
+  padding-inline-start: var(--spacing-1);
   margin-block-end: 18px;
 }
 
 .oc-panel-search {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-2);
   inline-size: 100%;
-  block-size: 32px;
+  min-block-size: 32px;
   padding-inline: 10px 6px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
   background-color: var(--color-background-surface);
   color: var(--color-text-secondary);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
   box-sizing: border-box;
-  transition: border-color 120ms ease;
+  transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-panel-search:hover {
@@ -969,22 +600,35 @@ dialog.oc-command-menu {
   text-align: start;
 }
 
+.oc-panel-kbd {
+  display: inline-flex;
+  align-items: center;
+  block-size: 20px;
+  padding-inline: 6px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: 5px;
+  background-color: var(--oc-rail-bg);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
 
 .oc-panel-scroll {
   flex: 1 1 auto;
   min-block-size: 0;
   overflow-y: auto;
-  padding-inline: 4px 0;
+  overscroll-behavior: contain;
+  padding-inline-start: var(--spacing-1);
   scrollbar-width: thin;
 }
 
 .oc-panel-title {
   margin: 0 0 10px;
-  padding-inline: 8px;
+  padding-inline: var(--spacing-2);
   font-size: 15px;
   line-height: 22px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
 }
 
@@ -995,35 +639,36 @@ dialog.oc-command-menu {
 }
 
 .oc-panel-group-title {
-  padding-inline: 8px;
+  padding-inline: var(--spacing-2);
   margin-block-end: 2px;
   font-size: 12px;
   line-height: 24px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
 }
 
 .oc-panel-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
+/* A dense 32 px row; the current page is the pressed fill alone, with the hover fill layered over it. */
 .oc-panel-link {
   display: flex;
   align-items: center;
   gap: 10px;
-  block-size: 32px;
-  padding-inline: 8px;
+  min-block-size: 32px;
+  padding-inline: var(--spacing-2);
   border-radius: 7px;
   color: var(--color-text-secondary);
   font-size: 14px;
   line-height: 20px;
   text-decoration: none;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-panel-link-icon {
@@ -1048,17 +693,24 @@ dialog.oc-command-menu {
 .oc-panel-link[aria-current="page"] {
   background-color: var(--color-overlay-pressed);
   color: var(--color-text-primary);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-panel-link[aria-current="page"]:hover {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 .oc-panel-link[aria-current="page"] .oc-panel-link-icon {
   color: var(--color-text-primary);
 }
 
+/* Forced colours drop the fills, so the current page and the current section keep a border in the highlight colour. */
 @media (forced-colors: active) {
   .oc-panel-link[aria-current="page"],
-  .oc-rail-btn[data-active="true"] {
-    border: 1px solid Highlight;
+  .oc-rail-btn[data-active="true"],
+  .oc-flyout-item[aria-current="page"],
+  .oc-drawer-chip[aria-selected="true"] {
+    border: var(--border-width) solid Highlight;
   }
 }
 
@@ -1066,26 +718,30 @@ dialog.oc-command-menu {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 8px;
+  padding: var(--spacing-2);
 }
-
-.oc-panel-skeleton > span:nth-child(odd) { inline-size: 68%; }
-.oc-panel-skeleton > span:nth-child(even) { inline-size: 52%; }
 
 .oc-panel-skeleton > span {
   block-size: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-color: var(--color-overlay-pressed);
 }
 
-/* Inset page: the rail and panel share the canvas, the page is the card. */
-@media (width >= 64rem) and (height >= 40rem) {
-  .signed-workspace .astryx-layout-content[role="main"] {
-    margin-inline-start: 0;
-  }
+.oc-panel-skeleton > span:nth-child(odd) {
+  inline-size: 68%;
 }
 
-/* ── Drawer (640–1023) and phone "More" sheet: section chips over one list ── */
+.oc-panel-skeleton > span:nth-child(even) {
+  inline-size: 52%;
+}
+
+/* Collapsed, a section icon opens its pages as a menu beside the rail; the current page reads as in the panel. */
+.oc-flyout-item[aria-current="page"] {
+  background-color: var(--color-overlay-pressed);
+  font-weight: var(--font-weight-medium);
+}
+
+/* The drawer (640–1023 px) and the phone's More sheet: search, the sections as pill tabs, then one list of 44 px rows. */
 .oc-drawer-nav {
   display: flex;
   flex-direction: column;
@@ -1104,13 +760,17 @@ dialog.oc-command-menu {
 .oc-drawer-head {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 16px 10px;
-  border-block-end: 1px solid var(--color-border);
+  gap: var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-4) 10px;
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-drawer-head:empty {
+  display: none;
 }
 
 .oc-drawer-head .oc-panel-search {
-  block-size: 40px;
+  min-block-size: var(--spacing-11);
   font-size: 15px;
   border-radius: 10px;
 }
@@ -1119,7 +779,7 @@ dialog.oc-command-menu {
   display: flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-color: var(--color-overlay-hover);
 }
 
@@ -1129,10 +789,10 @@ dialog.oc-command-menu {
   justify-content: center;
   flex: 1 1 auto;
   min-inline-size: 0;
-  block-size: 34px;
-  padding-inline: 8px;
+  min-block-size: 38px;
+  padding-inline: var(--spacing-2);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
@@ -1149,29 +809,55 @@ dialog.oc-command-menu {
 .oc-drawer-chip[aria-selected="true"] {
   background-color: var(--color-text-primary);
   color: var(--color-background-surface);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .oc-drawer-scroll {
   flex: 1 1 auto;
   min-block-size: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  padding: 12px 12px;
+  touch-action: pan-y pinch-zoom;
+  padding: var(--spacing-3);
 }
 
 .oc-drawer-scroll .oc-panel-link[data-touch="true"] {
-  block-size: 44px;
-  font-size: 15px;
+  min-block-size: var(--spacing-11);
   padding-inline: 10px;
+  font-size: 15px;
+}
+
+.oc-drawer-note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: 10px var(--spacing-6) 0;
+  border-block-start: var(--border-width) solid var(--color-border);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.oc-drawer-note::before {
+  content: "";
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-border-emphasized);
 }
 
 .oc-drawer-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
-  border-block-start: 1px solid var(--color-border);
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-3) calc(var(--spacing-2) + env(safe-area-inset-bottom, 0px));
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.oc-drawer-note + .oc-drawer-foot {
+  border-block-start: 0;
 }
 
 .oc-drawer-account {
@@ -1179,13 +865,20 @@ dialog.oc-command-menu {
   min-inline-size: 0;
 }
 
+.oc-drawer-account-skeleton {
+  display: block;
+  block-size: 48px;
+  border-radius: var(--radius-element);
+  background-color: var(--color-overlay-pressed);
+}
+
 .oc-drawer-settings {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  inline-size: 44px;
-  block-size: 44px;
+  inline-size: var(--spacing-11);
+  block-size: var(--spacing-11);
   border-radius: 10px;
   color: var(--color-text-secondary);
 }
@@ -1196,29 +889,6 @@ dialog.oc-command-menu {
   color: var(--color-text-primary);
 }
 
-.oc-drawer-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 24px 0;
-  border-block-start: 1px solid var(--color-border);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-text-secondary);
-}
-
-.oc-drawer-note::before {
-  content: "";
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 999px;
-  background-color: var(--color-border-emphasized);
-}
-
-.oc-drawer-note + .oc-drawer-foot {
-  border-block-start: 0;
-}
-
 .workspace-rail-dock[data-mode="drawer"] .oc-account-trigger {
   min-block-size: 48px;
 }
@@ -1227,10 +897,10 @@ dialog.oc-command-menu {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: var(--spacing-1);
 }
 
 .workspace-public-dock[data-mode="drawer"] {
   display: flex;
-  gap: 4px;
+  gap: var(--spacing-1);
 }

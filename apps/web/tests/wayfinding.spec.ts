@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -197,21 +198,22 @@ async function scrollActiveContainer(page: Page, top: number): Promise<void> {
 }
 
 test(
-  "direct visit to a deep rail item scrolls the selected outer rail link into the visible viewport above the dock",
+  "direct visit to a deep rail item scrolls its selected panel row into the visible viewport",
   { tag: ["@webkit"] },
   async ({ page }) => {
     await mockOperatorWorkspace(page);
-    await page.setViewportSize({ width: 1440, height: 560 });
+    // Short enough that Program's rows overflow the panel; Corrective actions is its last row.
+    await page.setViewportSize({ width: 1440, height: 440 });
 
-    await page.goto("/trust-center");
-    await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();
+    await page.goto("/corrective-actions");
+    await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
 
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    const trustLink = nav.getByRole("link", { name: "Trust Center", exact: true });
-    await expect(trustLink).toHaveAttribute("aria-current", "page");
+    const currentRow = nav.getByRole("link", { name: "Corrective actions", exact: true });
+    await expect(currentRow).toHaveAttribute("aria-current", "page");
 
     await expect.poll(async () => {
-      return trustLink.evaluate((el) => {
+      return currentRow.evaluate((el) => {
         let scroller: HTMLElement | null = el.parentElement;
         while (scroller && scroller !== document.body) {
           const style = window.getComputedStyle(scroller);
@@ -223,26 +225,24 @@ test(
           }
           scroller = scroller.parentElement;
         }
-        const dock = document.querySelector<HTMLElement>(".workspace-rail-dock");
         const rect = el.getBoundingClientRect();
         const scrollerRect = scroller?.getBoundingClientRect();
-        const dockRect = dock?.getBoundingClientRect();
         return {
           hasOverflowingScroller: Boolean(scroller && scroller.scrollHeight > scroller.clientHeight + 4),
           scrollTop: scroller?.scrollTop ?? 0,
           insideScrollerTop: scrollerRect ? rect.top >= scrollerRect.top - 1 : false,
           insideScrollerBottom: scrollerRect ? rect.bottom <= scrollerRect.bottom + 1 : false,
-          aboveDock: dockRect ? rect.bottom <= dockRect.top + 1 : false,
+          insideWindow: rect.bottom <= window.innerHeight + 1,
         };
       });
     }).toMatchObject({
       hasOverflowingScroller: true,
       insideScrollerTop: true,
       insideScrollerBottom: true,
-      aboveDock: true,
+      insideWindow: true,
     });
 
-    const scrollTop = await trustLink.evaluate((el) => {
+    const scrollTop = await currentRow.evaluate((el) => {
       let scroller: HTMLElement | null = el.parentElement;
       while (scroller && scroller !== document.body) {
         const style = window.getComputedStyle(scroller);
@@ -718,9 +718,7 @@ test("arrival back link restores exact filtered, paged, scrolled register and cl
   // Jump again, then click an outer rail item -> arrival back link clears completely.
   await targetLink.click();
   await expect(arrivalNav).toBeVisible();
-  await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
-    .getByRole("link", { name: "Controls", exact: true })
-    .click();
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), "Controls");
   await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
   await expect(arrivalNav).toHaveCount(0);
 });

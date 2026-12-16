@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, railLink, readRailPages } from "./support/workspaceNavigation";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import { routeChecks } from "./support/checkRoutes";
 
@@ -87,12 +87,14 @@ async function expectRoleBadgeAndLinks(
 ) {
   const nav = await openNavigation(page);
   await expect(nav.getByText(workspaceId, { exact: true })).toHaveCount(0);
-  await expect(nav.getByText(roleLabel, { exact: true })).toBeVisible();
+  // The account names the role: on its row in the drawer and sheet, and in the rail's avatar's name and tooltip.
+  await expect(nav.locator(".workspace-rail-dock").getByRole("button", { name: new RegExp(`\\b${roleLabel}\\b`) })).toBeVisible();
+  const pages = await readRailPages(nav);
   for (const label of expectedLinks) {
-    await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+    expect(pages, `the navigation offers ${label}`).toContain(label);
   }
   for (const label of forbiddenLinks) {
-    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+    expect(pages, `the navigation leaves out ${label}`).not.toContain(label);
   }
   await closeCompactNavigation(page);
 }
@@ -168,7 +170,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await accountTrigger.click();
     await page.getByRole("menuitem", { name: "Appearance", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
-    await navForTheme.getByRole("link", { name: "Audits", exact: true }).click();
+    await (await railLink(navForTheme, "Audits")).click();
     await expect(page).toHaveURL("/audits/engagements");
     await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -281,7 +283,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
     try {
       const nav = await openNavigation(page);
-      await nav.getByRole("link", { name: "Audits", exact: true }).click();
+      await (await railLink(nav, "Audits")).click();
       await expect(page).toHaveURL("/audits/engagements");
       await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
       if (originalSidebar) {
@@ -311,7 +313,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 
     const navToEvidence = await openNavigation(page);
-    await navToEvidence.getByRole("link", { name: "Evidence", exact: true }).click();
+    await (await railLink(navToEvidence, "Evidence")).click();
     await expect(page).toHaveURL("/evidence");
 
     active = "expired";

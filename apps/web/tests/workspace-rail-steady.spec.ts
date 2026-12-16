@@ -15,6 +15,7 @@ import { mockOperatorWorkspace, operator as northwindOperator } from "./support/
 import { activeFramework } from "./support/frameworkCatalogue";
 import { person } from "./support/people";
 import { rail, railFrames, railGdpr, railItem, railOperator, railRoster, recordRailFrames, routeRailWorkspace } from "./support/railLoad";
+import { railLink, showSection } from "./support/workspaceNavigation";
 
 type PackSummary = components["schemas"]["PackSummary"];
 
@@ -26,8 +27,9 @@ test("on a fresh device the first full load draws the settled rail and account r
   reads.hold();
   const packsSeen = page.waitForRequest(/\/api\/framework-packs(?:\?|$)/);
   const rosterSeen = page.waitForRequest("**/api/example/roster");
-  await page.goto("/my-work");
-  await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
+  // Program's panel is the one whose list the packs decide (Privacy ends it).
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { level: 1, name: "Controls", exact: true })).toBeVisible();
   await Promise.all([packsSeen, rosterSeen]);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
@@ -39,16 +41,16 @@ test("on a fresh device the first full load draws the settled rail and account r
   await answered;
 
   await expect(railItem(page, "Privacy")).toBeVisible();
-  await expect(railItem(page, "Trust Center")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-  // Every frame that drew rail links must already be the final settled rail and account row.
-  const populatedFrames = (await railFrames(page)).filter((frame) => frame.includes("My work at "));
+  // Every frame that drew the panel's pages must already be the final settled rail, panel and account row.
+  const populatedFrames = (await railFrames(page)).filter((frame) => frame.includes("Frameworks at "));
   expect(populatedFrames.length).toBeGreaterThan(0);
   expect(populatedFrames, "populated rail frames on a fresh device").toEqual([populatedFrames[0]]);
   expect(populatedFrames[0]).toContain("Privacy at ");
-  expect(populatedFrames[0]).toContain("Trust Center at ");
+  expect(populatedFrames[0]).toContain("Audits at ");
+  expect(populatedFrames[0]).toContain("Settings at ");
   expect(populatedFrames[0]).not.toContain("account row at none");
 });
 
@@ -72,7 +74,7 @@ test("on a fresh device /frameworks?tab=applicability and /frameworks?pack=inval
   }
 });
 
-test("switching to an uncached role removes stale rail overflow attributes while the rail skeleton shows", async ({ page }) => {
+test("switching to an uncached member shows the panel skeleton, never the previous member's list, until the rail settles", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const secondOperator: WorkspaceAccess = {
     ...railOperator,
@@ -103,24 +105,22 @@ test("switching to an uncached role removes stale rail overflow attributes while
 
   await page.goto("/my-work");
   const nav = rail(page);
+  await showSection(nav, "Program");
   await expect(railItem(page, "Privacy")).toBeVisible();
-  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
 
-  // Trigger an in-place SPA session scope change to an uncached member so RailSelectedItemAligner
-  // unmounts while the same nav.workspace-sidebar element remains mounted.
+  // An in-place SPA session scope change to an uncached member, while the same rail stays mounted.
   activeAccess = secondOperator;
   holdNextReads = true;
   gatePromise = nextGate();
   await railItem(page, "Policies").click();
 
-  // While the uncached member's rail skeleton is mounted, stale overflow attributes must be cleared.
-  await expect(nav.locator(".workspace-rail-skeleton")).toBeVisible();
-  await expect.poll(async () => ({
-    overflowTop: await nav.getAttribute("data-oc-rail-overflow-top"),
-    overflowBottom: await nav.getAttribute("data-oc-rail-overflow-bottom"),
-  })).toEqual({ overflowTop: null, overflowBottom: null });
+  // While the uncached member's reads are held, the panel shows its skeleton and none of the previous member's pages.
+  await expect(nav.locator(".oc-panel-skeleton")).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Policies", exact: true })).toHaveCount(0);
 
   releaseNext();
+  await expect(railItem(page, "Policies")).toHaveAttribute("aria-current", "page");
   await expect(railItem(page, "Privacy")).toBeVisible();
 });
 
@@ -169,6 +169,7 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
 
     const navigation = page.goto(path);
     try {
+      await showSection(rail(page), "Program");
       await expect(railItem(page, "Privacy")).toBeVisible();
     } finally {
       releaseScreenChunk();
@@ -422,7 +423,7 @@ test("the rail keeps its width and the column its place and its clicks across ev
   await expect(settings).toHaveCount(0);
   await expect(heading).toHaveText("Controls");
   await after("closing a peek on Program scope and closing Settings");
-  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await (await railLink(nav, "Home")).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(heading).toBeVisible();
   await after("going Home");
@@ -433,7 +434,7 @@ test("the rail keeps its width and the column its place and its clicks across ev
     ["Connectors", /\/connectors$/, "Connectors"],
     ["Controls", /\/controls$/, "Controls"],
   ] as const) {
-    await nav.getByRole("link", { name: item, exact: true }).click();
+    await (await railLink(nav, item)).click();
     await expect(page).toHaveURL(url);
     await expect(heading).toHaveText(title);
     await after(`going to ${item}`);
@@ -445,11 +446,18 @@ test("the rail keeps its width and the column its place and its clicks across ev
   const columnMotion = () => page.evaluate(() => (window as unknown as { columnMotion: string[] }).columnMotion);
   expect(await columnMotion(), "motion on the column").toEqual([]);
 
-  // The same recorder sees the column glide when the rail itself changes width, on the member's own toggle.
+  // The member's own toggle changes the rail's width and the column follows it; the column still takes its clicks.
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
   await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-  await expect.poll(columnMotion, "motion on the column after the toggle").not.toEqual([]);
+  await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  const collapsed = await shellGeometry(page);
+  expect(collapsed?.rail, "the collapsed rail").toBeLessThan(settled?.rail ?? 0);
+  expect(collapsed?.headingTakesItsPoint).toBe(true);
+
+  // The recorder does see motion on the column when there is some.
+  await page.evaluate(() => document.querySelector('[role="main"]')?.animate([{ opacity: 1 }, { opacity: 1 }], 1));
+  await expect.poll(columnMotion, "motion the recorder saw").not.toEqual([]);
 });
 
 test("the member's own toggle alone collapses the rail, and it stays as they left it in every area and on a full load", async ({ page }) => {
@@ -472,8 +480,14 @@ test("the member's own toggle alone collapses the rail, and it stays as they lef
   await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBe("true");
-  for (const [item, url] of [["Controls", /\/controls$/], ["Audits", /\/audits\/engagements$/], ["Connectors", /\/connectors$/]] as const) {
-    await nav.getByRole("link", { name: item, exact: true }).click();
+  // Collapsed, a section's icon lists its pages beside the rail.
+  for (const [section, item, url] of [
+    ["Program", "Controls", /\/controls$/],
+    ["Audits", "Audits", /\/audits\/engagements$/],
+    ["Evidence", "Connectors", /\/connectors$/],
+  ] as const) {
+    await nav.getByRole("button", { name: section, exact: true }).click();
+    await page.getByRole("menu", { name: section, exact: true }).getByRole("menuitem", { name: item, exact: true }).click();
     await expect(page).toHaveURL(url);
     await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
   }
@@ -481,7 +495,7 @@ test("the member's own toggle alone collapses the rail, and it stays as they lef
   await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
 
   await nav.getByRole("button", { name: "Expand sidebar", exact: true }).click();
-  await nav.getByRole("link", { name: "Audits", exact: true }).click();
+  await (await railLink(nav, "Audits")).click();
   await expect(page).toHaveURL(/\/audits\/engagements$/);
   await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.localStorage.getItem("open-compliance.rail-collapsed"))).toBe("false");
@@ -494,14 +508,17 @@ test("in forced colours the current rail item and the current area tab keep a vi
   await routeInventory(page, northwindOperator, () => [connector("github")]);
 
   await page.goto("/connectors");
-  const current = rail(page).locator('.workspace-sidebar-link[aria-current="page"]');
+  const current = rail(page).locator('.oc-panel-link[aria-current="page"]');
   await expect(current).toHaveAccessibleName("Connectors");
   const border = (locator: ReturnType<typeof rail>) => locator.evaluate((element) => {
     const style = getComputedStyle(element);
     return `${style.borderTopStyle} ${style.borderTopWidth}`;
   });
   expect(await border(current)).toMatch(/^solid [1-9]/);
-  expect(await border(railItem(page, "Controls"))).not.toMatch(/^solid [1-9]/);
+  expect(await border(railItem(page, "Tests"))).not.toMatch(/^solid [1-9]/);
+  // The current section's icon keeps its mark too.
+  expect(await border(rail(page).getByRole("button", { name: "Evidence", exact: true }))).toMatch(/^solid [1-9]/);
+  expect(await border(rail(page).getByRole("button", { name: "Program", exact: true }))).not.toMatch(/^solid [1-9]/);
 
   const tab = page.getByRole("navigation", { name: "Connectors sections", exact: true }).getByRole("link", { name: "All connectors", exact: true });
   await expect(tab).toHaveAttribute("aria-current", "page");

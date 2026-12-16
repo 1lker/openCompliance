@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import {
@@ -1471,7 +1471,7 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
 
   // Desktop (>= 1024 px): rail navigation and document peek.
   await page.goto("/my-work");
-  await (await openNavigation(page)).getByRole("link", { name: "Trust Center", exact: true }).click();
+  await followRailLink(await openNavigation(page), "Trust Center");
   await expect(page).toHaveURL("/trust-center");
   await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
 
@@ -1488,7 +1488,7 @@ test("navigates to Trust Center from the workspace navigation and opens a docume
   // Narrow (< 640 px): mobile navigation dialog closes on click, stacked narrowColumns render, and peek exposes Close/More actions.
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/my-work");
-  await (await openNavigation(page)).getByRole("link", { name: "Trust Center", exact: true }).click();
+  await followRailLink(await openNavigation(page), "Trust Center");
   await expect(page).toHaveURL("/trust-center");
   await expect(page.getByRole("dialog", { name: "Navigation", exact: true })).toBeHidden();
   await expect(table.getByRole("columnheader")).toHaveCount(1);

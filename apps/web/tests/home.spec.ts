@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { followRailLink, showSection } from "./support/workspaceNavigation";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
@@ -754,10 +755,11 @@ test("failed background framework-packs probe does not expire the session or cac
 
   // Navigating to Home within the same session must NOT see a poisoned 60 s null cache: it re-reads and unlocks Privacy.
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await followRailLink(nav, "Home");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
   await expect.poll(() => packReads).toBe(2);
   await expect(readinessTiles(page)).toBeVisible();
+  await showSection(nav, "Program");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
 });
 

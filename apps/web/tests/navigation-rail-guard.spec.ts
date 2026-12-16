@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, railLink, readRailPages, showSection } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ProcessingActivity, ProcessingActivitySummary } from "../src/processing-activities/types";
@@ -170,14 +170,18 @@ function makePack(
   };
 }
 
+/** Every page the rail offers, section by section (each section's panel in turn), then Settings. */
 async function readRailLinkLabels(page: Page): Promise<string[]> {
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await expect(nav).toBeVisible();
-  const texts = (await nav.getByRole("link").allInnerTexts())
-    .map((text) => text.trim())
-    .filter(Boolean);
-  expect(texts[0]).toBe("Open Compliance");
-  return texts.slice(1);
+  await expect(nav.getByRole("link", { name: "Open Compliance", exact: true })).toBeVisible();
+  return readRailPages(nav);
+}
+
+/** The rail map as the panels list it: Home's panel names Home before My work. */
+function asRailPages(labels: readonly string[]): string[] {
+  expect(labels.slice(0, 2)).toEqual(["My work", "Home"]);
+  return ["Home", "My work", ...labels.slice(2)];
 }
 
 test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigation map", () => {
@@ -336,11 +340,11 @@ test("live operator rail renders 18 items with Settings pinned above the account
   await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
 
   const initialLabels = await readRailLinkLabels(page);
-  expect(initialLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
+  expect(initialLabels).toEqual([...asRailPages(EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY), "Settings"]);
   expect(initialLabels).toHaveLength(18);
 
   // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (19 items) without reload.
-  await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
+  await (await railLink(nav, "Frameworks")).click();
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
   const gdprCard = activeFramework(page, "GDPR");
@@ -352,7 +356,7 @@ test("live operator rail renders 18 items with Settings pinned above the account
 
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
   const activeLabels = await readRailLinkLabels(page);
-  expect(activeLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY, "Settings"]);
+  expect(activeLabels).toEqual([...asRailPages(EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY), "Settings"]);
   expect(activeLabels).toHaveLength(19);
 
   // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 18 items) without reload.
@@ -364,8 +368,9 @@ test("live operator rail renders 18 items with Settings pinned above the account
 
   await openCatalogueSection(page, "Privacy");
   await expect(availableFrameworks(page).getByRole("list", { name: "Privacy frameworks" }).getByRole("button", { name: "View GDPR", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Program", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
-  expect(await readRailLinkLabels(page)).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
+  expect(await readRailLinkLabels(page)).toEqual([...asRailPages(EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY), "Settings"]);
 
   // Direct navigation to /privacy/requests while GDPR is inactive still shows Privacy selected in the outer rail.
   await page.goto("/privacy/requests");
@@ -480,7 +485,7 @@ test(
       await expect(container).toBeVisible();
     }
 
-    await expect(container.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    // The panel (or the drawer's list) shows Audits, the section of the current page.
     const trustLink = container.getByRole("link", { name: "Trust Center", exact: true });
     const settingsLink = container.getByRole("link", { name: "Settings", exact: true });
     const dock = container.locator(".workspace-rail-dock");
@@ -489,11 +494,11 @@ test(
     await expect(settingsLink).toBeVisible();
     await expect(dock).toBeVisible();
 
-    // Wait for async roster growth + Privacy insertion + RailSelectedItemAligner realignment to settle.
+    // Wait for async roster growth and Privacy insertion to settle.
     await expect.poll(async () => {
       return trustLink.evaluate((el, isCompactDrawer) => {
         const host = el.closest<HTMLElement>(
-          isCompactDrawer ? ".astryx-mobile-nav-drawer, .workspace-more-sheet" : "nav.workspace-sidebar",
+          isCompactDrawer ? ".astryx-mobile-nav-drawer, .workspace-more-sheet" : "nav.oc-two-tier",
         );
         if (!host) return null;
         let scroller: HTMLElement | null = el.parentElement;
@@ -505,7 +510,7 @@ test(
         if (!scroller || scroller === host) return null;
 
         const settingsEl = [...host.querySelectorAll<HTMLElement>("a[href]")].find(
-          (link) => link.textContent?.trim() === "Settings",
+          (link) => link.getAttribute("aria-label") === "Settings" || link.textContent?.trim() === "Settings",
         );
         const dockEl = host.querySelector<HTMLElement>(".workspace-rail-dock");
         if (!settingsEl || !dockEl) return null;
@@ -543,15 +548,20 @@ test(
     await trustLink.click({ trial: true });
     await settingsLink.click({ trial: true });
 
-    // Scrolling the middle list back to the top keeps Settings and the account dock pinned in place.
+    // Program, the longest section, holds Privacy once the records answer.
+    await showSection(container, "Program");
+    await expect(container.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
+    await container.getByRole("link", { name: "Privacy", exact: true }).click({ trial: true });
+
+    // Scrolling the list back to the top keeps Settings and the account dock pinned in place.
     const pinnedSettingsBox = await settingsLink.boundingBox();
     const pinnedDockBox = await dock.boundingBox();
     expect(pinnedSettingsBox).not.toBeNull();
     expect(pinnedDockBox).not.toBeNull();
 
-    const myWorkLink = container.getByRole("link", { name: "My work", exact: true });
-    await myWorkLink.scrollIntoViewIfNeeded();
-    await myWorkLink.click({ trial: true });
+    const controlsLink = container.getByRole("link", { name: "Controls", exact: true });
+    await controlsLink.scrollIntoViewIfNeeded();
+    await controlsLink.click({ trial: true });
 
     expect(await settingsLink.boundingBox()).toEqual(pinnedSettingsBox);
     expect(await dock.boundingBox()).toEqual(pinnedDockBox);
@@ -612,14 +622,16 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
     "Settings",
   ]);
 
+  // Tab runs through the panel's pages in order, then on to the rail's foot.
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await showSection(nav, "Program");
   await nav.getByRole("link", { name: "Changes", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(nav.getByRole("link", { name: "Corrective actions", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
+  await expect(nav.getByRole("link", { name: "Settings", exact: true })).toBeFocused();
 
   activeAccess = tester;
   await page.goto("/my-work");
@@ -832,50 +844,47 @@ async function mock19ItemDesktopRail(page: Page) {
   );
 }
 
-function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
-  return nav.evaluate((navEl) => {
-    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-    let scroller: HTMLElement | null = items;
-    while (scroller && scroller !== navEl) {
-      const overflowY = window.getComputedStyle(scroller).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") break;
-      scroller = scroller.parentElement;
+/**
+ * The section panel's list as it scrolls: whether it overflows, which group titles show with none of their pages
+ * (stranded at the bottom edge), and for each named row whether it is wholly in view and takes its own clicks.
+ */
+function measurePanel(nav: ReturnType<Page["getByRole"]>, rows: readonly string[]) {
+  return nav.evaluate((navEl, names) => {
+    const scroller = navEl.querySelector<HTMLElement>(".oc-panel-scroll");
+    if (!scroller) return null;
+    const box = scroller.getBoundingClientRect();
+    const stranded: string[] = [];
+    for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
+      const title = group.querySelector<HTMLElement>(".oc-panel-group-title");
+      const firstLink = group.querySelector<HTMLElement>("a[href]");
+      if (!title || !firstLink) continue;
+      const titleBox = title.getBoundingClientRect();
+      if (titleBox.bottom <= box.top || titleBox.top >= box.bottom) continue;
+      const linkBox = firstLink.getBoundingClientRect();
+      if (linkBox.top + linkBox.height / 2 >= box.bottom) stranded.push(title.textContent?.trim() ?? "unknown");
     }
-    const selected = scroller?.querySelector<HTMLElement>('[aria-current="page"]') ?? null;
-    const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
-    if (!scroller || !selected || !footerWrap) return null;
-
-    const scrollerRect = scroller.getBoundingClientRect();
-    const itemRect = selected.getBoundingClientRect();
-    const topFade = navEl.getAttribute("data-oc-rail-overflow-top") === "true"
-      ? Number.parseFloat(window.getComputedStyle(navEl.firstElementChild!, "::after").height) || 0
-      : 0;
-    const bottomFade = navEl.getAttribute("data-oc-rail-overflow-bottom") === "true"
-      ? Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0
-      : 0;
-    const cueEl = navEl.querySelector<HTMLElement>(".workspace-rail-scroll-cue");
-    const hit = document.elementFromPoint(
-      itemRect.left + itemRect.width / 2,
-      itemRect.top + itemRect.height / 2,
-    );
-    const trailingHit = document.elementFromPoint(
-      itemRect.right - 8,
-      itemRect.top + itemRect.height / 2,
-    );
-    return {
-      overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
-      overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-      clearsTopFade: itemRect.top >= scrollerRect.top + topFade - 1,
-      clearsBottomFade: itemRect.bottom <= scrollerRect.bottom - bottomFade + 1,
-      clearsScrollCue: cueEl === null,
-      hitsSelf: selected.contains(hit),
-      trailingHitsSelf: selected.contains(trailingHit),
+    const links = [...scroller.querySelectorAll<HTMLElement>("a[href]")];
+    const row = (name: string) => {
+      const link = name === "current"
+        ? scroller.querySelector<HTMLElement>('[aria-current="page"]')
+        : links.find((candidate) => candidate.textContent?.trim() === name);
+      if (!link) return "missing";
+      const rect = link.getBoundingClientRect();
+      const inView = rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      const trailingHit = document.elementFromPoint(rect.right - 8, rect.top + rect.height / 2);
+      return inView && link.contains(hit) && link.contains(trailingHit) ? "in view" : "out of view";
     };
-  });
+    return {
+      overflows: scroller.scrollHeight > scroller.clientHeight + 1,
+      stranded,
+      rows: Object.fromEntries(names.map((name) => [name, row(name)])),
+    };
+  }, rows);
 }
 
 test(
-  "desktop 19-item rail at 1440x900 keeps 20 px above section labels and fits both audit links without scrolling",
+  "desktop panel at 1440x900 lists the whole of Program with Privacy, and both Audits pages, without scrolling",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -884,192 +893,91 @@ test(
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(nav.locator(".workspace-rail-dock").getByRole("button", { name: /Administrator, Compliance manager/ })).toBeVisible();
+
+    await showSection(nav, "Program");
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
-    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
-
-    const measureBottomVisibility = () =>
-      nav.evaluate((navEl) => {
-        const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-        let scroller: HTMLElement | null = items;
-        while (scroller && scroller !== navEl) {
-          const overflowY = window.getComputedStyle(scroller).overflowY;
-          if (overflowY === "auto" || overflowY === "scroll") break;
-          scroller = scroller.parentElement;
-        }
-        if (!scroller) return null;
-        const scrollerRect = scroller.getBoundingClientRect();
-        const trustLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
-          (link) => link.textContent?.trim() === "Trust Center",
-        );
-        const auditsLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
-          (link) => link.textContent?.trim() === "Audits",
-        );
-        const inView = (el: HTMLElement | undefined) => {
-          if (!el) return false;
-          const r = el.getBoundingClientRect();
-          return r.top >= scrollerRect.top - 1 && r.bottom <= scrollerRect.bottom + 1;
-        };
-        return {
-          overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-          auditsInView: inView(auditsLink),
-          trustCenterInView: inView(trustLink),
-        };
-      });
-
-    const gaps = await nav.locator(".workspace-sidebar-section-grouped")
-      .evaluateAll((sections) => sections.map((section) => getComputedStyle(section).marginBlockStart));
-    expect(gaps.length).toBeGreaterThan(0);
-    expect(new Set(gaps)).toEqual(new Set(["20px"]));
     await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
-    await expect.poll(measureBottomVisibility).toEqual({
-      overflowBottom: null,
-      auditsInView: true,
-      trustCenterInView: true,
+    await expect.poll(() => measurePanel(nav, ["Controls", "Privacy"])).toEqual({
+      overflows: false,
+      stranded: [],
+      rows: { Controls: "in view", Privacy: "in view" },
+    });
+
+    await showSection(nav, "Audits");
+    await expect.poll(() => measurePanel(nav, ["Audits", "Trust Center"])).toEqual({
+      overflows: false,
+      stranded: [],
+      rows: { Audits: "in view", "Trust Center": "in view" },
     });
   },
 );
 
-test("desktop 19-item rail scrolls cleanly with no stranded headings and no floating chip at laptop heights", async ({ page }) => {
+test("desktop panel scrolls cleanly with no stranded group titles and no floating chip at laptop heights", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await mock19ItemDesktopRail(page);
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await showSection(nav, "Program");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
-  await expect.poll(() => nav.getAttribute("data-oc-rail-overflow-bottom")).toBe("true");
 
-  const measureStrandedHeadings = () =>
-    nav.evaluate((navEl) => {
-      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-      let scroller: HTMLElement | null = items;
-      while (scroller && scroller !== navEl) {
-        const overflowY = window.getComputedStyle(scroller).overflowY;
-        if (overflowY === "auto" || overflowY === "scroll") break;
-        scroller = scroller.parentElement;
-      }
-      const footerWrap = navEl.querySelector<HTMLElement>(".workspace-rail-footer")?.parentElement ?? null;
-      if (!scroller || !footerWrap) return null;
-      const scrollerRect = scroller.getBoundingClientRect();
-      const bottomFade = Number.parseFloat(window.getComputedStyle(footerWrap, "::before").height) || 0;
-      const stranded: string[] = [];
-      for (const group of scroller.querySelectorAll<HTMLElement>('[role="group"]')) {
-        const heading = group.querySelector<HTMLElement>(':scope > div:first-child:not([class*="visually"])');
-        const firstLink = group.querySelector<HTMLElement>("a[href]");
-        if (!heading || !firstLink) continue;
-        const headingRect = heading.getBoundingClientRect();
-        if (headingRect.bottom <= scrollerRect.top || headingRect.top >= scrollerRect.bottom) continue;
-        const linkRect = firstLink.getBoundingClientRect();
-        const linkClearsFadeStart = linkRect.top < scrollerRect.bottom - bottomFade;
-        const linkMidVisible = linkRect.top + linkRect.height / 2 < scrollerRect.bottom;
-        if (!linkClearsFadeStart || !linkMidVisible) {
-          stranded.push(heading.textContent?.trim() ?? "unknown");
-        }
-      }
-      return stranded;
-    });
-
-  // R8: No floating overflow chip covers sidebar items at any laptop height (1280x720, 1366x768, 1024x768, 1728x785).
+  // R8: no floating overflow chip covers the panel's rows, and no group title is stranded without its first page.
   for (const viewport of [
     { width: 1280, height: 720 },
     { width: 1366, height: 768 },
     { width: 1024, height: 768 },
     { width: 1728, height: 785 },
+    { width: 1280, height: 560 },
   ]) {
     await page.setViewportSize(viewport);
     await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
-    await expect.poll(measureStrandedHeadings).toEqual([]);
+    await expect.poll(async () => (await measurePanel(nav, []))?.stranded, `stranded titles at ${viewport.width}x${viewport.height}`).toEqual([]);
   }
 
-  // Scrolling the rail reveals Audits and Trust Center cleanly and clears the bottom overflow state.
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await nav.evaluate((navEl) => {
-    const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-    let scroller: HTMLElement | null = items;
-    while (scroller && scroller !== navEl) {
-      const overflowY = window.getComputedStyle(scroller).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") break;
-      scroller = scroller.parentElement;
-    }
-    if (scroller) {
-      scroller.scrollTop = scroller.scrollHeight;
-      scroller.dispatchEvent(new Event("scroll"));
-    }
+  // On a short window the list scrolls, and scrolling it to the end reveals Privacy cleanly.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await expect.poll(async () => (await measurePanel(nav, []))?.overflows).toBe(true);
+  await nav.locator(".oc-panel-scroll").evaluate((scroller) => {
+    scroller.scrollTop = scroller.scrollHeight;
   });
-  await expect.poll(() =>
-    nav.evaluate((navEl) => {
-      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-      let scroller: HTMLElement | null = items;
-      while (scroller && scroller !== navEl) {
-        const overflowY = window.getComputedStyle(scroller).overflowY;
-        if (overflowY === "auto" || overflowY === "scroll") break;
-        scroller = scroller.parentElement;
-      }
-      if (!scroller) return null;
-      const scrollerRect = scroller.getBoundingClientRect();
-      const trustLink = [...scroller.querySelectorAll<HTMLElement>("a[href]")].find(
-        (link) => link.textContent?.trim() === "Trust Center",
-      );
-      const rect = trustLink?.getBoundingClientRect();
-      return {
-        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-        trustCenterInView: Boolean(rect && rect.top >= scrollerRect.top - 1 && rect.bottom <= scrollerRect.bottom + 1),
-      };
-    }),
-  ).toEqual({
-    overflowBottom: null,
-    trustCenterInView: true,
-  });
+  await expect.poll(() => measurePanel(nav, ["Privacy"])).toMatchObject({ stranded: [], rows: { Privacy: "in view" } });
+  // The rail beside it keeps every section, Settings and the account in view.
+  for (const name of ["Home", "Evidence", "Program", "Audits"]) {
+    await nav.getByRole("button", { name, exact: true }).click({ trial: true });
+  }
+  await nav.getByRole("link", { name: "Settings", exact: true }).click({ trial: true });
 });
 
 test(
-  "desktop 19-item rail clears scroll fades on aligned active items",
+  "the panel brings the current page's row into view on a short window, and again when the window shortens",
   { tag: "@webkit" },
   async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.setViewportSize({ width: 1280, height: 480 });
     await mock19ItemDesktopRail(page);
 
     await page.goto("/privacy/requests");
     await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
+    await expect.poll(() => measurePanel(nav, ["current"])).toEqual({ overflows: true, stranded: [], rows: { current: "in view" } });
 
-    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
-      overflowTop: "true",
-      overflowBottom: "true",
-      clearsTopFade: true,
-      clearsBottomFade: true,
-      clearsScrollCue: true,
-      hitsSelf: true,
-      trailingHitsSelf: true,
+    await nav.locator(".oc-panel-scroll").evaluate((scroller) => {
+      scroller.scrollTop = 0;
     });
-
-    await page.setViewportSize({ width: 1440, height: 640 });
-    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
-      overflowTop: "true",
-      overflowBottom: "true",
-      clearsTopFade: true,
-      clearsBottomFade: true,
-      clearsScrollCue: true,
-      hitsSelf: true,
-      trailingHitsSelf: true,
-    });
+    await page.setViewportSize({ width: 1440, height: 440 });
+    await expect.poll(() => measurePanel(nav, ["current"])).toMatchObject({ rows: { current: "in view" } });
 
     await spaNavigate(page, "/evidence");
     await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
-    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toMatchObject({
-      clearsTopFade: true,
-      clearsBottomFade: true,
-      clearsScrollCue: true,
-      hitsSelf: true,
-      trailingHitsSelf: true,
-    });
+    await expect(nav.getByRole("link", { name: "Evidence", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect.poll(() => measurePanel(nav, ["current"])).toMatchObject({ rows: { current: "in view" } });
   },
 );
 
 test(
-  "desktop 19-item rail keeps live overflow cues attached across sidebar collapse",
+  "collapsing the sidebar keeps the current section marked and its pages a menu away, and expanding brings the panel back",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 560 });
@@ -1078,62 +986,34 @@ test(
     await page.goto("/trust-center");
     await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
-    await expect(nav.locator(".workspace-rail-dock").getByText("Administrator, Compliance manager").first()).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Trust Center", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect.poll(() => measurePanel(nav, ["current"])).toMatchObject({ rows: { current: "in view" } });
 
-    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
-      overflowTop: "true",
-      overflowBottom: null,
-      clearsTopFade: true,
-      clearsBottomFade: true,
-      clearsScrollCue: true,
-      hitsSelf: true,
-      trailingHitsSelf: true,
-    });
+    const collapse = nav.getByRole("button", { name: "Collapse sidebar", exact: true });
+    await collapse.focus();
+    await page.keyboard.press("Enter");
+    const expand = nav.getByRole("button", { name: "Expand sidebar", exact: true });
+    await expect(expand).toBeFocused();
+    await expect(nav.locator(".oc-section-panel")).toHaveCount(0);
 
-    await nav.locator(".rail-collapse-btn").click();
-    await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
-    // Wait until Astryx finishes its collapse transition and removes any transient [inert] clone.
-    await expect.poll(() =>
-      page.evaluate(() => document.querySelectorAll("nav.workspace-sidebar").length),
-    ).toBe(1);
+    // The Audits icon still marks the current section and opens its pages, the current one marked, from the keyboard.
+    const audits = nav.getByRole("button", { name: "Audits", exact: true });
+    await expect(audits).toHaveAttribute("aria-haspopup", "menu");
+    await audits.click({ trial: true });
+    await audits.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "Audits", exact: true });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Trust Center", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("menuitem", { name: "Audits", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(audits).toBeFocused();
 
-    await expect.poll(() => measureActiveDesktopFadeClearance(nav)).toEqual({
-      overflowTop: "true",
-      overflowBottom: null,
-      clearsTopFade: true,
-      clearsBottomFade: true,
-      clearsScrollCue: true,
-      hitsSelf: true,
-      trailingHitsSelf: true,
-    });
-
-    // Scrolling the live collapsed rail to the top updates live overflow edge attributes with no floating chip.
-    await nav.evaluate((navEl) => {
-      const items = navEl.querySelector<HTMLElement>(".workspace-rail-items");
-      let scroller: HTMLElement | null = items;
-      while (scroller && scroller !== navEl) {
-        const overflowY = window.getComputedStyle(scroller).overflowY;
-        if (overflowY === "auto" || overflowY === "scroll") break;
-        scroller = scroller.parentElement;
-      }
-      if (scroller) {
-        scroller.scrollTop = 0;
-        scroller.dispatchEvent(new Event("scroll"));
-      }
-    });
-
-    await expect.poll(() =>
-      nav.evaluate((navEl) => ({
-        overflowTop: navEl.getAttribute("data-oc-rail-overflow-top"),
-        overflowBottom: navEl.getAttribute("data-oc-rail-overflow-bottom"),
-        hasFloatingCue: navEl.querySelector(".workspace-rail-scroll-cue") !== null,
-      })),
-    ).toEqual({
-      overflowTop: null,
-      overflowBottom: "true",
-      hasFloatingCue: false,
-    });
+    await expand.click();
+    await expect(nav.getByRole("button", { name: "Collapse sidebar", exact: true })).toBeFocused();
+    await expect(nav.getByRole("link", { name: "Trust Center", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect.poll(() => measurePanel(nav, ["current"])).toMatchObject({ rows: { current: "in view" } });
   },
 );
 
@@ -1206,6 +1086,7 @@ test("privacy-records background check waits for framework packs, skips active G
   expect(activityRequests).toBe(0);
 
   releasePacks();
+  await showSection(nav, "Program");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
   await page.waitForTimeout(50);
   expect(dsrRequests).toBe(0);
@@ -1398,15 +1279,15 @@ test("a full load at 1440 draws the rail this device remembers before the packs 
   const reads = await routeRailWorkspace(page);
   await recordRailFrames(page);
 
-  // The first visit on this device learns which rail the member settles on.
-  await page.goto("/my-work");
+  // The first visit on this device learns which rail the member settles on. Program's panel holds Privacy.
+  await page.goto("/controls");
   await expect(railItem(page, "Privacy")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Priya Shah/ })).toBeVisible();
 
   // A full load draws that rail before the packs and the roster answer, and nothing moves once they do.
   reads.hold();
   await page.reload();
-  await expect(railItem(page, "My work")).toBeVisible();
+  await expect(railItem(page, "Frameworks")).toBeVisible();
   const answered = Promise.all([
     page.waitForResponse(/\/api\/framework-packs(?:\?|$)/),
     page.waitForResponse("**/api/example/roster"),
@@ -1418,5 +1299,7 @@ test("a full load at 1440 draws the rail this device remembers before the packs 
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const frames = await railFrames(page);
   expect(frames, "the rail in every frame from the first paint to the settled page").toEqual([frames[0]]);
+  expect(frames[0]).toContain("Privacy at ");
+  await showSection(rail(page), "Audits");
   await expect(rail(page).getByRole("link", { name: "Trust Center", exact: true })).toBeVisible();
 });

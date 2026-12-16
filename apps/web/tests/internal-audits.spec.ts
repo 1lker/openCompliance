@@ -9,6 +9,7 @@ import type {
 } from "../src/internal-audits/types";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity } from "./support/engagementAssurance";
+import { followRailLink, showSection } from "./support/workspaceNavigation";
 import {
   internalAuditCandidate,
   managementReviewCandidate,
@@ -2053,7 +2054,7 @@ test("completing a management review invalidates the My work queue cache", async
   await page.getByRole("button", { name: "Mark complete" }).click();
   await expect(page.getByText("Completed", { exact: true }).first()).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "My work" }).click();
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation" }), "My work");
   await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   await expect(page.getByText(currentReview.title)).toHaveCount(0);
   expect(myWorkReads).toBeGreaterThan(initialReads);
@@ -2719,9 +2720,11 @@ test("Audits keeps five sections and Program links to both moved registers", asy
     "href",
     "/audits/internal?section=reviews",
   );
-  const actions = page.getByRole("link", { name: "Corrective actions", exact: true });
+  const workspaceNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await showSection(workspaceNav, "Program");
+  const actions = workspaceNav.getByRole("link", { name: "Corrective actions", exact: true });
   await expect(actions).toHaveAttribute("href", "/corrective-actions");
-  await expect(page.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute("href", "/access-reviews");
+  await expect(workspaceNav.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute("href", "/access-reviews");
   await expect(auditsNav.getByRole("link", { name: "Questionnaires", exact: true })).toHaveAttribute("href", "/audits/questionnaires");
   await expect(auditsNav.getByRole("link", { name: "External findings", exact: true })).toHaveAttribute(
     "href",
@@ -2733,6 +2736,7 @@ test("Audits keeps five sections and Program links to both moved registers", asy
   await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(auditsNav.getByRole("link", { name: "Management reviews", exact: true })).toHaveAttribute("aria-current", "page");
 
+  await showSection(workspaceNav, "Program");
   await actions.click();
   await expect(page).toHaveURL("/corrective-actions");
   await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();

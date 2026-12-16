@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, followRailLink } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind, WorkScope } from "../src/my-work/transport";
@@ -557,12 +557,12 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
   await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 
-  await (await openNavigation(page)).getByRole("link", { name: "Assigned policies", exact: true }).click();
+  await followRailLink(await openNavigation(page), "Assigned policies");
   await expect(page).toHaveURL("/assigned-policies");
   await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
   await expect(page.getByRole("main").getByText("northwind", { exact: true })).toHaveCount(0);
 
-  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await followRailLink(await openNavigation(page), "My work");
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByText("Acceptable use policy", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -941,7 +941,8 @@ test("a grouped Due today row opens the register at the owner's reviews due toda
 
   await grouped.click();
   await expect(page).toHaveURL(/\/controls\?owner=priya-shah&review=due_today$/);
-  for (const { title } of dueToday) await expect(page.getByRole("link", { name: title })).toBeVisible();
+  // In the register, not the navigation, whose Program panel names "Access reviews".
+  for (const { title } of dueToday) await expect(page.getByRole("main").getByRole("link", { name: title })).toBeVisible();
   await expect(page.getByRole("link", { name: "Incident drill" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Change approval" })).toHaveCount(0);
   expect(registerReads.at(-1)?.get("owner")).toBe("priya-shah");
@@ -1089,7 +1090,7 @@ test("an open auditor follow-up opens its check at that follow-up and leaves My 
     note: "Approved in CHG-4201.",
   });
 
-  await (await openNavigation(page)).getByRole("link", { name: "My work", exact: true }).click();
+  await followRailLink(await openNavigation(page), "My work");
   await expect(page).toHaveURL("/my-work");
   await expect(page.getByText("Nothing is assigned to you.")).toBeVisible();
   expect(myWorkReads).toBeGreaterThan(readsBeforeRespond);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -350,7 +350,7 @@ test(
     expect(scrolledTo).toBeGreaterThanOrEqual(200);
 
     const navToHome = await openNavigation(page);
-    await navToHome.getByRole("link", { name: "Home", exact: true }).click();
+    await followRailLink(navToHome, "Home");
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
     await expect.poll(async () => {
@@ -372,7 +372,7 @@ test(
     await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
 
     const navToControls = await openNavigation(page);
-    await navToControls.getByRole("link", { name: "Controls", exact: true }).click();
+    await followRailLink(navToControls, "Controls");
     await expect(page).toHaveURL("/controls");
     const controlsHeading = page.getByRole("heading", { level: 1, name: "Controls", exact: true });
     const newControl = page.getByRole("button", { name: "New control", exact: true });

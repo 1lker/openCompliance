@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, readRailPages } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { ControlApiError } from "../src/controls/transport";
 import {
@@ -606,8 +606,9 @@ for (const member of [controlOwner, complianceManager]) {
     const navigation = narrow
       ? page.getByRole("dialog", { name: "Navigation", exact: true })
       : page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await expect(navigation.getByRole("link", { name: "My work" })).toBeVisible();
-    await expect(navigation.getByRole("link", { name: "Render", exact: true })).toHaveCount(0);
+    const pages = await readRailPages(navigation);
+    expect(pages).toContain("My work");
+    expect(pages).not.toContain("Render");
     expect(reads).toBe(0);
   });
 }

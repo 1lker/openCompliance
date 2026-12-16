@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { railLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { routeChecks } from "./support/checkRoutes";
 import { connector, routeInventory } from "./support/connectorInventory";
@@ -253,8 +254,10 @@ for (const connection of connections) {
       await page.goto(returnedPath(connection, connection.roleNotAllowed));
       await expect(page.getByRole("heading", { level: 1, name: connection.name, exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Assigned policies", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Assigned policies", exact: true })).not.toHaveAttribute("aria-current", "page");
-      await expect(page.getByRole("link", { name: "My work", exact: true })).not.toHaveAttribute("aria-current", "page");
+      const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+      for (const name of ["Assigned policies", "My work"]) {
+        await expect(await railLink(nav, name)).not.toHaveAttribute("aria-current", "page");
+      }
     });
 
     test("does not carry a refusal into the next session on the same address", async ({ page }) => {

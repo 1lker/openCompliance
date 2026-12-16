@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { navigationToggle, railLink, readRailPages } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -191,11 +191,10 @@ test.describe("each role starts on its own work", () => {
     await expect(emptyMain.getByRole("button")).toHaveCount(0);
     await expect(emptyMain.getByRole("link")).toHaveCount(0);
     const navigation = await openNavigation(page);
-    await expect(navigation.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
-    await expect(navigation.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
-    for (const label of ["My work", "Audits", "Evidence", "Vendors", "Tests"]) {
-      await expect(navigation.getByRole("link", { name: label, exact: true })).toBeVisible();
-    }
+    const pages = await readRailPages(navigation);
+    expect(pages).not.toContain("Overview");
+    expect(pages).not.toContain("Home");
+    for (const label of ["My work", "Audits", "Evidence", "Vendors", "Tests"]) expect(pages).toContain(label);
 
     await page.getByRole("main").evaluate((main) => {
       const link = document.createElement("a");
@@ -235,7 +234,10 @@ test.describe("one shell for every role", () => {
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const nav = await openNavigation(page);
-      await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
+      // The rail shows the account as an avatar: the role is part of its name and tooltip, the workspace ID never is.
+      const trigger = nav.getByRole("button", { name: new RegExp(roleLabels[access.role]) });
+      await expect(trigger).toBeVisible();
+      await expect(trigger).not.toHaveAccessibleName(new RegExp(access.workspaceId));
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
       const collapsedTrigger = nav.getByRole("button", { name: new RegExp(roleLabels[access.role]) });
@@ -249,10 +251,9 @@ test.describe("one shell for every role", () => {
     await routeWorkspace(page, participant);
     await page.goto("/my-work");
     const nav = await openNavigation(page);
-    const links = nav.getByRole("link");
-    await expect(nav.getByRole("link", { name: "Assigned policies", exact: true })).toHaveAttribute("href", "/assigned-policies");
-    await expect(nav.getByRole("link", { name: "Changes", exact: true })).toHaveAttribute("href", "/changes");
-    const labels = (await links.allInnerTexts()).map((text) => text.trim()).filter((text) => text !== "" && text !== "Open Compliance");
+    await expect(await railLink(nav, "Assigned policies")).toHaveAttribute("href", "/assigned-policies");
+    await expect(await railLink(nav, "Changes")).toHaveAttribute("href", "/changes");
+    const labels = await readRailPages(nav);
     expect(labels.sort()).toEqual(["Assigned policies", "Changes", "My work", "Settings"]);
   });
 });
@@ -516,7 +517,14 @@ test.describe("start screens on a phone", () => {
         await toggle.focus();
         await page.keyboard.press("Enter");
         await expect(drawer).toBeVisible();
-        await drawer.getByRole("link", { name: label, exact: true }).focus();
+        // The drawer shows the current page's section; a page of another section is one tab (and Enter) away.
+        const link = drawer.getByRole("link", { name: label, exact: true });
+        const tabs = drawer.getByRole("tab");
+        for (let index = 0; await link.count() === 0 && index < await tabs.count(); index += 1) {
+          await tabs.nth(index).focus();
+          await page.keyboard.press("Enter");
+        }
+        await link.focus();
         await page.keyboard.press("Enter");
         await expect(drawer).toBeHidden();
         await expect(page).toHaveURL(path);

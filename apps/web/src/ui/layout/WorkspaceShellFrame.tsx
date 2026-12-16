@@ -22,7 +22,7 @@ import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
 import "../shell.css";
 import { WorkspaceBrandMark } from "./BrandMark";
-import { buildSections, CountPill, DockModeContext, TwoTierNav } from "./TwoTierNav";
+import { buildSections, CountPill, DockModeContext, inboxLabel, TwoTierNav } from "./TwoTierNav";
 
 export type ShellNavItem = {
   key: string;
@@ -34,17 +34,8 @@ export type ShellNavItem = {
   count?: number;
 };
 
-/** The inbox's name with its unread count, as a screen reader hears the trigger. */
-function inboxLabel(count: number | undefined): string {
-  return count !== undefined && count > 0 ? `Inbox, ${count} unread` : "Inbox";
-}
-
-/**
- * The inbox beside Search in the rail's heading row (and in the compact top bar), so the rail keeps its height. A
- * small count sits on the icon while anything is unread.
- */
+/** The inbox in the compact top bar, beside the menu button: a small count sits on the icon while anything is unread. */
 function InboxTrigger({ item, onNavigate }: { item: ShellNavItem; onNavigate?: (event: MouseEvent) => void }) {
-  const count = item.count ?? 0;
   return (
     <span className="oc-inbox-trigger" data-selected={item.isSelected ? "true" : undefined}>
       <Button
@@ -55,12 +46,11 @@ function InboxTrigger({ item, onNavigate }: { item: ShellNavItem; onNavigate?: (
         icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
         tooltip="Inbox"
         href={item.href}
+        aria-current={item.isSelected ? "page" : undefined}
         className="oc-command-trigger-icon"
         onClick={onNavigate}
       />
-      {count > 0 && (
-        <CountPill count={count} className="oc-inbox-count" />
-      )}
+      <CountPill count={item.count} className="oc-inbox-count" />
     </span>
   );
 }
@@ -72,7 +62,6 @@ export type ShellNavGroup = {
   items: readonly ShellNavItem[];
 };
 
-
 const railCollapsedKey = "open-compliance.rail-collapsed";
 
 function readRailCollapsed(): boolean {
@@ -82,7 +71,6 @@ function readRailCollapsed(): boolean {
     return false;
   }
 }
-
 
 export function SignedRailDockSlot({
   renderAccountMenu,
@@ -186,7 +174,7 @@ function WorkspaceTabBar({
   );
 }
 
-/** The whole rail (every item, Settings and the account row) in a bottom sheet, as the drawer holds it from 640 px. */
+/** The whole navigation (search, the section tabs and their pages, Settings and the account row) in a bottom sheet, as the drawer holds it from 640 px. */
 function WorkspaceMoreSheet({
   isOpen,
   onOpenChange,
@@ -216,8 +204,9 @@ function WorkspaceMoreSheet({
 
 /**
  * Shared workspace shell frame (LAYOUT-SPEC §2 "The shell" and Q4):
- * `AppShell` keeps `contentPadding={0}` ([T:shell-side-nav:190]), collapses the SideNav rail
- * at `breakpoint: "lg"` (1024 px, Q4), and renders the active route's `Page` directly with no outer wrapper.
+ * `AppShell` keeps `contentPadding={0}` ([T:shell-side-nav:190]), shows the two-tier navigation (`TwoTierNav`: the icon
+ * rail and its section panel) from 1024 px, moves it into the drawer below that (`breakpoint: "lg"`, Q4) and into the
+ * bottom bar's More sheet below 640 px, and renders the active route's `Page` directly with no outer wrapper.
  */
 export function WorkspaceShellFrame({
   headingHref,
@@ -226,6 +215,7 @@ export function WorkspaceShellFrame({
   pinnedFooterNav,
   inbox,
   footer,
+  workspaceName = "Open Compliance",
   workspaceNote,
   railPending = false,
   onNavigate,
@@ -238,11 +228,16 @@ export function WorkspaceShellFrame({
   publicLinks?: readonly ShellNavItem[];
   navGroups: readonly ShellNavGroup[];
   pinnedFooterNav?: ShellNavItem;
-  /** The member's inbox, shown beside Search (and first in the narrow bottom bar) rather than as a rail item. */
+  /**
+   * The member's inbox: an icon of its own in the rail under Home (with its unread count), beside the menu button in the
+   * compact top bar, and first in the narrow bottom bar.
+   */
   inbox?: ShellNavItem;
   footer: ReactNode;
-  /** Design B: a short marker for the panel header, such as "Example workspace". */
-  workspaceNote?: string;
+  /** The name at the top of the section panel: the workspace's, or the product's while the workspace has none. */
+  workspaceName?: ReactNode;
+  /** A short line under that name, such as "Example workspace". */
+  workspaceNote?: ReactNode;
   /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
   railPending?: boolean;
   onNavigate?: (event: MouseEvent) => void;
@@ -258,10 +253,9 @@ export function WorkspaceShellFrame({
 }) {
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
-  const [, setMobileNavOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [isRailCollapsed, setRailCollapsed] = useState<boolean>(() => readRailCollapsed());
-  const expandFocusPendingRef = useRef(false);
+  const toggleFocusPendingRef = useRef(false);
   const mobileToggleRef = useRef<HTMLButtonElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -324,13 +318,7 @@ export function WorkspaceShellFrame({
       keywords: ["sidebar", "navigation", "rail"],
       run: () => {
         // The Search button the palette hands focus back to changes place with the rail, so focus follows the toggle.
-        if (isRailCollapsed) {
-          expandFocusPendingRef.current = true;
-        } else {
-          window.requestAnimationFrame(() => {
-            document.querySelector<HTMLElement>('.oc-two-tier button[aria-label="Expand sidebar"]')?.focus();
-          });
-        }
+        toggleFocusPendingRef.current = true;
         handleRailCollapsedChange(!isRailCollapsed);
       },
     }];
@@ -342,7 +330,6 @@ export function WorkspaceShellFrame({
   const isMoreSelected = selectedKey !== undefined && !tabBarItems.some((item) => item.key === selectedKey);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
-    setMobileNavOpen(open);
     if (open) return;
     window.setTimeout(() => {
       if (document.activeElement === null || document.activeElement === document.body) {
@@ -359,9 +346,11 @@ export function WorkspaceShellFrame({
       inbox={inbox}
       settings={pinnedFooterNav}
       dock={footer}
+      workspaceName={workspaceName}
       workspaceNote={workspaceNote}
       isCollapsed={!isCompact && isRailCollapsed}
       onCollapsedChange={handleRailCollapsedChange}
+      toggleFocusPendingRef={toggleFocusPendingRef}
       onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
       onNavigate={onNavigate}
       pending={railPending}

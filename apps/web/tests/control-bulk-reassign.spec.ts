@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -272,7 +273,7 @@ test("program management reassigns multiple controls, retries with the same requ
   const myWorkBefore = myWorkReads;
   const checklistBefore = checklistReads;
 
-  await openNavigation(page).getByRole("link", { name: "Controls", exact: true }).click();
+  await followRailLink(openNavigation(page), "Controls");
   await expect(page).toHaveURL("/controls");
   const list = controlsTable(page);
   await expect(list.getByRole("link", { name: initialControls[0]!.title })).toBeVisible();
@@ -331,7 +332,7 @@ test("program management reassigns multiple controls, retries with the same requ
   await expect(refreshedPeek).toHaveCount(0);
 
   // Returning to Home re-reads invalidated My work and Setup checklist queries.
-  await openNavigation(page).getByRole("link", { name: "Home", exact: true }).click();
+  await followRailLink(openNavigation(page), "Home");
   await expect(page).toHaveURL("/");
   await expect.poll(() => myWorkReads).toBeGreaterThan(myWorkBefore);
   await expect.poll(() => checklistReads).toBeGreaterThan(checklistBefore);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -321,7 +322,7 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
   await expectNoMotion(page);
 
   // 4. Page navigation is instant and Toast appears and dismisses cleanly with no motion.
-  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await followRailLink(nav, "Settings");
   await expect(page).toHaveURL(/\/settings\/workspace(?:$|\?)/);
   await page.getByRole("navigation", { name: "Settings sections", exact: true })
     .getByRole("link", { name: "Notifications", exact: true })
@@ -332,7 +333,7 @@ test("completes form drawer, alert dialog, peek, dropdown menu, dialog, page nav
 
   await page.getByRole("button", { name: "Close settings", exact: true }).click();
   await expectNoMotion(page);
-  await nav.getByRole("link", { name: "Trust Center", exact: true }).click();
+  await followRailLink(nav, "Trust Center");
   await expect(page).toHaveURL(/\/trust-center(?:$|\?)/);
   await page.getByRole("region", { name: "Subprocessor list", exact: true }).getByRole("button", { name: "Turn on", exact: true }).click();
   const viewport = page.getByRole("region", { name: "Notifications", exact: true });
