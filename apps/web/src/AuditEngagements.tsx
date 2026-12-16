@@ -1,3 +1,4 @@
+import { translate, inlineCount } from "./i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { reachesSection } from "./workspace-session/capabilities";
 import { AuditProgramme } from "./audit-engagements/AuditProgramme";
@@ -43,29 +44,18 @@ import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 import { PageUnavailable } from "./routes/ViewUnavailable";
 
 const ALL_STATES_VALUE = "all";
-const STATE_LABELS: Record<EngagementState, string> = {
-  draft: "Draft",
-  released: "Released",
-  access_scheduled: "Access scheduled",
-  in_review: "In review",
-  reviewer_removed: "Reviewer removed",
-  completed: "Completed",
-  access_ended: "Access ended",
-};
-/** The Status filter offers the states of the list on screen: each state belongs to one list. */
-const STATE_FILTER_OPTIONS: Record<EngagementListId, { value: string; label: string }[]> = {
-  open: [
-    { value: ALL_STATES_VALUE, label: "All statuses" },
-    ...OPEN_ENGAGEMENT_STATES.map((state) => ({ value: state, label: STATE_LABELS[state] })),
-  ],
-  closed: [
-    { value: ALL_STATES_VALUE, label: "All statuses" },
-    ...CLOSED_ENGAGEMENT_STATES.map((state) => ({ value: state, label: STATE_LABELS[state] })),
-  ],
+const stateKeys: Record<EngagementState, string> = {
+  draft: "draft",
+  released: "released",
+  access_scheduled: "accessScheduled",
+  in_review: "inReview",
+  reviewer_removed: "reviewerRemoved",
+  completed: "completed",
+  access_ended: "accessEnded",
 };
 
 function engagementCount(count: number): string {
-  return `${count} ${count === 1 ? "engagement" : "engagements"}`;
+  return translate("counts.engagement", { count, value: inlineCount(count), suffix: "" });
 }
 
 export type { AuditEngagementsProps };
@@ -82,6 +72,7 @@ export default function AuditEngagements({
   onNavigateSearch,
   onAccessChange,
 }: AuditEngagementsProps & { createRequested?: boolean; onCreateRequestHandled?: () => void }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const {
     engagementId: requestedEngagementId,
     peekId: requestedPeekId,
@@ -227,13 +218,13 @@ export default function AuditEngagements({
     if (requestedEngagementId && !unavailableForRole && access.role !== "tester") {
       return (
         <Page type="record" hideHeader>
-          <EngagementRecordPending label="Verifying engagement access" />
+          <EngagementRecordPending label={auditT("verifyingEngagementAccess")} />
         </Page>
       );
     }
     return (
       <Page type="register">
-        <EngagementsSkeleton label="Verifying workspace access" />
+        <EngagementsSkeleton label={auditT("verifyingWorkspaceAccess")} />
       </Page>
     );
   }
@@ -316,11 +307,11 @@ export default function AuditEngagements({
 
   const emptyState = (
     <EmptyState
-      title={access.role === "operator" ? "No audit engagements yet" : "No audits yet"}
+      title={access.role === "operator" ? auditT("noAuditEngagementsYet") : auditT("noAuditsYet")}
       description={
         access.role === "operator"
-          ? "Create an engagement with the records the audit team reviews, then invite the team and release it."
-          : "An operator of this workspace invites you to an audit here. It appears with its audit period, your access dates and what needs your review."
+          ? auditT("createAnEngagementWithTheRecordsTheAuditTeam")
+          : auditT("anOperatorOfThisWorkspaceInvitesYouToAn")
       }
       headingLevel={2}
     />
@@ -333,7 +324,7 @@ export default function AuditEngagements({
       onCreated={(created) => {
         setCreating(false);
         prependEngagement(created);
-        toast.done("Engagement created");
+        toast.done(auditT("engagementCreated"));
         onNavigateSearch(buildEngagementsSearch({ engagementId: created.id }));
         reloadEngagements();
         setDetailRefreshNonce((value) => value + 1);
@@ -351,7 +342,7 @@ export default function AuditEngagements({
       {stale && loadedAt && (
         <PageFailure
           kind="refresh"
-          title="Engagements list could not be refreshed"
+          title={auditT("engagementsListCouldNotBeRefreshed")}
           loadedAt={loadedAt}
           onRetry={retryEngagements}
         />
@@ -441,9 +432,7 @@ export default function AuditEngagements({
     ? undefined
     : counts
       ? <VisuallyHidden role="status">{engagementCount(counts[list])}</VisuallyHidden>
-      : engagements.length === 1
-        ? (hasMore ? "1+ engagement" : "1 engagement")
-        : `${engagements.length}${hasMore ? "+" : ""} engagements`;
+      : translate("counts.engagement", { count: engagements.length, value: inlineCount(engagements.length), suffix: hasMore ? "+" : "" });
 
   function clearFilters() {
     searchBox.reset("");
@@ -458,16 +447,16 @@ export default function AuditEngagements({
 
   const filterBar = showFilterBar ? (
     <FilterBar
-      label="Filter audit engagements"
+      label={auditT("filterAuditEngagements")}
       count={filterCount}
       endContent={hasActiveFilters ? (
-        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+        <Button label={auditT("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       ) : undefined}
     >
       <TextInput
-        label="Search engagements"
+        label={auditT("searchEngagements")}
         isLabelHidden
-        placeholder="Search engagements"
+        placeholder={auditT("searchEngagements")}
         type="search"
         enterKeyHint="search"
         startIcon="search"
@@ -477,7 +466,7 @@ export default function AuditEngagements({
         onKeyDown={searchBox.onKeyDown}
       />
       <FilterSelector
-        label="Status"
+        label={auditT("status")}
         isLabelHidden
         value={stateFilter ?? ALL_STATES_VALUE}
         defaultValue={ALL_STATES_VALUE}
@@ -485,7 +474,11 @@ export default function AuditEngagements({
           { q: searchBox.takeCommittedDraft(), state: !next || next === ALL_STATES_VALUE ? undefined : (next as EngagementState) },
           requestedPeekId,
         )}
-        options={STATE_FILTER_OPTIONS[list]}
+        options={[
+          { value: ALL_STATES_VALUE, label: auditT("allStatuses") },
+          ...(list === "open" ? OPEN_ENGAGEMENT_STATES : CLOSED_ENGAGEMENT_STATES)
+            .map((value) => ({ value, label: auditT(stateKeys[value]) })),
+        ]}
       />
     </FilterBar>
   ) : undefined;
@@ -498,11 +491,11 @@ export default function AuditEngagements({
     : undefined);
   const listTabs = (showFilterBar || canPlan) ? (
     <ViewTabs
-      label="Engagement lists"
+      label={auditT("engagementLists")}
       level="secondary"
       tabs={[
-        { id: "open", label: "Open", href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
-        { id: "closed", label: "Closed", href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },
+        { id: "open", label: auditT("open"), href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
+        { id: "closed", label: auditT("closed"), href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },
         ...(canPlan ? [{ id: "programme", label: t("programme.tab"), href: programmeHref }] : []),
       ]}
       currentId={programme ? "programme" : list}
@@ -527,9 +520,9 @@ export default function AuditEngagements({
     <EmptyState
       isCompact
       headingLevel={2}
-      title="No matching engagements"
-      description="No audit engagements match your current search or status filter."
-      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+      title={auditT("noMatchingEngagements")}
+      description={auditT("noAuditEngagementsMatchYourCurrentSearchOrStatus")}
+      actions={<Button label={auditT("clearFilters")} variant="secondary" onClick={clearFilters} />}
     />
   );
 
@@ -537,8 +530,8 @@ export default function AuditEngagements({
     <EmptyState
       isCompact
       headingLevel={2}
-      title="No closed engagements"
-      description="An engagement moves here once it is completed or its audit team's access ends."
+      title={auditT("noClosedEngagements")}
+      description={auditT("anEngagementMovesHereOnceItIsCompletedOr")}
     />
   );
 

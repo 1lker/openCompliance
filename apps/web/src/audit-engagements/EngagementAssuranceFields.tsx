@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { frameworkName, frameworkPickerPacks, familyPart } from "../framework-packs/frameworkFamilies";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
@@ -12,7 +14,7 @@ import { ScopeEntryPicker, type ScopeSelectionItem } from "../program-scope/Scop
 import { TITLE_MAX } from "../shared/limits";
 import { ContentStack, RowWithAction, TightStack } from "../ui/layout";
 import {
-  ASSURANCE_TYPES, inScopeText, type AssuranceType, type EngagementScopeEntry,
+  assuranceTypes, inScopeText, type AssuranceType, type EngagementScopeEntry,
 } from "./assurance";
 import type { EngagementPeriod } from "./queries";
 import { MAX_ENGAGEMENT_SELECTIONS } from "./types";
@@ -39,7 +41,7 @@ export type AssuranceInput = {
 
 /** A register that could not be read leaves the engagement creatable without it. */
 function registerDescription(choices: RegisterChoices<unknown>, ready: string) {
-  return choices.status === "error" ? "This list could not be loaded. You can create the engagement without it." : ready;
+  return choices.status === "error" ? translate("thisListCouldNotBeLoadedYouCanCreate") : ready;
 }
 
 /** Whether a register's picker takes input: loaded, with at least one record. */
@@ -77,17 +79,18 @@ export function EngagementAssuranceFields({
   /** The as-of date or period fields, shown right after the type that decides them. */
   dates: ReactNode;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [scopeOpen, setScopeOpen] = useState(false);
   const { packs } = choices;
   const firm = value.firm.trim();
   const refusedScope = refusedScopeEntries
-    .map((entry) => `${entry.name} (in scope ${inScopeText(entry) ?? "on no day"})`)
+    .map((entry) => auditT("nameInScopeValue", { name: entry.name, value: inScopeText(entry) ?? translate("onNoDay") }))
     .join("; ");
   const refusedScopeMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const entry of refusedScopeEntries) {
       const datesText = inScopeText(entry);
-      map.set(entry.id, datesText ? `In scope ${datesText}` : "Not in scope on any day");
+      map.set(entry.id, datesText ? translate("inScopeDatesText", { datesText }) : translate("notInScopeOnAnyDay"));
     }
     return map;
   }, [refusedScopeEntries]);
@@ -95,10 +98,10 @@ export function EngagementAssuranceFields({
   return (
     <>
       <Selector
-        label="Audit type"
-        description="Point-in-time audits are judged at a date; the others over an operating period."
-        placeholder="Choose the audit type"
-        options={ASSURANCE_TYPES.map(({ value: type, label, description }) => ({ value: type, label, description }))}
+        label={auditT("auditType")}
+        description={auditT("pointInTimeAuditsAreJudgedAtADate")}
+        placeholder={auditT("chooseTheAuditType")}
+        options={assuranceTypes().map(({ value: type, label, description }) => ({ value: type, label, description }))}
         value={value.type}
         onChange={(type) => onChange({ ...value, type: (type ?? undefined) as AssuranceType | undefined })}
         isRequired
@@ -106,20 +109,20 @@ export function EngagementAssuranceFields({
       />
       {dates}
       <TextInput
-        label="Auditor firm"
+        label={auditT("auditorFirm")}
         value={value.firm}
         onChange={(nextFirm) => onChange({ ...value, firm: nextFirm })}
         isOptional
         isDisabled={disabled}
         status={firm.length > TITLE_MAX
-          ? { type: "error", message: `Use at most ${TITLE_MAX} characters.` }
+          ? { type: "error", message: auditT("useAtMostLimitCharacters", { limit: inlineCount(TITLE_MAX) }) }
           : undefined}
       />
       <Selector
-        label="Framework pack"
-        description={registerDescription(packs, "Packs this workspace imported or activated.")}
-        placeholder={packs.items.length > 0 ? "Choose a pack and edition" : "No framework packs recorded yet"}
-        options={frameworkPickerPacks(packs.items).map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: `Edition ${pack.edition}` }))}
+        label={auditT("frameworkPack")}
+        description={registerDescription(packs, auditT("packsThisWorkspaceImportedOrActivated"))}
+        placeholder={packs.items.length > 0 ? auditT("chooseAPackAndEdition") : auditT("noFrameworkPacksRecordedYet")}
+        options={frameworkPickerPacks(packs.items).map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: auditT("editionEdition", { edition: pack.edition }) }))}
         value={pickerPackValue(packs.items, value.pack)}
         onChange={(pack) => onChange({ ...value, pack: pack ?? undefined })}
         isOptional
@@ -129,17 +132,15 @@ export function EngagementAssuranceFields({
         <RowWithAction
           summary={(
             <TightStack>
-              <Heading id="engagement-scope-heading" level={3} accessibilityLevel={2}>Program scope</Heading>
-              <Text color="secondary">
-                Systems, entities and environments this audit covers.
-                {value.scopeEntries.length > 0 ? ` ${value.scopeEntries.length} selected.` : ""}
+              <Heading id="engagement-scope-heading" level={3} accessibilityLevel={2}>{auditT("programScope")}</Heading>
+              <Text color="secondary">{auditT("systemsEntitiesAndEnvironmentsThisAuditCovers")}{value.scopeEntries.length > 0 ? auditT("valueSelected", { value: inlineCount(value.scopeEntries.length) }) : ""}
               </Text>
             </TightStack>
           )}
           action={(
             <Button
               type="button"
-              label={scopeOpen ? "Hide scope choices" : "Choose scope entries"}
+              label={scopeOpen ? auditT("hideScopeChoices") : auditT("chooseScopeEntries")}
               variant="secondary"
               aria-expanded={scopeOpen}
               aria-controls={scopeOpen ? "engagement-scope-choices" : undefined}
@@ -149,7 +150,7 @@ export function EngagementAssuranceFields({
           )}
         />
         {refusedScope && (
-          <FieldStatus type="error" variant="detached" message={`Not in scope on these dates: ${refusedScope}.`} />
+          <FieldStatus type="error" variant="detached" message={auditT("notInScopeOnTheseDatesRefusedScope", { refusedScope })} />
         )}
         {scopeOpen && (
           <ContentStack id="engagement-scope-choices">

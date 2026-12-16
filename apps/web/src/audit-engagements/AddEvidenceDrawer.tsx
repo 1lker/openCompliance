@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -85,30 +87,28 @@ function countBundleSlots(target: EvidenceSelectionBundle): number {
 }
 
 function failureMessage(error: unknown): string {
-  if (!(error instanceof EngagementApiError)) return "The evidence could not be added. Try again.";
+  if (!(error instanceof EngagementApiError)) return translate("theEvidenceCouldNotBeAddedTryAgain");
   switch (error.code) {
     case "selection_unavailable":
-      return "A chosen record is unavailable or outside this engagement's dates. Remove it and try again.";
+      return translate("aChosenRecordIsUnavailableOrOutsideThisEngagement");
     case "evidence_tombstoned":
-      return "A chosen record has a deleted check receipt and cannot be added. Remove it and try again.";
+      return translate("aChosenRecordHasADeletedCheckReceiptAnd");
     case "iso27001_soa_not_approved":
-      return "Only an approved ISO 27001 Statement of Applicability version can be added to an engagement.";
+      return translate("onlyAnApprovedISO27001StatementOfApplicabilityVersion");
     case "conflict":
-      return "The currently selected ISO 27001 Statement of Applicability already has reviewer feedback and cannot be replaced.";
+      return translate("theCurrentlySelectedISO27001StatementOfApplicabilityAlready");
     case "audit_selection_limit":
-      return `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`;
+      return translate("thisEngagementAlreadyHoldsLimitRecordsTheMostIt", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) });
     case "engagement_completed":
     case "engagement_revoked":
-      return "This engagement is closed, so nothing can be added to it.";
+      return translate("thisEngagementIsClosedSoNothingCanBeAdded");
     default:
-      return "The evidence could not be added. Try again.";
+      return translate("theEvidenceCouldNotBeAddedTryAgain");
   }
 }
 
 function refusalSummary(count: number) {
-  return count === 1
-    ? "1 selected record cannot be included."
-    : `${count} selected records cannot be included.`;
+  return translate("counts.selectedRecordCannotBeIncluded", { count, value: inlineCount(count) });
 }
 
 /**
@@ -138,16 +138,13 @@ function useEveryRecord<T extends { id: string }>(
   };
 }
 
-type ReadNoun =
-  | "ISO 27001 Statements of Applicability"
-  | "Risk assessment snapshots";
-
 /** One register's read failure, with the Retry that can repeat it. */
-function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean; retry: () => void }; noun: ReadNoun }) {
+function ReadFailure({ read, noun }: { read: { status: string; canRetry: boolean; retry: () => void }; noun: string }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   if (read.status !== "error") return null;
   return read.canRetry
-    ? <PageFailure kind="load" title={`${noun} could not be loaded`} onRetry={read.retry} />
-    : <PageFailure kind="load" title={`${noun} are not available`} description="Reload the page to read them again." />;
+    ? <PageFailure kind="load" title={auditT("nounCouldNotBeLoaded", { noun })} onRetry={read.retry} />
+    : <PageFailure kind="load" title={auditT("nounAreNotAvailable", { noun })} description={auditT("reloadThePageToReadThemAgain")} />;
 }
 
 type LabeledSelection = { id: string; label: string };
@@ -169,6 +166,7 @@ function Iso27001RiskSnapshotSelector({
   onChangeRiskSnapshots: (next: LabeledSelection[]) => void;
   busy: boolean;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const readSnapshots = useCallback(
     (before: string | null, signal: AbortSignal) => listRiskAssessmentSnapshots(access, before, signal),
     [access],
@@ -179,7 +177,7 @@ function Iso27001RiskSnapshotSelector({
     .filter((item) => !heldRiskSnapshotIds.includes(item.id))
     .map((item) => ({
       value: item.id,
-      label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+      label: `${item.title} (${formatDate(item.capturedOn)}, ${translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) })})`,
     }));
   const selectedIds = useMemo(
     () => selectedRiskSnapshots.map((item) => item.id),
@@ -188,11 +186,11 @@ function Iso27001RiskSnapshotSelector({
 
   return (
     <>
-      <ReadFailure read={snapshots} noun="Risk assessment snapshots" />
+      <ReadFailure read={snapshots} noun={auditT("riskAssessmentSnapshots")} />
       <MultiSelector
         triggerDisplay="labels"
-        label="Frozen risk assessment snapshots"
-        placeholder={snapshots.status !== "ready" || snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No other frozen snapshots"}
+        label={auditT("frozenRiskAssessmentSnapshots")}
+        placeholder={snapshots.status !== "ready" || snapshotOptions.length > 0 ? auditT("chooseFrozenSnapshots") : auditT("noOtherFrozenSnapshots")}
         options={snapshotOptions}
         value={selectedIds}
         onChange={(nextIds) => {
@@ -238,6 +236,7 @@ function Iso27001EvidenceSelectors({
   onChangeRiskSnapshots: (next: LabeledSelection[]) => void;
   busy: boolean;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const readSoaVersions = useCallback(
     (before: string | null, signal: AbortSignal) => listApprovedIso27001SoaVersions(access, before, signal),
     [access],
@@ -246,16 +245,16 @@ function Iso27001EvidenceSelectors({
 
   const soaOptions = soaVersions.items
     .filter((item) => item.id !== heldIsoSoaVersionId)
-    .map((item) => ({ value: item.id, label: `Version ${item.versionNumber} · ${item.title}` }));
+    .map((item) => ({ value: item.id, label: auditT("versionVersionNumberTitle", { versionNumber: inlineCount(item.versionNumber), title: item.title }) }));
 
   return (
     <ContentStack id={id}>
-      <ReadFailure read={soaVersions} noun="ISO 27001 Statements of Applicability" />
+      <ReadFailure read={soaVersions} noun={auditT("iso27001StatementsOfApplicability")} />
       <Selector
-        label="Approved ISO 27001 Statement of Applicability"
+        label={auditT("approvedISO27001StatementOfApplicability")}
         placeholder={soaVersions.status !== "ready" || soaOptions.length > 0
-          ? (heldIsoSoaVersionId ? "Replace selected version" : "Choose an approved version")
-          : "No other approved versions"}
+          ? (heldIsoSoaVersionId ? auditT("replaceSelectedVersion") : auditT("chooseAnApprovedVersion"))
+          : auditT("noOtherApprovedVersions")}
         options={soaOptions}
         value={selectedIsoSoa?.id ?? null}
         onChange={(nextId) => {
@@ -265,8 +264,8 @@ function Iso27001EvidenceSelectors({
           }
           const matched = soaVersions.items.find((item) => item.id === nextId);
           const label = matched
-            ? `Version ${matched.versionNumber} · ${matched.title}`
-            : (selectedIsoSoa?.id === nextId ? selectedIsoSoa.label : `ISO 27001 SoA ${nextId}`);
+            ? auditT("versionVersionNumberTitle", { versionNumber: inlineCount(matched.versionNumber), title: matched.title })
+            : (selectedIsoSoa?.id === nextId ? selectedIsoSoa.label : auditT("iso27001SoANextId", { nextId }));
           onChangeIsoSoa({ id: nextId, label });
         }}
         hasClear
@@ -335,6 +334,7 @@ export default function AddEvidenceDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const queryClient = useQueryClient();
   const [bundle, setBundle] = useState<EvidenceSelectionBundle>(emptyEvidenceSelectionBundle);
   const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
@@ -441,7 +441,7 @@ export default function AddEvidenceDrawer({
         label: selectedIsoSoa.label,
         detail: (
           <Text type="supporting" color="secondary">
-            {heldIsoSoaVersionId ? "Replaces ISO 27001 SoA" : "ISO 27001 SoA"}
+            {heldIsoSoaVersionId ? translate("replacesISO27001SoA") : translate("iso27001SoA")}
           </Text>
         ),
         onRemove: () => setSelectedIsoSoa(null),
@@ -450,7 +450,7 @@ export default function AddEvidenceDrawer({
     ...selectedRiskSnapshots.map((snap): TrayItem => ({
       key: `risk_snapshot:${snap.id}`,
       label: snap.label,
-      detail: <Text type="supporting" color="secondary">Risk assessment snapshot</Text>,
+      detail: <Text type="supporting" color="secondary">{translate("riskAssessmentSnapshot")}</Text>,
       onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
     })),
   ], [heldIsoSoaVersionId, selectedIsoSoa, selectedRiskSnapshots]);
@@ -682,13 +682,13 @@ export default function AddEvidenceDrawer({
             return;
           }
           const detailMessage = failedStep === "evidence"
-            ? "The selected applicability statement is no longer available in this workspace. Remove it and try again."
+            ? auditT("theSelectedApplicabilityStatementIsNoLongerAvailableIn")
             : failedStep === "iso_soa"
-              ? "The selected ISO 27001 Statement of Applicability is no longer available in this workspace. Remove it and try again."
-              : "A selected risk assessment snapshot is no longer available in this workspace. Remove it and try again.";
+              ? auditT("theSelectedISO27001StatementOfApplicabilityIsNo")
+              : auditT("aSelectedRiskAssessmentSnapshotIsNoLongerAvailable");
           setError(
             committedSteps > 0
-              ? `Earlier selections were added to the engagement before a later step failed. ${detailMessage}`
+              ? auditT("earlierSelectionsWereAddedToTheEngagementBeforeA", { detailMessage })
               : detailMessage,
           );
           return;
@@ -703,13 +703,13 @@ export default function AddEvidenceDrawer({
             return;
           }
           const detailMessage = failedStep === "evidence"
-            ? "The engagement or selected applicability statement could not be found. Try again."
+            ? auditT("theEngagementOrSelectedApplicabilityStatementCouldNotBe")
             : failedStep === "iso_soa"
-              ? "The engagement or selected ISO 27001 Statement of Applicability could not be found. Try again."
-              : "The engagement or a selected risk assessment snapshot could not be found. Try again.";
+              ? auditT("theEngagementOrSelectedISO27001StatementOfApplicability")
+              : auditT("theEngagementOrASelectedRiskAssessmentSnapshotCould");
           setError(
             committedSteps > 0
-              ? `Earlier selections were added to the engagement before a later step failed. ${detailMessage}`
+              ? auditT("earlierSelectionsWereAddedToTheEngagementBeforeA", { detailMessage })
               : detailMessage,
           );
           return;
@@ -727,7 +727,7 @@ export default function AddEvidenceDrawer({
       const detail = failureMessage(failure);
       setError(
         committedSteps > 0
-          ? `Earlier selections were added to the engagement before a later step failed. ${detail}`
+          ? auditT("earlierSelectionsWereAddedToTheEngagementBeforeA2", { detail })
           : detail,
       );
     } finally {
@@ -742,7 +742,7 @@ export default function AddEvidenceDrawer({
     <Actions stretchBelow="narrow">
       <Button
         type="button"
-        label={browsingIso27001 ? "Hide ISO 27001 records" : "Browse ISO 27001 records"}
+        label={browsingIso27001 ? auditT("hideISO27001Records") : auditT("browseISO27001Records")}
         variant="secondary"
         aria-expanded={browsingIso27001}
         aria-controls={browsingIso27001 ? "add-evidence-iso27001-selectors" : undefined}
@@ -754,29 +754,29 @@ export default function AddEvidenceDrawer({
 
   return (
     <FormDrawer
-      title="Add evidence"
+      title={auditT("addEvidence")}
       size="wide"
-      subtitle="Records are pinned for this engagement's dates and become visible to the audit team once added."
+      subtitle={auditT("recordsArePinnedForThisEngagementSDatesAnd")}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Add evidence"
+      submitLabel={auditT("addEvidence")}
       isSubmitting={busy}
       isSubmitDisabled={!canSubmit}
       isDirty={!engagementFull && !engagementClosed && (hasAnySelection || pendingCheckCount > 0)}
       error={error || undefined}
       disabledReason={
         engagementClosed
-          ? (error ? undefined : "This engagement is closed, so nothing can be added to it.")
+          ? (error ? undefined : auditT("thisEngagementIsClosedSoNothingCanBeAdded"))
           : engagementFull
-            ? (error ? undefined : `This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records, the most it can hold.`)
+            ? (error ? undefined : auditT("thisEngagementAlreadyHoldsLimitRecordsTheMostIt", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) }))
             : !hasAnySelection && pendingCheckCount === 0
               ? (canAddNewRecords
-                ? "Choose at least one record to add."
-                : "Choose an approved ISO 27001 Statement of Applicability version to replace the current one.")
+                ? auditT("chooseAtLeastOneRecordToAdd")
+                : auditT("chooseAnApprovedISO27001StatementOfApplicabilityVersion"))
               : effectiveCount > MAX_ENGAGEMENT_SELECTIONS
-                ? `An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`
+                ? auditT("anEngagementCanHoldAtMostLimitRecords", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })
                 : pendingCheckCount > 0
-                  ? "Waiting for selected checks to finish loading."
+                  ? auditT("waitingForSelectedChecksToFinishLoading")
                   : undefined
       }
       formRef={formRef}
@@ -786,22 +786,22 @@ export default function AddEvidenceDrawer({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="This engagement is closed"
-            description="Close this drawer to return to the updated engagement."
+            title={auditT("thisEngagementIsClosed")}
+            description={auditT("closeThisDrawerToReturnToTheUpdatedEngagement")}
           />
         ) : error ? (
           <EmptyState
             isCompact
             headingLevel={3}
-            title="No more records can be added"
-            description="Close this drawer to return to the updated engagement."
+            title={auditT("noMoreRecordsCanBeAdded")}
+            description={auditT("closeThisDrawerToReturnToTheUpdatedEngagement")}
           />
         ) : (
           <EmptyState
             isCompact
             headingLevel={3}
-            title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
-            description={`An engagement can hold at most ${MAX_ENGAGEMENT_SELECTIONS} records.`}
+            title={auditT("thisEngagementAlreadyHoldsLimitRecords", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })}
+            description={auditT("anEngagementCanHoldAtMostLimitRecords", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })}
           />
         )
       ) : (
@@ -812,10 +812,10 @@ export default function AddEvidenceDrawer({
                 status="warning"
                 role="alert"
                 title={refusalSummary(refused.length)}
-                description="Each refused row is marked with the date that put it outside the period, or as unavailable. Remove it and try again."
+                description={auditT("eachRefusedRowIsMarkedWithTheDateThat")}
                 endContent={(
                   <Button
-                    label="Go to first refused row"
+                    label={auditT("goToFirstRefusedRow")}
                     variant="secondary"
                     onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
                   />
@@ -839,7 +839,7 @@ export default function AddEvidenceDrawer({
                 refusals={refusals}
                 extraTrayItems={extraTrayItems}
                 replacementCount={isReplacingIsoSoa ? 1 : 0}
-                trayExtraNote={isReplacingIsoSoa ? "SoA replacement uses existing slot" : undefined}
+                trayExtraNote={isReplacingIsoSoa ? auditT("soaReplacementUsesExistingSlot") : undefined}
                 policyVersionsSlot={(
                   <PolicyRosterPicker
                     access={access}
@@ -902,8 +902,8 @@ export default function AddEvidenceDrawer({
               {!engagementClosed && !error && (
                 <Banner
                   status="info"
-                  title={`This engagement already holds ${MAX_ENGAGEMENT_SELECTIONS} records`}
-                  description="No additional records can be added, but you can still replace the selected ISO 27001 Statement of Applicability below."
+                  title={auditT("thisEngagementAlreadyHoldsLimitRecords", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })}
+                  description={auditT("noAdditionalRecordsCanBeAddedButYouCan")}
                 />
               )}
               <FormDrawerFooterContent>
@@ -913,8 +913,8 @@ export default function AddEvidenceDrawer({
                   limit={1}
                   note={
                     isReplacingIsoSoa
-                      ? `${heldCount} already in this engagement · replacing existing SoA`
-                      : `${heldCount} already in this engagement`
+                      ? auditT("heldcountAlreadyInThisEngagementReplacingExistingSoA", { heldCount })
+                      : auditT("heldcountAlreadyInThisEngagement", { heldCount })
                   }
                   isDisabled={busy || engagementClosed}
                 />
@@ -924,15 +924,13 @@ export default function AddEvidenceDrawer({
           {(canAddNewRecords || (!engagementClosed && !error)) && <Divider />}
           <ContentStack as="section" aria-labelledby="add-evidence-iso27001-heading">
             <InlineRow justify="between">
-              <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">
-                ISO 27001 Statement of Applicability and risk snapshots
-              </Heading>
+              <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
               {browseIso27001Button}
             </InlineRow>
             <Text as="p" color="secondary">
               {canAddNewRecords
-                ? "Share an approved 93-control ISO/IEC 27001:2022 Statement of Applicability version or frozen risk assessment snapshots."
-                : "Replace the selected 93-control ISO/IEC 27001:2022 Statement of Applicability version using its existing slot."}
+                ? auditT("shareAnApproved93ControlISOIEC270012022")
+                : auditT("replaceTheSelected93ControlISOIEC270012022")}
             </Text>
             {showIso27001Selectors && (
               <Iso27001EvidenceSelectors

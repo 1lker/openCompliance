@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -6,13 +8,10 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { SELECTION_LIST_MAX } from "../shared/limits";
-import { formatLevelPair } from "../risk-register/riskStatus";
-import { treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -27,7 +26,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { reviewerDisplayName } from "./helpers";
 import { listRiskAssessmentSnapshots } from "./iso27001Transport";
@@ -49,12 +48,12 @@ function snapshotErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof EngagementApiError)) return fallback;
   switch (error.code) {
     case "audit_selection_limit":
-      return `This engagement already holds the maximum of ${SELECTION_LIST_MAX} selected records.`;
+      return translate("thisEngagementAlreadyHoldsTheMaximumOfLimitSelected", { limit: inlineCount(SELECTION_LIST_MAX) });
     case "engagement_completed":
     case "engagement_revoked":
-      return "This engagement is closed, so its selections cannot be changed.";
+      return translate("thisEngagementIsClosedSoItsSelectionsCannotBe");
     case "conflict":
-      return "This risk snapshot already has reviewer feedback and cannot be removed.";
+      return translate("thisRiskSnapshotAlreadyHasReviewerFeedbackAndCannot");
     default:
       return fallback;
   }
@@ -83,6 +82,7 @@ function SelectRiskSnapshotDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const [selectedId, setSelectedId] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -114,7 +114,7 @@ function SelectRiskSnapshotDrawer({
       .filter((item) => !heldSnapshotIds.includes(item.id))
       .map((item) => ({
         value: item.id,
-        label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+        label: `${item.title} (${formatDate(item.capturedOn)}, ${translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) })})`,
       })),
     [snapshots.page?.items, heldSnapshotIds],
   );
@@ -128,7 +128,7 @@ function SelectRiskSnapshotDrawer({
     try {
       await selectMutation.mutateAsync({ snapshotId: selectedId, signal: controller.signal });
       if (controller.signal.aborted) return;
-      toast.done("Risk assessment snapshot selected.");
+      toast.done(auditT("riskAssessmentSnapshotSelected"));
       onSelected();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -141,7 +141,7 @@ function SelectRiskSnapshotDrawer({
         onEngagementMissing();
         return;
       }
-      setSubmitError(snapshotErrorMessage(failure, "Could not select the risk assessment snapshot. Try again."));
+      setSubmitError(snapshotErrorMessage(failure, auditT("couldNotSelectTheRiskAssessmentSnapshotTryAgain")));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -151,28 +151,28 @@ function SelectRiskSnapshotDrawer({
 
   return (
     <FormDrawer
-      title="Select risk assessment snapshot"
-      subtitle="Frozen snapshots preserve ratings, treatment plans and acceptances as captured."
+      title={auditT("selectRiskAssessmentSnapshot")}
+      subtitle={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Select snapshot"
+      submitLabel={auditT("selectSnapshot")}
       isSubmitting={selectMutation.isPending}
       isDirty={selectedId !== ""}
-      disabledReason={!selectedId ? "Choose a frozen risk assessment snapshot." : undefined}
+      disabledReason={!selectedId ? auditT("chooseAFrozenRiskAssessmentSnapshot") : undefined}
       error={submitError || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {snapshots.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load frozen risk assessment snapshots."
+          title={auditT("couldNotLoadFrozenRiskAssessmentSnapshots")}
           onRetry={() => void snapshots.load(cursor)}
         />
       )}
       <Selector
-        label="Risk assessment snapshot"
-        placeholder={snapshots.status === "loading" ? "Loading snapshots…" : options.length > 0 ? "Choose a frozen snapshot" : "No other frozen snapshots"}
+        label={auditT("riskAssessmentSnapshot")}
+        placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : options.length > 0 ? auditT("chooseAFrozenSnapshot") : auditT("noOtherFrozenSnapshots")}
         options={options}
         value={selectedId || null}
         onChange={(value) => { setSelectedId(value ?? ""); setSubmitError(""); }}
@@ -183,35 +183,44 @@ function SelectRiskSnapshotDrawer({
   );
 }
 
+function formatLevelPair(likelihood: FrozenRiskEntry["likelihood"], impact: FrozenRiskEntry["impact"]) {
+  if (!likelihood && !impact) return null;
+  return translate("ratingPair", {
+    likelihood: likelihood ? translate("likelihoodLevel", { level: translate("riskLevels." + likelihood) }) : translate("noLikelihood"),
+    impact: impact ? translate("impactLevel", { level: translate("riskLevels." + impact) }) : translate("noImpact"),
+  });
+}
+
 function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
-  const inherent = formatLevelPair(entry.likelihood, entry.impact) ?? "Not assessed";
-  const residual = formatLevelPair(entry.residualLikelihood, entry.residualImpact) ?? "Not assessed";
-  const treatment = entry.treatment ? treatmentStrategies[entry.treatment.strategy] : "None";
+  const { t: auditT } = useTranslation("audit-engagements");
+  const inherent = formatLevelPair(entry.likelihood, entry.impact) ?? auditT("notAssessed");
+  const residual = formatLevelPair(entry.residualLikelihood, entry.residualImpact) ?? auditT("notAssessed");
+  const treatment = entry.treatment ? translate("treatmentStrategies." + entry.treatment.strategy) : auditT("none");
   return (
     <ContentStack>
       <TightStack>
         <Text weight="semibold">{entry.title}</Text>
-        <Text type="supporting" color="secondary" hasTabularNumbers>Revision {entry.riskRevision}</Text>
+        <Text type="supporting" color="secondary" hasTabularNumbers>{auditT("revision")} {entry.riskRevision}</Text>
       </TightStack>
       <WrittenText>{entry.riskStatement}</WrittenText>
       <Facts placement="stack">
-        <MetadataListItem label="Owner">
+        <MetadataListItem label={auditT("owner")}>
           <Person person={entry.owner} inline />
         </MetadataListItem>
-        <MetadataListItem label="Inherent rating">
+        <MetadataListItem label={auditT("inherentRating")}>
           <Text>{inherent}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Residual rating">
+        <MetadataListItem label={auditT("residualRating")}>
           <Text>{residual}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Treatment">
+        <MetadataListItem label={auditT("treatment")}>
           <TightStack>
             <Text>{treatment}</Text>
             {entry.treatment?.rationale && <WrittenText>{entry.treatment.rationale}</WrittenText>}
           </TightStack>
         </MetadataListItem>
         {entry.annexACodes.length > 0 && (
-          <MetadataListItem label="Annex A codes">
+          <MetadataListItem label={auditT("annexACodes")}>
             <InlineFacts
               tone="body"
               items={entry.annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
@@ -219,29 +228,29 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
           </MetadataListItem>
         )}
         {entry.linkedControls.length > 0 && (
-          <MetadataListItem label="Linked controls">
+          <MetadataListItem label={auditT("linkedControls")}>
             <Text>
-              {entry.linkedControls.map((ctrl) => `${ctrl.controlTitle} (rev ${ctrl.controlRevision})`).join(", ")}
+              {entry.linkedControls.map((ctrl) => auditT("controltitleRevControlRevision", { controlTitle: ctrl.controlTitle, controlRevision: ctrl.controlRevision })).join(", ")}
             </Text>
           </MetadataListItem>
         )}
         {entry.acceptance && (() => {
           const singleOperator = (entry.acceptance.state === "approved" || entry.acceptance.state === "review_due")
             && entry.acceptance.decision?.singleOperator === true;
-          const statusMark = <LifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
+          const statusMark = <AuditLifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
           return (
-            <MetadataListItem label="Acceptance">
+            <MetadataListItem label={auditT("acceptance")}>
               {singleOperator ? (
                 <TightStack>
                   {statusMark}
-                  <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                  <Text type="supporting" color="secondary">{auditT("noIndependentApprover")}</Text>
                 </TightStack>
               ) : statusMark}
             </MetadataListItem>
           );
         })()}
         {entry.ownerAcceptance && (
-          <MetadataListItem label="Owner sign-off">
+          <MetadataListItem label={auditT("ownerSignOff2")}>
             <InlineFacts
               items={[
                 <Person key="owner" person={entry.ownerAcceptance.acceptedBy} inline size="supporting" />,
@@ -253,14 +262,14 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
       </Facts>
       {entry.treatmentItems.length > 0 && (
         <TightStack>
-          <Text type="label">Treatment plan items ({entry.treatmentItems.length})</Text>
-          <DividerRows kind="log" aria-label={`Treatment plan items for ${entry.title}`}>
+          <Text type="label">{auditT("treatmentPlanItems", { value: inlineCount(entry.treatmentItems.length) })}</Text>
+          <DividerRows kind="log" aria-label={auditT("treatmentPlanItemsForTitle", { title: entry.title })}>
             {entry.treatmentItems.map((item) => (
               <TightStack key={item.id}>
                 <Text weight="semibold">{item.title}</Text>
                 <InlineFacts
                   items={[
-                    <LifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
+                    <AuditLifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
                     <Person key="owner" person={item.owner} inline size="supporting" />,
                     <DueText
                       key="due"
@@ -305,6 +314,7 @@ function RiskSnapshotInspectorDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const snapshotQuery = useEngagementRiskSnapshot(access, engagementId, header?.id ?? null, isOpen);
 
   const queryError = snapshotQuery.error;
@@ -315,42 +325,42 @@ function RiskSnapshotInspectorDrawer({
   }, [queryError, onAuthFailure, onEngagementMissing]);
 
   const snapshot = snapshotQuery.data;
-  const title = snapshot?.title ?? header?.title ?? "Risk assessment snapshot";
+  const title = snapshot?.title ?? header?.title ?? auditT("riskAssessmentSnapshot");
 
   return (
     <InfoDrawer
       title={title}
-      subtitle={header ? `Frozen risk assessment snapshot · ${header.riskCount} ${header.riskCount === 1 ? "risk" : "risks"}` : undefined}
+      subtitle={header ? auditT("frozenRiskAssessmentSnapshotQuantity", { quantity: translate("counts.risk", { count: header.riskCount, value: inlineCount(header.riskCount) }) }) : undefined}
       isOpen={isOpen}
       onClose={onClose}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {snapshotQuery.isPending && !snapshot ? (
-        <PeekSkeleton label="Loading frozen risk assessment snapshot" />
+        <PeekSkeleton label={auditT("loadingFrozenRiskAssessmentSnapshot")} />
       ) : snapshotQuery.isError && !snapshot ? (
         <PageFailure
           kind="load"
-          title="Could not load the frozen risk assessment snapshot."
+          title={auditT("couldNotLoadTheFrozenRiskAssessmentSnapshot")}
           onRetry={() => void snapshotQuery.refetch()}
         />
       ) : snapshot ? (
         <>
-          <PeekBlock title="Snapshot details">
+          <PeekBlock title={auditT("snapshotDetails")}>
             <Facts placement="stack">
-              <MetadataListItem label="Captured on">
+              <MetadataListItem label={auditT("capturedOn")}>
                 <DateText value={snapshot.capturedOn} />
               </MetadataListItem>
-              <MetadataListItem label="Captured by">
+              <MetadataListItem label={auditT("capturedBy")}>
                 <Person person={snapshot.capturedBy} inline />
               </MetadataListItem>
-              <MetadataListItem label="Risks frozen">
+              <MetadataListItem label={auditT("risksFrozen")}>
                 <Text hasTabularNumbers>{snapshot.riskCount}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Content fingerprint">
-                <Identifier value={snapshot.contentDigest} label="content fingerprint" />
+              <MetadataListItem label={auditT("contentFingerprint")}>
+                <Identifier value={snapshot.contentDigest} label={auditT("contentFingerprint2")} />
               </MetadataListItem>
               {snapshot.notes && (
-                <MetadataListItem label="Notes">
+                <MetadataListItem label={auditT("notes")}>
                   <WrittenText>{snapshot.notes}</WrittenText>
                 </MetadataListItem>
               )}
@@ -358,19 +368,19 @@ function RiskSnapshotInspectorDrawer({
           </PeekBlock>
 
           {latestDisposition && (
-            <PeekBlock title="Reviewer disposition">
+            <PeekBlock title={auditT("reviewerDisposition")}>
               <Facts placement="stack">
-                <MetadataListItem label="Conclusion">
+                <MetadataListItem label={auditT("conclusion")}>
                   <DispositionText
                     disposition={latestDisposition.disposition ?? "pending_review"}
                     reviewer={reviewerDisplayName(latestDisposition)}
                   />
                 </MetadataListItem>
-                <MetadataListItem label="Recorded">
+                <MetadataListItem label={auditT("recorded")}>
                   <DateText value={latestDisposition.recordedAt} withTime />
                 </MetadataListItem>
                 {latestDisposition.message && (
-                  <MetadataListItem label="Rationale">
+                  <MetadataListItem label={auditT("rationale")}>
                     <WrittenText>{latestDisposition.message}</WrittenText>
                   </MetadataListItem>
                 )}
@@ -378,50 +388,50 @@ function RiskSnapshotInspectorDrawer({
             </PeekBlock>
           )}
 
-          <PeekBlock title="Risk assessment method">
+          <PeekBlock title={auditT("riskAssessmentMethod")}>
             {snapshot.method ? (
               <Facts placement="stack">
-                <MetadataListItem label="Method title">
+                <MetadataListItem label={auditT("methodTitle")}>
                   <Text>{snapshot.method.title}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Likelihood scale">
+                <MetadataListItem label={auditT("likelihoodScale")}>
                   <TightStack>
-                    <Text>Low: {snapshot.method.likelihoodCriteria.low}</Text>
-                    <Text>Medium: {snapshot.method.likelihoodCriteria.medium}</Text>
-                    <Text>High: {snapshot.method.likelihoodCriteria.high}</Text>
+                    <Text>{auditT("low")} {snapshot.method.likelihoodCriteria.low}</Text>
+                    <Text>{auditT("medium")} {snapshot.method.likelihoodCriteria.medium}</Text>
+                    <Text>{auditT("high")} {snapshot.method.likelihoodCriteria.high}</Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label="Impact scale">
+                <MetadataListItem label={auditT("impactScale")}>
                   <TightStack>
-                    <Text>Low: {snapshot.method.impactCriteria.low}</Text>
-                    <Text>Medium: {snapshot.method.impactCriteria.medium}</Text>
-                    <Text>High: {snapshot.method.impactCriteria.high}</Text>
+                    <Text>{auditT("low")} {snapshot.method.impactCriteria.low}</Text>
+                    <Text>{auditT("medium")} {snapshot.method.impactCriteria.medium}</Text>
+                    <Text>{auditT("high")} {snapshot.method.impactCriteria.high}</Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label="Rating criteria">
+                <MetadataListItem label={auditT("ratingCriteria")}>
                   <WrittenText>{snapshot.method.ratingMatrixNote}</WrittenText>
                 </MetadataListItem>
-                <MetadataListItem label="Acceptance criteria">
+                <MetadataListItem label={auditT("acceptanceCriteria")}>
                   <WrittenText>{snapshot.method.acceptanceCriteria}</WrittenText>
                 </MetadataListItem>
-                <MetadataListItem label="Review cadence">
+                <MetadataListItem label={auditT("reviewCadence")}>
                   <WrittenText>{snapshot.method.reviewCadenceNote}</WrittenText>
                 </MetadataListItem>
               </Facts>
             ) : (
-              <Text color="secondary">No documented risk assessment method was recorded when this snapshot was frozen.</Text>
+              <Text color="secondary">{auditT("noDocumentedRiskAssessmentMethodWasRecordedWhenThis")}</Text>
             )}
           </PeekBlock>
 
-          <PeekBlock title={`Frozen risks (${snapshot.risks.length})`}>
+          <PeekBlock title={auditT("frozenRisksValue", { value: inlineCount(snapshot.risks.length) })}>
             {snapshot.risks.length > 0 ? (
-              <DividerRows aria-label="Frozen risks">
+              <DividerRows aria-label={auditT("frozenRisks")}>
                 {snapshot.risks.map((entry) => (
                   <FrozenRiskBlock key={entry.riskId} entry={entry} />
                 ))}
               </DividerRows>
             ) : (
-              <Text color="secondary">No risks were recorded when this snapshot was frozen.</Text>
+              <Text color="secondary">{auditT("noRisksWereRecordedWhenThisSnapshotWasFrozen")}</Text>
             )}
           </PeekBlock>
         </>
@@ -459,6 +469,7 @@ export default function SelectedRiskSnapshotsSection({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -498,7 +509,7 @@ export default function SelectedRiskSnapshotsSection({
       await removeMutation.mutateAsync({ snapshotId: target.id, signal: controller.signal });
       if (controller.signal.aborted) return;
       setRemoving(null);
-      toast.done("Risk assessment snapshot removed from engagement.");
+      toast.done(auditT("riskAssessmentSnapshotRemovedFromEngagement"));
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -512,7 +523,7 @@ export default function SelectedRiskSnapshotsSection({
         onEngagementMissing();
         return;
       }
-      setRemoveError(snapshotErrorMessage(failure, "Could not remove the selected risk snapshot. Try again."));
+      setRemoveError(snapshotErrorMessage(failure, auditT("couldNotRemoveTheSelectedRiskSnapshotTryAgain")));
     } finally {
       if (removeControllerRef.current === controller) {
         removeControllerRef.current = null;
@@ -522,15 +533,15 @@ export default function SelectedRiskSnapshotsSection({
 
   return (
     <Region
-      title="Risk assessment snapshots"
+      title={auditT("riskAssessmentSnapshots")}
       headingId="selected-risk-snapshots-heading"
       isFocusTarget
       level={2}
       meta={snapshots.length > 0 ? String(snapshots.length) : undefined}
-      description="Frozen point-in-time risk assessments selected for this engagement."
+      description={auditT("frozenPointInTimeRiskAssessmentsSelectedForThis")}
       actions={canManage && access.role === "operator" ? (
         <Button
-          label="Select snapshot"
+          label={auditT("selectSnapshot")}
           variant="secondary"
           onClick={(event) => {
             event.currentTarget.focus();
@@ -540,7 +551,7 @@ export default function SelectedRiskSnapshotsSection({
       ) : undefined}
     >
       {snapshots.length > 0 ? (
-        <DividerRows aria-label="Selected risk assessment snapshots">
+        <DividerRows aria-label={auditT("selectedRiskAssessmentSnapshots")}>
           {snapshots.map((snapshot) => {
             const latestDisposition = dispositionsBySnapshotId.get(snapshot.id)?.[0];
             return (
@@ -552,9 +563,9 @@ export default function SelectedRiskSnapshotsSection({
                     supporting={(
                       <InlineFacts
                         items={[
-                          <Fragment key="captured">Captured <DateText value={snapshot.capturedOn} /></Fragment>,
+                          <Fragment key="captured">{auditT("captured")} <DateText value={snapshot.capturedOn} /></Fragment>,
                           <Person key="by" person={snapshot.capturedBy} inline size="supporting" />,
-                          `${snapshot.riskCount} ${snapshot.riskCount === 1 ? "risk" : "risks"}`,
+                          translate("counts.risk", { count: snapshot.riskCount, value: inlineCount(snapshot.riskCount) }),
                         ]}
                       />
                     )}
@@ -569,8 +580,8 @@ export default function SelectedRiskSnapshotsSection({
                 action={(
                   <>
                     <Button
-                      label="Inspect"
-                      aria-label={`Inspect ${snapshot.title}`}
+                      label={auditT("inspect")}
+                      aria-label={auditT("inspectTitle", { title: snapshot.title })}
                       variant="ghost"
                       onClick={(event) => {
                         event.currentTarget.focus();
@@ -591,10 +602,10 @@ export default function SelectedRiskSnapshotsSection({
                     )}
                     {canManage && access.role === "operator" && (
                       <MoreMenu
-                        label={`More actions for ${snapshot.title}`}
+                        label={auditT("moreActionsForTitle", { title: snapshot.title })}
                         alignment="end"
                         items={[{
-                          label: "Remove from engagement",
+                          label: auditT("removeFromEngagement"),
                           variant: "destructive",
                           onClick: () => { setRemoveError(""); setRemoving(snapshot); },
                         }]}
@@ -610,8 +621,8 @@ export default function SelectedRiskSnapshotsSection({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No risk assessment snapshots selected"
-          description="Select one or more frozen risk assessment snapshots to share with the audit team."
+          title={auditT("noRiskAssessmentSnapshotsSelected")}
+          description={auditT("selectOneOrMoreFrozenRiskAssessmentSnapshotsTo")}
         />
       )}
 
@@ -656,12 +667,12 @@ export default function SelectedRiskSnapshotsSection({
           <ConfirmDialog
             isOpen
             onClose={() => { if (!removeMutation.isPending) { setRemoving(null); setRemoveError(""); } }}
-            title={`Remove ${activeRemoving.title} from this engagement?`}
-            description="The audit team will no longer see this frozen risk assessment snapshot in this engagement. The snapshot stays preserved in your risk workspace."
+            title={auditT("removeTitleFromThisEngagement", { title: activeRemoving.title })}
+            description={auditT("theAuditTeamWillNoLongerSeeThisFrozen")}
             error={removeError || undefined}
-            actionLabel="Remove"
+            actionLabel={auditT("remove")}
             actionVariant="destructive"
-            cancelLabel="Cancel"
+            cancelLabel={auditT("cancel")}
             isBusy={removeMutation.isPending}
             returnFocusFallbackRef={headingFallbackRef}
             onConfirm={() => void confirmRemove(activeRemoving)}

@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -6,7 +8,7 @@ import type { MouseEvent, ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
-import { isOpenEnded, NO_END_DATE } from "../ui/format";
+import { isOpenEnded } from "../ui/format";
 import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
@@ -18,9 +20,9 @@ import { Pager } from "../ui/states";
 /** The audit team as people counts, with removals kept visible as their own fact: `2 reviewers`, `1 removed`. */
 export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
   const current = activeReviewers === 0
-    ? "No reviewers"
-    : `${activeReviewers} ${activeReviewers === 1 ? "reviewer" : "reviewers"}`;
-  return removedReviewers > 0 ? [current, `${removedReviewers} removed`] : [current];
+    ? translate("noReviewers")
+    : translate("counts.reviewer", { count: activeReviewers, value: inlineCount(activeReviewers) });
+  return removedReviewers > 0 ? [current, translate("removedreviewersRemoved", { removedReviewers })] : [current];
 }
 
 /**
@@ -28,57 +30,59 @@ export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement
  * line: a closed access and how it closed are two facts (`Access closed`, `revoked 3 Dec 2026`).
  */
 export function accessEndFacts(engagement: AuditEngagement): ReactNode[] {
-  if (engagement.revokedAt) return ["Access closed", <>revoked <DateText value={engagement.revokedAt} /></>];
-  if (engagement.completedAt) return ["Access closed", <>completed <DateText value={engagement.completedAt} /></>];
-  if (engagement.state === "completed") return ["Access closed"];
+  if (engagement.revokedAt) return [translate("accessClosed"), <>{translate("revoked2")} <DateText value={engagement.revokedAt} /></>];
+  if (engagement.completedAt) return [translate("accessClosed"), <>{translate("completed2")} <DateText value={engagement.completedAt} /></>];
+  if (engagement.state === "completed") return [translate("accessClosed")];
   if (engagement.state === "access_ended") {
     return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? ["Access closed", <>ended <DateText value={engagement.accessEndsOn} /></>]
-      : ["Access closed"];
+      ? [translate("accessClosed"), <>{translate("ended")} <DateText value={engagement.accessEndsOn} /></>]
+      : [translate("accessClosed")];
   }
-  if (!engagement.accessEndsOn) return ["No access end date"];
-  if (isOpenEnded(engagement.accessEndsOn)) return [NO_END_DATE];
-  return [<>Access ends <DateText value={engagement.accessEndsOn} /></>];
+  if (!engagement.accessEndsOn) return [translate("noAccessEndDate")];
+  if (isOpenEnded(engagement.accessEndsOn)) return [translate("noEndDate")];
+  return [<>{translate("accessEnds")} <DateText value={engagement.accessEndsOn} /></>];
 }
 
 /** The engagement's access window as one concise line, or its closed access state. */
 export function AccessWindowText({ engagement }: { engagement: AuditEngagement }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   // Two parts are `InlineFacts`, so a line that wraps never starts or ends with the "·".
-  const closed = (when: ReactNode) => <InlineFacts tone="body" items={["Closed", when]} />;
-  if (engagement.revokedAt) return closed(<>revoked <DateText value={engagement.revokedAt} /></>);
-  if (engagement.completedAt) return closed(<>completed <DateText value={engagement.completedAt} /></>);
-  if (engagement.state === "completed") return <>Closed</>;
+  const closed = (when: ReactNode) => <InlineFacts tone="body" items={[auditT("closed"), when]} />;
+  if (engagement.revokedAt) return closed(<>{auditT("revoked2")} <DateText value={engagement.revokedAt} /></>);
+  if (engagement.completedAt) return closed(<>{auditT("completed2")} <DateText value={engagement.completedAt} /></>);
+  if (engagement.state === "completed") return <>{auditT("closed")}</>;
   if (engagement.state === "access_ended") {
     return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? closed(<>ended <DateText value={engagement.accessEndsOn} /></>)
-      : <>Closed</>;
+      ? closed(<>{auditT("ended")} <DateText value={engagement.accessEndsOn} /></>)
+      : <>{auditT("closed")}</>;
   }
-  if (!engagement.accessStartsOn || !engagement.accessEndsOn) return <>No access window</>;
+  if (!engagement.accessStartsOn || !engagement.accessEndsOn) return <>{auditT("noAccessWindow")}</>;
   if (isOpenEnded(engagement.accessEndsOn)) {
-    return <InlineFacts tone="body" items={[<>From <DateText value={engagement.accessStartsOn} /></>, NO_END_DATE]} />;
+    return <InlineFacts tone="body" items={[<>{auditT("from")} <DateText value={engagement.accessStartsOn} /></>, auditT("noEndDate")]} />;
   }
   return <><DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
 }
 
 function EngagementPeriodText({ engagement }: { engagement: AuditEngagement }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return engagement.asOfOn
-    ? <>As of <CalendarDate value={engagement.asOfOn} /></>
+    ? <>{auditT("asOf")} <CalendarDate value={engagement.asOfOn} /></>
     : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>;
 }
 
 function reviewProgressPrimary(engagement: AuditEngagement): string {
-  if (engagement.reviewItems === 0) return "No items";
+  if (engagement.reviewItems === 0) return translate("noItems");
   const reviewed = engagement.reviewedItems ?? Math.max(0, engagement.reviewItems - engagement.itemsToReview);
   const total = engagement.reviewedItems !== undefined
     ? reviewed + engagement.itemsToReview
     : engagement.reviewItems;
-  return `${reviewed} of ${total} reviewed`;
+  return translate("reviewedOfTotalReviewed", { reviewed: inlineCount(reviewed), total: inlineCount(total) });
 }
 
 function reviewProgressFlagged(engagement: AuditEngagement): string | null {
   if (engagement.reviewItems === 0) return null;
   const flagged = engagement.flaggedItems ?? 0;
-  return flagged > 0 ? `${flagged} flagged` : null;
+  return flagged > 0 ? translate("flaggedFlagged", { flagged: inlineCount(flagged) }) : null;
 }
 
 function reviewProgressFollowUps(engagement: AuditEngagement): string[] {
@@ -88,10 +92,10 @@ function reviewProgressFollowUps(engagement: AuditEngagement): string[] {
   const unanswered = Math.max(0, open - answered);
   const parts: string[] = [];
   if (unanswered > 0) {
-    parts.push(`${unanswered} ${unanswered === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
+    parts.push(translate("quantityAwaitingOperator", { quantity: translate("counts.followUp", { count: unanswered, value: inlineCount(unanswered) }) }));
   }
   if (answered > 0) {
-    parts.push(`${answered} answered, awaiting reviewer`);
+    parts.push(translate("answeredAnsweredAwaitingReviewer", { answered: inlineCount(answered) }));
   }
   return parts;
 }
@@ -132,12 +136,13 @@ export function EngagementList({
   onPeekEngagement: (engagement: AuditEngagement) => void;
   onPageChange: (target: number) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const operator = access.role === "operator";
 
   const narrowColumns: TableColumn<AuditEngagement>[] = [
     {
       key: "engagement",
-      header: "Engagement",
+      header: auditT("engagement"),
       width: proportional(1),
       renderCell: (engagement) => {
         const selected = engagement.id === activePeekId;
@@ -168,7 +173,7 @@ export function EngagementList({
   const columns: TableColumn<AuditEngagement>[] = [
     {
       key: "engagement",
-      header: "Engagement",
+      header: auditT("engagement"),
       width: proportional(1.8),
       renderCell: (engagement) => {
         const selected = engagement.id === activePeekId;
@@ -194,7 +199,7 @@ export function EngagementList({
     },
     {
       key: "period",
-      header: "Period",
+      header: auditT("period"),
       width: proportional(1.3),
       renderCell: (engagement) => (
         <Text hasTabularNumbers><EngagementPeriodText engagement={engagement} /></Text>
@@ -202,7 +207,7 @@ export function EngagementList({
     },
     ...(operator ? [{
       key: "team",
-      header: "Audit team",
+      header: auditT("auditTeam"),
       width: proportional(1),
       renderCell: (engagement: AuditEngagement) => (
         <InlineFacts tone="body" items={teamFacts(engagement)} />
@@ -210,7 +215,7 @@ export function EngagementList({
     }] : []),
     {
       key: "progress",
-      header: "Review progress",
+      header: auditT("reviewProgress"),
       width: proportional(1.4),
       renderCell: (engagement: AuditEngagement) => (
         <TightStack>
@@ -221,7 +226,7 @@ export function EngagementList({
     },
     {
       key: "status",
-      header: "Status",
+      header: auditT("status"),
       width: proportional(1.5),
       renderCell: (engagement) => (
         <TightStack>
@@ -234,7 +239,7 @@ export function EngagementList({
 
   const pagination = (page > 1 || hasMore) ? (
     <Pager
-      label="Audit engagement pages"
+      label={auditT("auditEngagementPages")}
       page={page}
       pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
       itemCount={engagements.length}
@@ -250,8 +255,8 @@ export function EngagementList({
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No engagements on this page"
-          description="The engagements changed since this page was read. Go back to the previous page."
+          title={auditT("noEngagementsOnThisPage")}
+          description={auditT("theEngagementsChangedSinceThisPageWasReadGo")}
         />
         {pagination}
       </ContentStack>
@@ -261,7 +266,7 @@ export function EngagementList({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Engagements"
+      aria-label={auditT("engagements")}
       data={engagements}
       idKey="id"
       verticalAlign="middle"

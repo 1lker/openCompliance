@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -22,7 +23,7 @@ import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Page
 import { personName, personStatus } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { parsePinnedCheckEvidence, pinnedSelectionLabel, withdrawnByPerson } from "./helpers";
@@ -36,18 +37,19 @@ import type {
 } from "./types";
 
 function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
-    <Facts placement="stack" aria-label="Redacted copy details">
-      <MetadataListItem label="Redacted digest">
-        <Identifier value={redaction.redactedDigest} label="redacted digest" />
+    <Facts placement="stack" aria-label={auditT("redactedCopyDetails")}>
+      <MetadataListItem label={auditT("redactedDigest")}>
+        <Identifier value={redaction.redactedDigest} label={auditT("redactedDigest2")} />
       </MetadataListItem>
-      <MetadataListItem label="Original digest">
-        <Identifier value={redaction.originalDigest} label="original digest" />
+      <MetadataListItem label={auditT("originalDigest")}>
+        <Identifier value={redaction.originalDigest} label={auditT("originalDigest2")} />
       </MetadataListItem>
-      <MetadataListItem label="Redacted fields">
+      <MetadataListItem label={auditT("redactedFields")}>
         <Text>{redaction.redactedFields.join(", ")}</Text>
       </MetadataListItem>
-      <MetadataListItem label="Reason">
+      <MetadataListItem label={auditT("reason2")}>
         <Text>{redaction.reason}</Text>
       </MetadataListItem>
     </Facts>
@@ -85,17 +87,18 @@ export function PinnedEvidencePanel({
   headerNavigation?: ReactNode;
   headerActions?: ReactNode;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const people = useMemberPeople(viewer);
 
   if (isInvalidItem) {
     return (
       <EmptyState
-        title="Selected item unavailable"
-        description="The requested evidence item is not part of this engagement."
+        title={auditT("selectedItemUnavailable")}
+        description={auditT("theRequestedEvidenceItemIsNotPartOfThis")}
         headingLevel={3}
         isCompact
         actions={
-          <Button label="Clear item selection" variant="secondary" onClick={onClearInvalid} />
+          <Button label={auditT("clearItemSelection")} variant="secondary" onClick={onClearInvalid} />
         }
       />
     );
@@ -103,16 +106,14 @@ export function PinnedEvidencePanel({
 
   if (!selection) {
     return (
-      <Text as="p" color="secondary">
-        Select a pinned check revision or external report above to inspect it.
-      </Text>
+      <Text as="p" color="secondary">{auditT("selectAPinnedCheckRevisionOrExternalReportAbove")}</Text>
     );
   }
 
   if (pinnedSelection?.withdrawnAt) {
     const withdrawnActor = withdrawnByPerson(pinnedSelection);
     const headingLabel = pinnedSelection.kind === "check" && pinnedSelection.title === "[Withdrawn]"
-      ? "Withdrawn check"
+      ? auditT("withdrawnCheck")
       : pinnedSelectionLabel(pinnedSelection);
     const headingAlreadySaysWithdrawn = /^withdrawn\b/i.test(headingLabel);
     return (
@@ -122,7 +123,7 @@ export function PinnedEvidencePanel({
             <Heading level={2} id="pinned-withdrawn-heading" ref={headingRef} tabIndex={-1}>
               {headingLabel}
             </Heading>
-            {!headingAlreadySaysWithdrawn && <LifecycleText kind="retention" state="withdrawn" />}
+            {!headingAlreadySaysWithdrawn && <AuditLifecycleText kind="retention" state="withdrawn" />}
           </InlineRow>
           {headerNavigation}
           <InlineFacts
@@ -133,18 +134,16 @@ export function PinnedEvidencePanel({
             ]}
           />
           {pinnedSelection.withdrawnReason && (
-            <Text color="secondary">Reason: {pinnedSelection.withdrawnReason}</Text>
+            <Text color="secondary">{auditT("reason")} {pinnedSelection.withdrawnReason}</Text>
           )}
-          <Text color="secondary">
-            Reviewer access to this record has ended. Earlier exported handoff history remains immutable.
-          </Text>
+          <Text color="secondary">{auditT("reviewerAccessToThisRecordHasEndedEarlierExported")}</Text>
         </TightStack>
       </ContentStack>
     );
   }
 
   if (pinnedSelection?.kind === "check" && pinnedSelection.redactionMissing) {
-    const headingLabel = pinnedSelection.title === "[Redacted]" ? "Restricted check" : pinnedSelection.title;
+    const headingLabel = pinnedSelection.title === "[Redacted]" ? auditT("restrictedCheck") : pinnedSelection.title;
     return (
       <ContentStack as="section" aria-labelledby="pinned-redaction-missing-heading">
         <TightStack>
@@ -155,8 +154,8 @@ export function PinnedEvidencePanel({
         </TightStack>
         <Banner
           status="warning"
-          title="Redacted copy required"
-          description="This engagement restricts connector check receipts to redacted copies. A redacted copy has not yet been prepared for this check."
+          title={auditT("redactedCopyRequired")}
+          description={auditT("thisEngagementRestrictsConnectorCheckReceiptsToRedactedCopies")}
         />
       </ContentStack>
     );
@@ -170,17 +169,15 @@ export function PinnedEvidencePanel({
             <Heading level={2} id="pinned-tombstoned-heading" ref={headingRef} tabIndex={-1}>
               {pinnedSelection.title}
             </Heading>
-            <LifecycleText kind="retention" state="tombstoned" />
+            <AuditLifecycleText kind="retention" state="tombstoned" />
           </InlineRow>
           {headerNavigation}
         </TightStack>
-        <Text color="secondary">
-          The original receipt was deleted under retention on <DateText value={pinnedSelection.tombstonedAt} withTime />.
-          Its immutable revision digest remains recorded below.
+        <Text color="secondary"><Trans ns="audit-engagements" i18nKey="deletedReceipt" components={{ date: <DateText value={pinnedSelection.tombstonedAt} withTime /> }} />
         </Text>
         <Facts placement="page">
-          <MetadataListItem label="Evidence revision">
-            <Identifier value={pinnedSelection.evidenceRevisionDigest} label="evidence revision digest" />
+          <MetadataListItem label={auditT("evidenceRevision")}>
+            <Identifier value={pinnedSelection.evidenceRevisionDigest} label={auditT("evidenceRevisionDigest")} />
           </MetadataListItem>
         </Facts>
       </ContentStack>
@@ -188,7 +185,7 @@ export function PinnedEvidencePanel({
   }
 
   if (loading) {
-    return <PeekSkeleton label="Loading pinned evidence" />;
+    return <PeekSkeleton label={auditT("loadingPinnedEvidence")} />;
   }
 
   if (error) {
@@ -211,10 +208,8 @@ export function PinnedEvidencePanel({
           <TightStack>
             <InlineRow justify="between" vAlign="center">
               <InlineRow>
-                <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>
-                  Pinned check receipt
-                </Heading>
-                {isRedacted && <LifecycleText kind="retention" state="redacted" />}
+                <Heading level={2} id="pinned-check-heading" ref={headingRef} tabIndex={-1}>{auditT("pinnedCheckReceipt")}</Heading>
+                {isRedacted && <AuditLifecycleText kind="retention" state="redacted" />}
               </InlineRow>
               {headerActions && <Actions>{headerActions}</Actions>}
             </InlineRow>
@@ -223,7 +218,7 @@ export function PinnedEvidencePanel({
           {redaction ? (
             <RedactionDetailsBlock redaction={redaction} />
           ) : (
-            <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+            <Identifier value={checkEvidence.evidenceRevisionDigest} label={auditT("evidenceRevisionDigest")} />
           )}
           <WrittenText as="p">
             <MachineText>{JSON.stringify(checkEvidence.evidence, null, 2)}</MachineText>
@@ -245,7 +240,7 @@ export function PinnedEvidencePanel({
                 {parsedCheck.title}
               </Heading>
               <CheckResultBadge result={parsedCheck.status} />
-              {isRedacted && <LifecycleText kind="retention" state="redacted" />}
+              {isRedacted && <AuditLifecycleText kind="retention" state="redacted" />}
             </InlineRow>
             {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>
@@ -258,8 +253,7 @@ export function PinnedEvidencePanel({
               items={[
                 parsedProwler.scannerVersion ? `Prowler ${parsedProwler.scannerVersion}` : undefined,
                 parsedProwler.accountId ? (
-                  <>
-                    AWS account{" "}
+                  <>{auditT("awsAccount")}{" "}
                     <MachineText type="supporting">
                       <bdi>{parsedProwler.accountId}</bdi>
                     </MachineText>
@@ -277,7 +271,7 @@ export function PinnedEvidencePanel({
 
         {parsedProwler ? (
           <Facts placement="strip">
-            <MetadataListItem label="Resource">
+            <MetadataListItem label={auditT("resource")}>
               <MachineText>
                 <bdi>
                   <BreakAtSeparators value={parsedProwler.resourceId} />
@@ -285,7 +279,7 @@ export function PinnedEvidencePanel({
               </MachineText>
             </MetadataListItem>
             {parsedProwler.prowlerCheckId && (
-              <MetadataListItem label="Scanner check">
+              <MetadataListItem label={auditT("scannerCheck")}>
                 <MachineText>
                   <bdi>
                     <BreakAtSeparators value={parsedProwler.prowlerCheckId} />
@@ -293,7 +287,7 @@ export function PinnedEvidencePanel({
                 </MachineText>
               </MetadataListItem>
             )}
-            <MetadataListItem label="Checked">
+            <MetadataListItem label={auditT("checked")}>
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
           </Facts>
@@ -302,25 +296,25 @@ export function PinnedEvidencePanel({
             {parsedCheck.selfReported ? (
               <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
             ) : (
-              <MetadataListItem label="Repository">
+              <MetadataListItem label={auditT("repository")}>
                 <Code size="inherit"><bdi>{parsedCheck.repository}</bdi></Code>
               </MetadataListItem>
             )}
-            <MetadataListItem label="Checked">
+            <MetadataListItem label={auditT("checked")}>
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
-            <MetadataListItem label="Evidence revision">
-              <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
+            <MetadataListItem label={auditT("evidenceRevision")}>
+              <Identifier value={checkEvidence.evidenceRevisionDigest} label={auditT("evidenceRevisionDigest")} />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
-              <MetadataListItem label="Capture digest">
-                <Identifier value={checkEvidence.captureDigest} label="capture digest" />
+              <MetadataListItem label={auditT("captureDigest")}>
+                <Identifier value={checkEvidence.captureDigest} label={auditT("captureDigest2")} />
               </MetadataListItem>
             )}
           </Facts>
         )}
 
-        <Region title="Rule" level={3}>
+        <Region title={auditT("rule")} level={3}>
           <ProseMeasure>
             <Text as="p">
               {parsedProwler ? <BreakAtSeparators value={parsedCheck.rule} /> : parsedCheck.rule}
@@ -332,7 +326,7 @@ export function PinnedEvidencePanel({
           ? <PinnedException exception={checkEvidence.exception} />
           : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
 
-        <Region title="Observations" level={3}>
+        <Region title={auditT("observations")} level={3}>
           {parsedCheck.observations.length > 0 ? (
             <ProseMeasure>
               <Rows listStyle="decimal">
@@ -357,37 +351,37 @@ export function PinnedEvidencePanel({
               </Rows>
             </ProseMeasure>
           ) : (
-            <Text as="p" color="secondary">No observations were recorded for this check.</Text>
+            <Text as="p" color="secondary">{auditT("noObservationsWereRecordedForThisCheck")}</Text>
           )}
         </Region>
 
         {parsedProwler ? (
-          <Region title="Details" level={3}>
-            <Facts placement="pane" aria-label="Pinned Prowler verification identifiers">
-              <MetadataListItem label="Evidence revision">
+          <Region title={auditT("details")} level={3}>
+            <Facts placement="pane" aria-label={auditT("pinnedProwlerVerificationIdentifiers")}>
+              <MetadataListItem label={auditT("evidenceRevision")}>
                 <Identifier
                   value={checkEvidence.evidenceRevisionDigest}
-                  label="evidence revision fingerprint"
+                  label={auditT("evidenceRevisionFingerprint2")}
                 />
               </MetadataListItem>
               {parsedProwler.sourceDigest && (
-                <MetadataListItem label="Source fingerprint">
-                  <Identifier value={parsedProwler.sourceDigest} label="source fingerprint" />
+                <MetadataListItem label={auditT("sourceFingerprint")}>
+                  <Identifier value={parsedProwler.sourceDigest} label={auditT("sourceFingerprint2")} />
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Check">
-                <Identifier value={selection.checkId} label="check ID" />
+              <MetadataListItem label={auditT("check")}>
+                <Identifier value={selection.checkId} label={auditT("checkID")} />
               </MetadataListItem>
               {checkEvidence.captureDigest && (
-                <MetadataListItem label="Capture digest">
-                  <Identifier value={checkEvidence.captureDigest} label="capture digest" />
+                <MetadataListItem label={auditT("captureDigest")}>
+                  <Identifier value={checkEvidence.captureDigest} label={auditT("captureDigest2")} />
                 </MetadataListItem>
               )}
               {observationIdentifierItems(parsedCheck.observations)}
             </Facts>
           </Region>
         ) : (
-          <ObservationIdentifiers observations={parsedCheck.observations} title="Details" />
+          <ObservationIdentifiers observations={parsedCheck.observations} title={auditT("details")} />
         )}
       </ContentStack>
     );
@@ -400,10 +394,9 @@ export function PinnedEvidencePanel({
         <TightStack>
           <InlineRow justify="between" vAlign="center">
             <InlineRow>
-              <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>
-                External report · Revision {report.revisionNumber}
+              <Heading level={2} id="pinned-report-heading" ref={headingRef} tabIndex={-1}>{auditT("externalReportRevision")} {report.revisionNumber}
               </Heading>
-              <LifecycleText kind="finding" state={report.outcome} />
+              <AuditLifecycleText kind="finding" state={report.outcome} />
             </InlineRow>
             {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>
@@ -411,17 +404,17 @@ export function PinnedEvidencePanel({
         </TightStack>
 
         <Facts placement="strip">
-          <MetadataListItem label="Assessed on (UTC)">
+          <MetadataListItem label={auditT("assessedOnUTC")}>
             <DateText value={report.assessedOn} />
           </MetadataListItem>
-          <MetadataListItem label="Recorded">
+          <MetadataListItem label={auditT("recorded")}>
             <DateText value={report.recordedAt} withTime />
           </MetadataListItem>
-          <MetadataListItem label="Recorded by">
+          <MetadataListItem label={auditT("recordedBy")}>
             {people(report.recordedBy ?? report.recordedByMemberId)}
           </MetadataListItem>
           {report.file ? (
-            <MetadataListItem label="Report file">
+            <MetadataListItem label={auditT("reportFile")}>
               <TightStack>
                 <Link
                   href={`/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(report.findingId)}/reports/${encodeURIComponent(report.id)}/file`}
@@ -430,24 +423,24 @@ export function PinnedEvidencePanel({
                   <bdi>{report.file.fileName}</bdi>
                 </Link>
                 <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {formatBytes(report.file.sizeBytes)} · Uploaded <DateText value={report.file.uploadedAt} />
+                  {formatBytes(report.file.sizeBytes)} {auditT("uploaded2")} <DateText value={report.file.uploadedAt} />
                 </Text>
               </TightStack>
             </MetadataListItem>
           ) : (
-            <MetadataListItem label="Document reference">
+            <MetadataListItem label={auditT("documentReference")}>
               <Code size="inherit"><bdi>{report.documentReference}</bdi></Code>
             </MetadataListItem>
           )}
-          <MetadataListItem label={report.file ? "Fingerprint" : "Document digest"}>
+          <MetadataListItem label={report.file ? auditT("fingerprint") : auditT("documentDigest")}>
             <Identifier
               value={report.documentDigest}
-              label={report.file ? "report fingerprint" : "document digest"}
+              label={report.file ? auditT("reportFingerprint") : auditT("documentDigest2")}
             />
           </MetadataListItem>
         </Facts>
 
-        <Region title="Summary" level={3}>
+        <Region title={auditT("summary")} level={3}>
           <ProseMeasure>
             <WrittenText as="p">{report.summary}</WrittenText>
           </ProseMeasure>

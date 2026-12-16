@@ -1,3 +1,6 @@
+import { inlineCount } from "../i18n/auditEngagements";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -18,9 +21,9 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { personName, personStatus } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { meets } from "../workspace-session/capabilities";
-import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
+import { reasonDescription } from "./EngagementCommandDialogs";
 import {
   documentVersionSelectionKey,
   pinnedDocumentVersionLabel,
@@ -37,40 +40,39 @@ function SelectedVersionFacts({ item, disposition }: {
   item: SelectedDocumentVersion;
   disposition?: TargetDispositionSummary;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const redaction = item.redacted ? item.redaction : null;
   const withdrawnActor = withdrawnByPerson(item);
   const titleStartsWithWithdrawn = /^withdrawn\b/i.test(item.documentTitle);
   const fileName = item.fileName && item.fileName !== "[deleted]" ? item.fileName : null;
   const bodyLine = item.redactionMissing && !item.withdrawnAt
-    ? "A redacted copy has not yet been prepared for this document version."
+    ? auditT("aRedactedCopyHasNotYetBeenPreparedFor2")
     : item.withdrawnAt && item.withdrawnReason
-      ? `Reason: ${item.withdrawnReason}`
+      ? auditT("reasonWithdrawnReason", { withdrawnReason: item.withdrawnReason })
       : null;
 
   return (
     <TightStack>
       <InlineFacts
         items={[
-          item.evidenceRequestId ? "Evidence upload" : false,
-          `Version ${item.version}`,
+          item.evidenceRequestId ? auditT("evidenceUpload") : false,
+          auditT("versionVersion", { version: inlineCount(item.version) }),
           fileName ? <bdi key="file">{fileName}</bdi> : false,
-          <Fragment key="evidence-on">Evidence date <DateText value={item.evidenceOn} /></Fragment>,
-          <Fragment key="uploaded">
-            Uploaded <DateText value={item.uploadedAt} withTime />
+          <Fragment key="evidence-on">{auditT("evidenceDate")} <DateText value={item.evidenceOn} /></Fragment>,
+          <Fragment key="uploaded">{auditT("uploaded")} <DateText value={item.uploadedAt} withTime />
             <ThroughApiToken name={item.uploadedThrough} />
           </Fragment>,
           redaction ? (
-            <Fragment key="redacted">
-              Redacted copy <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+            <Fragment key="redacted">{auditT("redactedCopy")} <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
             </Fragment>
           ) : false,
-          redaction ? `Redacted fields: ${redaction.redactedFields.join(", ")}` : false,
+          redaction ? auditT("redactedFieldsValue", { value: redaction.redactedFields.join(", ") }) : false,
           !redaction && item.digest !== null ? <TruncatedMachineValue key="digest" value={item.digest} as="span" /> : false,
           item.tombstonedAt && !redaction ? (
-            <Fragment key="tombstoned">Tombstoned <DateText value={item.tombstonedAt} withTime /></Fragment>
+            <Fragment key="tombstoned">{auditT("tombstoned")} <DateText value={item.tombstonedAt} withTime /></Fragment>
           ) : false,
           item.withdrawnAt && !titleStartsWithWithdrawn ? (
-            <LifecycleText key="withdrawn" kind="retention" state="withdrawn" size="supporting" />
+            <AuditLifecycleText key="withdrawn" kind="retention" state="withdrawn" size="supporting" />
           ) : false,
           item.withdrawnAt && withdrawnActor ? (
             <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
@@ -118,6 +120,7 @@ export default function PinnedDocumentVersions({
   onChanged: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const [confirming, setConfirming] = useState<SelectedDocumentVersion>();
   const [reason, setReason] = useState("");
@@ -150,9 +153,9 @@ export default function PinnedDocumentVersions({
 
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
-    ? "Enter a reason for withdrawing access."
+    ? auditT("enterAReasonForWithdrawingAccess")
     : codePointLength(trimmedReason) > MAX_REASON_CHARS
-      ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
+      ? auditT("useUpToLimitCharacters", { limit: formatCount(MAX_REASON_CHARS) })
       : undefined;
 
   async function withdraw(item: SelectedDocumentVersion) {
@@ -172,21 +175,21 @@ export default function PinnedDocumentVersions({
       );
       if (controller.signal.aborted) return;
       setConfirming(undefined);
-      toast.done("Access withdrawn");
+      toast.done(auditT("accessWithdrawn"));
       onChanged();
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) onAuthFailure(failure);
-      else setDialogError("Access could not be withdrawn. Try again.");
+      else setDialogError(auditT("accessCouldNotBeWithdrawnTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
 
   return (
-    <Region title="Documents" headingId="engagement-documents-heading" level={headingLevel}>
+    <Region title={auditT("documents")} headingId="engagement-documents-heading" level={headingLevel}>
       <ContentStack>
-        <Rows aria-label="Selected document versions">
+        <Rows aria-label={auditT("selectedDocumentVersions")}>
           {items.map((item) => {
             const canDownload = !item.withdrawnAt && !item.redactionMissing && !(item.tombstonedAt && !item.redacted);
             const disposition = dispositions?.get(documentVersionSelectionKey(item));
@@ -198,11 +201,11 @@ export default function PinnedDocumentVersions({
             const label = pinnedDocumentVersionLabel(item);
             const menuItems = [
               ...(canDownload && onOpenFeedback ? [
-                { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
-                { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+                { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
+                { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
               ] : []),
               ...(canWithdraw && !item.withdrawnAt ? [
-                { label: "Withdraw access", variant: "destructive" as const, onClick: () => openWithdraw(item) },
+                { label: auditT("withdrawAccess2"), variant: "destructive" as const, onClick: () => openWithdraw(item) },
               ] : []),
             ];
             return (
@@ -217,10 +220,8 @@ export default function PinnedDocumentVersions({
                       <Link
                         href={auditDocumentDownloadHref(engagementId, item)}
                         download
-                        aria-label={`Download version ${item.version}`}
-                      >
-                        Download
-                      </Link>
+                        aria-label={auditT("downloadVersionVersion", { version: inlineCount(item.version) })}
+                      >{auditT("download")}</Link>
                     )}
                     {menuItems.length > 0 && (
                       <MoreMenu
@@ -229,7 +230,7 @@ export default function PinnedDocumentVersions({
                           if (el) menuRefs.current.set(key, el);
                           else menuRefs.current.delete(key);
                         }}
-                        label={canWithdraw ? "More document actions" : `Review actions for ${item.documentTitle}`}
+                        label={canWithdraw ? auditT("moreDocumentActions") : auditT("reviewActionsForDocumentTitle", { documentTitle: item.documentTitle })}
                         alignment="end"
                         items={menuItems}
                       />
@@ -243,8 +244,8 @@ export default function PinnedDocumentVersions({
         <FormDialog
           isOpen={confirming !== undefined}
           onClose={closeWithdraw}
-          title={confirming ? `Withdraw "${confirming.documentTitle}"?` : "Withdraw access?"}
-          submitLabel="Withdraw access"
+          title={confirming ? auditT("withdrawDocumentTitle", { documentTitle: confirming.documentTitle }) : auditT("withdrawAccess")}
+          submitLabel={auditT("withdrawAccess2")}
           submitVariant="destructive"
           autoFocusCancel
           isSubmitting={busy}
@@ -253,14 +254,13 @@ export default function PinnedDocumentVersions({
           onSubmit={() => { if (confirming) void withdraw(confirming); }}
         >
           {confirming && (
-            <Text as="p">
-              The reviewer can no longer download {confirming.documentTitle}, version {confirming.version}. Earlier exported handoff history remains immutable and this engagement records the withdrawal.
+            <Text as="p">{auditT("withdrawDocumentNotice", { title: confirming.documentTitle, version: inlineCount(confirming.version) })}
             </Text>
           )}
           <TextArea
-            label="Reason"
-            placeholder="Explain why access to this document version is being withdrawn"
-            description={REASON_DESCRIPTION}
+            label={auditT("reason2")}
+            placeholder={auditT("explainWhyAccessToThisDocumentVersionIsBeing")}
+            description={reasonDescription()}
             value={reason}
             onChange={setReason}
             maxLength={TEXT_MAX}

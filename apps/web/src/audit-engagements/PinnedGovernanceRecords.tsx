@@ -1,9 +1,10 @@
+import { inlineCount, translate } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import {
-  DECISION_CATEGORY_LABELS,
   MANAGEMENT_REVIEW_INPUTS,
   SEVERITY_LABELS,
 } from "../internal-audits/constants";
@@ -27,7 +28,6 @@ import type {
 } from "../internal-audits/types";
 import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, InlineFacts, InlineRow, ProseMeasure, Rows, TightStack } from "../ui/layout";
-import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
@@ -52,7 +52,8 @@ function PinnedAudit({
   audit: SelectedInternalAudit;
   engagementId: string;
 }) {
-  const auditorLabel = audit.auditor ? personName(audit.auditor) : (audit.auditorName || UNKNOWN_MEMBER_LABEL);
+  const { t: auditT } = useTranslation("audit-engagements");
+  const auditorLabel = audit.auditor ? personName(audit.auditor) : (audit.auditorName || translate("unknownMember"));
   return (
     <ContentStack>
       <TightStack>
@@ -64,23 +65,23 @@ function PinnedAudit({
         </InlineRow>
         <InlineFacts
           items={[
-            `Revision ${audit.revision}`,
-            `Auditor: ${auditorLabel}`,
+            auditT("revisionRevision", { revision: inlineCount(audit.revision) }),
+            auditT("auditorAuditorLabel", { auditorLabel }),
             audit.auditDate
-              ? <>Held <DateText value={audit.auditDate} /></>
-              : <>Planned <DateText value={audit.plannedDate} /></>,
+              ? <>{auditT("held")} <DateText value={audit.auditDate} /></>
+              : <>{auditT("planned")} <DateText value={audit.plannedDate} /></>,
           ]}
         />
       </TightStack>
-      {audit.scope && <PinnedText label="Scope">{audit.scope}</PinnedText>}
-      {audit.criteria && <PinnedText label="Criteria">{audit.criteria}</PinnedText>}
-      {audit.independenceNote && <PinnedText label="Independence note">{audit.independenceNote}</PinnedText>}
-      {audit.summary && <PinnedText label="Summary">{audit.summary}</PinnedText>}
+      {audit.scope && <PinnedText label={auditT("scope")}>{audit.scope}</PinnedText>}
+      {audit.criteria && <PinnedText label={auditT("criteria")}>{audit.criteria}</PinnedText>}
+      {audit.independenceNote && <PinnedText label={auditT("independenceNote")}>{audit.independenceNote}</PinnedText>}
+      {audit.summary && <PinnedText label={auditT("summary")}>{audit.summary}</PinnedText>}
       {audit.findings.length > 0 && (
         <ProseMeasure>
           <TightStack>
-            <Text type="label" color="secondary">Pinned findings ({audit.findings.length})</Text>
-            <Rows aria-label={`Pinned findings for ${audit.title}`}>
+            <Text type="label" color="secondary">{auditT("pinnedFindings", { value: inlineCount(audit.findings.length) })}</Text>
+            <Rows aria-label={auditT("pinnedFindingsForTitle", { title: audit.title })}>
               {audit.findings.map((finding) => (
                 <ListItem
                   key={finding.id}
@@ -96,8 +97,7 @@ function PinnedAudit({
                       {finding.nonconformityIds.length > 0 && (
                         <InlineRow>
                           {finding.nonconformityIds.map((ncId) => (
-                            <TextLink key={ncId} href={nonconformityHref(ncId, { engagementId })}>
-                              NC-{ncId}
+                            <TextLink key={ncId} href={nonconformityHref(ncId, { engagementId })}>{auditT("nc")}{ncId}
                             </TextLink>
                           ))}
                         </InlineRow>
@@ -121,6 +121,7 @@ function PinnedReview({
   review: SelectedManagementReview;
   engagementId: string;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
       <TightStack>
@@ -132,22 +133,22 @@ function PinnedReview({
         </InlineRow>
         <InlineFacts
           items={[
-            `Revision ${review.revision}`,
-            <>Held <DateText value={review.reviewDate} /></>,
-            `${review.addressedCount + review.notApplicableCount} of ${MANAGEMENT_REVIEW_INPUTS.length} inputs covered`,
+            auditT("revisionRevision", { revision: inlineCount(review.revision) }),
+            <>{auditT("held")} <DateText value={review.reviewDate} /></>,
+            auditT("valueOfValueNextInputsCovered", { value: review.addressedCount + review.notApplicableCount, valueNext: inlineCount(MANAGEMENT_REVIEW_INPUTS.length) }),
           ]}
         />
       </TightStack>
-      {review.summary && <PinnedText label="Summary">{review.summary}</PinnedText>}
+      {review.summary && <PinnedText label={auditT("summary")}>{review.summary}</PinnedText>}
       {review.decisions.length > 0 && (
         <ProseMeasure>
           <TightStack>
-            <Text type="label" color="secondary">Decisions ({review.decisions.length})</Text>
-            <Rows aria-label={`Pinned decisions for ${review.title}`}>
+            <Text type="label" color="secondary">{auditT("decisions", { value: inlineCount(review.decisions.length) })}</Text>
+            <Rows aria-label={auditT("pinnedDecisionsForTitle", { title: review.title })}>
               {review.decisions.map((decision, idx) => (
                 <ListItem
                   key={`${decision.category}:${idx}`}
-                  label={DECISION_CATEGORY_LABELS[decision.category]}
+                  label={auditT("decisionCategory." + decision.category)}
                   description={<WrittenText as="p"><bdi>{decision.summary}</bdi></WrittenText>}
                 />
               ))}
@@ -158,8 +159,8 @@ function PinnedReview({
       {review.actions.length > 0 && (
         <ProseMeasure>
           <TightStack>
-            <Text type="label" color="secondary">Pinned actions ({review.actions.length})</Text>
-            <Rows aria-label={`Pinned actions for ${review.title}`}>
+            <Text type="label" color="secondary">{auditT("pinnedActions", { value: inlineCount(review.actions.length) })}</Text>
+            <Rows aria-label={auditT("pinnedActionsForTitle", { title: review.title })}>
               {review.actions.map((action) => (
                 <ListItem
                   key={action.id}
@@ -172,8 +173,8 @@ function PinnedReview({
                   description={(
                     <InlineFacts
                       items={[
-                        `Owner: ${action.owner ? personName(action.owner) : UNKNOWN_MEMBER_LABEL}`,
-                        <>Due <DateText value={action.dueOn} /></>,
+                        auditT("ownerValue", { value: action.owner ? personName(action.owner) : translate("unknownMember") }),
+                        <>{auditT("due")} <DateText value={action.dueOn} /></>,
                       ]}
                     />
                   )}
@@ -194,6 +195,7 @@ function PinnedNonconformity({
   nc: SelectedNonconformity;
   engagementId: string;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
       <TightStack>
@@ -205,28 +207,27 @@ function PinnedNonconformity({
         </InlineRow>
         <InlineFacts
           items={[
-            `Revision ${nc.revision}`,
+            auditT("revisionRevision", { revision: inlineCount(nc.revision) }),
             SEVERITY_LABELS[nc.severity],
-            `Owner: ${nc.owner ? personName(nc.owner) : UNKNOWN_MEMBER_LABEL}`,
+            auditT("ownerValue", { value: nc.owner ? personName(nc.owner) : translate("unknownMember") }),
           ]}
         />
       </TightStack>
-      {nc.description && <PinnedText label="Description">{nc.description}</PinnedText>}
-      {nc.rootCause && <PinnedText label="Root cause">{nc.rootCause}</PinnedText>}
-      {nc.correctiveAction && <PinnedText label="Corrective action">{nc.correctiveAction}</PinnedText>}
+      {nc.description && <PinnedText label={auditT("description")}>{nc.description}</PinnedText>}
+      {nc.rootCause && <PinnedText label={auditT("rootCause")}>{nc.rootCause}</PinnedText>}
+      {nc.correctiveAction && <PinnedText label={auditT("correctiveAction")}>{nc.correctiveAction}</PinnedText>}
       {nc.effectivenessReviews.length > 0 && (
         <ProseMeasure>
           <TightStack>
-            <Text type="label" color="secondary">Effectiveness reviews ({nc.effectivenessReviews.length})</Text>
-            <Rows aria-label={`Pinned effectiveness reviews for ${nc.title}`}>
+            <Text type="label" color="secondary">{auditT("effectivenessReviews", { value: inlineCount(nc.effectivenessReviews.length) })}</Text>
+            <Rows aria-label={auditT("pinnedEffectivenessReviewsForTitle", { title: nc.title })}>
               {nc.effectivenessReviews.map((review) => (
                 <ListItem
                   key={review.id}
                   label={(
                     <InlineRow>
                       <EffectivenessOutcomeText outcome={review.outcome} />
-                      <Text type="supporting" color="secondary">
-                        Reviewed <DateText value={review.reviewedOn} />
+                      <Text type="supporting" color="secondary">{auditT("reviewed")} <DateText value={review.reviewedOn} />
                       </Text>
                     </InlineRow>
                   )}
@@ -234,8 +235,8 @@ function PinnedNonconformity({
                     <TightStack>
                       <InlineFacts
                         items={[
-                          `Reviewer: ${review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}`,
-                          `Revision ${review.nonconformityRevision}`,
+                          auditT("reviewerValue", { value: review.reviewer ? personName(review.reviewer) : translate("unknownMember") }),
+                          auditT("revisionNonconformityRevision", { nonconformityRevision: review.nonconformityRevision }),
                         ]}
                       />
                       <WrittenText as="p"><bdi>{review.notes}</bdi></WrittenText>
@@ -267,20 +268,21 @@ export default function PinnedGovernanceRecords({
   managementReviews: readonly SelectedManagementReview[];
   nonconformities: readonly SelectedNonconformity[];
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const total = internalAudits.length + managementReviews.length + nonconformities.length;
   if (total === 0) return null;
 
   return (
     <Region
-      title={`Internal audits, management reviews and corrective actions (${total})`}
+      title={auditT("internalAuditsManagementReviewsAndCorrectiveActionsTotal", { total: inlineCount(total) })}
       headingId="pinned-governance-heading"
       level={2}
-      description="Governance records pinned at the revision selected for this engagement."
+      description={auditT("governanceRecordsPinnedAtTheRevisionSelectedForThis")}
     >
       <ContentStack>
         {internalAudits.length > 0 && (
-          <Region title={`Internal audits (${internalAudits.length})`} level={3}>
-            <DividerRows aria-label="Selected internal audits">
+          <Region title={auditT("internalAuditsValue", { value: inlineCount(internalAudits.length) })} level={3}>
+            <DividerRows aria-label={auditT("selectedInternalAudits")}>
               {internalAudits.map((audit) => (
                 <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} />
               ))}
@@ -289,8 +291,8 @@ export default function PinnedGovernanceRecords({
         )}
 
         {managementReviews.length > 0 && (
-          <Region title={`Management reviews (${managementReviews.length})`} level={3}>
-            <DividerRows aria-label="Selected management reviews">
+          <Region title={auditT("managementReviewsValue", { value: inlineCount(managementReviews.length) })} level={3}>
+            <DividerRows aria-label={auditT("selectedManagementReviews")}>
               {managementReviews.map((review) => (
                 <PinnedReview key={review.id} review={review} engagementId={engagementId} />
               ))}
@@ -299,8 +301,8 @@ export default function PinnedGovernanceRecords({
         )}
 
         {nonconformities.length > 0 && (
-          <Region title={`Corrective actions (${nonconformities.length})`} level={3}>
-            <DividerRows aria-label="Selected corrective actions">
+          <Region title={auditT("correctiveActionsValue", { value: inlineCount(nonconformities.length) })} level={3}>
+            <DividerRows aria-label={auditT("selectedCorrectiveActions")}>
               {nonconformities.map((nc) => (
                 <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} />
               ))}

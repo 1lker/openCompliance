@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,7 +9,6 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
@@ -24,7 +25,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { reviewerDisplayName } from "./helpers";
 import { listApprovedIso27001SoaVersions } from "./iso27001Transport";
@@ -44,24 +45,26 @@ import {
 
 type DomainFilter = "all" | "A.5" | "A.6" | "A.7" | "A.8";
 
-const IMPLEMENTATION_LABELS: Record<NonNullable<Iso27001SoaEntry["implementationStatus"]>, string> = {
-  implemented: "Implemented",
-  in_progress: "In progress",
-  not_implemented: "Not implemented",
-};
+function implementationLabels(): Record<NonNullable<Iso27001SoaEntry["implementationStatus"]>, string> {
+  return {
+    implemented: translate("implemented"),
+    in_progress: translate("inProgress"),
+    not_implemented: translate("notImplemented"),
+  };
+}
 
 function selectionErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof EngagementApiError)) return fallback;
   switch (error.code) {
     case "iso27001_soa_not_approved":
-      return "Only an approved ISO 27001 Statement of Applicability version can be selected.";
+      return translate("onlyAnApprovedISO27001StatementOfApplicabilityVersion2");
     case "audit_selection_limit":
-      return `This engagement already holds the maximum of ${SELECTION_LIST_MAX} selected records.`;
+      return translate("thisEngagementAlreadyHoldsTheMaximumOfLimitSelected", { limit: inlineCount(SELECTION_LIST_MAX) });
     case "engagement_completed":
     case "engagement_revoked":
-      return "This engagement is closed, so its selections cannot be changed.";
+      return translate("thisEngagementIsClosedSoItsSelectionsCannotBe");
     case "conflict":
-      return "This Statement of Applicability already has reviewer feedback and cannot be replaced or removed.";
+      return translate("thisStatementOfApplicabilityAlreadyHasReviewerFeedbackAnd");
     default:
       return fallback;
   }
@@ -90,6 +93,7 @@ function SelectIsoSoaDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const [selectedId, setSelectedId] = useState<string>(currentId ?? "");
   const [submitError, setSubmitError] = useState("");
@@ -119,7 +123,7 @@ function SelectIsoSoaDrawer({
   const options = useMemo(
     () => (versions.page?.items ?? []).map((version) => ({
       value: version.id,
-      label: `Version ${version.versionNumber} · ${version.title}`,
+      label: translate("versionVersionNumberTitle", { versionNumber: inlineCount(version.versionNumber), title: version.title }),
     })),
     [versions.page?.items],
   );
@@ -133,7 +137,7 @@ function SelectIsoSoaDrawer({
     try {
       await selectMutation.mutateAsync({ soaVersionId: selectedId, signal: controller.signal });
       if (controller.signal.aborted) return;
-      toast.done(currentId ? "ISO 27001 Statement of Applicability replaced." : "ISO 27001 Statement of Applicability selected.");
+      toast.done(currentId ? auditT("iso27001StatementOfApplicabilityReplaced") : auditT("iso27001StatementOfApplicabilitySelected"));
       onSelected();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -146,7 +150,7 @@ function SelectIsoSoaDrawer({
         onEngagementMissing();
         return;
       }
-      setSubmitError(selectionErrorMessage(failure, "Could not select the ISO 27001 Statement of Applicability. Try again."));
+      setSubmitError(selectionErrorMessage(failure, auditT("couldNotSelectTheISO27001StatementOfApplicability")));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -156,28 +160,28 @@ function SelectIsoSoaDrawer({
 
   return (
     <FormDrawer
-      title={currentId ? "Replace ISO 27001 Statement of Applicability" : "Select ISO 27001 Statement of Applicability"}
-      subtitle="Only approved versions can be shared with the audit team."
+      title={currentId ? auditT("replaceISO27001StatementOfApplicability") : auditT("selectISO27001StatementOfApplicability")}
+      subtitle={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={currentId ? "Replace version" : "Select version"}
+      submitLabel={currentId ? auditT("replaceVersion") : auditT("selectVersion")}
       isSubmitting={selectMutation.isPending}
       isDirty={selectedId !== (currentId ?? "")}
-      disabledReason={!selectedId ? "Choose an approved Statement of Applicability version." : undefined}
+      disabledReason={!selectedId ? auditT("chooseAnApprovedStatementOfApplicabilityVersion") : undefined}
       error={submitError || undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {versions.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load approved Statements of Applicability."
+          title={auditT("couldNotLoadApprovedStatementsOfApplicability")}
           onRetry={() => void versions.load(cursor)}
         />
       )}
       <Selector
-        label="Approved Statement of Applicability"
-        placeholder={versions.status === "loading" ? "Loading approved versions…" : options.length > 0 ? "Choose an approved version" : "No approved versions yet"}
+        label={auditT("approvedStatementOfApplicability")}
+        placeholder={versions.status === "loading" ? auditT("loadingApprovedVersions") : options.length > 0 ? auditT("chooseAnApprovedVersion") : auditT("noApprovedVersionsYet")}
         options={options}
         value={selectedId || null}
         onChange={(value) => { setSelectedId(value ?? ""); setSubmitError(""); }}
@@ -213,6 +217,7 @@ function IsoSoaInspectorDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [domain, setDomain] = useState<DomainFilter>("all");
   const detailQuery = useEngagementIso27001Soa(access, engagementId, soa.id, isOpen);
 
@@ -236,61 +241,60 @@ function IsoSoaInspectorDrawer({
 
   return (
     <InfoDrawer
-      title={`ISO 27001 Statement of Applicability · Version ${version.versionNumber}`}
+      title={auditT("iso27001StatementOfApplicabilityVersionVersionNumber", { versionNumber: inlineCount(version.versionNumber) })}
       subtitle={version.title}
       isOpen={isOpen}
       onClose={onClose}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <PeekBlock title="Statement details">
+      <PeekBlock title={auditT("statementDetails")}>
         <Facts placement="stack">
-          <MetadataListItem label="Edition">
-            <Text>ISO/IEC 27001:{version.edition}</Text>
+          <MetadataListItem label={auditT("edition2")}>
+            <Text>{auditT("isoIEC27001")}{version.edition}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Status">
-            <LifecycleText
+          <MetadataListItem label={auditT("status")}>
+            <AuditLifecycleText
               kind="record"
               state="approved"
-              detail={version.singleOperator ? NO_INDEPENDENT_APPROVER : undefined}
+              detail={version.singleOperator ? auditT("noIndependentApprover") : undefined}
             />
           </MetadataListItem>
           {version.approvedAt && (
-            <MetadataListItem label="Approved">
+            <MetadataListItem label={auditT("approved")}>
               <DateText value={version.approvedAt} withTime />
             </MetadataListItem>
           )}
           {version.approvedBy && (
-            <MetadataListItem label="Approved by">
+            <MetadataListItem label={auditT("approvedBy")}>
               <Person person={version.approvedBy} inline />
             </MetadataListItem>
           )}
-          <MetadataListItem label="Annex A scope">
+          <MetadataListItem label={auditT("annexAScope")}>
             <Text hasTabularNumbers>
-              {version.applicableCount} applicable · {version.excludedCount} excluded
-            </Text>
+              {auditT("applicabilityCounts", { applicable: inlineCount(version.applicableCount), excluded: inlineCount(version.excludedCount) })}</Text>
           </MetadataListItem>
           {version.contentDigest && (
-            <MetadataListItem label="Content fingerprint">
-              <Identifier value={version.contentDigest} label="content fingerprint" />
+            <MetadataListItem label={auditT("contentFingerprint")}>
+              <Identifier value={version.contentDigest} label={auditT("contentFingerprint2")} />
             </MetadataListItem>
           )}
         </Facts>
       </PeekBlock>
 
       {latestDisposition && (
-        <PeekBlock title="Reviewer disposition">
+        <PeekBlock title={auditT("reviewerDisposition")}>
           <Facts placement="stack">
-            <MetadataListItem label="Conclusion">
+            <MetadataListItem label={auditT("conclusion")}>
               <DispositionText
                 disposition={latestDisposition.disposition ?? "pending_review"}
                 reviewer={reviewerDisplayName(latestDisposition)}
               />
             </MetadataListItem>
-            <MetadataListItem label="Recorded">
+            <MetadataListItem label={auditT("recorded")}>
               <DateText value={latestDisposition.recordedAt} withTime />
             </MetadataListItem>
             {latestDisposition.message && (
-              <MetadataListItem label="Rationale">
+              <MetadataListItem label={auditT("rationale")}>
                 <WrittenText>{latestDisposition.message}</WrittenText>
               </MetadataListItem>
             )}
@@ -298,29 +302,29 @@ function IsoSoaInspectorDrawer({
         </PeekBlock>
       )}
 
-      <PeekBlock title={`Annex A controls (${detailQuery.data?.entries.length ?? 93})`}>
+      <PeekBlock title={auditT("annexAControlsValue", { value: detailQuery.data?.entries.length ?? 93 })}>
         {detailQuery.isPending && !detailQuery.data ? (
-          <PeekSkeleton label="Loading Statement of Applicability entries" />
+          <PeekSkeleton label={auditT("loadingStatementOfApplicabilityEntries")} />
         ) : detailQuery.isError && !detailQuery.data ? (
           <PageFailure
             kind="load"
-            title="Could not load the selected Statement of Applicability."
+            title={auditT("couldNotLoadTheSelectedStatementOfApplicability")}
             onRetry={() => void detailQuery.refetch()}
           />
         ) : (
           <ContentStack>
             <SegmentedControl
-              label="Annex A domain"
+              label={auditT("annexADomain")}
               value={domain}
               onChange={(value) => setDomain(value as DomainFilter)}
             >
-              <SegmentedControlItem value="all" label="All" />
+              <SegmentedControlItem value="all" label={auditT("all")} />
               <SegmentedControlItem value="A.5" label="A.5" />
               <SegmentedControlItem value="A.6" label="A.6" />
               <SegmentedControlItem value="A.7" label="A.7" />
               <SegmentedControlItem value="A.8" label="A.8" />
             </SegmentedControl>
-            <DividerRows aria-label="Frozen Annex A controls">
+            <DividerRows aria-label={auditT("frozenAnnexAControls")}>
               {entries.map((entry) => (
                 <TightStack key={entry.annexACode}>
                   <Text weight="semibold">
@@ -328,11 +332,11 @@ function IsoSoaInspectorDrawer({
                   </Text>
                   <InlineFacts
                     items={[
-                      entry.applicable ? "Applicable" : "Excluded",
-                      entry.implementationStatus ? IMPLEMENTATION_LABELS[entry.implementationStatus] : undefined,
+                      entry.applicable ? auditT("applicable") : auditT("excluded"),
+                      entry.implementationStatus ? implementationLabels()[entry.implementationStatus] : undefined,
                       entry.linkedControls.length > 0
-                        ? entry.linkedControls.map((ctrl) => `${ctrl.controlTitle} (rev ${ctrl.controlRevision})`).join(", ")
-                        : entry.applicable ? "No linked controls" : undefined,
+                        ? entry.linkedControls.map((ctrl) => auditT("controltitleRevControlRevision", { controlTitle: ctrl.controlTitle, controlRevision: ctrl.controlRevision })).join(", ")
+                        : entry.applicable ? auditT("noLinkedControls") : undefined,
                     ]}
                   />
                   {entry.justification && <WrittenText>{entry.justification}</WrittenText>}
@@ -376,6 +380,7 @@ export default function SelectedIsoSoaSection({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const [inspecting, setInspecting] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -415,7 +420,7 @@ export default function SelectedIsoSoaSection({
       await removeMutation.mutateAsync({ signal: controller.signal });
       if (controller.signal.aborted) return;
       setRemoving(false);
-      toast.done("ISO 27001 Statement of Applicability removed from engagement.");
+      toast.done(auditT("iso27001StatementOfApplicabilityRemovedFromEngagement"));
       onChanged();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -429,7 +434,7 @@ export default function SelectedIsoSoaSection({
         onEngagementMissing();
         return;
       }
-      setRemoveError(selectionErrorMessage(failure, "Could not remove the selected Statement of Applicability. Try again."));
+      setRemoveError(selectionErrorMessage(failure, auditT("couldNotRemoveTheSelectedStatementOfApplicabilityTry")));
     } finally {
       if (removeControllerRef.current === controller) {
         removeControllerRef.current = null;
@@ -440,7 +445,7 @@ export default function SelectedIsoSoaSection({
   const actions = soa ? (
     <>
       <Button
-        label="Inspect statement"
+        label={auditT("inspectStatement")}
         variant="secondary"
         onClick={(event) => {
           event.currentTarget.focus();
@@ -452,7 +457,7 @@ export default function SelectedIsoSoaSection({
           access={access}
           engagementId={engagementId}
           selection={{ kind: "iso27001_soa", soaVersionId: soa.id }}
-          subjectLabel={`ISO 27001 Statement of Applicability Version ${soa.versionNumber}`}
+          subjectLabel={auditT("iso27001StatementOfApplicabilityVersionVersionNumber2", { versionNumber: inlineCount(soa.versionNumber) })}
           onCommitted={onFeedbackCommitted}
           onEngagementMissing={onEngagementMissing}
           onAuthFailure={onAuthFailure}
@@ -460,7 +465,7 @@ export default function SelectedIsoSoaSection({
       )}
       {canManage && access.role === "operator" && (
         <Button
-          label="Replace version"
+          label={auditT("replaceVersion")}
           variant="secondary"
           onClick={(event) => {
             event.currentTarget.focus();
@@ -471,7 +476,7 @@ export default function SelectedIsoSoaSection({
     </>
   ) : canManage && access.role === "operator" ? (
     <Button
-      label="Select version"
+      label={auditT("selectVersion")}
       variant="secondary"
       onClick={(event) => {
         event.currentTarget.focus();
@@ -482,10 +487,10 @@ export default function SelectedIsoSoaSection({
 
   const menu = soa && canManage && access.role === "operator" ? (
     <MoreMenu
-      label="More actions for ISO 27001 Statement of Applicability"
+      label={auditT("moreActionsForISO27001StatementOfApplicability")}
       alignment="end"
       items={[{
-        label: "Remove from engagement",
+        label: auditT("removeFromEngagement"),
         variant: "destructive",
         onClick: () => { setRemoveError(""); setRemoving(true); },
       }]}
@@ -494,7 +499,7 @@ export default function SelectedIsoSoaSection({
 
   return (
     <Region
-      title="ISO 27001 Statement of Applicability"
+      title={auditT("iso27001StatementOfApplicability")}
       mark={{ kind: "framework", id: "iso-iec-27001" }}
       headingId="selected-iso-soa-heading"
       isFocusTarget
@@ -503,34 +508,32 @@ export default function SelectedIsoSoaSection({
       menu={menu}
     >
       {soa ? (
-        <Facts placement="page" aria-label="Selected ISO 27001 Statement of Applicability">
-          <MetadataListItem label="Version">
+        <Facts placement="page" aria-label={auditT("selectedISO27001StatementOfApplicability")}>
+          <MetadataListItem label={auditT("version2")}>
             <TightStack>
-              <Text weight="semibold">Version {soa.versionNumber} · {soa.title}</Text>
-              <LifecycleText
+              <Text weight="semibold">{auditT("version2")} {soa.versionNumber} · {soa.title}</Text>
+              <AuditLifecycleText
                 kind="record"
                 state="approved"
-                detail={soa.singleOperator ? NO_INDEPENDENT_APPROVER : undefined}
+                detail={soa.singleOperator ? auditT("noIndependentApprover") : undefined}
               />
             </TightStack>
           </MetadataListItem>
-          <MetadataListItem label="Approved">
+          <MetadataListItem label={auditT("approved")}>
             <TightStack>
               {soa.approvedAt && <DateText value={soa.approvedAt} withTime />}
               {soa.approvedBy && <Person person={soa.approvedBy} inline />}
             </TightStack>
           </MetadataListItem>
-          <MetadataListItem label="Annex A controls">
+          <MetadataListItem label={auditT("annexAControls")}>
             <Text hasTabularNumbers>
-              {soa.applicableCount} applicable · {soa.excludedCount} excluded
-            </Text>
+              {auditT("applicabilityCounts", { applicable: inlineCount(soa.applicableCount), excluded: inlineCount(soa.excludedCount) })}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Implementation">
+          <MetadataListItem label={auditT("implementation")}>
             <Text hasTabularNumbers>
-              {soa.implementedCount} implemented · {soa.inProgressCount} in progress · {soa.notImplementedCount} not implemented
-            </Text>
+              {auditT("implementationCounts", { done: inlineCount(soa.implementedCount), ongoing: inlineCount(soa.inProgressCount), missing: inlineCount(soa.notImplementedCount) })}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Reviewer disposition">
+          <MetadataListItem label={auditT("reviewerDisposition")}>
             <TightStack>
               <DispositionText
                 disposition={latestDisposition?.disposition ?? "pending_review"}
@@ -548,8 +551,8 @@ export default function SelectedIsoSoaSection({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No ISO 27001 Statement of Applicability selected"
-          description="Select an approved ISO/IEC 27001:2022 Statement of Applicability version to share with the audit team."
+          title={auditT("noISO27001StatementOfApplicabilitySelected")}
+          description={auditT("selectAnApprovedISOIEC270012022StatementOf")}
         />
       )}
 
@@ -593,12 +596,12 @@ export default function SelectedIsoSoaSection({
           <ConfirmDialog
             isOpen
             onClose={() => { if (!removeMutation.isPending) { setRemoving(false); setRemoveError(""); } }}
-            title={`Remove Version ${activeSoa.versionNumber} from this engagement?`}
-            description="The audit team will no longer see this Statement of Applicability version in this engagement. The approved version remains in your ISO 27001 workspace."
+            title={auditT("removeVersionVersionNumberFromThisEngagement", { versionNumber: inlineCount(activeSoa.versionNumber) })}
+            description={auditT("theAuditTeamWillNoLongerSeeThisStatement")}
             error={removeError || undefined}
-            actionLabel="Remove"
+            actionLabel={auditT("remove")}
             actionVariant="destructive"
-            cancelLabel="Cancel"
+            cancelLabel={auditT("cancel")}
             isBusy={removeMutation.isPending}
             returnFocusFallbackRef={headingFallbackRef}
             onConfirm={() => void confirmRemove()}

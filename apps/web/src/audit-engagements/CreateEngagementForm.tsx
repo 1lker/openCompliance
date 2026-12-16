@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -132,6 +134,7 @@ function CreateEngagementIso27001Choices({
   onChangeSoa: (next: LabeledSelection | null) => void;
   onChangeSnapshots: (next: LabeledSelection[]) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const iso27001SoaVersionId = selectedIsoSoa?.id ?? null;
   const riskSnapshotIds = useMemo(
     () => selectedRiskSnapshots.map((item) => item.id),
@@ -168,11 +171,11 @@ function CreateEngagementIso27001Choices({
   const snapshotItems = snapshots.page?.items ?? [];
   const soaOptions = soaItems.map((item) => ({
     value: item.id,
-    label: `Version ${item.versionNumber} · ${item.title}`,
+    label: auditT("versionVersionNumberTitle", { versionNumber: inlineCount(item.versionNumber), title: item.title }),
   }));
   const snapshotOptions = snapshotItems.map((item) => ({
     value: item.id,
-    label: `${item.title} (${formatDate(item.capturedOn)}, ${item.riskCount} ${item.riskCount === 1 ? "risk" : "risks"})`,
+    label: `${item.title} (${formatDate(item.capturedOn)}, ${translate("counts.risk", { count: item.riskCount, value: inlineCount(item.riskCount) })})`,
   }));
 
   const soaLoading = soaVersions.status === "loading" && !soaVersions.page;
@@ -183,13 +186,13 @@ function CreateEngagementIso27001Choices({
       {soaVersions.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load approved ISO 27001 Statements of Applicability."
+          title={auditT("couldNotLoadApprovedISO27001StatementsOfApplicability")}
           onRetry={() => void soaVersions.load(soaCursor)}
         />
       )}
       <Selector
-        label="Approved ISO 27001 Statement of Applicability"
-        placeholder={soaLoading ? "Loading approved versions…" : soaOptions.length > 0 ? "Choose an approved version" : "No approved versions yet"}
+        label={auditT("approvedISO27001StatementOfApplicability")}
+        placeholder={soaLoading ? auditT("loadingApprovedVersions") : soaOptions.length > 0 ? auditT("chooseAnApprovedVersion") : auditT("noApprovedVersionsYet")}
         options={soaOptions}
         value={iso27001SoaVersionId}
         onChange={(nextId) => {
@@ -200,8 +203,8 @@ function CreateEngagementIso27001Choices({
           if (!iso27001SoaVersionId && !canAddOne) return;
           const matched = soaItems.find((item) => item.id === nextId);
           const label = matched
-            ? `Version ${matched.versionNumber} · ${matched.title}`
-            : (selectedIsoSoa?.id === nextId ? selectedIsoSoa.label : `ISO 27001 SoA ${nextId}`);
+            ? auditT("versionVersionNumberTitle", { versionNumber: inlineCount(matched.versionNumber), title: matched.title })
+            : (selectedIsoSoa?.id === nextId ? selectedIsoSoa.label : auditT("iso27001SoANextId", { nextId }));
           onChangeSoa({ id: nextId, label });
         }}
         hasClear
@@ -211,14 +214,14 @@ function CreateEngagementIso27001Choices({
       {snapshots.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load frozen risk assessment snapshots."
+          title={auditT("couldNotLoadFrozenRiskAssessmentSnapshots")}
           onRetry={() => void snapshots.load(snapCursor)}
         />
       )}
       <MultiSelector
         triggerDisplay="labels"
-        label="Frozen risk assessment snapshots"
-        placeholder={snapLoading ? "Loading frozen snapshots…" : snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No frozen snapshots yet"}
+        label={auditT("frozenRiskAssessmentSnapshots")}
+        placeholder={snapLoading ? auditT("loadingFrozenSnapshots") : snapshotOptions.length > 0 ? auditT("chooseFrozenSnapshots") : auditT("noFrozenSnapshotsYet")}
         options={snapshotOptions}
         value={riskSnapshotIds}
         onChange={(nextIds) => {
@@ -239,15 +242,13 @@ function CreateEngagementIso27001Choices({
 }
 
 function refusalSummary(count: number) {
-  return count === 1
-    ? "1 selected record cannot be included."
-    : `${count} selected records cannot be included.`;
+  return translate("counts.selectedRecordCannotBeIncluded", { count, value: inlineCount(count) });
 }
 
 function joinList(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? "";
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+  if (items.length === 2) return translate("valueAndValueNext", { value: items[0], valueNext: items[1] });
+  return translate("valueAndValueNext2", { value: items.slice(0, -1).join(", "), valueNext: items[items.length - 1] });
 }
 
 /** The operating period being entered, kept while a point-in-time type is chosen. */
@@ -286,6 +287,7 @@ function CreateEngagementForm({
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const queryClient = useQueryClient();
   const [title, setTitle] = useState("");
   const [leadMemberId, setLeadMemberId] = useState<string>();
@@ -594,12 +596,12 @@ function CreateEngagementForm({
     return {
       key: `scope:${entry.id}`,
       label: entry.name,
-      detail: <Text type="supporting" color="secondary">Program scope</Text>,
+      detail: <Text type="supporting" color="secondary">{translate("programScope")}</Text>,
       warning: refusedEntry ? (
         <InlineRow>
           <RefusedMarker />
           <Text type="supporting" color="secondary">
-            {datesText ? `In scope ${datesText}` : "Not in scope on any day"}
+            {datesText ? translate("inScopeDatesText", { datesText }) : translate("notInScopeOnAnyDay")}
           </Text>
         </InlineRow>
       ) : undefined,
@@ -632,20 +634,20 @@ function CreateEngagementForm({
       ? [{
         key: `iso27001_soa:${selectedIsoSoa.id}`,
         label: selectedIsoSoa.label,
-        detail: <Text type="supporting" color="secondary">ISO 27001 SoA</Text>,
+        detail: <Text type="supporting" color="secondary">{translate("iso27001SoA")}</Text>,
         onRemove: () => setSelectedIsoSoa(null),
       } satisfies TrayItem]
       : []),
     ...selectedRiskSnapshots.map((snap): TrayItem => ({
       key: `risk_snapshot:${snap.id}`,
       label: snap.label,
-      detail: <Text type="supporting" color="secondary">Risk assessment snapshot</Text>,
+      detail: <Text type="supporting" color="secondary">{translate("riskAssessmentSnapshot")}</Text>,
       onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
     })),
     ...selectedVendors.map((vendor): TrayItem => ({
       key: `vendor:${vendor.id}`,
       label: vendor.label,
-      detail: <Text type="supporting" color="secondary">Vendor</Text>,
+      detail: <Text type="supporting" color="secondary">{translate("vendor")}</Text>,
       onRemove: () => setSelectedVendors((prev) => prev.filter((item) => item.id !== vendor.id)),
     })),
   ], [selectedIsoSoa, selectedRiskSnapshots, selectedVendors]);
@@ -654,8 +656,8 @@ function CreateEngagementForm({
     () => (windowSample
       ? [{
         key: "github_window_sample",
-        label: "GitHub collection window",
-        detail: <Text type="supporting" color="secondary">Window sample</Text>,
+        label: translate("githubCollectionWindow"),
+        detail: <Text type="supporting" color="secondary">{translate("windowSample")}</Text>,
         onRemove: () => setWindowSample(undefined),
       }]
       : []),
@@ -688,27 +690,27 @@ function CreateEngagementForm({
     || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
     || effectiveCount > 0;
   const scopeMissing = [
-    !titleValid && "a title",
-    !assuranceValid && "the audit type",
-    !periodValid && (pointInTime ? "the as-of date" : "a valid UTC period"),
-    !accessValid && "the audit team's access dates",
+    !titleValid && auditT("aTitle"),
+    !assuranceValid && auditT("theAuditType"),
+    !periodValid && (pointInTime ? auditT("theAsOfDate") : auditT("aValidUTCPeriod")),
+    !accessValid && auditT("theAuditTeamSAccessDates"),
   ].filter((entry): entry is string => Boolean(entry));
   const missing = [
     ...scopeMissing,
-    evidenceCount < 1 && pendingCheckCount === 0 && "at least one evidence selection",
-    !windowValid && "a collection window that fits the period with its sample",
+    evidenceCount < 1 && pendingCheckCount === 0 && auditT("atLeastOneEvidenceSelection"),
+    !windowValid && auditT("aCollectionWindowThatFitsThePeriodWithIts"),
   ].filter((entry): entry is string => Boolean(entry));
   const submitDisabledReason = !canSubmit
     ? (effectiveCount > MAX_ENGAGEMENT_SELECTIONS
-      ? `Choose at most ${MAX_ENGAGEMENT_SELECTIONS} selections.`
+      ? auditT("chooseAtMostLimitSelections", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })
       : missing.length > 0
-        ? `Add ${joinList(missing)} to create the engagement.`
+        ? auditT("addValueToCreateTheEngagement", { value: joinList(missing) })
         : pendingCheckCount > 0
-          ? "Waiting for selected checks to finish loading."
+          ? auditT("waitingForSelectedChecksToFinishLoading")
           : undefined)
     : undefined;
   const disabledReason = step === "scope"
-    ? (scopeMissing.length > 0 ? `Add ${joinList(scopeMissing)} to continue.` : undefined)
+    ? (scopeMissing.length > 0 ? auditT("addValueToContinue", { value: joinList(scopeMissing) }) : undefined)
     : submitDisabledReason;
 
   const normalizedKey = useMemo(
@@ -858,43 +860,43 @@ function CreateEngagementForm({
       if (error instanceof EngagementApiError) {
         if (error.code === "request_id_reused") {
           rotateRequestId();
-          setSubmitError("This request ID was already used for different parameters. Submit again to retry with a new request ID.");
+          setSubmitError(auditT("thisRequestIDWasAlreadyUsedForDifferentParameters"));
         } else if (error.code === "selection_unavailable") {
           if (error.refused.length > 0) {
             setRefusal({ period: `${periodFrom}/${periodUntil}`, records: error.refused });
             requestAnimationFrame(() => refusalBannerRef.current?.focus());
           } else {
-            setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
+            setSubmitError(auditT("theReviewerOrASelectedEvidenceRecordIsUnavailable"));
           }
         } else if (error.code === "scope_entry_not_in_scope" && error.refusedScopeEntries.length > 0) {
           setScopeRefusal({ period: `${periodFrom}/${periodUntil}`, entries: error.refusedScopeEntries });
-          setSubmitError("A program scope entry is not in scope on the engagement's dates. Remove it or change the dates.");
+          setSubmitError(auditT("aProgramScopeEntryIsNotInScopeOn"));
           setStep("scope");
         } else if (error.code === "iso27001_soa_not_approved") {
-          setSubmitError("Only an approved ISO 27001 Statement of Applicability version can be selected.");
+          setSubmitError(auditT("onlyAnApprovedISO27001StatementOfApplicabilityVersion2"));
           setStep("scope");
         } else if (error.code === "github_window_outside_engagement_period") {
-          setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
+          setSubmitError(auditT("theCompleteCollectionWindowMustFitWithinTheEngagement"));
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
           || error.code === "github_window_incomplete") {
-          setSubmitError("This collection window or its exact sample is unavailable. Choose the window and sample again.");
+          setSubmitError(auditT("thisCollectionWindowOrItsExactSampleIsUnavailable"));
         } else if (error.code === "invalid_access_window") {
-          setSubmitError("The access window must start on or before its last day, and the last day cannot be in the past.");
+          setSubmitError(auditT("theAccessWindowMustStartOnOrBeforeIts"));
           setStep("scope");
         } else if (error.code === "access_window_too_long") {
-          setSubmitError("This access window is longer than this server allows. Choose an earlier last day.");
+          setSubmitError(auditT("thisAccessWindowIsLongerThanThisServerAllows"));
           setStep("scope");
         } else if (error.status === 404) {
-          setSubmitError("The reviewer, framework pack, a scope entry or a selected record is unavailable in this workspace.");
+          setSubmitError(auditT("theReviewerFrameworkPackAScopeEntryOrA"));
           setStep("scope");
         } else if (error.status === 400) {
-          setSubmitError("Check the title, the lead reviewer, the dates and the selected items.");
+          setSubmitError(auditT("checkTheTitleTheLeadReviewerTheDatesAnd"));
           setStep("scope");
         } else {
-          setSubmitError("Could not create the audit engagement. Try again.");
+          setSubmitError(auditT("couldNotCreateTheAuditEngagementTryAgain"));
         }
       } else {
-        setSubmitError("Could not create the audit engagement. Try again.");
+        setSubmitError(auditT("couldNotCreateTheAuditEngagementTryAgain"));
       }
     } finally {
       submittingRef.current = false;
@@ -917,12 +919,12 @@ function CreateEngagementForm({
   const onEvidenceStep = step === "evidence";
 
   return (
-    <FormDrawer title="Create audit engagement" size="wide"
-      subtitle={onEvidenceStep ? "Step 2 of 2 · Evidence" : "Step 1 of 2 · Scope and access"}
+    <FormDrawer title={auditT("createAuditEngagement")} size="wide"
+      subtitle={onEvidenceStep ? auditT("step2Of2Evidence") : auditT("step1Of2ScopeAndAccess")}
       stepKey={step}
       onClose={onCancel}
       onSubmit={() => void (onEvidenceStep ? handleSubmit() : continueToEvidence())}
-      submitLabel={onEvidenceStep ? "Create engagement" : "Continue"}
+      submitLabel={onEvidenceStep ? auditT("createEngagement") : auditT("continue")}
       isSubmitting={onEvidenceStep && submitting}
       isDirty={isDirty} isSubmitDisabled={onEvidenceStep && !canSubmit}
       disabledReason={disabledReason}
@@ -930,17 +932,17 @@ function CreateEngagementForm({
       isBackDisabled={onEvidenceStep ? pendingCheckCount > 0 : undefined}
       error={submitError || undefined} formRef={formRef}>
       {onEvidenceStep ? (
-        <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label="Evidence">
+        <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label={auditT("evidence")}>
           {refused.length > 0 && (
             <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
               <Banner
                 status="warning"
                 role="alert"
                 title={refusalSummary(refused.length)}
-                description="Each refused row is marked with the date that put it outside the period, or as unavailable. Your other input is kept."
+                description={auditT("eachRefusedRowIsMarkedWithTheDateThat2")}
                 endContent={(
                   <Button
-                    label="Go to first refused row"
+                    label={auditT("goToFirstRefusedRow")}
                     variant="secondary"
                     onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
                   />
@@ -1063,16 +1065,16 @@ function CreateEngagementForm({
           </AsOfDateContext.Provider>
         </ContentStack>
       ) : (
-        <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label="Scope and access">
-          <Text color="secondary">The audit team sees it after you release it, during its access window.</Text>
+        <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label={auditT("scopeAndAccess")}>
+          <Text color="secondary">{auditT("theAuditTeamSeesItAfterYouReleaseIt")}</Text>
           <TextInput
-            label="Engagement title"
+            label={auditT("engagementTitle")}
             value={title}
             onChange={setTitle}
             isDisabled={submitting}
             status={
               title.trim().length > 0 && !titleValid
-                ? { type: "error", message: "Title must be 1 to 160 printable characters." }
+                ? { type: "error", message: auditT("titleMustBe1To160PrintableCharacters") }
                 : undefined
             }
           />
@@ -1090,8 +1092,8 @@ function CreateEngagementForm({
             dates={(
               pointInTime ? (
                 <DateField
-                  label="As of"
-                  description="UTC. Evidence dated up to and including this day is taken."
+                  label={auditT("asOf")}
+                  description={auditT("utcEvidenceDatedUpToAndIncludingThisDay")}
                   value={asDate(asOfOn)}
                   onChange={(next) => setAsOfOn(next ?? "")}
                   isDisabled={submitting}
@@ -1099,21 +1101,21 @@ function CreateEngagementForm({
               ) : (
                 <FormRow>
                   <DateField
-                    label="Audit period start"
-                    description="UTC, first included day."
+                    label={auditT("auditPeriodStart")}
+                    description={auditT("utcFirstIncludedDay")}
                     value={asDate(periodDates.from)}
                     onChange={(next) => setPeriodFrom(next ?? "")}
                     isDisabled={submitting}
                   />
                   <DateField
-                    label="Audit period end"
-                    description="UTC, last day included."
+                    label={auditT("auditPeriodEnd")}
+                    description={auditT("utcLastDayIncluded")}
                     value={asDate(periodDates.until)}
                     onChange={(next) => setPeriodUntil(next ?? "")}
                     isDisabled={submitting}
                     status={
                       isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from > periodDates.until
-                        ? { type: "error", message: "Period end must be on or after period start." }
+                        ? { type: "error", message: auditT("periodEndMustBeOnOrAfterPeriodStart") }
                         : undefined
                     }
                   />
@@ -1126,39 +1128,39 @@ function CreateEngagementForm({
 
           <ContentStack as="section" aria-labelledby="engagement-access-heading">
             <TightStack>
-              <Heading id="engagement-access-heading" level={3} accessibilityLevel={2}>Audit team access</Heading>
-              <Text as="p" color="secondary">When the audit team can open this engagement, and what they can export.</Text>
+              <Heading id="engagement-access-heading" level={3} accessibilityLevel={2}>{auditT("auditTeamAccess")}</Heading>
+              <Text as="p" color="secondary">{auditT("whenTheAuditTeamCanOpenThisEngagementAnd")}</Text>
             </TightStack>
             <FormRow>
               <DateField
-                label="Access starts"
-                description="UTC, first day of access."
+                label={auditT("accessStarts")}
+                description={auditT("utcFirstDayOfAccess")}
                 value={asDate(accessStartsOn)}
                 onChange={(next) => setAccessStartsOn(next ?? "")}
                 isDisabled={submitting}
               />
               <DateField
-                label="Access ends"
-                description="UTC, last day included. It cannot be in the past."
+                label={auditT("accessEnds")}
+                description={auditT("utcLastDayIncludedItCannotBeInThe")}
                 value={asDate(accessEndsOn)}
                 onChange={(next) => setAccessEndsOn(next ?? "")}
                 isDisabled={submitting}
                 status={
                   accessEndsInPast
-                    ? { type: "error", message: "Access cannot end before today (UTC)." }
+                    ? { type: "error", message: auditT("accessCannotEndBeforeTodayUTC") }
                     : isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
-                      ? { type: "error", message: "Access must end on or after the day it starts." }
+                      ? { type: "error", message: auditT("accessMustEndOnOrAfterTheDayIt") }
                       : undefined
                 }
               />
             </FormRow>
 
             <PersonPicker
-              label="Lead reviewer"
+              label={auditT("leadReviewer")}
               description={reviewerDirectory.status === "error"
-                ? "Reviewers could not be loaded. Invite the audit team after creating the engagement."
-                : "Can complete the engagement."}
-              placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
+                ? auditT("reviewersCouldNotBeLoadedInviteTheAuditTeam")
+                : auditT("canCompleteTheEngagement")}
+              placeholder={reviewerOptions.length > 0 ? auditT("searchByName") : auditT("noReviewersInThisWorkspaceYet")}
               people={reviewerOptions}
               value={leadMemberId ?? ""}
               onChange={(value) => setLeadMemberId(value || undefined)}
@@ -1167,14 +1169,14 @@ function CreateEngagementForm({
             />
 
             <CheckboxList
-              label="Restrict export to redacted copies"
-              description="Optional. For the chosen record types, reviewers and handoff packages receive redacted copies only."
+              label={auditT("restrictExportToRedactedCopies")}
+              description={auditT("optionalForTheChosenRecordTypesReviewersAndHandoff")}
               value={restrictedExportClasses}
               onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
               isDisabled={submitting}
             >
-              <CheckboxListItem value="document_versions" label="Uploaded documents" />
-              <CheckboxListItem value="check_receipts" label="Connector check receipts" />
+              <CheckboxListItem value="document_versions" label={auditT("uploadedDocuments")} />
+              <CheckboxListItem value="check_receipts" label={auditT("connectorCheckReceipts")} />
             </CheckboxList>
           </ContentStack>
 
@@ -1183,17 +1185,13 @@ function CreateEngagementForm({
           <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">
             <InlineRow justify="between">
               <TightStack>
-                <Heading id="engagement-iso27001-heading" level={3} accessibilityLevel={2}>
-                  ISO 27001 Statement of Applicability and risk snapshots
-                </Heading>
-                <Text as="p" color="secondary">
-                  Optional. Reviewers see the versions you pick here, even if they change later.
-                </Text>
+                <Heading id="engagement-iso27001-heading" level={3} accessibilityLevel={2}>{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
+                <Text as="p" color="secondary">{auditT("optionalReviewersSeeTheVersionsYouPickHereEven")}</Text>
               </TightStack>
               <Actions stretchBelow="narrow">
                 <Button
                   type="button"
-                  label={browsingIso27001 ? "Hide ISO 27001 records" : "Choose ISO 27001 records"}
+                  label={browsingIso27001 ? auditT("hideISO27001Records") : auditT("chooseISO27001Records")}
                   variant="secondary"
                   aria-expanded={browsingIso27001}
                   aria-controls={browsingIso27001 ? "create-engagement-iso27001-choices" : undefined}
@@ -1222,17 +1220,17 @@ function CreateEngagementForm({
           <ContentStack as="section" aria-labelledby="engagement-vendors-heading">
             <InlineRow justify="between">
               <TightStack>
-                <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>Vendors</Heading>
+                <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>{auditT("vendors")}</Heading>
                 <Text as="p" color="secondary">
                   {selectedVendors.length > 0
-                    ? `Optional. ${selectedVendors.length} selected.`
-                    : "Optional. Vendors whose records the audit team can read."}
+                    ? auditT("optionalValueSelected", { value: inlineCount(selectedVendors.length) })
+                    : auditT("optionalVendorsWhoseRecordsTheAuditTeamCanRead")}
                 </Text>
               </TightStack>
               <Actions stretchBelow="narrow">
                 <Button
                   type="button"
-                  label={browsingVendors ? "Hide vendors" : "Choose vendors"}
+                  label={browsingVendors ? auditT("hideVendors") : auditT("chooseVendors")}
                   variant="secondary"
                   aria-expanded={browsingVendors}
                   aria-controls={browsingVendors ? "create-engagement-vendor-choices" : undefined}

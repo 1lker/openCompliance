@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -11,7 +13,6 @@ import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { SEVERITY_LABELS } from "../internal-audits/constants";
 import { AuditStatusText, NonconformityStatusText, ReviewStatusText } from "../internal-audits/StatusBadges";
-import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { sessionScopeKey } from "../shared/access";
 import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -21,7 +22,7 @@ import {
   RecordPicker, SelectionTray, type PickerFilter, type PickerRecord, type TrayItem,
 } from "../ui/pickers/RecordPicker";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { truncateMiddle } from "../ui/truncate";
 import {
@@ -158,26 +159,26 @@ export type HeldEvidence = {
 };
 
 const EVIDENCE_TYPE_OPTIONS: readonly { value: EvidenceCandidateFilterKind; label: string }[] = [
-  { value: "check", label: "Check" },
-  { value: "report", label: "External report" },
-  { value: "manual_evidence", label: "Manual evidence" },
-  { value: "document_version", label: "Document version" },
-  { value: "evidence_request_upload", label: "Evidence upload" },
-  { value: "control", label: "Control" },
-  { value: "prowler", label: "Prowler result" },
-  { value: "policy", label: "Policy" },
-  { value: "applicability_statement", label: "Applicability statement" },
-  { value: "risk", label: "Risk" },
-  { value: "internal_audit", label: "Internal audit" },
-  { value: "management_review", label: "Management review" },
-  { value: "nonconformity", label: "Corrective action" },
+  { value: "check", get label() { return translate("check"); } },
+  { value: "report", get label() { return translate("externalReport"); } },
+  { value: "manual_evidence", get label() { return translate("manualEvidence"); } },
+  { value: "document_version", get label() { return translate("documentVersion"); } },
+  { value: "evidence_request_upload", get label() { return translate("evidenceUpload"); } },
+  { value: "control", get label() { return translate("control"); } },
+  { value: "prowler", get label() { return translate("prowlerResult"); } },
+  { value: "policy", get label() { return translate("policy"); } },
+  { value: "applicability_statement", get label() { return translate("applicabilityStatement"); } },
+  { value: "risk", get label() { return translate("risk"); } },
+  { value: "internal_audit", get label() { return translate("internalAudit"); } },
+  { value: "management_review", get label() { return translate("managementReview"); } },
+  { value: "nonconformity", get label() { return translate("correctiveAction"); } },
 ];
 
 const RESULT_FILTER: readonly { value: CheckStatus; label: string }[] = [
-  { value: "failed", label: "Failed" },
-  { value: "insufficient_evidence", label: "Insufficient evidence" },
-  { value: "passed", label: "Passed" },
-  { value: "not_applicable", label: "Not applicable" },
+  { value: "failed", get label() { return translate("failed"); } },
+  { value: "insufficient_evidence", get label() { return translate("insufficientEvidence"); } },
+  { value: "passed", get label() { return translate("passed"); } },
+  { value: "not_applicable", get label() { return translate("notApplicable"); } },
 ];
 
 function isResult(value: string): value is CheckStatus {
@@ -193,7 +194,7 @@ function FindingVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
     case "insufficient_evidence":
       return <CheckResultBadge result="insufficient_evidence" />;
     case "excepted":
-      return <LifecycleText kind="prowler_verdict" state="excepted" />;
+      return <AuditLifecycleText kind="prowler_verdict" state="excepted" />;
   }
 }
 
@@ -267,32 +268,32 @@ function candidateFallbackDate(detail: EvidenceCandidateDetail): string {
 function candidateKindLabel(detail: EvidenceCandidateDetail): string {
   switch (detail.kind) {
     case "check":
-      return "Check";
+      return translate("check");
     case "report":
-      return "External report";
+      return translate("externalReport");
     case "manual_evidence":
-      return "Manual evidence";
+      return translate("manualEvidence");
     case "document_version":
-      return "Document version";
+      return translate("documentVersion");
     case "evidence_request_upload":
-      return "Evidence upload";
+      return translate("evidenceUpload");
     case "control":
-      return "Control";
+      return translate("control");
     case "prowler_finding":
     case "prowler_evidence":
-      return "Prowler result";
+      return translate("prowlerResult");
     case "policy":
-      return "Policy";
+      return translate("policy");
     case "risk":
-      return "Risk";
+      return translate("risk");
     case "internal_audit":
-      return "Internal audit";
+      return translate("internalAudit");
     case "management_review":
-      return "Management review";
+      return translate("managementReview");
     case "nonconformity":
-      return "Corrective action";
+      return translate("correctiveAction");
     case "applicability_statement":
-      return "Applicability statement";
+      return translate("applicabilityStatement");
   }
 }
 
@@ -301,34 +302,34 @@ function candidateReference(detail: EvidenceCandidateDetail): string | undefined
     case "check":
       return checkSubjectText(detail) || undefined;
     case "report":
-      return [`Revision ${detail.revisionNumber}`, detail.fileName ?? detail.documentReference].filter(Boolean).join(" · ");
+      return [translate("revisionRevisionNumber", { revisionNumber: inlineCount(detail.revisionNumber) }), detail.fileName ?? detail.documentReference].filter(Boolean).join(" · ");
     case "manual_evidence":
       return [detail.controlTitle, detail.documentReference].filter(Boolean).join(" · ");
     case "document_version":
-      return `${detail.controlTitle} · Version ${detail.version} · ${detail.fileName}`;
+      return translate("controltitleVersionVersionFileName", { controlTitle: detail.controlTitle, version: inlineCount(detail.version), fileName: detail.fileName });
     case "evidence_request_upload":
-      return `${detail.controlTitle} · Version ${detail.version} · ${detail.fileName}`;
+      return translate("controltitleVersionVersionFileName", { controlTitle: detail.controlTitle, version: inlineCount(detail.version), fileName: detail.fileName });
     case "control":
-      return `Revision ${detail.revision}`;
+      return translate("revisionRevision", { revision: inlineCount(detail.revision) });
     case "prowler_finding":
       return [
         detail.prowlerCheckId,
         detail.region,
-        `Scan #${detail.scanId}`,
-        detail.scannerSuppressed ? `Muted in scanner (${detail.rawStatusCode})` : undefined,
+        translate("scanScanId", { scanId: detail.scanId }),
+        detail.scannerSuppressed ? translate("mutedInScannerRawStatusCode", { rawStatusCode: detail.rawStatusCode }) : undefined,
       ].filter(Boolean).join(" · ");
     case "prowler_evidence":
       return `${detail.controlTitle} · ${detail.prowlerCheckId}`;
     case "policy":
-      return `Version ${detail.latestPublishedRevision}`;
+      return translate("versionLatestPublishedRevision", { latestPublishedRevision: detail.latestPublishedRevision });
     case "risk":
     case "internal_audit":
     case "management_review":
-      return `Revision ${detail.revision}`;
+      return translate("revisionRevision", { revision: inlineCount(detail.revision) });
     case "nonconformity":
-      return `Revision ${detail.revision} · ${SEVERITY_LABELS[detail.severity]}`;
+      return translate("revisionRevisionValue", { revision: inlineCount(detail.revision), value: SEVERITY_LABELS[detail.severity] });
     case "applicability_statement":
-      return `${detail.entryCount} ${detail.entryCount === 1 ? "control" : "controls"}`;
+      return translate("counts.control", { count: detail.entryCount, value: inlineCount(detail.entryCount) });
   }
 }
 
@@ -340,7 +341,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
       return (
         <InlineRow>
           <FindingVerdictMark verdict={detail.effectiveVerdict} />
-          {detail.superseded && <LifecycleText kind="record" state="superseded" />}
+          {detail.superseded && <AuditLifecycleText kind="record" state="superseded" />}
         </InlineRow>
       );
     case "prowler_evidence":
@@ -352,16 +353,15 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
         </TightStack>
       );
     case "report":
-      return <LifecycleText kind="finding" state={detail.outcome} />;
+      return <AuditLifecycleText kind="finding" state={detail.outcome} />;
     case "manual_evidence":
-      return <Text color="secondary">Revision {detail.controlRevision}</Text>;
+      return <Text color="secondary">{translate("revision")} {detail.controlRevision}</Text>;
     case "document_version":
       return (
         <TightStack>
-          <Text color="secondary">{detail.newerVersionExists ? "Newer version exists" : "Pinned"}</Text>
+          <Text color="secondary">{detail.newerVersionExists ? translate("newerVersionExists") : translate("pinned")}</Text>
           {detail.uploadedThrough && (
-            <Text type="supporting" color="secondary">
-              Uploaded<ThroughApiToken name={detail.uploadedThrough} />
+            <Text type="supporting" color="secondary">{translate("uploaded")}<ThroughApiToken name={detail.uploadedThrough} />
             </Text>
           )}
         </TightStack>
@@ -370,11 +370,10 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
       return (
         <TightStack>
           <Text color="secondary">
-            {detail.reviewDecision === "follow_up_requested" ? "Accepted with follow-up" : "Accepted"}
+            {detail.reviewDecision === "follow_up_requested" ? translate("acceptedWithFollowUp") : translate("accepted")}
           </Text>
           {detail.uploadedThrough && (
-            <Text type="supporting" color="secondary">
-              Uploaded<ThroughApiToken name={detail.uploadedThrough} />
+            <Text type="supporting" color="secondary">{translate("uploaded")}<ThroughApiToken name={detail.uploadedThrough} />
             </Text>
           )}
         </TightStack>
@@ -382,24 +381,24 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
     case "control":
       return (
         <Text color="secondary">
-          {detail.applicability === "excluded" ? "Excluded" : "Applicable"}
+          {detail.applicability === "excluded" ? translate("excluded") : translate("applicable")}
         </Text>
       );
     case "policy":
-      return <Text color="secondary">{detail.retiredAt ? "Retired" : "Published"}</Text>;
+      return <Text color="secondary">{detail.retiredAt ? translate("retired") : translate("published")}</Text>;
     case "risk": {
       const rating = detail.likelihood && detail.impact
-        ? `${riskLevels[detail.likelihood]} × ${riskLevels[detail.impact]}`
+        ? `${translate("riskLevels." + detail.likelihood)} × ${translate("riskLevels." + detail.impact)}`
         : detail.likelihood
-          ? `Likelihood: ${riskLevels[detail.likelihood]}`
+          ? translate("likelihoodValue", { value: translate("riskLevels." + detail.likelihood) })
           : detail.impact
-            ? `Impact: ${riskLevels[detail.impact]}`
+            ? translate("impactValue", { value: translate("riskLevels." + detail.impact) })
             : undefined;
       const summary = [
         rating,
-        detail.treatmentStrategy ? treatmentStrategies[detail.treatmentStrategy] : undefined,
+        detail.treatmentStrategy ? translate("treatmentStrategies." + detail.treatmentStrategy) : undefined,
       ].filter(Boolean).join(" · ");
-      return <Text color="secondary">{summary || "Unrated"}</Text>;
+      return <Text color="secondary">{summary || translate("unrated")}</Text>;
     }
     case "internal_audit":
       return <AuditStatusText status={detail.status} />;
@@ -408,7 +407,7 @@ function candidateResult(detail: EvidenceCandidateDetail): ReactNode {
     case "nonconformity":
       return <NonconformityStatusText status={detail.status} />;
     case "applicability_statement":
-      return <Text color="secondary">Complete</Text>;
+      return <Text color="secondary">{translate("complete")}</Text>;
   }
 }
 
@@ -499,6 +498,7 @@ export function EngagementEvidencePicker({
   onPendingCountChange?: (count: number) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [search, setSearch] = useState("");
   const [selectedKinds, setSelectedKinds] = useState<EvidenceCandidateFilterKind[]>([]);
   const [selectedResults, setSelectedResults] = useState<CheckStatus[]>([]);
@@ -675,13 +675,11 @@ export function EngagementEvidencePicker({
   const traySelectedCount = Math.max(committedCount - heldCount, 0) + replacementCount;
   const trayLimit = pickerLimit + replacementCount;
   const trayNoteParts: string[] = [];
-  if (heldCount > 0) trayNoteParts.push(`${heldCount} already in this engagement`);
+  if (heldCount > 0) trayNoteParts.push(auditT("heldcountAlreadyInThisEngagement", { heldCount }));
   if (trayExtraNote) trayNoteParts.push(trayExtraNote);
   if (candidates.pendingCount > 0) {
     trayNoteParts.push(
-      candidates.pendingCount === 1
-        ? "1 check loading"
-        : `${candidates.pendingCount} checks loading`,
+      translate("counts.checkLoading", { count: candidates.pendingCount, value: inlineCount(candidates.pendingCount) }),
     );
   }
   const trayNote = trayNoteParts.length > 0 ? trayNoteParts.join(" · ") : undefined;
@@ -845,30 +843,30 @@ export function EngagementEvidencePicker({
     switch (detail.kind) {
       case "check":
       case "prowler_finding":
-        if (heldCheckIdSet.has(detail.checkId)) disabledReason = "Already in this engagement.";
+        if (heldCheckIdSet.has(detail.checkId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "report":
         if (heldReportKeySet.has(`${detail.findingId}:${detail.reportId}`)) {
-          disabledReason = "Already in this engagement.";
+          disabledReason = translate("alreadyInThisEngagement");
         }
         break;
       case "manual_evidence":
         if (heldManualKeySet.has(manualKey(detail.controlId, detail.manualEvidenceId))) {
-          disabledReason = "Already in this engagement.";
+          disabledReason = translate("alreadyInThisEngagement");
         }
         break;
       case "prowler_evidence":
         if (heldProwlerKeySet.has(prowlerRecordKey(detail.controlId, detail.prowlerEvidenceId))) {
-          disabledReason = "Already in this engagement.";
+          disabledReason = translate("alreadyInThisEngagement");
         }
         break;
       case "document_version": {
         const verKey = documentVersionKey(detail.documentId, detail.version);
         conflictGroup = `document_version:${verKey}`;
         if (heldDocumentSet.has(verKey)) {
-          disabledReason = "Already in this engagement.";
+          disabledReason = translate("alreadyInThisEngagement");
         } else if (!checked && selectedDocumentVersionKeys.has(verKey)) {
-          disabledReason = "This document version is already selected.";
+          disabledReason = translate("thisDocumentVersionIsAlreadySelected");
         }
         break;
       }
@@ -876,38 +874,38 @@ export function EngagementEvidencePicker({
         const verKey = documentVersionKey(detail.documentId, detail.version);
         conflictGroup = `document_version:${verKey}`;
         if (heldDocumentSet.has(verKey)) {
-          disabledReason = "Already in this engagement.";
+          disabledReason = translate("alreadyInThisEngagement");
         } else if (!checked && selectedDocumentVersionKeys.has(verKey)) {
-          disabledReason = "This document version is already selected.";
+          disabledReason = translate("thisDocumentVersionIsAlreadySelected");
         }
         break;
       }
       case "control":
-        if (heldControlSet.has(detail.controlId)) disabledReason = "Already in this engagement.";
+        if (heldControlSet.has(detail.controlId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "policy":
-        if (heldPolicySet.has(detail.policyId)) disabledReason = "Already in this engagement.";
+        if (heldPolicySet.has(detail.policyId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "risk":
-        if (heldRiskSet.has(detail.riskId)) disabledReason = "Already in this engagement.";
+        if (heldRiskSet.has(detail.riskId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "internal_audit":
-        if (heldInternalAuditSet.has(detail.auditId)) disabledReason = "Already in this engagement.";
+        if (heldInternalAuditSet.has(detail.auditId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "management_review":
-        if (heldManagementReviewSet.has(detail.reviewId)) disabledReason = "Already in this engagement.";
+        if (heldManagementReviewSet.has(detail.reviewId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "nonconformity":
-        if (heldNonconformitySet.has(detail.nonconformityId)) disabledReason = "Already in this engagement.";
+        if (heldNonconformitySet.has(detail.nonconformityId)) disabledReason = translate("alreadyInThisEngagement");
         break;
       case "applicability_statement":
         conflictGroup = "applicability_statement";
         if (heldStatementId !== null) {
           disabledReason = detail.statementId === heldStatementId
-            ? "Already in this engagement."
-            : "This engagement already holds an applicability statement.";
+            ? translate("alreadyInThisEngagement")
+            : translate("thisEngagementAlreadyHoldsAnApplicabilityStatement");
         } else if (!checked && bundle.statement !== undefined) {
-          disabledReason = "An engagement can include only one applicability statement.";
+          disabledReason = translate("anEngagementCanIncludeOnlyOneApplicabilityStatement");
         }
         break;
     }
@@ -1359,14 +1357,14 @@ export function EngagementEvidencePicker({
   function addManualSelection() {
     setManualError("");
     if (atLimit) {
-      setManualError(`At most ${MAX_ENGAGEMENT_SELECTIONS} selections can be included in one engagement.`);
+      setManualError(auditT("atMostLimitSelectionsCanBeIncludedInOne", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) }));
       return;
     }
     if (manualKind === "check") {
       const checkId = manualCheckId.trim();
       const digest = manualDigest.trim();
       if (!checkId || !isValidSha256(digest)) {
-        setManualError("Enter a check and a valid sha256: evidence revision fingerprint.");
+        setManualError(auditT("enterACheckAndAValidSha256EvidenceRevision"));
         return;
       }
       onAddSelection?.({ kind: "check", checkId, evidenceRevisionDigest: digest });
@@ -1376,7 +1374,7 @@ export function EngagementEvidencePicker({
       const findingId = manualFindingId.trim();
       const reportId = manualReportId.trim();
       if (!findingId || !reportId) {
-        setManualError("Enter both a finding ID and a report ID.");
+        setManualError(auditT("enterBothAFindingIDAndAReportID"));
         return;
       }
       onAddSelection?.({ kind: "report", findingId, reportId });
@@ -1411,7 +1409,7 @@ export function EngagementEvidencePicker({
       return {
         key: `manual:${manualKey(item.controlId, item.manualEvidenceId)}`,
         label: item.title,
-        detail: <Text type="supporting" color="secondary">Manual evidence</Text>,
+        detail: <Text type="supporting" color="secondary">{auditT("manualEvidence")}</Text>,
         warning: trayPeriodWarning(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
         onRemove: () => onChangeBundle((prev) => ({
@@ -1476,7 +1474,7 @@ export function EngagementEvidencePicker({
       return {
         key: `upload:${key}`,
         label: `${upload.title} · v${upload.version}`,
-        detail: <Text type="supporting" color="secondary">{upload.controlTitle} · Evidence upload</Text>,
+        detail: <Text type="supporting" color="secondary">{upload.controlTitle} {auditT("evidenceUpload2")}</Text>,
         warning: trayPeriodWarning(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
         onRemove: () => onChangeBundle((prev) => ({
@@ -1490,7 +1488,7 @@ export function EngagementEvidencePicker({
     ...bundle.controls.map((control): TrayItem => ({
       key: `control:${control.id}`,
       label: control.title,
-      detail: <Text type="supporting" color="secondary">Control · Revision {control.revision}</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("controlRevision")} {control.revision}</Text>,
       onRemove: () => onChangeBundle((prev) => ({
         ...prev,
         controls: prev.controls.filter(({ id }) => id !== control.id),
@@ -1501,7 +1499,7 @@ export function EngagementEvidencePicker({
       return {
         key: `policy:${policy.id}`,
         label: policy.title,
-        detail: <Text type="supporting" color="secondary">Policy</Text>,
+        detail: <Text type="supporting" color="secondary">{auditT("policy")}</Text>,
         warning: trayPeriodWarning(record),
         isRefused: preview.periodValid && refusalFor(record) !== undefined,
         onRemove: () => onChangeBundle((prev) => ({
@@ -1513,7 +1511,7 @@ export function EngagementEvidencePicker({
     ...bundle.risks.map((risk): TrayItem => ({
       key: `risk:${risk.id}`,
       label: risk.title,
-      detail: <Text type="supporting" color="secondary">Risk</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("risk")}</Text>,
       onRemove: () => onChangeBundle((prev) => ({
         ...prev,
         risks: prev.risks.filter(({ id }) => id !== risk.id),
@@ -1522,7 +1520,7 @@ export function EngagementEvidencePicker({
     ...bundle.internalAudits.map((audit): TrayItem => ({
       key: `internal_audit:${audit.id}`,
       label: audit.title,
-      detail: <Text type="supporting" color="secondary">Internal audit</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("internalAudit")}</Text>,
       onRemove: () => onChangeBundle((prev) => ({
         ...prev,
         internalAudits: prev.internalAudits.filter(({ id }) => id !== audit.id),
@@ -1531,7 +1529,7 @@ export function EngagementEvidencePicker({
     ...bundle.managementReviews.map((review): TrayItem => ({
       key: `management_review:${review.id}`,
       label: review.title,
-      detail: <Text type="supporting" color="secondary">Management review</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("managementReview")}</Text>,
       onRemove: () => onChangeBundle((prev) => ({
         ...prev,
         managementReviews: prev.managementReviews.filter(({ id }) => id !== review.id),
@@ -1540,7 +1538,7 @@ export function EngagementEvidencePicker({
     ...bundle.nonconformities.map((nc): TrayItem => ({
       key: `nonconformity:${nc.id}`,
       label: nc.title,
-      detail: <Text type="supporting" color="secondary">Corrective action</Text>,
+      detail: <Text type="supporting" color="secondary">{auditT("correctiveAction")}</Text>,
       onRemove: () => onChangeBundle((prev) => ({
         ...prev,
         nonconformities: prev.nonconformities.filter(({ id }) => id !== nc.id),
@@ -1550,7 +1548,7 @@ export function EngagementEvidencePicker({
       ? [{
         key: `statement:${bundle.statement.id}`,
         label: bundle.statement.title,
-        detail: <Text type="supporting" color="secondary">Applicability statement</Text>,
+        detail: <Text type="supporting" color="secondary">{auditT("applicabilityStatement")}</Text>,
         onRemove: () => onChangeBundle((prev) => ({ ...prev, statement: undefined })),
       } satisfies TrayItem]
       : []),
@@ -1559,7 +1557,7 @@ export function EngagementEvidencePicker({
 
   const filters: PickerFilter[] = [
     {
-      label: "Type",
+      label: auditT("type"),
       options: typeOptions,
       value: selectedKinds,
       onChange: (values) => {
@@ -1573,7 +1571,7 @@ export function EngagementEvidencePicker({
     },
     ...(supportsResultFilter
       ? [{
-        label: "Result",
+        label: auditT("result"),
         options: RESULT_FILTER,
         value: selectedResults,
         onChange: (values: string[]) => setSelectedResults(values.filter(isResult)),
@@ -1585,19 +1583,19 @@ export function EngagementEvidencePicker({
     <ContentStack as="section" aria-labelledby="engagement-evidence-picker-heading">
       <TightStack>
         <Heading level={3} accessibilityLevel={2} id="engagement-evidence-picker-heading">
-          {mode === "create" ? "Evidence" : "Choose evidence to add"}
+          {mode === "create" ? auditT("evidence") : auditT("chooseEvidenceToAdd")}
         </Heading>
         <Text color="secondary">
           {mode === "create"
-            ? "Selecting a record pins its revision for this engagement."
-            : "Records already in this engagement are disabled."}
+            ? auditT("selectingARecordPinsItsRevisionForThisEngagement")
+            : auditT("recordsAlreadyInThisEngagementAreDisabled")}
         </Text>
       </TightStack>
 
       {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       <RecordPicker
-        label="Evidence records"
+        label={auditT("evidenceRecords")}
         records={pickerRecords}
         selectedKeys={selectedRowKeys}
         pendingKeys={candidates.pendingRowKeys}
@@ -1616,8 +1614,8 @@ export function EngagementEvidencePicker({
         }}
         search={search}
         onSearch={setSearch}
-        searchLabel="Search evidence"
-        searchDescription="Matches title, control, repository, file, or ID. Press Enter to search."
+        searchLabel={auditT("searchEvidence")}
+        searchDescription={auditT("matchesTitleControlRepositoryFileOrIDPressEnter")}
         filters={filters}
         loading={candidates.loading}
         error={candidates.error}
@@ -1627,9 +1625,9 @@ export function EngagementEvidencePicker({
         onLoadMore={candidates.loadMore}
         isDisabled={submitting}
         emptyText={mode === "add"
-          ? "No records are available to add in this workspace."
-          : "No workspace evidence is available yet."}
-        noMatchText="No evidence matches this search."
+          ? auditT("noRecordsAreAvailableToAddInThisWorkspace")
+          : auditT("noWorkspaceEvidenceIsAvailableYet")}
+        noMatchText={auditT("noEvidenceMatchesThisSearch")}
       />
 
       {mode === "create" && (
@@ -1637,7 +1635,7 @@ export function EngagementEvidencePicker({
           <Actions stretchBelow="narrow">
             <Button
               type="button"
-              label={showExactId ? "Hide exact ID entry" : "Add by exact ID"}
+              label={showExactId ? auditT("hideExactIDEntry") : auditT("addByExactID")}
               variant="secondary"
               aria-expanded={showExactId}
               aria-controls={showExactId ? "engagement-exact-id-entry" : undefined}
@@ -1648,7 +1646,7 @@ export function EngagementEvidencePicker({
           {showExactId && (
             <ContentStack id="engagement-exact-id-entry">
               <SegmentedControl
-                label="Selection kind"
+                label={auditT("selectionKind")}
                 value={manualKind}
                 onChange={(value) => {
                   if (value === "check" || value === "report") {
@@ -1657,20 +1655,20 @@ export function EngagementEvidencePicker({
                   }
                 }}
               >
-                <SegmentedControlItem value="check" label="Check revision" />
-                <SegmentedControlItem value="report" label="External report" />
+                <SegmentedControlItem value="check" label={auditT("checkRevision")} />
+                <SegmentedControlItem value="report" label={auditT("externalReport")} />
               </SegmentedControl>
               {manualKind === "check" ? (
                 <>
                   <TextInput
-                    label="Check"
+                    label={auditT("check")}
                     value={manualCheckId}
                     onChange={setManualCheckId}
                     isDisabled={submitting}
                   />
                   <TextInput
-                    label="Evidence revision fingerprint"
-                    description="Paste the sha256: fingerprint from the check receipt."
+                    label={auditT("evidenceRevisionFingerprint")}
+                    description={auditT("pasteTheSha256FingerprintFromTheCheckReceipt")}
                     value={manualDigest}
                     onChange={setManualDigest}
                     autoCapitalize="none"
@@ -1682,13 +1680,13 @@ export function EngagementEvidencePicker({
               ) : (
                 <>
                   <TextInput
-                    label="Finding ID"
+                    label={auditT("findingID")}
                     value={manualFindingId}
                     onChange={setManualFindingId}
                     isDisabled={submitting}
                   />
                   <TextInput
-                    label="Report ID"
+                    label={auditT("reportID")}
                     value={manualReportId}
                     onChange={setManualReportId}
                     isDisabled={submitting}
@@ -1699,7 +1697,7 @@ export function EngagementEvidencePicker({
               <Actions stretchBelow="narrow">
                 <Button
                   type="button"
-                  label="Add exact selection"
+                  label={auditT("addExactSelection")}
                   variant="secondary"
                   isDisabled={submitting || atLimit}
                   onClick={addManualSelection}

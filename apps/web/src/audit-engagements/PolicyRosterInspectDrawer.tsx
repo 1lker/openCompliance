@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -20,7 +22,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -47,25 +49,25 @@ type LoadState =
 
 function sourceLabel(row: PolicyRosterRow): string {
   if (row.sourceKind === "group") {
-    return row.sourceGroupName ? `Group: ${row.sourceGroupName}` : "Group";
+    return row.sourceGroupName ? translate("groupSourceGroupName", { sourceGroupName: row.sourceGroupName }) : translate("group");
   }
-  return "Direct";
+  return translate("direct");
 }
 
 function RosterStateMark({ row, asOfOn }: { row: PolicyRosterRow; asOfOn: string }) {
   if (row.state === "overdue") {
     return <DueText date={row.dueOn} state="overdue" asOf={asOfOn} size="supporting" />;
   }
-  return <LifecycleText kind="policy_acknowledgement" state={row.state} size="supporting" />;
+  return <AuditLifecycleText kind="policy_acknowledgement" state={row.state} size="supporting" />;
 }
 
 function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   if (row.state === "acknowledged") {
     return (
       <TightStack>
         {row.acknowledgedAt && (
-          <Text type="supporting" color="secondary">
-            Recorded <DateText value={row.acknowledgedAt} withTime />
+          <Text type="supporting" color="secondary">{auditT("recorded")} <DateText value={row.acknowledgedAt} withTime />
           </Text>
         )}
         {row.revisionDigest && (
@@ -79,7 +81,7 @@ function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
   if (row.state === "excluded" || row.state === "not_required") {
     return (
       <Text type="supporting" color="secondary">
-        {row.reason || "No reason recorded"}
+        {row.reason || auditT("noReasonRecorded")}
       </Text>
     );
   }
@@ -88,12 +90,11 @@ function RosterRowDetail({ row }: { row: PolicyRosterRow }) {
   }
   if (row.dueOn) {
     return (
-      <Text type="supporting" color="secondary">
-        Due <DateText value={row.dueOn} />
+      <Text type="supporting" color="secondary">{auditT("due")} <DateText value={row.dueOn} />
       </Text>
     );
   }
-  return <Text type="supporting" color="secondary">No due date</Text>;
+  return <Text type="supporting" color="secondary">{auditT("noDueDate")}</Text>;
 }
 
 /**
@@ -134,6 +135,7 @@ export default function PolicyRosterInspectDrawer({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const [load, setLoad] = useState<LoadState>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
@@ -222,7 +224,7 @@ export default function PolicyRosterInspectDrawer({
         setLoad({
           status: "error",
           key: requestKey,
-          message: "Could not load this acknowledgement roster.",
+          message: translate("couldNotLoadThisAcknowledgementRoster"),
         });
       },
     );
@@ -254,11 +256,11 @@ export default function PolicyRosterInspectDrawer({
       anchor.download = filename;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.done(format === "csv" ? "Roster exported as CSV" : "Roster exported as JSON");
+      toast.done(format === "csv" ? auditT("rosterExportedAsCSV") : auditT("rosterExportedAsJSON"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isPolicyAccessDeniedError(failure)) {
-        setExportError("This acknowledgement roster is not selected for this engagement.");
+        setExportError(auditT("thisAcknowledgementRosterIsNotSelectedForThisEngagement"));
         return;
       }
       if (isAuthError(failure)) {
@@ -269,7 +271,7 @@ export default function PolicyRosterInspectDrawer({
         onEngagementMissingRef.current();
         return;
       }
-      setExportError("Could not export this acknowledgement roster. Try again.");
+      setExportError(auditT("couldNotExportThisAcknowledgementRosterTryAgain"));
     } finally {
       if (exportController.current === controller) exportController.current = null;
       if (!controller.signal.aborted) setExporting(null);
@@ -281,7 +283,7 @@ export default function PolicyRosterInspectDrawer({
     return [
       {
         key: "person",
-        header: "Person",
+        header: translate("person"),
         width: proportional(1.1),
         renderCell: (row) => (
           <ItemLines
@@ -304,7 +306,7 @@ export default function PolicyRosterInspectDrawer({
       },
       {
         key: "state",
-        header: "State",
+        header: translate("state"),
         width: proportional(1),
         renderCell: (row) => (
           <ItemLines
@@ -321,7 +323,7 @@ export default function PolicyRosterInspectDrawer({
     return [
       {
         key: "recipient",
-        header: "Recipient",
+        header: translate("recipient"),
         width: proportional(1),
         renderCell: (row) => (
           <ItemLines
@@ -348,13 +350,13 @@ export default function PolicyRosterInspectDrawer({
     ];
   }, [roster?.asOfOn, summary?.asOfOn]);
 
-  const title = roster?.policyTitle ?? summary?.policyTitle ?? "Acknowledgement roster";
+  const title = roster?.policyTitle ?? summary?.policyTitle ?? auditT("acknowledgementRoster");
   const revision = roster?.revision ?? summary?.revision;
   const roundNumber = roster?.roundNumber ?? summary?.roundNumber ?? null;
   const asOfOn = roster?.asOfOn ?? summary?.asOfOn;
   const subtitle = revision !== undefined && asOfOn
-    ? `Version ${revision}${roundNumber !== null ? ` · Round ${roundNumber}` : ""} · As of ${formatDate(asOfOn)}`
-    : "Frozen acknowledgement roster";
+    ? auditT("versionRevisionValueAsOfAsOfOn", { revision: inlineCount(revision), value: roundNumber !== null ? translate("roundSuffix", { roundNumber }) : "", asOfOn: formatDate(asOfOn) })
+    : auditT("frozenAcknowledgementRoster");
   const feedbackTarget: PolicyFeedbackTarget | undefined = roster
     ? { kind: "policy_roster", policyRosterId: roster.id }
     : undefined;
@@ -362,12 +364,12 @@ export default function PolicyRosterInspectDrawer({
   const footer = canReview && feedbackTarget ? (
     <>
       <Button
-        label="Open follow-up"
+        label={auditT("openFollowUp")}
         variant="secondary"
         onClick={() => onOpenFollowUpDrawer(feedbackTarget, feedbackLabel)}
       />
       <Button
-        label="Record disposition"
+        label={auditT("recordDisposition")}
         variant="primary"
         onClick={() => onRecordDisposition(feedbackTarget, feedbackLabel)}
       />
@@ -385,15 +387,15 @@ export default function PolicyRosterInspectDrawer({
       footer={footer}
     >
       {(!requestKey || load.status === "idle" || (load.status === "loading" && load.key === requestKey)) && (
-        <PeekSkeleton label="Loading acknowledgement roster" />
+        <PeekSkeleton label={auditT("loadingAcknowledgementRoster")} />
       )}
 
       {load.status === "denied" && load.key === requestKey && (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Acknowledgement roster not selected"
-          description="This acknowledgement roster is not included in this engagement, so its recipient records are not available."
+          title={auditT("acknowledgementRosterNotSelected")}
+          description={auditT("thisAcknowledgementRosterIsNotIncludedInThisEngagement")}
         />
       )}
 
@@ -401,8 +403,8 @@ export default function PolicyRosterInspectDrawer({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Acknowledgement roster unavailable"
-          description="This pinned acknowledgement roster could not be found in your current scope."
+          title={auditT("acknowledgementRosterUnavailable")}
+          description={auditT("thisPinnedAcknowledgementRosterCouldNotBeFoundIn")}
         />
       )}
 
@@ -417,18 +419,18 @@ export default function PolicyRosterInspectDrawer({
       {roster && (
         <>
           <PeekBlock
-            title="Roster summary"
+            title={auditT("rosterSummary")}
             actions={(
               <Actions stretchBelow="narrow">
                 <Button
-                  label="Export CSV"
+                  label={auditT("exportCSV")}
                   variant="secondary"
                   isLoading={exporting === "csv"}
                   isDisabled={exporting !== null}
                   onClick={() => void handleExport("csv")}
                 />
                 <Button
-                  label="Export JSON"
+                  label={auditT("exportJSON")}
                   variant="secondary"
                   isLoading={exporting === "json"}
                   isDisabled={exporting !== null}
@@ -437,32 +439,31 @@ export default function PolicyRosterInspectDrawer({
               </Actions>
             )}
           >
-            <Facts placement="stack" aria-label="Acknowledgement roster details">
-              <MetadataListItem label="As of (UTC)">
+            <Facts placement="stack" aria-label={auditT("acknowledgementRosterDetails")}>
+              <MetadataListItem label={auditT("asOfUTC")}>
                 <DateText value={roster.asOfOn} />
               </MetadataListItem>
-              <MetadataListItem label="Acknowledged">
+              <MetadataListItem label={auditT("acknowledged")}>
                 <Text hasTabularNumbers>
-                  {roster.counts.acknowledged} of {roster.counts.requiredTotal}
+                  {roster.counts.acknowledged} {auditT("of")} {roster.counts.requiredTotal}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Overdue">
+              <MetadataListItem label={auditT("overdue")}>
                 <Text hasTabularNumbers>{roster.counts.overdue}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Excluded / Not required">
+              <MetadataListItem label={auditT("excludedNotRequired")}>
                 <Text hasTabularNumbers>
-                  {roster.counts.excluded} excluded · {roster.counts.notRequired} not required
-                </Text>
+                  {auditT("rosterCounts", { excluded: inlineCount(roster.counts.excluded), optional: inlineCount(roster.counts.notRequired) })}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Fingerprints">
+              <MetadataListItem label={auditT("fingerprints")}>
                 <TightStack>
                   <InlineRow>
-                    <Text type="supporting" color="secondary">Roster</Text>
-                    <Identifier value={roster.rosterDigest} label="acknowledgement roster fingerprint" />
+                    <Text type="supporting" color="secondary">{auditT("roster")}</Text>
+                    <Identifier value={roster.rosterDigest} label={auditT("acknowledgementRosterFingerprint")} />
                   </InlineRow>
                   <InlineRow>
-                    <Text type="supporting" color="secondary">Revision</Text>
-                    <Identifier value={roster.revisionDigest} label="policy revision fingerprint" />
+                    <Text type="supporting" color="secondary">{auditT("revision")}</Text>
+                    <Identifier value={roster.revisionDigest} label={auditT("policyRevisionFingerprint")} />
                   </InlineRow>
                 </TightStack>
               </MetadataListItem>
@@ -471,7 +472,7 @@ export default function PolicyRosterInspectDrawer({
             {exportError && <Banner status="error" role="alert" title={exportError} />}
           </PeekBlock>
 
-          <PeekBlock title="Reviewer feedback">
+          <PeekBlock title={auditT("reviewerFeedback")}>
             <TightStack>
               {disposition ? (
                 <>
@@ -479,8 +480,7 @@ export default function PolicyRosterInspectDrawer({
                     disposition={disposition.disposition}
                     reviewer={disposition.reviewerName}
                   />
-                  <Text type="supporting" color="secondary">
-                    Recorded <DateText value={disposition.recordedAt} withTime />
+                  <Text type="supporting" color="secondary">{auditT("recorded")} <DateText value={disposition.recordedAt} withTime />
                   </Text>
                   {disposition.rationale && (
                     <WrittenText color="secondary">{disposition.rationale}</WrittenText>
@@ -492,17 +492,17 @@ export default function PolicyRosterInspectDrawer({
             </TightStack>
 
             {followUps.length > 0 && (
-              <Rows kind="log" aria-label="Roster follow-ups">
+              <Rows kind="log" aria-label={auditT("rosterFollowUps")}>
                 {followUps.map((item) => {
                   const replies = item.replyCount > 0
-                    ? (item.replyCount === 1 ? "1 reply" : `${item.replyCount} replies`)
+                    ? (translate("counts.reply", { count: item.replyCount, value: inlineCount(item.replyCount) }))
                     : undefined;
                   const metaTitle = [item.authorName, formatDateTime(item.recordedAt), replies].filter(Boolean).join(" · ");
                   return (
                     <ListRow
                       key={item.id}
                       title={(
-                        <LifecycleText
+                        <AuditLifecycleText
                           kind="follow_up"
                           state={item.resolved ? "resolved" : "open"}
                         />
@@ -519,7 +519,7 @@ export default function PolicyRosterInspectDrawer({
                       metaTitle={metaTitle}
                       body={item.prompt ? <WrittenText>{item.prompt}</WrittenText> : undefined}
                       onActivate={() => onViewFollowUpThread(item.id)}
-                      activateHint={canRespond && !item.resolved ? "Respond" : "Open thread"}
+                      activateHint={canRespond && !item.resolved ? auditT("respond") : auditT("openThread")}
                     />
                   );
                 })}
@@ -527,18 +527,18 @@ export default function PolicyRosterInspectDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={`Recipients (${roster.rows.length})`}>
+          <PeekBlock title={auditT("recipientsValue", { value: inlineCount(roster.rows.length) })}>
             {roster.rows.length === 0 ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No recipients on this roster"
-                description="No distribution audience was recorded for this policy version as of this date."
+                title={auditT("noRecipientsOnThisRoster")}
+                description={auditT("noDistributionAudienceWasRecordedForThisPolicyVersion")}
               />
             ) : (
               <RegisterTable
                 kind="log"
-                aria-label="Frozen policy acknowledgement roster"
+                aria-label={auditT("frozenPolicyAcknowledgementRoster")}
                 data={roster.rows}
                 idKey="personId"
                 verticalAlign="top"

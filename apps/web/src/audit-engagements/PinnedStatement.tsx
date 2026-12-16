@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -34,6 +35,7 @@ type Props = {
 };
 
 function StatementReader({ access, engagementId, statement, onAuthFailure, onEngagementMissing, retry }: Props & { retry: () => void }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { id, title, createdAt, createdByMemberId, entryCount } = statement;
   const probedMissing = useRef(false);
   const read = useCallback((before: string | null, acceptedBefore: number, signal: AbortSignal) =>
@@ -55,29 +57,30 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
       <PageFailure
         kind="refresh"
         announcement="alert"
-        title="Pinned statement unavailable"
+        title={auditT("pinnedStatementUnavailable")}
         onRetry={retry}
       />
     );
   }
   return (
-    <ContentStack as="section" aria-label="Pinned statement details">
+    <ContentStack as="section" aria-label={auditT("pinnedStatementDetails")}>
       {controls.page && <StatementControlList entries={controls.page.items} total={statement.entryCount} pageStart={controls.pageStart} />}
-      {!controls.page && controls.status === "loading" && <RegionSkeleton label="Loading statement controls" rows={2} />}
+      {!controls.page && controls.status === "loading" && <RegionSkeleton label={auditT("loadingStatementControls")} rows={2} />}
       {!controls.page && controls.status === "error" && (
-        <PageFailure kind="load" title="Could not load statement controls." onRetry={controls.retry} />
+        <PageFailure kind="load" title={auditT("couldNotLoadStatementControls")} onRetry={controls.retry} />
       )}
-      <RecordPages label="Statement control pages" page={controls.pageNumber} hasMore={controls.hasMore}
+      <RecordPages label={auditT("statementControlPages")} page={controls.pageNumber} hasMore={controls.hasMore}
         isDisabled={!controls.settled} onChange={controls.goTo}
         pageSize={REGISTER_PAGE_SIZE} itemCount={controls.page?.items.length ?? 0}
         failure={controls.page && controls.status === "error"
-          ? { title: "Could not load more statement controls.", onRetry: controls.retry }
+          ? { title: auditT("couldNotLoadMoreStatementControls"), onRetry: controls.retry }
           : undefined} />
     </ContentStack>
   );
 }
 
 export default function PinnedStatement(props: Props) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { statement, disposition, headingLevel = 2, onOpenFeedback } = props;
@@ -87,7 +90,7 @@ export default function PinnedStatement(props: Props) {
   const toggleButton = (
     <InlineRow>
       <Button
-        label={open ? "Hide pinned statement" : "View pinned statement"}
+        label={open ? auditT("hidePinnedStatement") : auditT("viewPinnedStatement")}
         variant="secondary"
         aria-expanded={open}
         aria-controls={open ? "pinned-applicability-statement" : undefined}
@@ -95,11 +98,11 @@ export default function PinnedStatement(props: Props) {
       />
       {onOpenFeedback && (
         <MoreMenu
-          label={`Review actions for ${statement.title}`}
+          label={auditT("reviewActionsForTitle", { title: statement.title })}
           alignment="end"
           items={[
-            { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
-            { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+            { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
+            { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
           ]}
         />
       )}
@@ -108,7 +111,7 @@ export default function PinnedStatement(props: Props) {
 
   return (
     <Region
-      title="Pinned applicability statement"
+      title={auditT("pinnedApplicabilityStatement")}
       headingId="pinned-applicability-statement-heading"
       level={headingLevel}
       actions={toggleButton}
@@ -116,7 +119,7 @@ export default function PinnedStatement(props: Props) {
       <ContentStack>
         <TightStack>
           <Text as="p">{statement.title}</Text>
-          <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
+          <ScopeRecordTime member={statement.createdBy ?? statement.createdByMemberId} timestamp={statement.createdAt} label={auditT("recordedBy")} />
           {disposition && (
             <DispositionText
               disposition={disposition.disposition}
