@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../../src/api";
 import type { components } from "../../src/generated/schema";
+import { connectorTables, openConnectorGroups } from "./connectorList";
 
 type View = components["schemas"]["ConnectorCoverageView"];
 type Connector = components["schemas"]["ConnectorCoverageViewConnector"];
@@ -257,8 +258,8 @@ export function coverageNaming(providers: Connector["provider"][], view: View = 
 
 /** The Secret reference fact of a connector's peek on Connectors, opened from its row's test count. */
 export async function connectorPeekSecret(page: Page, label: string) {
-  await page.getByRole("table", { name: "Connectors" })
-    .getByRole("link", { name: new RegExp(`^View tests for ${label}:`) }).click();
+  await openConnectorGroups(page);
+  await connectorTables(page).getByRole("link", { name: new RegExp(`^View tests for ${label}:`) }).click();
   const peek = page.getByRole("dialog", { name: label, exact: true });
   await expect(peek).toBeVisible();
   return peek.locator("dt", { hasText: /^Secret reference$/ }).locator("xpath=following-sibling::dd[1]");
