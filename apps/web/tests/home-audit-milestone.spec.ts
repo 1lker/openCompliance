@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork } from "../src/my-work/transport";
 
@@ -158,6 +158,25 @@ test("states the next audit before the work on a phone and beside it from 1024 p
     expect(audit!.y).toBeLessThan(work!.y);
     expect(work!.y).toBeLessThan(facts!.y);
   }
+});
+
+test("starts the work where the next audit starts when no audit is due, with no empty row above it", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
+  const milestone = {
+    engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
+  } as const;
+  await routeHome(page, operator, milestone);
+  await page.goto("/");
+  const queue = page.getByRole("region", { name: "Needs attention", exact: true });
+  await expect(page.getByRole("region", { name: "Next audit", exact: true })).toBeVisible();
+  const top = async (region: Locator) => (await region.boundingBox())!.y;
+  // The first block under the header, whichever it is: the next audit on a phone, the work from 1024 px.
+  const first = Math.min(await top(page.getByRole("region", { name: "Next audit", exact: true })), await top(queue));
+
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator) }));
+  await page.reload();
+  await expect(queue).toBeVisible();
+  await expect(page.getByRole("region", { name: "Next audit", exact: true })).toHaveCount(0);
+  expect(await top(queue)).toBeCloseTo(first, 0);
 });
 
 test("tabs down the work, then the next audit, then the checks on a wide screen", async ({ page }) => {
