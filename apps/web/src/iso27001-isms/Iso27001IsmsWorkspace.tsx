@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,12 +36,12 @@ import TraceabilitySection from "./TraceabilitySection";
 import { seedIso27001SoaFromAdopted } from "./transport";
 
 const SECTION_TITLES: Record<Iso27001Section, string> = {
-  overview: "Overview",
-  soa: "Statement of Applicability",
-  risks: "Risk assessment",
-  clauses: "Clauses 4–10",
-  traceability: "Traceability",
-  gaps: "Gaps",
+  get overview() { return translate("overview"); },
+  get soa() { return translate("statementOfApplicability"); },
+  get risks() { return translate("riskAssessment"); },
+  get clauses() { return translate("clauses410"); },
+  get traceability() { return translate("traceability"); },
+  get gaps() { return translate("gaps"); },
 };
 
 /**
@@ -59,10 +62,11 @@ export default function Iso27001IsmsWorkspace({
   onAccessChange: (error?: ApiError) => void;
   embeddedInFramework?: boolean;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const route = useMemo(() => parseIso27001Route(search), [search]);
-  useRecordTitle(embeddedInFramework ? `${SECTION_TITLES[route.section]} · ISO/IEC 27001` : undefined);
+  useRecordTitle(embeddedInFramework ? t("isoIEC27001", { value: SECTION_TITLES[route.section] }) : undefined);
 
   const canManageSoa = reachesSection(access, "manageIso27001Soa");
   const canApproveSoa = reachesSection(access, "approveIso27001Soa");
@@ -175,7 +179,7 @@ export default function Iso27001IsmsWorkspace({
         setSeedingSoa(false);
       }
       navigate({ section: "soa", version: created.version.id, entry: null }, startedOn === "soa");
-      toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
+      toast.done(t("draftVSeededFromAdoptedISOControls", { versionNumber: formatCount(created.version.versionNumber) }));
     } catch (failure: unknown) {
       if (controller.signal.aborted || sectionRef.current !== startedOn) return;
       if (isAuthError(failure)) {
@@ -195,9 +199,9 @@ export default function Iso27001IsmsWorkspace({
         seedRequestIdRef.current = null;
       }
       if (code === "iso27001_no_adopted_controls") {
-        toast.failed("Adopt ISO 27001 starter controls before seeding from adopted controls.");
+        toast.failed(t("adoptISO27001StarterControlsBeforeSeeding"));
       } else if (code === "iso27001_soa_draft_already_exists") {
-        toast.failed("An active Statement of Applicability draft already exists.");
+        toast.failed(t("anActiveStatementOfApplicabilityDraftAlready"));
         invalidateSoaQueries(queryClient, access);
         if (seedControllerRef.current === controller) {
           seedControllerRef.current = null;
@@ -206,7 +210,7 @@ export default function Iso27001IsmsWorkspace({
         }
         navigate({ section: "soa" });
       } else {
-        toast.failed("Could not seed the Statement of Applicability from adopted controls.");
+        toast.failed(t("couldNotSeedTheStatementOfApplicability"));
       }
     } finally {
       if (seedControllerRef.current === controller) {
@@ -227,7 +231,7 @@ export default function Iso27001IsmsWorkspace({
         if (canManageSoa && data.soaSummary.canSeedFromAdopted && !data.soaSummary.activeDraft) {
           return (
             <Button
-              label="Start first SoA from adopted ISO controls"
+              label={t("startFirstSoAFromAdoptedISOControls")}
               variant="primary"
               isLoading={seedingSoa}
               onClick={() => void handleSeedSoa()}
@@ -238,7 +242,7 @@ export default function Iso27001IsmsWorkspace({
           const draft = data.soaSummary.activeDraft;
           return (
             <Button
-              label="Continue SoA draft"
+              label={t("continueSoADraft")}
               variant="primary"
               onClick={() => navigate({ section: "soa", version: draft.id, entry: null })}
             />
@@ -247,7 +251,7 @@ export default function Iso27001IsmsWorkspace({
         if (!data.soaSummary.latestApproved && canManageSoa) {
           return (
             <Button
-              label="Start Statement of Applicability"
+              label={t("startStatementOfApplicability")}
               variant="primary"
               onClick={() => navigate({ section: "soa" })}
             />
@@ -256,7 +260,7 @@ export default function Iso27001IsmsWorkspace({
         if (data.gaps.length > 0) {
           return (
             <Button
-              label="Review open gaps"
+              label={t("reviewOpenGaps")}
               variant="primary"
               onClick={() => navigate({ section: "gaps" })}
             />
@@ -269,7 +273,7 @@ export default function Iso27001IsmsWorkspace({
           const viewingOtherVersion = route.version !== null && route.version !== draft.id;
           return (
             <Button
-              label={viewingOtherVersion ? `Approve draft v${draft.versionNumber}` : "Approve version"}
+              label={viewingOtherVersion ? t("approveDraftV", { versionNumber: formatCount(draft.versionNumber) }) : t("approveVersion")}
               variant="primary"
               onClick={(event) => {
                 event.currentTarget.focus();
@@ -283,7 +287,7 @@ export default function Iso27001IsmsWorkspace({
         if (!data.soaSummary.activeDraft && canManageSoa && data.soaSummary.canSeedFromAdopted && !data.soaSummary.latestApproved) {
           return (
             <Button
-              label="Start first SoA from adopted ISO controls"
+              label={t("startFirstSoAFromAdoptedISOControls")}
               variant="primary"
               isLoading={seedingSoa}
               onClick={() => void handleSeedSoa()}
@@ -293,7 +297,7 @@ export default function Iso27001IsmsWorkspace({
         if (!data.soaSummary.activeDraft && canManageSoa) {
           return (
             <Button
-              label="New draft"
+              label={t("newDraft")}
               variant="primary"
               onClick={(event) => {
                 event.currentTarget.focus();
@@ -308,7 +312,7 @@ export default function Iso27001IsmsWorkspace({
         // A snapshot freezes the documented method, so the method comes first.
         return data.riskSummary.methodDocumented ? (
           <Button
-            label="Freeze snapshot"
+            label={t("freezeSnapshot")}
             variant="primary"
             onClick={(event) => {
               event.currentTarget.focus();
@@ -317,7 +321,7 @@ export default function Iso27001IsmsWorkspace({
           />
         ) : (
           <Button
-            label="Document method"
+            label={t("documentMethod")}
             variant="primary"
             onClick={(event) => {
               event.currentTarget.focus();
@@ -336,8 +340,8 @@ export default function Iso27001IsmsWorkspace({
   // allows without one) waits in the header's "..." for the same members.
   const secondaryActions = data && route.section === "risks" && canManageRisk && !data.riskSummary.methodDocumented ? (
     <PageHeaderMenu
-      label="More risk assessment actions"
-      items={[{ label: "Freeze snapshot", onClick: () => setFreezeSnapshotRequested(true) }]}
+      label={t("moreRiskAssessmentActions")}
+      items={[{ label: t("freezeSnapshot"), onClick: () => setFreezeSnapshotRequested(true) }]}
     />
   ) : undefined;
 
@@ -350,20 +354,20 @@ export default function Iso27001IsmsWorkspace({
       onChange={(value) => {
         navigate({ section: value as Iso27001Section }, true);
       }}
-      aria-label="ISO 27001 ISMS sections"
+      aria-label={t("iso27001ISMSSections")}
     >
-      <Tab value="overview" label="Overview" />
-      <Tab value="soa" label="Statement of Applicability" />
-      <Tab value="risks" label="Risk assessment" />
-      <Tab value="clauses" label="Clauses 4–10" />
-      <Tab value="traceability" label="Traceability" />
-      <Tab value="gaps" label={showStandaloneGapsCount && data ? `Gaps (${data.gaps.length})` : "Gaps"} />
+      <Tab value="overview" label={t("overview")} />
+      <Tab value="soa" label={t("statementOfApplicability")} />
+      <Tab value="risks" label={t("riskAssessment")} />
+      <Tab value="clauses" label={t("clauses410")} />
+      <Tab value="traceability" label={t("traceability")} />
+      <Tab value="gaps" label={showStandaloneGapsCount && data ? t("gaps2", { length: formatCount(data.gaps.length) }) : t("gaps")} />
     </TabList>
   );
 
   const isEngagementNotFound = isNotFoundError(readinessQuery.error) && route.engagementId !== null;
   // Inside the framework page the pack's title and mark come from the host, with the section as its current tab.
-  const pageTitle = embeddedInFramework ? undefined : "ISO 27001 ISMS";
+  const pageTitle = embeddedInFramework ? undefined : t("iso27001ISMS");
   const sectionContent = data ? (
     <>
       {route.section === "overview" && (
@@ -440,8 +444,8 @@ export default function Iso27001IsmsWorkspace({
       notice={data && readinessQuery.isError && !isEngagementNotFound && !isAuthError(readinessQuery.error) ? (
         <PageFailure
           kind="refresh"
-          title="ISO 27001 ISMS data could not be refreshed"
-          description={readinessQuery.dataUpdatedAt > 0 ? undefined : "Showing the last loaded data."}
+          title={t("iso27001ISMSDataCouldNotBe")}
+          description={readinessQuery.dataUpdatedAt > 0 ? undefined : t("showingTheLastLoadedData")}
           loadedAt={readinessQuery.dataUpdatedAt > 0 ? readinessQuery.dataUpdatedAt : undefined}
           isRetrying={readinessQuery.isRefetching}
           onRetry={() => void readinessQuery.refetch()}
@@ -449,15 +453,15 @@ export default function Iso27001IsmsWorkspace({
       ) : undefined}
     >
       {readinessQuery.isLoading && !data ? (
-        <PageSkeleton kind="register" label="Loading ISO 27001 ISMS" />
+        <PageSkeleton kind="register" label={t("loadingISO27001ISMS")} />
       ) : isEngagementNotFound ? (
         <PageFailure
           kind="load"
-          title="Audit engagement not found in this workspace"
-          description="The requested audit engagement filter is unavailable. View workspace-wide ISMS readiness instead."
+          title={t("auditEngagementNotFoundInThisWorkspace")}
+          description={t("theRequestedAuditEngagementFilterIsUnavailable")}
           action={(
             <Button
-              label="Clear engagement filter"
+              label={t("clearEngagementFilter")}
               variant="secondary"
               onClick={() => navigate({ engagementId: null }, true)}
             />
@@ -466,13 +470,13 @@ export default function Iso27001IsmsWorkspace({
       ) : readinessQuery.isError && !data ? (
         <PageFailure
           kind="load"
-          title="Could not load ISO 27001 ISMS workspace"
-          description="Try again to load readiness metrics, Statement of Applicability status, risks, clauses, and gaps."
+          title={t("couldNotLoadISO27001ISMSWorkspace")}
+          description={t("tryAgainToLoadReadinessMetricsStatement")}
           onRetry={() => void readinessQuery.refetch()}
         />
       ) : sectionContent ? (
         embeddedInFramework ? sectionContent : (
-          <TabPanel id={`iso27001-panel-${route.section}`} aria-label={`ISO 27001 ${route.section}`}>
+          <TabPanel id={`iso27001-panel-${route.section}`} aria-label={t("iso27001", { section: route.section })}>
             {sectionContent}
           </TabPanel>
         )

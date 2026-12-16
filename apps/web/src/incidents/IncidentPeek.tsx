@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -75,40 +77,41 @@ export default function IncidentPeek({
   onCloseIncident,
   onSingleFact,
 }: IncidentPeekProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const record = detail ?? summary;
 
   const subtitle = record
-    ? [record.reference, INCIDENT_KIND_LABELS[record.kind], record.isExercise ? "Exercise" : null]
+    ? [record.reference, INCIDENT_KIND_LABELS[record.kind], record.isExercise ? t("exercise") : null]
       .filter(Boolean)
       .join(" · ")
     : undefined;
 
   const menuItems: MoreMenuProps["items"] = record && canManage
     ? [
-      ...(detail && record.state !== "closed" ? [{ id: "edit", label: "Edit incident", onClick: () => onEdit(detail) }] : []),
+      ...(detail && record.state !== "closed" ? [{ id: "edit", label: t("editIncident"), onClick: () => onEdit(detail) }] : []),
       ...(record.state !== "closed"
         ? [
-          { id: "owner", label: "Change owner", onClick: () => onSingleFact("owner", record) },
-          { id: "severity", label: "Change severity", onClick: () => onSingleFact("severity", record) },
+          { id: "owner", label: t("changeOwner"), onClick: () => onSingleFact("owner", record) },
+          { id: "severity", label: t("changeSeverity"), onClick: () => onSingleFact("severity", record) },
         ]
         : []),
       {
         id: "state",
-        label: record.state === "closed" ? "Reopen incident" : "Change status",
+        label: record.state === "closed" ? t("reopenIncident") : t("changeStatus"),
         onClick: () => onSingleFact("state", record),
       },
       ...(detail && record.state !== "closed"
         ? [{
           id: "breach",
-          label: isBreachKind(record.kind) ? "Update breach assessment" : "Flag as personal data breach",
+          label: isBreachKind(record.kind) ? t("updateBreachAssessment") : t("flagAsPersonalDataBreach"),
           onClick: () => onEditBreach(detail),
         }]
         : []),
-      { id: "engagement", label: "Pin to engagement", onClick: () => onSingleFact("engagement", record) },
+      { id: "engagement", label: t("pinToEngagement"), onClick: () => onSingleFact("engagement", record) },
       ...(detail && record.state !== "closed"
         ? [
           { type: "divider" as const },
-          { id: "close", label: "Close incident", onClick: () => onCloseIncident(detail) },
+          { id: "close", label: t("closeIncident"), onClick: () => onCloseIncident(detail) },
         ]
         : []),
     ]
@@ -117,13 +120,13 @@ export default function IncidentPeek({
   const fullHref = record ? incidentDetailHref(record.id, { from: returnQuery }) : null;
   const primaryAction = detail && canManage && detail.state !== "closed"
     ? detail.state === "resolved"
-      ? <Button label="Close incident" variant="primary" onClick={() => onCloseIncident(detail)} />
-      : <Button label="Add timeline entry" variant="primary" onClick={() => onAddTimeline(detail)} />
+      ? <Button label={t("closeIncident")} variant="primary" onClick={() => onCloseIncident(detail)} />
+      : <Button label={t("addTimelineEntry")} variant="primary" onClick={() => onAddTimeline(detail)} />
     : null;
 
   const footer = fullHref ? (
     <>
-      <Button label="Open full record" variant="secondary" href={fullHref} />
+      <Button label={t("openFullRecord")} variant="secondary" href={fullHref} />
       {primaryAction}
     </>
   ) : undefined;
@@ -132,7 +135,7 @@ export default function IncidentPeek({
 
   return (
     <PeekPanel
-      title={record?.title ?? "Incident"}
+      title={record?.title ?? t("incident")}
       subtitle={subtitle}
       isOpen={isOpen && incidentId !== null}
       onClose={onClose}
@@ -141,7 +144,7 @@ export default function IncidentPeek({
       hasNavigation={hasNavigation}
       headerEndContent={record && menuItems.length > 0 ? (
         <MoreMenu
-          label={`More actions for ${record.title}`}
+          label={t("moreActionsFor2", { title: record.title })}
           alignment="end"
           items={menuItems}
         />
@@ -156,8 +159,8 @@ export default function IncidentPeek({
           <PageFailure
             kind={record ? "refresh" : "load"}
             announcement="alert"
-            title={record ? "Could not refresh incident details." : "Could not load incident."}
-            description={record ? "Showing the last loaded summary." : undefined}
+            title={record ? t("couldNotRefreshIncidentDetails") : t("couldNotLoadIncident")}
+            description={record ? t("showingTheLastLoadedSummary") : undefined}
             onRetry={onRetry}
           />
         )}
@@ -166,47 +169,47 @@ export default function IncidentPeek({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Incident not found"
-            description="It may not exist, or it may not be shared with you."
+            title={t("incidentNotFound")}
+            description={t("itMayNotExistOrItMay")}
           />
         ) : !record && isLoading ? (
-          <PeekSkeleton label="Loading incident preview" />
+          <PeekSkeleton label={t("loadingIncidentPreview")} />
         ) : record && (
           <Facts
             placement="peek"
             items={[
               {
-                label: "Severity",
+                label: t("severity"),
                 value: <IncidentSeverityText severity={record.severity} settings={settings} />,
               },
               {
-                label: "Owner",
+                label: t("owner"),
                 value: <Person person={record.owner} operator={record.ownerActive ? undefined : false} />,
               },
               {
-                label: "Detected",
+                label: t("detected"),
                 value: <DateText value={record.detectedAt} withTime />,
               },
               ...(isBreachKind(record.kind) ? [{
-                label: "72-hour deadline",
+                label: t("label72HourDeadline"),
                 value: <BreachClockText breach={breach} />,
               }] : []),
               ...(record.affectedSystemsCount > 0 ? [{
-                label: "Affected systems",
-                value: <Text>{record.affectedSystemsCount === 1 ? "1 system" : `${record.affectedSystemsCount} systems`}</Text>,
+                label: t("affectedSystems"),
+                value: <Text>{t("system3", { count: record.affectedSystemsCount, affectedSystemsCount: formatCount(record.affectedSystemsCount) })}</Text>,
               }] : []),
               ...(isBreachKind(record.kind) && breach ? [{
-                label: "Notification decision",
+                label: t("notificationDecision"),
                 value: <Text>
                   {breach.restrictedFieldsRedacted
-                    ? "Redacted"
+                    ? t("redacted")
                     : NOTIFICATION_DECISION_LABELS[breach.authorityNotificationDecision]}
                 </Text>,
               }] : []),
               {
-                label: "Timeline",
+                label: t("timeline"),
                 value: <Text hasTabularNumbers>
-                  {record.timelineCount} {record.timelineCount === 1 ? "entry" : "entries"}
+                  {t("entry", { count: record.timelineCount, timelineCount: formatCount(record.timelineCount) })}
                 </Text>,
               },
             ]}
@@ -215,7 +218,7 @@ export default function IncidentPeek({
       </ContentStack>
 
       {!notFound && record && record.description && (
-        <PeekBlock title="Description">
+        <PeekBlock title={t("description")}>
           <WrittenText as="p">{record.description}</WrittenText>
         </PeekBlock>
       )}

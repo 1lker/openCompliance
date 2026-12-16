@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -67,7 +70,7 @@ import {
 type EntryFilter = "all" | "applicable" | "excluded" | "needs_justification" | "suggested_exclusion";
 
 const DOMAIN_OPTIONS = [
-  { value: "", label: "All domains" },
+  { value: "", get label() { return translate("allDomains"); } },
   { value: "A.5", label: ANNEX_A_DOMAIN_LABELS["A.5"] },
   { value: "A.6", label: ANNEX_A_DOMAIN_LABELS["A.6"] },
   { value: "A.7", label: ANNEX_A_DOMAIN_LABELS["A.7"] },
@@ -75,11 +78,11 @@ const DOMAIN_OPTIONS = [
 ];
 
 const ENTRY_FILTER_OPTIONS = [
-  { value: "all", label: "All controls" },
-  { value: "applicable", label: "Applicable" },
-  { value: "excluded", label: "Excluded" },
-  { value: "needs_justification", label: "Needs justification" },
-  { value: "suggested_exclusion", label: "Suggested exclusion" },
+  { value: "all", get label() { return translate("allControls"); } },
+  { value: "applicable", get label() { return translate("applicable3"); } },
+  { value: "excluded", get label() { return translate("excluded2"); } },
+  { value: "needs_justification", get label() { return translate("needsJustification"); } },
+  { value: "suggested_exclusion", get label() { return translate("suggestedExclusion"); } },
 ];
 
 function NewDraftDialog({
@@ -95,7 +98,8 @@ function NewDraftDialog({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [title, setTitle] = useState("ISO/IEC 27001:2022 Statement of Applicability");
+  const { t } = useTranslation("incidents-actions-registers");
+  const [title, setTitle] = useState(t("isoIEC270012022StatementOfApplicability"));
   const [copyFromId, setCopyFromId] = useState(approvedVersions[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -116,10 +120,10 @@ function NewDraftDialog({
 
   const copyOptions = useMemo(
     () => [
-      { value: "", label: "Start blank (all 93 Annex A controls applicable)" },
+      { value: "", label: t("startBlankAll93AnnexAControls") },
       ...approvedVersions.map((ver) => ({
         value: ver.id,
-        label: `Copy from v${ver.versionNumber} — ${ver.title}`,
+        label: t("copyFromV", { versionNumber: formatCount(ver.versionNumber), title: ver.title }),
       })),
     ],
     [approvedVersions],
@@ -152,13 +156,13 @@ function NewDraftDialog({
       }
       const code = apiErrorCode(failure);
       if (code === "iso27001_soa_draft_already_exists") {
-        setError("An active Statement of Applicability draft already exists. Edit or approve it first.");
+        setError(t("anActiveStatementOfApplicabilityDraftAlready2"));
         return;
       }
       if (code === "request_id_reused") {
         requestIdRef.current = createRequestId("soa-draft");
       }
-      setError("Could not create a new Statement of Applicability draft. Try again.");
+      setError(t("couldNotCreateANewStatementOf"));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -169,18 +173,18 @@ function NewDraftDialog({
 
   return (
     <FormDialog
-      title="New Statement of Applicability draft"
-      subtitle="Creates an editable 93-control ISO/IEC 27001:2022 Annex A draft."
+      title={t("newStatementOfApplicabilityDraft")}
+      subtitle={t("createsAnEditable93ControlISOIEC")}
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Create draft"
+      submitLabel={t("createDraft")}
       isSubmitting={busy}
       error={error || undefined}
-      disabledReason={titleTooLong ? `Keep the title within ${TITLE_MAX} characters.` : undefined}
+      disabledReason={titleTooLong ? t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) }) : undefined}
     >
       <TextInput
-        label="Draft title"
+        label={t("draftTitle")}
         value={title}
         onChange={(value) => {
           setTitle(value);
@@ -189,11 +193,11 @@ function NewDraftDialog({
         }}
         isOptional
         isDisabled={busy}
-        status={titleTooLong ? { type: "error", message: `Keep the title within ${TITLE_MAX} characters.` } : undefined}
+        status={titleTooLong ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) }) } : undefined}
       />
       {approvedVersions.length > 0 && (
         <Selector
-          label="Starting entries"
+          label={t("startingEntries")}
           options={copyOptions}
           value={copyFromId}
           onChange={(value) => {
@@ -229,6 +233,7 @@ export default function SoaSection({
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [entryFilter, setEntryFilter] = useState<EntryFilter>("all");
@@ -347,7 +352,7 @@ export default function SoaSection({
     () =>
       versions.map((ver) => ({
         value: ver.id,
-        label: `v${ver.versionNumber} · ${ver.status === "draft" ? "Draft" : "Approved"} — ${ver.title}`,
+        label: `v${ver.versionNumber} · ${ver.status === "draft" ? translate("draft") : translate("approved")} — ${ver.title}`,
       })),
     [versions],
   );
@@ -372,7 +377,7 @@ export default function SoaSection({
       upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
       onNavigate({ section: "soa", version: created.version.id, entry: null }, true);
-      toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
+      toast.done(t("draftVSeededFromAdoptedISOControls", { versionNumber: formatCount(created.version.versionNumber) }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
@@ -392,12 +397,12 @@ export default function SoaSection({
         seedRequestIdRef.current = null;
       }
       if (code === "iso27001_no_adopted_controls") {
-        toast.failed("Adopt ISO 27001 starter controls before seeding from adopted controls.");
+        toast.failed(t("adoptISO27001StarterControlsBeforeSeeding"));
       } else if (code === "iso27001_soa_draft_already_exists") {
-        toast.failed("An active Statement of Applicability draft already exists.");
+        toast.failed(t("anActiveStatementOfApplicabilityDraftAlready"));
         invalidateSoaQueries(queryClient, access);
       } else {
-        toast.failed("Could not seed the Statement of Applicability from adopted controls.");
+        toast.failed(t("couldNotSeedTheStatementOfApplicability"));
       }
     } finally {
       if (seedControllerRef.current === controller) {
@@ -417,14 +422,14 @@ export default function SoaSection({
       const downloaded = await exportIso27001SoaVersion(access, ver.id, ver.versionNumber, controller.signal);
       if (controller.signal.aborted) return;
       triggerFileDownload(downloaded.blob, downloaded.filename);
-      toast.done(`Statement of Applicability v${ver.versionNumber} exported.`);
+      toast.done(t("statementOfApplicabilityVExported", { versionNumber: formatCount(ver.versionNumber) }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      toast.failed("Could not export the Statement of Applicability.");
+      toast.failed(t("couldNotExportTheStatementOfApplicability"));
     } finally {
       if (exportControllerRef.current === controller) {
         exportControllerRef.current = null;
@@ -451,13 +456,13 @@ export default function SoaSection({
   const entryColumns: TableColumn<Iso27001SoaEntry>[] = [
     {
       key: "code",
-      header: "Control",
+      header: t("control3"),
       width: proportional(2.4, { minWidth: 0 }),
       renderCell: (entry) => {
         const note = entry.suggestedExclusion
-          ? "Suggested exclusion awaiting review"
+          ? t("suggestedExclusionAwaitingReview")
           : !entry.applicable && !entry.justification?.trim()
-            ? "Justification required before approval"
+            ? t("justificationRequiredBeforeApproval")
             : null;
         const href = iso27001Href({
           ...route,
@@ -484,15 +489,15 @@ export default function SoaSection({
     },
     {
       key: "applicability",
-      header: "Applies",
+      header: t("applies"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
-        <Text>{entry.applicable ? "Applicable" : "Excluded"}</Text>
+        <Text>{entry.applicable ? t("applicable3") : t("excluded2")}</Text>
       ),
     },
     {
       key: "implementation",
-      header: "Status",
+      header: t("status"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text color={entry.implementationStatus ? undefined : "secondary"}>
@@ -502,19 +507,19 @@ export default function SoaSection({
     },
     {
       key: "linkedControls",
-      header: "Linked",
+      header: t("linked"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text hasTabularNumbers color={entry.linkedControls.length === 0 && entry.applicable ? "secondary" : undefined}>
           {entry.linkedControls.length === 0
-            ? "None"
-            : `${entry.linkedControls.length} ${entry.linkedControls.length === 1 ? "control" : "controls"}`}
+            ? t("none")
+            : t("control6", { count: entry.linkedControls.length, length: formatCount(entry.linkedControls.length) })}
         </Text>
       ),
     },
     {
       key: "justification",
-      header: "Justification",
+      header: t("justification"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (entry) => (
         <Text color={entry.justification ? "secondary" : undefined}>
@@ -524,7 +529,7 @@ export default function SoaSection({
               : entry.justification
             : entry.applicable
               ? "—"
-              : "Missing justification"}
+              : t("missingJustification")}
         </Text>
       ),
     },
@@ -533,12 +538,12 @@ export default function SoaSection({
   const narrowEntryColumns: TableColumn<Iso27001SoaEntry>[] = [
     {
       key: "code",
-      header: "Control",
+      header: t("control3"),
       renderCell: (entry) => {
         const note = entry.suggestedExclusion
-          ? "Suggested exclusion awaiting review"
+          ? t("suggestedExclusionAwaitingReview")
           : !entry.applicable && !entry.justification?.trim()
-            ? "Justification required before approval"
+            ? t("justificationRequiredBeforeApproval")
             : null;
         const href = iso27001Href({
           ...route,
@@ -560,10 +565,10 @@ export default function SoaSection({
             )}
             supporting={(
               <InlineFacts>
-                <InlineFact>{entry.applicable ? "Applicable" : "Excluded"}</InlineFact>
+                <InlineFact>{entry.applicable ? t("applicable3") : t("excluded2")}</InlineFact>
                 <InlineFact>{implementationStatusLabel(entry.implementationStatus)}</InlineFact>
                 <InlineFact>
-                  {entry.linkedControls.length} {entry.linkedControls.length === 1 ? "control" : "controls"}
+                  {t("control6", { count: entry.linkedControls.length, length: formatCount(entry.linkedControls.length) })}
                 </InlineFact>
               </InlineFacts>
             )}
@@ -577,7 +582,7 @@ export default function SoaSection({
   const versionHistoryColumns: TableColumn<Iso27001SoaHeader>[] = [
     {
       key: "version",
-      header: "Version",
+      header: t("version4"),
       width: proportional(2.0, { minWidth: 0 }),
       renderCell: (ver) => (
         <ItemLines
@@ -591,13 +596,13 @@ export default function SoaSection({
                 onNavigate({ section: "soa", version: ver.id, entry: null }, true);
               }}
             >
-              Version {ver.versionNumber} — {ver.title}
+              {t("version4")} {ver.versionNumber} — {ver.title}
             </Link>
           )}
           supporting={(
             <InlineFacts>
-              <InlineFact>{ver.applicableCount} applicable</InlineFact>
-              <InlineFact>{ver.excludedCount} excluded</InlineFact>
+              <InlineFact>{ver.applicableCount} {t("applicable2")}</InlineFact>
+              <InlineFact>{ver.excludedCount} {t("excluded")}</InlineFact>
               {ver.singleOperator && <InlineFact>{NO_INDEPENDENT_APPROVER}</InlineFact>}
             </InlineFacts>
           )}
@@ -606,7 +611,7 @@ export default function SoaSection({
     },
     {
       key: "status",
-      header: "Status",
+      header: t("status"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (ver) => (
         <LifecycleText kind="record" state={ver.status === "approved" ? "approved" : "draft"} />
@@ -614,7 +619,7 @@ export default function SoaSection({
     },
     {
       key: "approved",
-      header: "Approved",
+      header: t("approved2"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (ver) => (
         ver.approvedAt ? (
@@ -625,18 +630,18 @@ export default function SoaSection({
             </Text>
           </TightStack>
         ) : (
-          <Text color="secondary">Not yet approved</Text>
+          <Text color="secondary">{t("notYetApproved")}</Text>
         )
       ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: t("actions"),
       width: proportional(1.2, { minWidth: 0 }),
       renderCell: (ver) => (
         <Actions>
           <Button
-            label="View"
+            label={t("view")}
             variant="ghost"
             onClick={() => {
               onNavigate({ section: "soa", version: ver.id, entry: null }, true);
@@ -644,7 +649,7 @@ export default function SoaSection({
           />
           {ver.status === "approved" && (
             <Button
-              label="Export JSON"
+              label={t("exportJSON")}
               variant="ghost"
               isLoading={exportingId === ver.id}
               onClick={() => void handleExport(ver)}
@@ -658,7 +663,7 @@ export default function SoaSection({
   const narrowVersionHistoryColumns: TableColumn<Iso27001SoaHeader>[] = [
     {
       key: "version",
-      header: "Version",
+      header: t("version4"),
       renderCell: (ver) => (
         <ItemLines
           lead={(
@@ -671,7 +676,7 @@ export default function SoaSection({
                 onNavigate({ section: "soa", version: ver.id, entry: null }, true);
               }}
             >
-              Version {ver.versionNumber} — {ver.title}
+              {t("version4")} {ver.versionNumber} — {ver.title}
             </Link>
           )}
           supporting={(
@@ -697,11 +702,11 @@ export default function SoaSection({
       {isVersionNotFound ? (
         <AstryxEmptyState
           headingLevel={2}
-          title="Statement of Applicability version not found"
-          description="The requested Statement of Applicability version is unavailable in this workspace."
+          title={t("statementOfApplicabilityVersionNotFound")}
+          description={t("theRequestedStatementOfApplicabilityVersionIs")}
           actions={(
             <Button
-              label={hasAnyVersion ? "Show latest version" : "Clear version"}
+              label={hasAnyVersion ? t("showLatestVersion") : t("clearVersion")}
               variant="secondary"
               onClick={() => {
                 onNavigate({ section: "soa", version: null, entry: null }, true);
@@ -710,35 +715,34 @@ export default function SoaSection({
           )}
         />
       ) : (versionsQuery.isLoading && versions.length === 0 && !detail) || (Boolean(route.version) && detailQuery.isLoading && !detail && versions.length === 0) ? (
-        <RegionSkeleton label="Loading Statement of Applicability versions" rows={4} />
+        <RegionSkeleton label={t("loadingStatementOfApplicabilityVersions")} rows={4} />
       ) : versionsQuery.isError && versions.length === 0 && !detail ? (
         <PageFailure
           kind="load"
-          title="Could not load Statement of Applicability versions"
+          title={t("couldNotLoadStatementOfApplicabilityVersions")}
           onRetry={() => void versionsQuery.refetch()}
         />
       ) : versions.length === 0 && !detail && !detailQuery.isError ? (
         <EmptyState
           headingLevel={2}
           variant="first-use"
-          hint="Create a 93-control Annex A draft, or seed your first draft from adopted ISO 27001 starter controls."
+          hint={t("createA93ControlAnnexADraft")}
           action={canManageSoa && soaSummary.canSeedFromAdopted ? (
-            <Button label="New draft" variant="secondary" onClick={() => setNewDraftOpen(true)} />
+            <Button label={t("newDraft")} variant="secondary" onClick={() => setNewDraftOpen(true)} />
           ) : undefined}
         >
-          No ISO 27001 Statement of Applicability yet
-        </EmptyState>
+          {t("noISO27001StatementOfApplicabilityYet")} </EmptyState>
       ) : (
         <>
           <Region
-            title="Active version"
-            description="Every version records all 93 ISO/IEC 27001:2022 Annex A controls. Approved versions stay immutable and readable alongside any new draft."
+            title={t("activeVersion")}
+            description={t("everyVersionRecordsAll93ISOIEC")}
             actions={
               (canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted) || currentVersion?.status === "approved" ? (
                 <Actions>
                   {canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted && (
                     <Button
-                      label="Start first SoA from adopted ISO controls"
+                      label={t("startFirstSoAFromAdoptedISOControls")}
                       variant="secondary"
                       isLoading={seeding}
                       onClick={() => void handleSeedFromAdopted()}
@@ -746,7 +750,7 @@ export default function SoaSection({
                   )}
                   {currentVersion?.status === "approved" && (
                     <Button
-                      label="Export JSON"
+                      label={t("exportJSON")}
                       variant="secondary"
                       isLoading={exportingId === currentVersion.id}
                       onClick={() => void handleExport(currentVersion)}
@@ -756,9 +760,9 @@ export default function SoaSection({
               ) : undefined
             }
           >
-            <FilterBar label="Select Statement of Applicability version">
+            <FilterBar label={t("selectStatementOfApplicabilityVersion")}>
               <FilterSelector
-                label="Statement of Applicability version"
+                label={t("statementOfApplicabilityVersion")}
                 isScope
                 options={versionOptions}
                 value={resolvedVersionId ?? ""}
@@ -771,8 +775,8 @@ export default function SoaSection({
             </FilterBar>
 
             {currentVersion && (
-              <Facts placement="page" aria-label="Selected SoA version summary">
-                <MetadataListItem label="Status">
+              <Facts placement="page" aria-label={t("selectedSoAVersionSummary")}>
+                <MetadataListItem label={t("status")}>
                   <TightStack>
                     <LifecycleText
                       kind="record"
@@ -783,15 +787,14 @@ export default function SoaSection({
                     )}
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label="Applicable / Excluded">
+                <MetadataListItem label={t("applicableExcluded")}>
                   <Text hasTabularNumbers>
-                    {currentVersion.applicableCount} applicable · {currentVersion.excludedCount} excluded
-                  </Text>
+                    {currentVersion.applicableCount} {t("applicable")} {currentVersion.excludedCount} {t("excluded")} </Text>
                 </MetadataListItem>
-                <MetadataListItem label="Missing justifications">
+                <MetadataListItem label={t("missingJustifications")}>
                   <Text hasTabularNumbers>{currentVersion.missingJustificationCount}</Text>
                 </MetadataListItem>
-                <MetadataListItem label={currentVersion.status === "approved" ? "Approved by" : "Last updated by"}>
+                <MetadataListItem label={currentVersion.status === "approved" ? t("approvedBy") : t("lastUpdatedBy")}>
                   <TightStack>
                     <Person person={currentVersion.status === "approved" ? currentVersion.approvedBy : currentVersion.updatedBy} inline />
                     <Text type="supporting" color="secondary">
@@ -804,13 +807,13 @@ export default function SoaSection({
                     </Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label={currentVersion.contentDigest ? "Content fingerprint" : "Revision"}>
+                <MetadataListItem label={currentVersion.contentDigest ? t("contentFingerprint") : t("revision6")}>
                   {currentVersion.contentDigest ? (
                     <MachineText title={currentVersion.contentDigest}>
                       {truncateMiddle(currentVersion.contentDigest)}
                     </MachineText>
                   ) : (
-                    <Text hasTabularNumbers>Revision {currentVersion.revision}</Text>
+                    <Text hasTabularNumbers>{t("revision3", { revision: formatCount(currentVersion.revision) })}</Text>
                   )}
                 </MetadataListItem>
               </Facts>
@@ -818,27 +821,27 @@ export default function SoaSection({
           </Region>
 
           <Region
-            title="Annex A controls (93)"
+            title={t("annexAControls93")}
             description={
               currentVersion?.status === "draft"
-                ? "Select any row to record applicability, justification, implementation status, linked controls, or review suggested exclusions."
-                : "Approved version entries are immutable. Select any row to inspect its justification and frozen control links."
+                ? t("selectAnyRowToRecordApplicabilityJustification")
+                : t("approvedVersionEntriesAreImmutableSelectAny")
             }
           >
             <FilterBar
-              label="Filter Annex A controls"
-              count={detail ? `${filteredEntries.length} of ${detail.entries.length} controls` : undefined}
+              label={t("filterAnnexAControls")}
+              count={detail ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
             >
               <TextInput
-                label="Search Annex A controls"
+                label={t("searchAnnexAControls")}
                 isLabelHidden
-                placeholder="Search code, title, or control"
+                placeholder={t("searchCodeTitleOrControl")}
                 type="search"
                 value={searchTerm}
                 onChange={setSearchTerm}
               />
               <Selector
-                label="Domain"
+                label={t("domain")}
                 isLabelHidden
                 options={DOMAIN_OPTIONS}
                 value={route.domain ?? ""}
@@ -850,7 +853,7 @@ export default function SoaSection({
                 }}
               />
               <FilterSelector
-                label="Applicability filter"
+                label={t("applicabilityFilter")}
                 isLabelHidden
                 options={ENTRY_FILTER_OPTIONS}
                 value={entryFilter}
@@ -870,17 +873,17 @@ export default function SoaSection({
             </FilterBar>
 
             {detailQuery.isLoading && !detail ? (
-              <RegionSkeleton label="Loading Annex A entries" rows={6} />
+              <RegionSkeleton label={t("loadingAnnexAEntries")} rows={6} />
             ) : detailQuery.isError && !detail ? (
               <PageFailure
                 kind="load"
-                title="Could not load Statement of Applicability entries"
+                title={t("couldNotLoadStatementOfApplicabilityEntries")}
                 onRetry={() => void detailQuery.refetch()}
               />
             ) : (
               <RegisterTable<Iso27001SoaEntry>
                 kind="records"
-                aria-label="ISO 27001 Annex A Statement of Applicability"
+                aria-label={t("iso27001AnnexAStatementOfApplicability")}
                 data={filteredEntries}
                 idKey="annexACode"
                 columns={entryColumns}
@@ -891,7 +894,7 @@ export default function SoaSection({
                     placement="region"
                     action={(
                       <Button
-                        label="Clear filters"
+                        label={t("clearFilters")}
                         variant="secondary"
                         onClick={() => {
                           setSearchTerm("");
@@ -901,8 +904,7 @@ export default function SoaSection({
                       />
                     )}
                   >
-                    No Annex A controls match
-                  </EmptyState>
+                    {t("noAnnexAControlsMatch")} </EmptyState>
                 )}
               />
             )}
@@ -910,12 +912,12 @@ export default function SoaSection({
 
           {versions.length > 1 && (
             <Region
-              title="Version history"
-              description="Earlier approved versions remain readable with their approval date and approver."
+              title={t("versionHistory")}
+              description={t("earlierApprovedVersionsRemainReadableWithTheir")}
             >
               <RegisterTable<Iso27001SoaHeader>
                 kind="records"
-                aria-label="Statement of Applicability version history"
+                aria-label={t("statementOfApplicabilityVersionHistory")}
                 data={versions}
                 idKey="id"
                 columns={versionHistoryColumns}
@@ -936,7 +938,7 @@ export default function SoaSection({
             upsertSoaHeaderInCache(queryClient, access, created.version);
             invalidateSoaQueries(queryClient, access, created.version.id);
             onNavigate({ section: "soa", version: created.version.id, entry: null }, true);
-            toast.done(`Draft v${created.version.versionNumber} created.`);
+            toast.done(t("draftVCreated", { versionNumber: formatCount(created.version.versionNumber) }));
           }}
           onClose={() => setNewDraftOpen(false)}
           onAccessChange={onAccessChange}
@@ -954,7 +956,7 @@ export default function SoaSection({
               queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, approved.version.id), approved);
               upsertSoaHeaderInCache(queryClient, access, approved.version);
               invalidateSoaQueries(queryClient, access, approved.version.id);
-              toast.done(`Statement of Applicability v${approved.version.versionNumber} approved.`);
+              toast.done(t("statementOfApplicabilityVApproved", { versionNumber: formatCount(approved.version.versionNumber) }));
             }}
             onReload={() => {
               void detailQuery.refetch();

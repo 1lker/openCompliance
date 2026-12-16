@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -181,6 +183,7 @@ function LinkedScopePeek({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const validId = isProgramRecordId(entryId);
   const query = useQuery({
     queryKey: ["incidents", ...sessionScopeKey(access), "linked-scope", entryId] as const,
@@ -208,46 +211,46 @@ function LinkedScopePeek({
       wholeTimes
       focusKey={`scope:${entryId}`}
       onClose={onClose}
-      footer={<Button label="Open in Program scope" variant="secondary" href={href} />}
+      footer={<Button label={t("openInProgramScope")} variant="secondary" href={href} />}
     >
       {missing ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Scope entry not found"
-          description="It may not exist in this workspace."
+          title={t("scopeEntryNotFound")}
+          description={t("itMayNotExistInThisWorkspace")}
         />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"
-          title="Could not load this scope entry."
+          title={t("couldNotLoadThisScopeEntry")}
           onRetry={() => void query.refetch()}
         />
       ) : !detail ? (
-        <PeekSkeleton label="Loading scope entry" />
+        <PeekSkeleton label={t("loadingScopeEntry")} />
       ) : (
         <>
           <ContentStack>
             <ScopeLifecycle entry={detail.entry} />
             {detail.entry.description && <WrittenText as="p">{detail.entry.description}</WrittenText>}
             <Facts placement="peek">
-              <MetadataListItem label="In scope">
+              <MetadataListItem label={t("inScope")}>
                 <ScopeInScopeSummary detail={detail} />
               </MetadataListItem>
-              <MetadataListItem label="Linked">
+              <MetadataListItem label={t("linked")}>
                 <Text>
-                  {detail.entry.linkedControls} {detail.entry.linkedControls === 1 ? "control" : "controls"} ·{" "}
-                  {detail.entry.linkedRisks} {detail.entry.linkedRisks === 1 ? "risk" : "risks"}
+                  {t("control", { count: detail.entry.linkedControls, linkedControls: formatCount(detail.entry.linkedControls) })} ·{" "}
+                  {t("risk", { count: detail.entry.linkedRisks, linkedRisks: formatCount(detail.entry.linkedRisks) })}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Updated">
+              <MetadataListItem label={t("updated")}>
                 <DateText value={detail.entry.revisedAt} withTime />
               </MetadataListItem>
             </Facts>
           </ContentStack>
           {detail.periods.length > 0 && (
-            <PeekBlock title="In-scope periods">
-              <Rows aria-label="In-scope periods">
+            <PeekBlock title={t("inScopePeriods")}>
+              <Rows aria-label={t("inScopePeriods")}>
                 {detail.periods.map((period) => (
                   <ListItem
                     key={period.id}
@@ -277,6 +280,7 @@ function LinkedDocumentPeek({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const query = useQuery({
     queryKey: ["incidents", ...sessionScopeKey(access), "linked-document", documentId] as const,
     queryFn: ({ signal }) => loadDocument(documentId, null, withRequestTimeout(signal)),
@@ -296,55 +300,55 @@ function LinkedDocumentPeek({
   return (
     <PeekPanel
       title={detail?.document.title ?? fallbackTitle}
-      subtitle={detail ? "Evidence document" : undefined}
+      subtitle={detail ? t("evidenceDocument") : undefined}
       isOpen
       wholeTimes
       focusKey={`document:${documentId}`}
       onClose={onClose}
-      footer={<Button label="Open in Evidence" variant="secondary" href={href} />}
+      footer={<Button label={t("openInEvidence")} variant="secondary" href={href} />}
     >
       {missing ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Evidence document not found"
-          description="It may not exist in this workspace, or you may not have access to it."
+          title={t("evidenceDocumentNotFound")}
+          description={t("itMayNotExistInThisWorkspace2")}
         />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"
-          title="Could not load this document."
+          title={t("couldNotLoadThisDocument")}
           onRetry={() => void query.refetch()}
         />
       ) : !detail ? (
-        <PeekSkeleton label="Loading evidence document" />
+        <PeekSkeleton label={t("loadingEvidenceDocument")} />
       ) : (
         <>
           <ContentStack>
             <Facts placement="peek">
-              <MetadataListItem label="Owner">
+              <MetadataListItem label={t("owner")}>
                 <MemberPerson person={detail.document.owner} />
               </MetadataListItem>
-              <MetadataListItem label="Classification">
+              <MetadataListItem label={t("classification")}>
                 <Text>{classificationLabels[detail.document.classification]}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Versions">
+              <MetadataListItem label={t("versions")}>
                 <Text hasTabularNumbers>
-                  {detail.document.versionCount === 1 ? "1 version" : `${detail.document.versionCount} versions`}
+                  {t("version", { count: detail.document.versionCount, versionCount: formatCount(detail.document.versionCount) })}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Last uploaded">
+              <MetadataListItem label={t("lastUploaded")}>
                 <DateText value={detail.document.currentVersion.uploadedAt} withTime />
               </MetadataListItem>
             </Facts>
           </ContentStack>
           {detail.versions.length > 0 && (
-            <PeekBlock title="Versions">
-              <Rows aria-label="Document versions">
+            <PeekBlock title={t("versions")}>
+              <Rows aria-label={t("documentVersions")}>
                 {detail.versions.map((version) => (
                   <ListItem
                     key={version.version}
-                    label={<Text weight="semibold">Version {version.version}</Text>}
+                    label={<Text weight="semibold">{t("version2", { version: version.version })}</Text>}
                     description={(
                       <TightStack>
                         <Text color="secondary">{version.fileName}</Text>

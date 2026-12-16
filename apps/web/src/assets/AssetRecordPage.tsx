@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -69,14 +72,15 @@ type Task = "scope" | "classification" | "description" | "review" | "retire";
 
 
 function Classification({ tags }: { tags: readonly string[] }) {
-  return tags.length > 0 ? <Text>{tags.join(", ")}</Text> : <Text color="secondary">No tags</Text>;
+  const { t } = useTranslation("incidents-actions-registers");
+  return tags.length > 0 ? <Text>{tags.join(", ")}</Text> : <Text color="secondary">{t("noTags")}</Text>;
 }
 
 /** A value the provider reports, as text: a flag reads Yes or No, and a list its items. */
 function detailText(value: unknown): string | null {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return value ? translate("yes") : translate("no");
   if (typeof value === "string") return value.trim() || null;
-  if (typeof value === "number") return value.toLocaleString("en");
+  if (typeof value === "number") return formatCount(value);
   if (Array.isArray(value)) {
     const items = value.map(detailText).filter((item): item is string => item !== null);
     return items.length > 0 ? items.join(", ") : null;
@@ -95,7 +99,7 @@ function field(side: AssetEvent["before"], key: string): unknown {
 }
 
 function tagsOf(value: unknown): string {
-  return Array.isArray(value) && value.length > 0 ? value.join(", ") : "No tags";
+  return Array.isArray(value) && value.length > 0 ? value.join(", ") : translate("noTags");
 }
 
 function stateOf(value: unknown): string | undefined {
@@ -107,11 +111,11 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
   const { before, after } = event;
   switch (event.event) {
     case "renamed":
-      return [{ key: "name", label: "Name", before: String(field(before, "name") ?? ""), after: String(field(after, "name") ?? "") }];
+      return [{ key: "name", label: translate("name"), before: String(field(before, "name") ?? ""), after: String(field(after, "name") ?? "") }];
     case "classified":
       return [{
         key: "classification",
-        label: "Classification",
+        label: translate("classification"),
         before: tagsOf(field(before, "classification")),
         after: tagsOf(field(after, "classification")),
       }];
@@ -119,16 +123,16 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
       const was = field(before, "reviewDueOn");
       const now = field(after, "reviewDueOn");
       return typeof now === "string"
-        ? [{ key: "review", label: "Next review", before: typeof was === "string" ? <DateText value={was} /> : undefined, after: <DateText value={now} /> }]
+        ? [{ key: "review", label: translate("nextReview"), before: typeof was === "string" ? <DateText value={was} /> : undefined, after: <DateText value={now} /> }]
         : [];
     }
     case "described": {
       const now = field(after, "description");
       return [{
         key: "description",
-        label: "Description",
+        label: translate("description"),
         before: typeof field(before, "description") === "string" ? String(field(before, "description")) : undefined,
-        after: typeof now === "string" && now ? now : "No description",
+        after: typeof now === "string" && now ? now : translate("noDescription"),
         isProse: true,
       }];
     }
@@ -138,7 +142,7 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
     case "retired": {
       const was = stateOf(field(before, "state"));
       const now = stateOf(field(after, "state"));
-      return now ? [{ key: "state", label: "State", before: was, after: now }] : [];
+      return now ? [{ key: "state", label: translate("state"), before: was, after: now }] : [];
     }
     default:
       return [];
@@ -150,6 +154,7 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
  * screen: an out-of-scope one shows the reason given there, and an undecided one links to where it is decided, for a member who may open that screen.
  */
 function ScopeFact({ asset, access }: { asset: Asset; access: WorkspaceAccess }) {
+  const { t } = useTranslation("incidents-actions-registers");
   if (asset.scopeEntry) return <Text>{asset.scopeEntry.name}</Text>;
   const reason = asset.connectorScope?.decision === "out_of_scope" ? asset.connectorScope.reason : null;
   const decideOnGitHub = scopedOnGitHub(asset) && !asset.connectorScope && !lacksViewCapability(access, "github");
@@ -158,23 +163,24 @@ function ScopeFact({ asset, access }: { asset: Asset; access: WorkspaceAccess })
     <ItemLines
       lead={<Text color="secondary">{scopeText(asset)}</Text>}
       supporting={reason ?? undefined}
-      body={decideOnGitHub ? <TextLink href={workspaceHref("github")}>Decide on GitHub</TextLink> : undefined}
+      body={decideOnGitHub ? <TextLink href={workspaceHref("github")}>{t("decideOnGitHub")}</TextLink> : undefined}
     />
   );
 }
 
 function History({ asset, history }: { asset: Asset; history: readonly AssetEvent[] }) {
+  const { t } = useTranslation("incidents-actions-registers");
   if (history.length === 0) {
     return <EmptyState
         isCompact
         headingLevel={2}
-        title="No history yet"
-        description="Changes to this asset will appear here."
+        title={t("noHistoryYet")}
+        description={t("changesToThisAssetWillAppearHere")}
       />;
   }
   const source = sourceLabel(asset);
   return (
-    <Rows aria-label="History">
+    <Rows aria-label={t("history")}>
       {history.map((event) => (
         <TimelineEntry
           key={event.id}
@@ -191,30 +197,31 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
 }
 
 function Details({ asset }: { asset: Asset }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const source = sourceLabel(asset);
   const reported: FactItem[] = Object.entries(asset.details ?? {})
     .map(([key, value]) => ({ key, text: detailText(value) }))
     .filter((item): item is { key: string; text: string } => item.text !== null)
     .map(({ key, text }) => ({ label: detailLabel(key), value: text }));
   const identity: FactItem[] = [
-    { label: "Source", value: source ?? "Recorded by hand" },
-    ...(asset.providerId ? [{ label: `${source ?? "Provider"} ID`, value: <Identifier value={asset.providerId} label={`${source ?? "provider"} ID`} /> }] : []),
-    { label: source ? "First listed" : "Recorded", value: <DateText value={asset.firstSeenAt} /> },
-    ...(source ? [{ label: "Last listed", value: <DateText value={asset.lastSeenAt} withTime /> }] : []),
+    { label: t("source"), value: source ?? t("recordedByHand") },
+    ...(asset.providerId ? [{ label: t("id", { value: source ?? translate("provider") }), value: <Identifier value={asset.providerId} label={t("id", { value: source ?? translate("providerLower") })} /> }] : []),
+    { label: source ? t("firstListed") : t("recorded"), value: <DateText value={asset.firstSeenAt} /> },
+    ...(source ? [{ label: t("lastListed"), value: <DateText value={asset.lastSeenAt} withTime /> }] : []),
   ];
   return (
     <ContentStack>
       {asset.description && (
-        <DetailRegion title="Description">
+        <DetailRegion title={t("description")}>
           <WrittenText as="p" dir="auto">{asset.description}</WrittenText>
         </DetailRegion>
       )}
-      <DetailRegion title="Source">
-        <Facts placement="pane" aria-label="Source" items={identity} />
+      <DetailRegion title={t("source")}>
+        <Facts placement="pane" aria-label={t("source")} items={identity} />
       </DetailRegion>
       {reported.length > 0 && (
-        <DetailRegion title={`What ${source ?? "the source"} reports`}>
-          <Facts placement="pane" aria-label={`What ${source ?? "the source"} reports`} items={reported} />
+        <DetailRegion title={t("whatReports", { value: source ?? translate("theSource") })}>
+          <Facts placement="pane" aria-label={t("whatReports", { value: source ?? translate("theSource") })} items={reported} />
         </DetailRegion>
       )}
     </ContentStack>
@@ -231,6 +238,7 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
   onStale: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const write = useAssetWrite(onAccessChange, { onStale });
   const [scopeEntryId, setScopeEntryId] = useState(asset.scopeEntry?.id ?? null);
   const [tags, setTags] = useState<string[]>(asset.classification);
@@ -238,10 +246,10 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
   const [reviewDueOn, setReviewDueOn] = useState<string | null>(asset.reviewDueOn ?? null);
 
   const titles: Record<typeof task, string> = {
-    scope: "Change scope entry",
-    classification: "Change classification",
-    description: "Edit description",
-    review: "Change review date",
+    scope: t("changeScopeEntry"),
+    classification: t("changeClassification"),
+    description: t("editDescription"),
+    review: t("changeReviewDate"),
   };
   const dirty = task === "scope" ? scopeEntryId !== (asset.scopeEntry?.id ?? null)
     : task === "classification" ? tags.join("\n") !== asset.classification.join("\n")
@@ -249,8 +257,8 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
         : reviewDueOn !== (asset.reviewDueOn ?? null);
   const problem = task === "classification" ? tagProblem(tags)
     : task === "description" && [...description.trim()].length > ASSET_DESCRIPTION_MAX
-      ? `Keep the description to ${ASSET_DESCRIPTION_MAX.toLocaleString("en")} characters.`
-      : task === "review" && !reviewDueOn ? "Choose when it is reviewed next." : null;
+      ? t("keepTheDescriptionToCharacters", { limit: formatCount(ASSET_DESCRIPTION_MAX) })
+      : task === "review" && !reviewDueOn ? t("chooseWhenItIsReviewedNext") : null;
 
   function submit() {
     if (problem || !dirty) return;
@@ -260,10 +268,10 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
           : { reviewDueOn };
     void write.run((_requestId, signal) => updateAsset(access, asset, change, signal), (detail) => {
       const messages: Record<typeof task, string> = {
-        scope: "Scope entry changed",
-        classification: "Classification changed",
-        description: "Description saved",
-        review: "Review date changed",
+        scope: t("scopeEntryChanged"),
+        classification: t("classificationChanged"),
+        description: t("descriptionSaved"),
+        review: t("reviewDateChanged"),
       };
       onSaved(detail, messages[task]);
     });
@@ -275,11 +283,11 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
       isOpen
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save"
+      submitLabel={t("save")}
       isSubmitting={write.busy}
       isDirty={dirty}
       isSubmitDisabled={Boolean(problem) || !dirty}
-      disabledReason={problem ?? (dirty ? undefined : "Make a change to save.")}
+      disabledReason={problem ?? (dirty ? undefined : t("makeAChangeToSave"))}
       error={write.error || undefined}
     >
       {task === "scope" && (
@@ -288,10 +296,10 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
       )}
       {task === "classification" && <ClassificationField value={tags} onChange={setTags} isDisabled={write.busy} />}
       {task === "description" && (
-        <TextArea label="Description" isOptional rows={4} value={description} onChange={setDescription} isDisabled={write.busy} />
+        <TextArea label={t("description")} isOptional rows={4} value={description} onChange={setDescription} isDisabled={write.busy} />
       )}
       {task === "review" && (
-        <DateField label="Next review" value={toDateValue(reviewDueOn ?? "")}
+        <DateField label={t("nextReview")} value={toDateValue(reviewDueOn ?? "")}
           onChange={(value) => setReviewDueOn(value ?? null)} isDisabled={write.busy} isRequired />
       )}
     </FormDialog>
@@ -306,22 +314,23 @@ function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange
   onStale: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const write = useAssetWrite(onAccessChange, { kind: "retire", onStale });
   return (
     <ConfirmDialog
       isOpen
       onClose={onClose}
-      title={`Retire ${asset.name}?`}
+      title={t("retire", { name: asset.name })}
       description={isManual(asset)
-        ? "The program stops covering this system. Its history stays."
-        : `The program stops covering it, and ${sourceLabel(asset)} listing it again does not bring it back. Its history stays.`}
-      actionLabel="Retire"
+        ? t("theProgramStopsCoveringThisSystemIts")
+        : t("theProgramStopsCoveringItAndListing", { value: sourceLabel(asset) })}
+      actionLabel={t("retire2")}
       actionVariant="destructive"
       isBusy={write.busy}
       error={write.error || undefined}
       onConfirm={() => void write.run(
         (_requestId, signal) => retireAsset(access, asset, signal),
-        (detail) => onSaved(detail, `${detail.asset.name} retired`),
+        (detail) => onSaved(detail, t("retired", { name: detail.asset.name })),
       )}
     />
   );
@@ -339,6 +348,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const route = parseAssetRecordRoute(search);
   const detail = useAssetDetail(access, assetId, onAccessChange);
   const sync = useAssetCacheSync(access);
@@ -354,24 +364,24 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
 
   const backHref = assetsBackHref(route.from);
   const crumbs = (
-    <Breadcrumbs label="Asset navigation">
-      <BreadcrumbItem href={backHref}>Assets</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{asset?.name ?? "Asset"}</BreadcrumbItem>
+    <Breadcrumbs label={t("assetNavigation")}>
+      <BreadcrumbItem href={backHref}>{t("assets")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{asset?.name ?? t("asset")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (detail.notFound) {
     return (
-      <Page type="record" title="Asset" breadcrumbs={crumbs}>
-        <RecordNotFound title="Asset not found" back={{ href: backHref, label: "Back to assets" }} />
+      <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
+        <RecordNotFound title={t("assetNotFound")} back={{ href: backHref, label: t("backToAssets") }} />
       </Page>
     );
   }
   if (!asset) {
     if (detail.isError) {
       return (
-        <Page type="record" title="Asset" breadcrumbs={crumbs}>
-          <PageFailure kind="load" title="The asset could not be loaded." onRetry={detail.retry} />
+        <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
+          <PageFailure kind="load" title={t("theAssetCouldNotBeLoaded")} onRetry={detail.retry} />
         </Page>
       );
     }
@@ -379,7 +389,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs} />
-          <PageSkeleton kind="record" label="Loading asset" />
+          <PageSkeleton kind="record" label={t("loadingAsset")} />
         </ContentStack>
       </Page>
     );
@@ -395,26 +405,26 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
 
   const menu: MoreMenuProps["items"] = retired ? [] : [
     // A repository's scope is the decision on the GitHub screen, so it is not changed here.
-    ...(scopedOnGitHub(asset) ? [] : [{ label: "Change scope entry", onClick: () => setTask("scope") }]),
-    { label: "Change classification", onClick: () => setTask("classification") },
+    ...(scopedOnGitHub(asset) ? [] : [{ label: t("changeScopeEntry"), onClick: () => setTask("scope") }]),
+    { label: t("changeClassification"), onClick: () => setTask("classification") },
     ...(manual
       ? [
-        { label: "Edit description", onClick: () => setTask("description") },
-        { label: "Change review date", onClick: () => setTask("review") },
+        { label: t("editDescription"), onClick: () => setTask("description") },
+        { label: t("changeReviewDate"), onClick: () => setTask("review") },
       ]
       : []),
     { type: "divider" as const },
-    { label: "Retire", variant: "destructive" as const, onClick: () => setTask("retire") },
+    { label: t("retire2"), variant: "destructive" as const, onClick: () => setTask("retire") },
   ];
 
   const facts = (
     <Facts
       placement="page"
-      aria-label="Asset summary"
+      aria-label={t("assetSummary")}
       items={[
-        { label: "Kind", value: assetKindText(asset) },
+        { label: t("kind"), value: assetKindText(asset) },
         {
-          label: "Owner",
+          label: t("owner"),
           value: (
             <OwnerField
               access={access}
@@ -431,13 +441,13 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
           ),
         },
         {
-          label: "Scope entry",
+          label: t("scopeEntry"),
           value: <ScopeFact asset={asset} access={access} />,
         },
-        { label: "Classification", value: <Classification tags={asset.classification} /> },
+        { label: t("classification"), value: <Classification tags={asset.classification} /> },
         manual
-          ? { label: "Next review", value: asset.reviewDueOn ? <DateText value={asset.reviewDueOn} /> : <Text color="secondary">No date</Text> }
-          : { label: "Last listed", value: <DateText value={asset.lastSeenAt} /> },
+          ? { label: t("nextReview"), value: asset.reviewDueOn ? <DateText value={asset.reviewDueOn} /> : <Text color="secondary">{t("noDate")}</Text> }
+          : { label: t("lastListed"), value: <DateText value={asset.lastSeenAt} /> },
       ]}
     />
   );
@@ -450,10 +460,10 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
         buildAssetRecordSearch(asset.id, { ...route, tab: value === "details" ? "details" : "history" }),
         { replace: true },
       )}
-      aria-label="Asset sections"
+      aria-label={t("assetSections")}
     >
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
-      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label={t("details")} />
     </TabList>
   );
 
@@ -461,8 +471,8 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
     <PageFailure
       kind="refresh"
       announcement="alert"
-      title="The asset could not be refreshed."
-      description="Showing the last loaded record."
+      title={t("theAssetCouldNotBeRefreshed")}
+      description={t("showingTheLastLoadedRecord")}
       onRetry={detail.retry}
     />
   ) : undefined;
@@ -484,7 +494,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
       title={asset.name}
       status={asset.state === "active" ? undefined : <AssetStateText state={asset.state} />}
       headingRef={heading}
-      secondaryActions={menu.length > 0 ? <PageHeaderMenu label={`More actions for ${asset.name}`} items={menu} /> : undefined}
+      secondaryActions={menu.length > 0 ? <PageHeaderMenu label={t("moreActionsFor", { name: asset.name })} items={menu} /> : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       facts={facts}

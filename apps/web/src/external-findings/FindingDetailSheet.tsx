@@ -1,3 +1,7 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -60,7 +64,7 @@ function recorderFact(
   if (!resolved) {
     return (
       <>
-        Recorded by <bdi>{UNKNOWN_MEMBER_LABEL}</bdi>
+        {translate("recordedBy")} <bdi>{UNKNOWN_MEMBER_LABEL}</bdi>
         {member === viewer.memberId ? ` (${SIGNED_IN_PERSON_LABEL})` : ""}
       </>
     );
@@ -74,7 +78,7 @@ function recorderFact(
   ].filter((part): part is string => Boolean(part));
   return (
     <>
-      Recorded by <bdi>{name}</bdi>
+      {translate("recordedBy")} <bdi>{name}</bdi>
       {details.length > 0 && <> ({details.join(", ")})</>}
     </>
   );
@@ -117,13 +121,14 @@ function ReportHistoryRow({
   report: Report;
   recorder: ReactNode;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   return (
     <TimelineEntry
-      title={`Revision ${report.revisionNumber}`}
+      title={t("revision", { revisionNumber: report.revisionNumber })}
       status={<LifecycleText kind="finding" state={report.outcome} />}
       meta={[
         <Fragment key="by">{recorder}</Fragment>,
-        <Fragment key="assessed">Assessed <DateText value={report.assessedOn} /></Fragment>,
+        <Fragment key="assessed"><Trans ns="incidents-actions-registers" i18nKey="assessed" components={{ date: <DateText value={report.assessedOn} /> }} /></Fragment>,
         report.file ? (
           <Fragment key="file">
             <Link href={reportFileHref(report.findingId, report.id)} download>
@@ -143,15 +148,16 @@ function ReportHistoryRow({
 
 /** Technical receipt for one report revision, shown only in the Details tab (DESIGN.md Identifiers). */
 function ReportReceipt({ report }: { report: Report }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { file } = report;
   return (
     <ContentStack>
-      <Heading level={3}>Revision {report.revisionNumber}</Heading>
+      <Heading level={3}>{t("revision", { revisionNumber: report.revisionNumber })}</Heading>
       <Facts placement="peek">
-        <MetadataListItem label="Recorded">
+        <MetadataListItem label={t("recorded")}>
           <DateText value={report.recordedAt} withTime />
         </MetadataListItem>
-        <MetadataListItem label="Report document">
+        <MetadataListItem label={t("reportDocument")}>
           {file ? (
             <TightStack>
               <Link href={reportFileHref(report.findingId, report.id)} download>
@@ -160,7 +166,7 @@ function ReportReceipt({ report }: { report: Report }) {
               <InlineFacts
                 items={[
                   formatBytes(file.sizeBytes),
-                  <>Uploaded <DateText value={file.uploadedAt} /></>,
+                  <><Trans ns="incidents-actions-registers" i18nKey="uploaded" components={{ date: <DateText value={file.uploadedAt} /> }} /></>,
                 ]}
               />
             </TightStack>
@@ -168,16 +174,16 @@ function ReportReceipt({ report }: { report: Report }) {
             <TightStack>
               <ReferenceOnly />
               <Text type="supporting" color="secondary">
-                Custodian reference: <bdi>{report.documentReference}</bdi>
+                {t("custodianReference")} <bdi>{report.documentReference}</bdi>
               </Text>
             </TightStack>
           )}
         </MetadataListItem>
-        <MetadataListItem label="Revision fingerprint">
-          <Identifier value={file ? file.digest : report.documentDigest} label="revision fingerprint" />
+        <MetadataListItem label={t("revisionFingerprint")}>
+          <Identifier value={file ? file.digest : report.documentDigest} label={t("revisionFingerprint2")} />
         </MetadataListItem>
-        <MetadataListItem label="Report ID">
-          <Identifier value={report.id} label="report ID" />
+        <MetadataListItem label={t("reportID")}>
+          <Identifier value={report.id} label={t("reportID2")} />
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -208,6 +214,7 @@ export function FindingDetailSheet({
   onRetryDetail,
   onReportPageChange,
 }: FindingDetailSheetProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const people = useMemberPeople(access);
   const host = usePageHostContext();
   const { state: roster } = useExampleRoster(true);
@@ -217,9 +224,9 @@ export function FindingDetailSheet({
   const { tabId, panelId } = useTabPanelIds<FindingsTab>();
 
   const crumbs = (
-    <Breadcrumbs label="Finding navigation">
-      <BreadcrumbItem href={listHref}>External findings</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{ready ? detailState.details.title : "Finding"}</BreadcrumbItem>
+    <Breadcrumbs label={t("findingNavigation")}>
+      <BreadcrumbItem href={listHref}>{t("externalFindings")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{ready ? detailState.details.title : t("finding")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
@@ -239,12 +246,12 @@ export function FindingDetailSheet({
 
   if (detailState.kind === "unavailable") {
     return (
-      <Page id="finding-detail" type="record" title="Finding" breadcrumbs={crumbs} overlays={overlays}>
+      <Page id="finding-detail" type="record" title={t("finding")} breadcrumbs={crumbs} overlays={overlays}>
         <EmptyState
-          title="Finding unavailable"
-          description="This finding could not be found or you do not have access to it."
+          title={t("findingUnavailable")}
+          description={t("thisFindingCouldNotBeFoundOr")}
           headingLevel={2}
-          actions={<Button label="Back to findings" variant="secondary" href={listHref} />}
+          actions={<Button label={t("backToFindings")} variant="secondary" href={listHref} />}
         />
       </Page>
     );
@@ -252,12 +259,12 @@ export function FindingDetailSheet({
 
   if (detailState.kind === "error") {
     return (
-      <Page id="finding-detail" type="record" title="Finding" breadcrumbs={crumbs} overlays={overlays}>
+      <Page id="finding-detail" type="record" title={t("finding")} breadcrumbs={crumbs} overlays={overlays}>
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load finding details"
-          description="The finding and its report history could not be retrieved. Try again."
+          title={t("couldNotLoadFindingDetails")}
+          description={t("theFindingAndItsReportHistoryCould")}
           onRetry={onRetryDetail}
         />
       </Page>
@@ -277,7 +284,7 @@ export function FindingDetailSheet({
     || (remediation.isVerified && verifiedAt && (!latestReport || Date.parse(verifiedAt) >= Date.parse(latestReport.recordedAt)))));
   const hasMultipleReportPages = reportPage > 1 || details.nextBeforeRevision != null;
   const reportHistoryMeta = hasMultipleReportPages
-    ? `Showing ${details.reports.length} on page ${reportPage}`
+    ? t("showingOnPage", { length: formatCount(details.reports.length), reportPage: formatCount(reportPage) })
     : undefined;
 
   const tabs = (
@@ -286,36 +293,36 @@ export function FindingDetailSheet({
       value={effectiveTab}
       onChange={(value) => onTabChange(value as FindingsTab)}
       hasDivider={false}
-      aria-label="Finding sections"
+      aria-label={t("findingSections")}
     >
       <Tab
         id={tabId("reports")}
         panelId={panelId("reports")}
         value="reports"
-        label="Reports"
+        label={t("reports")}
         endContent={hasMultipleReportPages
           ? undefined
           : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
       />
       {showRemediationTab && (
-        <Tab id={tabId("remediation")} panelId={panelId("remediation")} value="remediation" label="Remediation" />
+        <Tab id={tabId("remediation")} panelId={panelId("remediation")} value="remediation" label={t("remediation")} />
       )}
-      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label={t("details")} />
     </TabList>
   );
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Assigned tester">
+      <MetadataListItem label={t("assignedTester")}>
         {people(details.tester ?? details.testerMemberId)}
       </MetadataListItem>
-      <MetadataListItem label="Remediation owner">
+      <MetadataListItem label={t("remediationOwner")}>
         {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
       </MetadataListItem>
-      <MetadataListItem label="Assigned by">
+      <MetadataListItem label={t("assignedBy")}>
         {people(details.createdBy ?? details.createdByMemberId)}
       </MetadataListItem>
-      <MetadataListItem label="Created">
+      <MetadataListItem label={t("created")}>
         <DateText value={details.createdAt} withTime />
       </MetadataListItem>
     </Facts>
@@ -331,12 +338,12 @@ export function FindingDetailSheet({
       headingRef={detailHeadingRef}
       primaryAction={isTester ? (
         <Button
-          label={reportFormProps.isRetest ? "Record retest" : "Record original report"}
+          label={reportFormProps.isRetest ? t("recordRetest") : t("recordOriginalReport")}
           variant="primary"
           onClick={() => reportFormProps.onOpenChange(true)}
         />
       ) : remediation.primary}
-      secondaryActions={onEdit ? <Button label="Edit finding" variant="secondary" onClick={onEdit} /> : undefined}
+      secondaryActions={onEdit ? <Button label={t("editFinding")} variant="secondary" onClick={onEdit} /> : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(effectiveTab), labelledBy: tabId(effectiveTab) }}
       notice={staleBanner}
@@ -346,7 +353,7 @@ export function FindingDetailSheet({
       {effectiveTab === "reports" && (
         <>
           <Region
-            title="Report history"
+            title={t("reportHistory")}
             headingId="report-history-heading"
             level={2}
             meta={reportHistoryMeta}
@@ -356,10 +363,10 @@ export function FindingDetailSheet({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No reports recorded yet"
+                title={t("noReportsRecordedYet")}
                 description={isTester
-                  ? "Record the original report to begin the history."
-                  : "Waiting for the assigned tester to record the original report."}
+                  ? t("recordTheOriginalReportToBeginThe")
+                  : t("waitingForTheAssignedTesterToRecord")}
               />
             ) : (
               <DividerRows kind="log" aria-labelledby="report-history-heading">
@@ -384,7 +391,7 @@ export function FindingDetailSheet({
 
             {(reportPage > 1 || details.nextBeforeRevision != null) && (
               <Pager
-                label="Report history pages"
+                label={t("reportHistoryPages")}
                 page={reportPage}
                 pageSize={EXTERNAL_FINDINGS_PAGE_SIZE}
                 itemCount={details.reports.length}
@@ -396,12 +403,12 @@ export function FindingDetailSheet({
           </Region>
 
           {details.recurrences && details.recurrences.length > 0 && (
-            <Region title="Related findings" headingId="related-findings-heading" level={2}>
+            <Region title={t("relatedFindings")} headingId="related-findings-heading" level={2}>
               <DividerRows kind="log" aria-labelledby="related-findings-heading">
                 {details.recurrences.map((link) => (
                   <TimelineEntry
                     key={link.id}
-                    title={link.earlier ? "Regression of earlier finding" : "Recurred in a later finding"}
+                    title={link.earlier ? t("regressionOfEarlierFinding") : t("recurredInALaterFinding")}
                     meta={[<DateText key="date" value={link.recordedAt} withTime />]}
                   >
                     <TextLink href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
@@ -412,7 +419,7 @@ export function FindingDetailSheet({
               </DividerRows>
             </Region>
           )}
-          <Region title="Scope" headingId="finding-scope-heading" level={2}>
+          <Region title={t("scope")} headingId="finding-scope-heading" level={2}>
             <WrittenText as="p">{details.scope}</WrittenText>
           </Region>
         </>
@@ -424,9 +431,9 @@ export function FindingDetailSheet({
 
       {effectiveTab === "details" && (
         <>
-          <Region title="Report receipts" headingId="finding-report-receipts-heading" level={2}>
+          <Region title={t("reportReceipts")} headingId="finding-report-receipts-heading" level={2}>
             {details.reports.length === 0 ? (
-              <Text color="secondary">No report receipts recorded yet.</Text>
+              <Text color="secondary">{t("noReportReceiptsRecordedYet")}</Text>
             ) : (
               <DividerRows>
                 {details.reports.map((report) => (

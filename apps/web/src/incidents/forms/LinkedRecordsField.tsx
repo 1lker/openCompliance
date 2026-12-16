@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
@@ -79,6 +80,7 @@ function LinkedRecordPicker({
   isDisabled?: boolean;
   error?: string;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState<LinkedOption[]>([]);
   const [nextToken, setNextToken] = useState<string | null>(null);
@@ -124,7 +126,7 @@ function LinkedRecordPicker({
         onAccessChange(failure);
         return;
       }
-      setLoadError(append ? `Could not load more ${noun}.` : `Could not load ${noun}.`);
+      setLoadError(append ? t("couldNotLoadMore", { noun }) : t("couldNotLoad", { noun }));
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
@@ -200,7 +202,7 @@ function LinkedRecordPicker({
           <ItemLines>
             <InlineRow>
               <Text id={headingId} type="label">{label}</Text>
-              <Text type="supporting" color="secondary">· Optional</Text>
+              <Text type="supporting" color="secondary">{t("optional")}</Text>
             </InlineRow>
             {description && <Text type="supporting" color="secondary">{description}</Text>}
           </ItemLines>
@@ -218,7 +220,7 @@ function LinkedRecordPicker({
         )}
       />
       {selected.length > 0 && (
-        <TokenList aria-label={`Selected ${noun}`}>
+        <TokenList aria-label={t("selected", { noun })}>
           {selected.map((item) => (
             <Token
               key={item.id}
@@ -243,7 +245,7 @@ function LinkedRecordPicker({
             onToggleAll={handleToggleAll}
             search={search}
             onSearch={handleSearch}
-            searchLabel={`Search ${noun}`}
+            searchLabel={t("search2", { noun })}
             searchDescription={searchDescription}
             loading={loading}
             error={loadError ?? undefined}
@@ -254,8 +256,8 @@ function LinkedRecordPicker({
               if (!loadingMore && nextToken !== null) void fetchPage(nextToken, search, true);
             }}
             isDisabled={isDisabled}
-            emptyText={`No ${noun} recorded in this workspace.`}
-            noMatchText={`No ${noun} match this search.`}
+            emptyText={t("noRecordedInThisWorkspace", { noun })}
+            noMatchText={t("noMatchThisSearch", { noun })}
           />
         </ContentStack>
       )}
@@ -279,6 +281,7 @@ export function AffectedSystemsField({
   isDisabled?: boolean;
   error?: string;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const loadPage = useCallback(async (token: string | null, search: string, signal: AbortSignal): Promise<PageResult> => {
     const page = await listScopeEntries(access, token, signal, { search });
     return {
@@ -293,14 +296,14 @@ export function AffectedSystemsField({
 
   return (
     <LinkedRecordPicker
-      label="Affected systems"
-      buttonLabel="Choose affected systems"
-      hideLabel="Hide affected systems"
-      noun="scope entries"
-      kindLabel="Scope entry"
-      recordHeader="Scope entry"
-      description="Systems, entities, or environments from Program scope."
-      searchDescription="Press Enter to search scope entries."
+      label={t("affectedSystems")}
+      buttonLabel={t("chooseAffectedSystems")}
+      hideLabel={t("hideAffectedSystems")}
+      noun={t("scopeEntries")}
+      kindLabel={t("scopeEntry")}
+      recordHeader={t("scopeEntry")}
+      description={t("systemsEntitiesOrEnvironmentsFromProgramScope")}
+      searchDescription={t("pressEnterToSearchScopeEntries")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}
@@ -327,6 +330,7 @@ export function LinkedControlsField({
   isDisabled?: boolean;
   error?: string;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const loadPage = useCallback(async (token: string | null, search: string, signal: AbortSignal): Promise<PageResult> => {
     const pageNum = token ? Number(token) : 1;
     const page = await listControlsPage(access, { q: search, page: pageNum }, signal);
@@ -334,7 +338,7 @@ export function LinkedControlsField({
       items: page.controls.map((control) => ({
         id: control.id,
         label: control.title,
-        detail: control.externalCode ? `Control · ${control.externalCode}` : "Control",
+        detail: control.externalCode ? t("control2", { externalCode: control.externalCode }) : t("control3"),
       })),
       nextToken: page.hasMore ? String(pageNum + 1) : null,
     };
@@ -342,13 +346,13 @@ export function LinkedControlsField({
 
   return (
     <LinkedRecordPicker
-      label="Linked controls"
-      buttonLabel="Choose controls"
-      hideLabel="Hide controls"
-      noun="controls"
-      kindLabel="Control"
-      recordHeader="Control"
-      searchDescription="Press Enter to search controls."
+      label={t("linkedControls")}
+      buttonLabel={t("chooseControls")}
+      hideLabel={t("hideControls")}
+      noun={t("controls2")}
+      kindLabel={t("control3")}
+      recordHeader={t("control3")}
+      searchDescription={t("pressEnterToSearchControls")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}
@@ -375,6 +379,7 @@ export function LinkedRisksField({
   isDisabled?: boolean;
   error?: string;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const loadPage = useCallback(async (token: string | null, search: string, signal: AbortSignal): Promise<PageResult> => {
     const page = await listRisks(access, token, signal, search);
     return {
@@ -388,13 +393,13 @@ export function LinkedRisksField({
 
   return (
     <LinkedRecordPicker
-      label="Linked risks"
-      buttonLabel="Choose risks"
-      hideLabel="Hide risks"
-      noun="risks"
-      kindLabel="Risk"
-      recordHeader="Risk"
-      searchDescription="Press Enter to search risks."
+      label={t("linkedRisks")}
+      buttonLabel={t("chooseRisks")}
+      hideLabel={t("hideRisks")}
+      noun={t("risks2")}
+      kindLabel={t("risk2")}
+      recordHeader={t("risk2")}
+      searchDescription={t("pressEnterToSearchRisks")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}
@@ -419,6 +424,7 @@ export function LinkedDocumentsField({
   isDisabled?: boolean;
   error?: string;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const loadPage = useCallback(async (token: string | null, search: string, signal: AbortSignal): Promise<PageResult> => {
     const page = await listDocuments({ search, classification: null }, token, signal);
     return {
@@ -433,13 +439,13 @@ export function LinkedDocumentsField({
 
   return (
     <LinkedRecordPicker
-      label="Linked evidence documents"
-      buttonLabel="Choose evidence documents"
-      hideLabel="Hide evidence documents"
-      noun="evidence documents"
-      kindLabel="Evidence document"
-      recordHeader="Document"
-      searchDescription="Press Enter to search evidence documents."
+      label={t("linkedEvidenceDocuments")}
+      buttonLabel={t("chooseEvidenceDocuments")}
+      hideLabel={t("hideEvidenceDocuments")}
+      noun={t("evidenceDocuments")}
+      kindLabel={t("evidenceDocument")}
+      recordHeader={t("document2")}
+      searchDescription={t("pressEnterToSearchEvidenceDocuments")}
       selected={selected}
       onChange={onChange}
       loadPage={loadPage}

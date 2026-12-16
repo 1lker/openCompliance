@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import type {
   ImplementationStatus,
   IsmsGapKind,
@@ -11,64 +12,64 @@ export function todayUtcDate(): string {
 }
 
 export const ANNEX_A_DOMAIN_LABELS: Record<"A.5" | "A.6" | "A.7" | "A.8", string> = {
-  "A.5": "A.5 Organisational",
-  "A.6": "A.6 People",
-  "A.7": "A.7 Physical",
-  "A.8": "A.8 Technological",
+  get "A.5"() { return translate("a5Organisational"); },
+  get "A.6"() { return translate("a6People"); },
+  get "A.7"() { return translate("a7Physical"); },
+  get "A.8"() { return translate("a8Technological"); },
 };
 
 export const IMPLEMENTATION_STATUS_LABELS: Record<ImplementationStatus, string> = {
-  not_implemented: "Not implemented",
-  in_progress: "In progress",
-  implemented: "Implemented",
+  get not_implemented() { return translate("notImplemented"); },
+  get in_progress() { return translate("inProgress"); },
+  get implemented() { return translate("implemented"); },
 };
 
 export function implementationStatusLabel(status: ImplementationStatus | null): string {
-  return status ? IMPLEMENTATION_STATUS_LABELS[status] : "Not set";
+  return status ? IMPLEMENTATION_STATUS_LABELS[status] : translate("notSet");
 }
 
 export const RISK_STRATEGY_LABELS: Record<RiskTreatmentStrategy, string> = {
-  mitigate: "Reduce (Mitigate)",
-  accept: "Accept",
-  avoid: "Avoid",
-  transfer: "Transfer",
+  get mitigate() { return translate("reduceMitigate"); },
+  get accept() { return translate("accept"); },
+  get avoid() { return translate("avoid"); },
+  get transfer() { return translate("transfer"); },
 };
 
 export function riskStrategyLabel(strategy: RiskTreatmentStrategy | null | undefined): string {
-  return strategy ? RISK_STRATEGY_LABELS[strategy] : "No treatment recorded";
+  return strategy ? RISK_STRATEGY_LABELS[strategy] : translate("noTreatmentRecorded");
 }
 
 export const OBJECTIVE_STATUS_LABELS: Record<IsmsObjectiveStatus, string> = {
-  active: "Active",
-  met: "Met",
-  retired: "Retired",
+  get active() { return translate("active"); },
+  get met() { return translate("met2"); },
+  get retired() { return translate("retired2"); },
 };
 
 export const GAP_KIND_LABELS: Record<IsmsGapKind, string> = {
-  annex_a_unlinked: "Annex A unlinked",
-  annex_a_evidence_not_defined: "Evidence not defined",
-  annex_a_evidence_missing_or_stale: "Missing or stale evidence",
-  annex_a_check_failed: "Failed check",
-  required_policy_not_in_force: "Policy not in force",
-  risk_no_treatment: "Untreated risk",
-  risk_accepted_unapproved: "Unapproved accepted risk",
-  treatment_item_overdue: "Overdue treatment item",
+  get annex_a_unlinked() { return translate("annexAUnlinked"); },
+  get annex_a_evidence_not_defined() { return translate("evidenceNotDefined"); },
+  get annex_a_evidence_missing_or_stale() { return translate("missingOrStaleEvidence"); },
+  get annex_a_check_failed() { return translate("failedCheck"); },
+  get required_policy_not_in_force() { return translate("policyNotInForce"); },
+  get risk_no_treatment() { return translate("untreatedRisk"); },
+  get risk_accepted_unapproved() { return translate("unapprovedAcceptedRisk"); },
+  get treatment_item_overdue() { return translate("overdueTreatmentItem"); },
 };
 
 export const REVIEWER_TARGET_KIND_LABELS: Record<IsmsReviewerTargetKind, string> = {
-  iso27001_soa: "ISO 27001 Statement of Applicability",
-  risk_snapshot: "Risk assessment snapshot",
+  get iso27001_soa() { return translate("iso27001StatementOfApplicability"); },
+  get risk_snapshot() { return translate("riskAssessmentSnapshot"); },
 };
 
 export const ASSURANCE_TYPE_LABELS: Record<string, string> = {
-  unspecified: "No audit type",
-  iso27001_stage1: "ISO/IEC 27001 stage 1",
-  iso27001_stage2: "ISO/IEC 27001 stage 2",
-  iso27001_surveillance: "ISO/IEC 27001 surveillance",
-  soc2_type1: "SOC 2 Type 1",
-  soc2_type2: "SOC 2 Type 2",
-  gdpr_review: "GDPR review",
-  custom: "Custom review",
+  get unspecified() { return translate("noAuditType"); },
+  get iso27001_stage1() { return translate("isoIEC27001Stage1"); },
+  get iso27001_stage2() { return translate("isoIEC27001Stage2"); },
+  get iso27001_surveillance() { return translate("isoIEC27001Surveillance"); },
+  get soc2_type1() { return translate("soc2Type1"); },
+  get soc2_type2() { return translate("soc2Type2"); },
+  get gdpr_review() { return translate("gdprReview"); },
+  get custom() { return translate("customReview"); },
 };
 
 export function assuranceTypeLabel(raw: string): string {
@@ -76,11 +77,11 @@ export function assuranceTypeLabel(raw: string): string {
 }
 
 export const TRACE_GAP_LABELS: Record<string, string> = {
-  no_linked_control: "No linked control",
-  missing_annex_a_reference: "No Annex A citation",
-  missing_in_force_policy: "No in-force policy",
-  missing_evidence: "No current evidence",
-  check_not_passing: "Check not passing",
+  get no_linked_control() { return translate("noLinkedControl"); },
+  get missing_annex_a_reference() { return translate("noAnnexACitation"); },
+  get missing_in_force_policy() { return translate("noInForcePolicy"); },
+  get missing_evidence() { return translate("noCurrentEvidence"); },
+  get check_not_passing() { return translate("checkNotPassing"); },
 };
 
 export function traceGapLabel(code: string): string {

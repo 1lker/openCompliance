@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -32,12 +34,13 @@ function TileLabel({ children }: { children: string }) {
 
 /** The requirements of one part of the standard met, as a bar of the applicable ones. */
 function SubsetTile({ label, summary }: { label: string; summary: RequirementSubsetSummary }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const applicable = summary.total - summary.notApplicable;
   return (
     <StatTile
       label={<TileLabel>{label}</TileLabel>}
-      progress={{ label: `${label} met`, value: summary.met, max: Math.max(applicable, 1), isLabelHidden: true }}
-      facts={[<Text key="met" type="supporting" color="secondary" hasTabularNumbers>{`${summary.met} of ${applicable} met`}</Text>]}
+      progress={{ label: t("met", { label }), value: summary.met, max: Math.max(applicable, 1), isLabelHidden: true }}
+      facts={[<Text key="met" type="supporting" color="secondary" hasTabularNumbers>{t("ofMet", { met: summary.met, applicable })}</Text>]}
     />
   );
 }
@@ -49,29 +52,30 @@ export default function OverviewSection({
   data: Iso27001IsmsReadinessResponse;
   onNavigate: (next: Partial<Iso27001Route>) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { packActivated, readiness, soaSummary, riskSummary, gaps, reviewerDispositions } = data;
   const hasSoa = Boolean(soaSummary.latestApproved || soaSummary.activeDraft);
   const gapsNeedSoaSetup = !hasSoa && gaps.length === 0;
 
   const activeReadiness = packActivated ? readiness : null;
   const readinessFigure = activeReadiness?.figure;
-  const readinessLabel = <TileLabel>ISO 27001 readiness</TileLabel>;
+  const readinessLabel = <TileLabel>{t("iso27001Readiness")}</TileLabel>;
   const readinessTile = !readinessFigure || readinessFigure.percent === null || readinessFigure.percent === undefined ? (
     <StatTile
       label={readinessLabel}
-      value={<Text color="secondary">{readinessFigure ? "No requirement applies" : "Pack not active"}</Text>}
+      value={<Text color="secondary">{readinessFigure ? t("noRequirementApplies") : t("packNotActive")}</Text>}
     />
   ) : (
     <StatTile
       label={readinessLabel}
-      progress={{ label: "Readiness", value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1), isLabelHidden: true }}
+      progress={{ label: t("readiness"), value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1), isLabelHidden: true }}
       facts={readinessFigureFacts(readinessFigure)}
     />
   );
 
   const countTiles = [
-    { label: "Due soon", count: readinessFigure?.dueSoon ?? 0 },
-    { label: "Evidence not defined", count: activeReadiness?.evidenceNotDefinedCount ?? 0 },
+    { label: t("dueSoon"), count: readinessFigure?.dueSoon ?? 0 },
+    { label: t("evidenceNotDefined"), count: activeReadiness?.evidenceNotDefinedCount ?? 0 },
   ].filter(({ count }) => count > 0);
   // Six tiles fill two rows of three. One more would sit alone beside empty cells, so it takes the whole row as Home's
   // "Next audit" does. A pack that is not active shows four tiles, two by two, so the last row is never one tile.
@@ -80,18 +84,18 @@ export default function OverviewSection({
   const approvedSoa = soaSummary.latestApproved;
   const soaTile = approvedSoa ? (
     <StatTile
-      label={<TileLabel>Statement of Applicability</TileLabel>}
-      value={<Text hasTabularNumbers>Approved v{approvedSoa.versionNumber}</Text>}
+      label={<TileLabel>{t("statementOfApplicability")}</TileLabel>}
+      value={<Text hasTabularNumbers>{t("approvedV", { versionNumber: formatCount(approvedSoa.versionNumber) })}</Text>}
       facts={approvedSoa.approvedAt
         ? [<Text key="approved" type="supporting" color="secondary"><DateText value={approvedSoa.approvedAt} /></Text>]
         : undefined}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Statement of Applicability</TileLabel>}
+      label={<TileLabel>{t("statementOfApplicability")}</TileLabel>}
       value={(
         <Text color="secondary">
-          {soaSummary.activeDraft ? `Draft v${soaSummary.activeDraft.versionNumber} in progress` : "Not started"}
+          {soaSummary.activeDraft ? t("draftVInProgress", { versionNumber: formatCount(soaSummary.activeDraft.versionNumber) }) : t("notStarted")}
         </Text>
       )}
     />
@@ -100,7 +104,7 @@ export default function OverviewSection({
   const dispositionColumns: TableColumn<IsmsReviewerDisposition>[] = [
     {
       key: "target",
-      header: "Reviewed record",
+      header: t("reviewedRecord"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
@@ -112,7 +116,7 @@ export default function OverviewSection({
     },
     {
       key: "disposition",
-      header: "Reviewer disposition",
+      header: t("reviewerDisposition"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -125,7 +129,7 @@ export default function OverviewSection({
     },
     {
       key: "engagement",
-      header: "Audit engagement",
+      header: t("auditEngagement"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
@@ -143,7 +147,7 @@ export default function OverviewSection({
   const narrowDispositionColumns: TableColumn<IsmsReviewerDisposition>[] = [
     {
       key: "target",
-      header: "Reviewed record",
+      header: t("reviewedRecord"),
       renderCell: (row) => (
         <ItemLines
           lead={row.targetTitle || REVIEWER_TARGET_KIND_LABELS[row.targetKind]}
@@ -167,27 +171,27 @@ export default function OverviewSection({
 
   return (
     <>
-      <TileGrid maxColumns={packActivated ? 3 : 2} aria-label="ISO 27001 ISMS summary">
+      <TileGrid maxColumns={packActivated ? 3 : 2} aria-label={t("iso27001ISMSSummary")}>
         {readinessTile}
-        {activeReadiness && <SubsetTile label="Clauses 4–10" summary={activeReadiness.clausesSummary} />}
-        {activeReadiness && <SubsetTile label="Annex A" summary={activeReadiness.annexASummary} />}
+        {activeReadiness && <SubsetTile label={t("clauses410")} summary={activeReadiness.clausesSummary} />}
+        {activeReadiness && <SubsetTile label={t("annexA")} summary={activeReadiness.annexASummary} />}
         {soaTile}
         <StatTile
-          label={<TileLabel>Risk snapshots</TileLabel>}
+          label={<TileLabel>{t("riskSnapshots")}</TileLabel>}
           value={<Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>}
           facts={[(
             <Text key="risks" type="supporting" color="secondary" hasTabularNumbers>
-              {riskSummary.totalRisks} {riskSummary.totalRisks === 1 ? "live risk" : "live risks"}
+              {t("liveRisk", { count: riskSummary.totalRisks, totalRisks: formatCount(riskSummary.totalRisks) })}
             </Text>
           )]}
         />
         {gapsNeedSoaSetup ? (
-          <StatTile label={<TileLabel>Open ISMS gaps</TileLabel>} value={<Text color="secondary">Setup needed</Text>} />
+          <StatTile label={<TileLabel>{t("openISMSGaps")}</TileLabel>} value={<Text color="secondary">{t("setupNeeded")}</Text>} />
         ) : (
           <StatTile
-            label={<TileLabel>Open ISMS gaps</TileLabel>}
+            label={<TileLabel>{t("openISMSGaps")}</TileLabel>}
             value={<Text hasTabularNumbers>{gaps.length}</Text>}
-            facts={[<Text key="kinds" type="supporting" color="secondary">Annex A, policies and risks</Text>]}
+            facts={[<Text key="kinds" type="supporting" color="secondary">{t("annexAPoliciesAndRisks")}</Text>]}
           />
         )}
         {countTiles.map(({ label, count }) => {
@@ -197,15 +201,15 @@ export default function OverviewSection({
       </TileGrid>
 
       {!packActivated && (
-        <Region title="Activate ISO/IEC 27001:2022 framework pack">
+        <Region title={t("activateISOIEC270012022FrameworkPack")}>
           <EmptyState
             variant="first-use"
-            hint="Open Frameworks to activate ISO/IEC 27001:2022 and adopt starter controls mapped to Annex A."
+            hint={t("openFrameworksToActivateISOIEC27001")}
             action={(
               <Actions>
-                <Button label="Open Frameworks" variant="primary" href={workspaceHref("frameworks")} />
+                <Button label={t("openFrameworks")} variant="primary" href={workspaceHref("frameworks")} />
                 <Button
-                  label="Open Statement of Applicability"
+                  label={t("openStatementOfApplicability")}
                   variant="secondary"
                   href={iso27001Href({ section: "soa" })}
                   onClick={(event) => {
@@ -217,16 +221,15 @@ export default function OverviewSection({
               </Actions>
             )}
           >
-            ISO/IEC 27001:2022 is not active yet
-          </EmptyState>
+            {t("isoIEC270012022IsNotActive")} </EmptyState>
         </Region>
       )}
 
       {reviewerDispositions.length > 0 && (
-        <Region title="External reviewer dispositions">
+        <Region title={t("externalReviewerDispositions")}>
           <RegisterTable<IsmsReviewerDisposition>
             kind="records"
-            aria-label="External reviewer dispositions"
+            aria-label={t("externalReviewerDispositions")}
             data={reviewerDispositions}
             idKey={(row) => `${row.engagementId}:${row.targetKind}:${row.targetId}`}
             columns={dispositionColumns}

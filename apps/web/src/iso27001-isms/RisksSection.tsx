@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -69,7 +71,8 @@ function FreezeSnapshotDialog({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [title, setTitle] = useState(`ISO 27001 Risk Assessment Snapshot (${formatDate(todayUtcDate())})`);
+  const { t } = useTranslation("incidents-actions-registers");
+  const [title, setTitle] = useState(t("iso27001RiskAssessmentSnapshot", { value: formatDate(todayUtcDate()) }));
   const [notes, setNotes] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -121,7 +124,7 @@ function FreezeSnapshotDialog({
       if (apiErrorCode(failure) === "request_id_reused") {
         requestIdRef.current = createRequestId("risk-snap");
       }
-      setError("Could not freeze the risk assessment snapshot. Try again.");
+      setError(t("couldNotFreezeTheRiskAssessmentSnapshot"));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -132,28 +135,26 @@ function FreezeSnapshotDialog({
 
   return (
     <FormDialog
-      title="Freeze risk assessment snapshot"
-      subtitle="Captures an immutable dated copy of the risk assessment method and every live risk."
+      title={t("freezeRiskAssessmentSnapshot")}
+      subtitle={t("capturesAnImmutableDatedCopyOfThe")}
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Freeze snapshot"
+      submitLabel={t("freezeSnapshot")}
       isSubmitting={busy}
       error={error || undefined}
       disabledReason={
         titleTooLong
-          ? `Keep the title within ${TITLE_MAX} characters.`
+          ? t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) })
           : notesTooLong
-            ? `Keep notes within ${TEXT_MAX} characters.`
+            ? t("keepNotesWithinCharacters", { limit: formatCount(TEXT_MAX) })
             : undefined
       }
     >
       <Text color="secondary">
-        Later edits to live risks, treatment plan items, acceptances, or the assessment method will not alter this
-        frozen snapshot.
-      </Text>
+        {t("laterEditsToLiveRisksTreatmentPlan")} </Text>
       <TextInput
-        label="Snapshot title"
+        label={t("snapshotTitle")}
         value={title}
         onChange={(value) => {
           setTitle(value);
@@ -163,15 +164,15 @@ function FreezeSnapshotDialog({
         isDisabled={busy}
         status={
           submitted && titleMissing
-            ? { type: "error", message: "Enter a snapshot title." }
+            ? { type: "error", message: t("enterASnapshotTitle") }
             : titleTooLong
-              ? { type: "error", message: `Keep the title within ${TITLE_MAX} characters.` }
+              ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) }) }
               : undefined
         }
       />
       <TextArea
-        label="Notes"
-        description="Optional context such as audit cycle or scope covered."
+        label={t("notes")}
+        description={t("optionalContextSuchAsAuditCycleOr")}
         value={notes}
         onChange={(value) => {
           setNotes(value);
@@ -182,7 +183,7 @@ function FreezeSnapshotDialog({
         maxLength={TEXT_MAX}
         isOptional
         isDisabled={busy}
-        status={notesTooLong ? { type: "error", message: `Keep notes within ${TEXT_MAX} characters.` } : undefined}
+        status={notesTooLong ? { type: "error", message: t("keepNotesWithinCharacters", { limit: formatCount(TEXT_MAX) }) } : undefined}
       />
     </FormDialog>
   );
@@ -209,6 +210,7 @@ export default function RisksSection({
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [methodDrawerOpen, setMethodDrawerOpen] = useState(false);
@@ -274,14 +276,14 @@ export default function RisksSection({
       const downloaded = await exportRiskAssessmentSnapshot(access, id, controller.signal);
       if (controller.signal.aborted) return;
       triggerFileDownload(downloaded.blob, downloaded.filename);
-      toast.done("Risk assessment snapshot exported.");
+      toast.done(t("riskAssessmentSnapshotExported"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      toast.failed("Could not export the risk assessment snapshot.");
+      toast.failed(t("couldNotExportTheRiskAssessmentSnapshot"));
     } finally {
       if (exportControllerRef.current === controller) {
         exportControllerRef.current = null;
@@ -293,7 +295,7 @@ export default function RisksSection({
   const snapshotColumns: TableColumn<RiskAssessmentSnapshotHeader>[] = [
     {
       key: "title",
-      header: "Snapshot",
+      header: t("snapshot"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (snap) => (
         <ItemLines
@@ -315,8 +317,8 @@ export default function RisksSection({
           )}
           supporting={(
             <InlineFacts>
-              <InlineFact>{snap.riskCount} {snap.riskCount === 1 ? "risk" : "risks"}</InlineFact>
-              <InlineFact>{snap.hasMethod ? "Includes method" : "No method captured"}</InlineFact>
+              <InlineFact>{t("risk3", { count: snap.riskCount, riskCount: formatCount(snap.riskCount) })}</InlineFact>
+              <InlineFact>{snap.hasMethod ? t("includesMethod") : t("noMethodCaptured")}</InlineFact>
             </InlineFacts>
           )}
           body={snap.notes ?? undefined}
@@ -325,7 +327,7 @@ export default function RisksSection({
     },
     {
       key: "captured",
-      header: "Captured",
+      header: t("captured"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: (snap) => (
         <TightStack>
@@ -338,7 +340,7 @@ export default function RisksSection({
     },
     {
       key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      header: <VisuallyHidden>{t("actions")}</VisuallyHidden>,
       width: pixel(56),
       align: "end",
       renderCell: (snap) => {
@@ -346,13 +348,13 @@ export default function RisksSection({
         return (
           <RowHoverActions isBusy={isExporting}>
             <MoreMenu
-              label={`Actions for ${snap.title}`}
+              label={t("actionsFor", { title: snap.title })}
               alignment="end"
-              icon={isExporting ? <Spinner size="sm" aria-label="Exporting" /> : undefined}
+              icon={isExporting ? <Spinner size="sm" aria-label={t("exporting")} /> : undefined}
               items={[
-                { label: "Inspect", onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
+                { label: t("inspect"), onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
                 {
-                  label: isExporting ? "Exporting…" : "Export JSON",
+                  label: isExporting ? t("exporting2") : t("exportJSON"),
                   isDisabled: exportingId !== null,
                   onClick: () => void handleExportSnapshot(snap.id),
                 },
@@ -367,7 +369,7 @@ export default function RisksSection({
   const narrowSnapshotColumns: TableColumn<RiskAssessmentSnapshotHeader>[] = [
     {
       key: "title",
-      header: "Snapshot",
+      header: t("snapshot"),
       renderCell: (snap) => (
         <ItemLines
           lead={(
@@ -389,7 +391,7 @@ export default function RisksSection({
           supporting={(
             <InlineFacts>
               <InlineFact><DateText value={snap.capturedOn} /></InlineFact>
-              <InlineFact>{snap.riskCount} {snap.riskCount === 1 ? "risk" : "risks"}</InlineFact>
+              <InlineFact>{t("risk3", { count: snap.riskCount, riskCount: formatCount(snap.riskCount) })}</InlineFact>
             </InlineFacts>
           )}
         />
@@ -406,33 +408,33 @@ export default function RisksSection({
   const methodRows: MethodCriterionRow[] = method ? [
     {
       id: "likelihood",
-      criterion: "Likelihood scale",
+      criterion: t("likelihoodScale"),
       content: (
         <ProseMeasure>
           <TightStack>
-            <Text>Low: {method.likelihoodCriteria.low}</Text>
-            <Text>Medium: {method.likelihoodCriteria.medium}</Text>
-            <Text>High: {method.likelihoodCriteria.high}</Text>
+            <Text>{t("low2", { low: method.likelihoodCriteria.low })}</Text>
+            <Text>{t("medium2", { medium: method.likelihoodCriteria.medium })}</Text>
+            <Text>{t("high2", { high: method.likelihoodCriteria.high })}</Text>
           </TightStack>
         </ProseMeasure>
       ),
     },
     {
       id: "impact",
-      criterion: "Impact scale",
+      criterion: t("impactScale"),
       content: (
         <ProseMeasure>
           <TightStack>
-            <Text>Low: {method.impactCriteria.low}</Text>
-            <Text>Medium: {method.impactCriteria.medium}</Text>
-            <Text>High: {method.impactCriteria.high}</Text>
+            <Text>{t("low2", { low: method.impactCriteria.low })}</Text>
+            <Text>{t("medium2", { medium: method.impactCriteria.medium })}</Text>
+            <Text>{t("high2", { high: method.impactCriteria.high })}</Text>
           </TightStack>
         </ProseMeasure>
       ),
     },
     {
       id: "rating_matrix",
-      criterion: "Rating matrix and evaluation criteria",
+      criterion: t("ratingMatrixAndEvaluationCriteria"),
       content: (
         <ProseMeasure>
           <WrittenText>{method.ratingMatrixNote}</WrittenText>
@@ -441,7 +443,7 @@ export default function RisksSection({
     },
     {
       id: "acceptance",
-      criterion: "Risk acceptance criteria",
+      criterion: t("riskAcceptanceCriteria"),
       content: (
         <ProseMeasure>
           <WrittenText>{method.acceptanceCriteria}</WrittenText>
@@ -450,7 +452,7 @@ export default function RisksSection({
     },
     {
       id: "review_cadence",
-      criterion: "Review cadence",
+      criterion: t("reviewCadence"),
       content: (
         <ProseMeasure>
           <WrittenText>{method.reviewCadenceNote}</WrittenText>
@@ -462,13 +464,13 @@ export default function RisksSection({
   const methodColumns: TableColumn<MethodCriterionRow>[] = [
     {
       key: "criterion",
-      header: "Criterion",
+      header: t("criterion"),
       width: pixel(220),
       renderCell: (row) => <Text weight="semibold">{row.criterion}</Text>,
     },
     {
       key: "details",
-      header: "Documented criteria",
+      header: t("documentedCriteria"),
       width: proportional(3, { minWidth: 260 }),
       renderCell: (row) => row.content,
     },
@@ -477,7 +479,7 @@ export default function RisksSection({
   const narrowMethodColumns: TableColumn<MethodCriterionRow>[] = [
     {
       key: "criterion",
-      header: "Criterion",
+      header: t("criterion"),
       renderCell: (row) => <ItemLines lead={row.criterion} body={row.content} />,
     },
   ];
@@ -485,11 +487,11 @@ export default function RisksSection({
   return (
     <>
       <Region
-        title="Risk assessment method"
-        description="Documented Clause 6.1.2 likelihood scale, impact scale, rating criteria, risk acceptance criteria, and review cadence."
+        title={t("riskAssessmentMethod")}
+        description={t("documentedClause612LikelihoodScale")}
         actions={canManageRisk && method ? (
           <Button
-            label="Edit method"
+            label={t("editMethod")}
             variant="secondary"
             onClick={(event) => {
               event.currentTarget.focus();
@@ -499,39 +501,38 @@ export default function RisksSection({
         ) : undefined}
       >
         {methodQuery.isLoading && !methodQuery.data ? (
-          <RegionSkeleton label="Loading risk assessment method" rows={2} />
+          <RegionSkeleton label={t("loadingRiskAssessmentMethod")} rows={2} />
         ) : methodQuery.isError && !methodQuery.data ? (
           <PageFailure
             kind="load"
-            title="Could not load the risk assessment method"
+            title={t("couldNotLoadTheRiskAssessmentMethod")}
             onRetry={() => void methodQuery.refetch()}
           />
         ) : !method ? (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
+            hint={t("documentYourLikelihoodScaleImpactScaleRating")}
           >
-            No risk assessment method documented yet
-          </EmptyState>
+            {t("noRiskAssessmentMethodDocumentedYet")} </EmptyState>
         ) : (
           <>
-            <Facts placement="page" aria-label="Risk assessment method metadata">
-              <MetadataListItem label="Method title">{method.title}</MetadataListItem>
-              <MetadataListItem label="Revision">
-                <Text hasTabularNumbers>Revision {method.revision}</Text>
+            <Facts placement="page" aria-label={t("riskAssessmentMethodMetadata")}>
+              <MetadataListItem label={t("methodTitle")}>{method.title}</MetadataListItem>
+              <MetadataListItem label={t("revision6")}>
+                <Text hasTabularNumbers>{t("revision3", { revision: formatCount(method.revision) })}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Last updated">
+              <MetadataListItem label={t("lastUpdated")}>
                 <DateText value={method.updatedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Updated by">
+              <MetadataListItem label={t("updatedBy")}>
                 <Person person={method.updatedBy} inline />
               </MetadataListItem>
             </Facts>
 
             <RegisterTable<MethodCriterionRow>
               kind="records"
-              aria-label="Risk assessment criteria"
+              aria-label={t("riskAssessmentCriteria")}
               data={methodRows}
               idKey="id"
               columns={methodColumns}
@@ -544,23 +545,23 @@ export default function RisksSection({
       </Region>
 
       <Region
-        title="Frozen risk assessment snapshots"
+        title={t("frozenRiskAssessmentSnapshots")}
         headingId="iso27001-risk-snapshots-heading"
         isFocusTarget
-        description="Point-in-time immutable snapshots capturing the risk assessment method, inherent and residual ratings, treatments, treatment plan items, linked controls, and acceptances."
+        description={t("pointInTimeImmutableSnapshotsCapturingThe")}
       >
         {snapshotsQuery.isLoading && !snapshotsQuery.data ? (
-          <RegionSkeleton label="Loading frozen risk assessment snapshots" rows={3} />
+          <RegionSkeleton label={t("loadingFrozenRiskAssessmentSnapshots")} rows={3} />
         ) : snapshotsQuery.isError && !snapshotsQuery.data ? (
           <PageFailure
             kind="load"
-            title="Could not load frozen risk assessment snapshots"
+            title={t("couldNotLoadFrozenRiskAssessmentSnapshots")}
             onRetry={() => void snapshotsQuery.refetch()}
           />
         ) : (
           <RegisterTable<RiskAssessmentSnapshotHeader>
             kind="records"
-            aria-label="Frozen risk assessment snapshots"
+            aria-label={t("frozenRiskAssessmentSnapshots")}
             data={snapshots}
             idKey="id"
             columns={snapshotColumns}
@@ -569,33 +570,32 @@ export default function RisksSection({
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint="Freeze a snapshot to preserve a dated, verifiable risk assessment unaffected by future live edits."
+                hint={t("freezeASnapshotToPreserveADated")}
               >
-                No frozen risk assessment snapshots yet
-              </EmptyState>
+                {t("noFrozenRiskAssessmentSnapshotsYet")} </EmptyState>
             )}
           />
         )}
       </Region>
 
       <Region
-        title="Live risk register summary"
-        description="Maintain inherent and residual ratings, Annex A references, treatment options, and treatment plan items directly in the Risk register."
+        title={t("liveRiskRegisterSummary")}
+        description={t("maintainInherentAndResidualRatingsAnnexA")}
         actions={(
-          <ActionLink href={workspaceHref("risk-register")} label="Open risk register" />
+          <ActionLink href={workspaceHref("risk-register")} label={t("openRiskRegister")} />
         )}
       >
-        <Facts placement="page" aria-label="Live risk register summary">
-          <MetadataListItem label="Total risks">
+        <Facts placement="page" aria-label={t("liveRiskRegisterSummary")}>
+          <MetadataListItem label={t("totalRisks")}>
             <Text hasTabularNumbers>{riskSummary.totalRisks}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Untreated risks">
+          <MetadataListItem label={t("untreatedRisks")}>
             <Text hasTabularNumbers>{riskSummary.untreatedCount}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Accepted without approval">
+          <MetadataListItem label={t("acceptedWithoutApproval")}>
             <Text hasTabularNumbers>{riskSummary.acceptedWithoutApprovalCount}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Overdue treatment items">
+          <MetadataListItem label={t("overdueTreatmentItems")}>
             <Text hasTabularNumbers>{riskSummary.overdueTreatmentItemCount}</Text>
           </MetadataListItem>
         </Facts>
@@ -613,7 +613,7 @@ export default function RisksSection({
                 setMethodDrawerOpen(false);
                 queryClient.setQueryData(riskAssessmentKeys.method(access), { access, method: saved });
                 invalidateRiskAssessmentQueries(queryClient, access);
-                toast.done("Risk assessment method saved.");
+                toast.done(t("riskAssessmentMethodSaved"));
               }}
               onReload={() => void methodQuery.refetch()}
               onClose={() => setMethodDrawerOpen(false)}
@@ -634,7 +634,7 @@ export default function RisksSection({
             });
             invalidateRiskAssessmentQueries(queryClient, access);
             onNavigate({ snapshot: created.id }, { replace: route.snapshot !== null });
-            toast.done("Risk assessment snapshot frozen.");
+            toast.done(t("riskAssessmentSnapshotFrozen"));
           }}
           onClose={() => setFreezeDialogOpen(false)}
           onAccessChange={onAccessChange}

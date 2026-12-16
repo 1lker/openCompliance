@@ -1,3 +1,6 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState as RecordMissing } from "@astryxdesign/core/EmptyState";
@@ -44,33 +47,35 @@ type Props = {
 };
 
 function Paging({ page, more, setPage }: { page: number; more: boolean; setPage: (page: number) => void }) {
+  const { t } = useTranslation("incidents-actions-registers");
   if (!page && !more) return null;
   return (
     <Actions>
-      <Button variant="secondary" label="Previous" isDisabled={!page} onClick={() => setPage(page - 1)} />
-      <Text>Page {page + 1}</Text>
-      <Button variant="secondary" label="Next" isDisabled={!more} onClick={() => setPage(page + 1)} />
+      <Button variant="secondary" label={t("previous")} isDisabled={!page} onClick={() => setPage(page - 1)} />
+      <Text>{t("page", { value: formatCount(page + 1) })}</Text>
+      <Button variant="secondary" label={t("next")} isDisabled={!more} onClick={() => setPage(page + 1)} />
     </Actions>
   );
 }
 
 function Snapshot({ record, previous, current }: { record: Revision; previous?: Revision; current: boolean }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const labels = registers[record.kind];
   const fields = (
     <TightStack>
       <Facts placement="stack">
         {!current && <MetadataListItem label={labels.title}>{record.title}</MetadataListItem>}
-        <MetadataListItem label="Owner"><Person person={record.owner} inline /></MetadataListItem>
-        <MetadataListItem label="Status"><LifecycleText kind="record" state={record.status} /></MetadataListItem>
-        <MetadataListItem label="Next review">
+        <MetadataListItem label={t("owner")}><Person person={record.owner} inline /></MetadataListItem>
+        <MetadataListItem label={t("status")}><LifecycleText kind="record" state={record.status} /></MetadataListItem>
+        <MetadataListItem label={t("nextReview")}>
           <DueText date={record.reviewOn} state={record.overdue ? "overdue" : "none"} />
         </MetadataListItem>
-        <MetadataListItem label="Linked controls">
+        <MetadataListItem label={t("linkedControls")}>
           {record.controls.length ? (
             <TightStack>
               {record.controls.map(control => <Link key={control.id} href={controlHref(control.id)}>{control.title}</Link>)}
             </TightStack>
-          ) : "None"}
+          ) : t("none")}
         </MetadataListItem>
       </Facts>
       <Facts placement="stack">
@@ -79,9 +84,9 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
       </Facts>
     </TightStack>
   );
-  const action = record.reviewNote ? "Review" : record.revision === 1 ? "Created" : "Edited";
+  const action = record.reviewNote ? t("review3") : record.revision === 1 ? t("created") : t("edited2");
   return (
-    <PeekBlock title={"Revision " + record.revision + " · " + action}>
+    <PeekBlock title={t("revision5", { revision: formatCount(record.revision), action })}>
       <InlineFacts><Person person={record.actor} inline /><DateText value={record.recordedAt} withTime /></InlineFacts>
       {record.reviewNote && <WrittenText>{record.reviewNote}</WrittenText>}
       {previous && (
@@ -90,21 +95,21 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
           {previous.details !== record.details && <WrittenText>{labels.details + " · " + previous.details + " → " + record.details}</WrittenText>}
           {previous.response !== record.response && <WrittenText>{labels.response + " · " + previous.response + " → " + record.response}</WrittenText>}
           {previous.owner.id !== record.owner.id && (
-            <InlineRow><Text>Owner</Text><Person person={previous.owner} inline /><Text>→</Text><Person person={record.owner} inline /></InlineRow>
+            <InlineRow><Text>{t("owner")}</Text><Person person={previous.owner} inline /><Text>→</Text><Person person={record.owner} inline /></InlineRow>
           )}
           {previous.status !== record.status && (
             <InlineRow><LifecycleText kind="record" state={previous.status} /><Text>→</Text><LifecycleText kind="record" state={record.status} /></InlineRow>
           )}
           {previous.reviewOn !== record.reviewOn && (
-            <Text>Next review · <DateText value={previous.reviewOn} /> → <DateText value={record.reviewOn} /></Text>
+            <Text>{t("nextReview2")} <DateText value={previous.reviewOn} /> → <DateText value={record.reviewOn} /></Text>
           )}
           {JSON.stringify(previous.controls) !== JSON.stringify(record.controls) && (
-            <Text>Controls · {previous.controls.map(c => c.title).join(", ") || "None"} → {record.controls.map(c => c.title).join(", ") || "None"}</Text>
+            <Text>{t("controls3")} {previous.controls.map(c => c.title).join(", ") || t("none")} → {record.controls.map(c => c.title).join(", ") || t("none")}</Text>
           )}
         </TightStack>
       )}
       {!current ? (
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
+        <Collapsible defaultIsOpen={false} trigger={<Text as="span">{t("showFullRevision")}</Text>}>
           {fields}
         </Collapsible>
       ) : fields}
@@ -117,24 +122,25 @@ function History({ access, kind, id, page, setPage, onClose, onEdit }: {
   access: WorkspaceAccess; kind: Kind; id: string; onClose: () => void;
   onEdit?: (record: Revision, review: boolean) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const query = useQuery(registerPage(access, kind, page, { history: id }));
   const retain = query.data && isTransientFailure(query.error);
   const current = !page && !query.isError && query.data?.records[0];
   return (
-    <InfoDrawer isOpen title={current ? current.title : "Revision history"} subtitle={registers[kind].label}
+    <InfoDrawer isOpen title={current ? current.title : t("revisionHistory")} subtitle={registers[kind].label}
       onClose={onClose} footer={current && onEdit ? (
         <>
-          <Button label="Edit" variant="secondary" onClick={() => onEdit(current, false)} />
-          <Button label="Review" variant="primary" onClick={() => onEdit(current, true)} />
+          <Button label={t("edit2")} variant="secondary" onClick={() => onEdit(current, false)} />
+          <Button label={t("review3")} variant="primary" onClick={() => onEdit(current, true)} />
         </>
       ) : undefined}>
-      {retain && <PageFailure kind="refresh" title="Could not refresh revision history"
+      {retain && <PageFailure kind="refresh" title={t("couldNotRefreshRevisionHistory")}
         loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
       {query.error instanceof ApiError && query.error.status === 404 ? (
-        <RecordMissing isCompact headingLevel={3} title="Record not found" description="This record is unavailable in this workspace." />
+        <RecordMissing isCompact headingLevel={3} title={t("recordNotFound")} description={t("thisRecordIsUnavailableInThisWorkspace")} />
       ) : query.isError && !retain ? (
-        <PageFailure kind="load" title="Could not load revision history" onRetry={() => void query.refetch()} />
-      ) : !query.data ? <RegionSkeleton label="Loading revision history" rows={3} /> : (
+        <PageFailure kind="load" title={t("couldNotLoadRevisionHistory")} onRetry={() => void query.refetch()} />
+      ) : !query.data ? <RegionSkeleton label={t("loadingRevisionHistory")} rows={3} /> : (
         <>
           {query.data.records.map((record, index, records) => (
             <Snapshot key={record.revision} record={record} previous={records[index + 1]} current={!page && !index} />
@@ -153,6 +159,7 @@ export default function Registers(props: Props) {
 }
 
 function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
+  const { t } = useTranslation("incidents-actions-registers");
   const page = route.page ?? 0;
   const setPage = (page: number) => onNavigate({ page });
   const filter = (next: Partial<Iso27001Route>) => onNavigate({ ...next, page: 0, peek: null }, true);
@@ -179,15 +186,15 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   const [hasToolbar, setHasToolbar] = useState(filtered);
   if (!hasToolbar && (filtered || page > 0 || Boolean(query.data?.records.length))) setHasToolbar(true);
   const add = (
-    <Button label={"Add " + labels.noun} variant="secondary" onClick={() => setForm({ record: null, review: false })} />
+    <Button label={t("add", { noun: labels.noun })} variant="secondary" onClick={() => setForm({ record: null, review: false })} />
   );
   const title = (record: Revision) => <TableRowButton label={record.title} onClick={() => onNavigate({ peek: record.id, historyPage: 0 })} />;
   const columns: TableColumn<Revision>[] = [
     { key: "title", header: labels.title, width: proportional(2, { minWidth: 0 }), renderCell: title },
-    { key: "owner", header: "Owner", width: proportional(1.3, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
-    { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: r => <LifecycleText kind="record" state={r.status} /> },
-    { key: "date", header: "Next review", width: proportional(1, { minWidth: 0 }), renderCell: r => <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> },
-    { key: "revision", header: "Revision", width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{r.revision}</Text> },
+    { key: "owner", header: t("owner"), width: proportional(1.3, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
+    { key: "status", header: t("status"), width: proportional(1, { minWidth: 0 }), renderCell: r => <LifecycleText kind="record" state={r.status} /> },
+    { key: "date", header: t("nextReview"), width: proportional(1, { minWidth: 0 }), renderCell: r => <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> },
+    { key: "revision", header: t("revision6"), width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{r.revision}</Text> },
   ];
   const narrow: TableColumn<Revision>[] = [{
     key: "title", header: labels.title, width: proportional(1, { minWidth: 0 }),
@@ -196,7 +203,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
         <TightStack>
           <Person person={r.owner} inline />
           <LifecycleText kind="record" state={r.status} />
-          <Text>Next review · <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /></Text>
+          <Text><Trans ns="incidents-actions-registers" i18nKey="nextReview3" components={{ date: <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> }} /></Text>
         </TightStack>
       )} />
     ),
@@ -205,33 +212,31 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   return (
     <Region title={labels.label} headingId={REGISTER_HEADING_ID} isFocusTarget actions={<>{add}{approval.action}</>} menu={approval.menu}>
       {hasToolbar && (
-        <FilterBar label="Register filters">
-          <TextInput label="Search titles" type="search" startIcon="search" hasClear value={search.draft}
+        <FilterBar label={t("registerFilters")}>
+          <TextInput label={t("searchTitles")} type="search" startIcon="search" hasClear value={search.draft}
             onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
             onKeyDown={search.onKeyDown} />
-          <FilterSelector label="Status" defaultValue="all" options={[{ value: "all", label: "All statuses" }, ...statusOptions]}
+          <FilterSelector label={t("status")} defaultValue="all" options={[{ value: "all", label: t("allStatuses") }, ...statusOptions]}
             value={status ?? "all"} onChange={value => filter({ q: search.takeCommittedDraft() || null, state: isOneOf(statuses, value) ? value : null })} />
         </FilterBar>
       )}
       {approval.status}
-      {retain && <PageFailure kind="refresh" title="Could not refresh the register"
+      {retain && <PageFailure kind="refresh" title={t("couldNotRefreshTheRegister")}
         loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
       {query.isError && !retain ? (
-        <PageFailure kind="load" title="Could not load the register" onRetry={() => void query.refetch()} />
-      ) : !query.data ? <RegionSkeleton label="Loading register" rows={3} /> : (
+        <PageFailure kind="load" title={t("couldNotLoadTheRegister")} onRetry={() => void query.refetch()} />
+      ) : !query.data ? <RegionSkeleton label={t("loadingRegister")} rows={3} /> : (
         <>
           <RegisterTable kind="records" aria-label={labels.label} data={query.data.records} idKey="id"
             columns={columns} narrowColumns={narrow} emptyState={filtered ? (
               <EmptyState variant="no-results" placement="region"
-                action={<Button label="Clear filters" variant="secondary" onClick={() => filter({ q: null, state: null })} />}>
-                No matching records
-              </EmptyState>
+                action={<Button label={t("clearFilters")} variant="secondary" onClick={() => filter({ q: null, state: null })} />}>
+                {t("noMatchingRecords")} </EmptyState>
             ) : (
               <EmptyState variant="first-use" placement="region" hint={hasSuggestions
-                ? "Start from a suggestion below, or use Add " + labels.noun + "."
-                : "Use Add " + labels.noun + " to set a review date."}>
-                No records yet
-              </EmptyState>
+                ? t("startFromASuggestionBelowOrUse", { noun: labels.noun })
+                : t("useAddToSetAReviewDate", { noun: labels.noun })}>
+                {t("noRecordsYet")} </EmptyState>
             )} />
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>
@@ -254,7 +259,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
             if (active.suggestion) void client.invalidateQueries({ queryKey: suggestionsKey(access, kind) });
             setForm(null);
             if (!selected) onNavigate({ peek: id, historyPage: 0 });
-            toast.done(active.review ? "Review recorded" : "Record saved");
+            toast.done(active.review ? t("reviewRecorded") : t("recordSaved"));
           }} />}
       </OverlayPresence>
     </Region>

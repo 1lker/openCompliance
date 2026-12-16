@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -22,6 +25,7 @@ export function ClassificationField({ value, onChange, isDisabled }: {
   onChange: (tags: string[]) => void;
   isDisabled?: boolean;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const options = useMemo(
     () => normalizeTags([...SUGGESTED_TAGS, ...value]).map((tag) => ({ value: tag, label: tag })),
     [value],
@@ -30,9 +34,9 @@ export function ClassificationField({ value, onChange, isDisabled }: {
   return (
     <MultiSelector
       triggerDisplay="labels"
-      label="Classification"
+      label={t("classification")}
       isOptional
-      description={`Up to ${MAX_TAGS} tags. Type a new one to add it.`}
+      description={t("upToTagsTypeANewOne", { limit: formatCount(MAX_TAGS) })}
       hasSearch
       hasCreate
       hasClear
@@ -53,6 +57,7 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, onAccessC
   isDisabled?: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const onAccessError = useCallback(
     (failure: unknown) => onAccessChange(failure instanceof ApiError ? failure : undefined),
     [onAccessChange],
@@ -65,15 +70,15 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, onAccessC
   const items = entries.page?.items ?? [];
   return (
     <Selector
-      label="Program scope entry"
+      label={t("programScopeEntry")}
       value={value ?? NO_SCOPE}
       isDisabled={isDisabled || entries.status === "loading"}
       options={[
-        { value: NO_SCOPE, label: "Not in scope" },
+        { value: NO_SCOPE, label: t("notInScope") },
         ...items.map((entry) => ({ value: entry.id, label: entry.name, description: scopeKinds[entry.kind] })),
       ]}
       onChange={(next) => onChange(next && next !== NO_SCOPE ? next : null)}
-      status={entries.status === "error" ? { type: "error", message: "Scope entries could not be loaded." } : undefined}
+      status={entries.status === "error" ? { type: "error", message: t("scopeEntriesCouldNotBeLoaded") } : undefined}
     />
   );
 }
@@ -84,16 +89,16 @@ export type AssetWriteKind = "record" | "update" | "retire";
 /** The words a failed asset write shows in its form. */
 export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update"): string {
   if (error instanceof ApiError) {
-    if (error.status === 404 && kind === "retire") return "This asset no longer exists.";
-    if (error.status === 404) return "The owner or the scope entry is no longer available. Choose again.";
-    if (error.status === 409 && error.code === "request_id_reused") return "This request conflicts with an earlier one. Try again.";
+    if (error.status === 404 && kind === "retire") return translate("thisAssetNoLongerExists");
+    if (error.status === 404) return translate("theOwnerOrTheScopeEntryIs");
+    if (error.status === 409 && error.code === "request_id_reused") return translate("thisRequestConflictsWithAnEarlierOne");
     if (error.status === 409 && error.code === "connector_scope_set_by_repository_selection") {
-      return "Its scope changed on the GitHub screen. Try again in a moment.";
+      return translate("itsScopeChangedOnTheGitHubScreen");
     }
-    if (error.status === 409) return "This asset is retired, so it can no longer change.";
-    if (error.status === 400) return "Check the fields and try again.";
+    if (error.status === 409) return translate("thisAssetIsRetiredSoItCan");
+    if (error.status === 400) return translate("checkTheFieldsAndTryAgain");
   }
-  return "Could not save. Try again.";
+  return translate("couldNotSaveTryAgain");
 }
 
 /**

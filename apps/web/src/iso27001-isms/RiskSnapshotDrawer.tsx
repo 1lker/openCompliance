@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -48,6 +50,7 @@ export default function RiskSnapshotDrawer({
   onExport: (id: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const detailQuery = useQuery(riskAssessmentSnapshotDetailQuery(access, snapshotId));
 
   const snapshot = detailQuery.data?.snapshot;
@@ -59,11 +62,11 @@ export default function RiskSnapshotDrawer({
       onClose={onClose}
       returnFocusFallbackRef={returnFocusFallbackRef}
       wholeTimes
-      title={snapshot?.title ?? "Risk assessment snapshot"}
-      subtitle={snapshot ? `Frozen on ${formatDate(snapshot.capturedOn)} · Immutable record` : undefined}
+      title={snapshot?.title ?? t("riskAssessmentSnapshot")}
+      subtitle={snapshot ? t("frozenOnImmutableRecord", { value: formatDate(snapshot.capturedOn) }) : undefined}
       footer={snapshot ? (
         <Button
-          label="Export JSON"
+          label={t("exportJSON")}
           variant="secondary"
           isLoading={exporting}
           onClick={() => onExport(snapshot.id)}
@@ -71,38 +74,38 @@ export default function RiskSnapshotDrawer({
       ) : undefined}
     >
       {detailQuery.isLoading && !snapshot ? (
-        <PeekSkeleton label="Loading frozen risk assessment snapshot" />
+        <PeekSkeleton label={t("loadingFrozenRiskAssessmentSnapshot")} />
       ) : isSnapshotNotFound && !snapshot ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Risk assessment snapshot not found"
-          description="The requested risk assessment snapshot is unavailable in this workspace."
+          title={t("riskAssessmentSnapshotNotFound")}
+          description={t("theRequestedRiskAssessmentSnapshotIsUnavailable")}
         />
       ) : detailQuery.isError && !snapshot ? (
         <PageFailure
           kind="load"
-          title="Could not load risk assessment snapshot"
+          title={t("couldNotLoadRiskAssessmentSnapshot")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : snapshot ? (
         <>
-          <PeekBlock title="Snapshot metadata">
+          <PeekBlock title={t("snapshotMetadata")}>
             <Facts placement="stack">
-              <MetadataListItem label="Captured date">
+              <MetadataListItem label={t("capturedDate")}>
                 <DateText value={snapshot.capturedOn} />
               </MetadataListItem>
-              <MetadataListItem label="Captured at">
+              <MetadataListItem label={t("capturedAt")}>
                 <DateText value={snapshot.capturedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Captured by">
+              <MetadataListItem label={t("capturedBy")}>
                 <Person person={snapshot.capturedBy} inline />
               </MetadataListItem>
-              <MetadataListItem label="Frozen risks">
+              <MetadataListItem label={t("frozenRisks")}>
                 <Text hasTabularNumbers>{snapshot.riskCount}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Content fingerprint">
-                <Identifier value={snapshot.contentDigest} label="content fingerprint" />
+              <MetadataListItem label={t("contentFingerprint")}>
+                <Identifier value={snapshot.contentDigest} label={t("contentFingerprint2")} />
               </MetadataListItem>
             </Facts>
             {snapshot.notes && (
@@ -110,73 +113,73 @@ export default function RiskSnapshotDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title="Frozen risk assessment method">
+          <PeekBlock title={t("frozenRiskAssessmentMethod")}>
             {snapshot.method ? (
               <Facts placement="stack">
-                <MetadataListItem label="Method">{snapshot.method.title}</MetadataListItem>
-                <MetadataListItem label="Likelihood scale">
+                <MetadataListItem label={t("method")}>{snapshot.method.title}</MetadataListItem>
+                <MetadataListItem label={t("likelihoodScale")}>
                   <TightStack>
-                    <Text>Low: {snapshot.method.likelihoodCriteria.low}</Text>
-                    <Text>Medium: {snapshot.method.likelihoodCriteria.medium}</Text>
-                    <Text>High: {snapshot.method.likelihoodCriteria.high}</Text>
+                    <Text>{t("low2", { low: snapshot.method.likelihoodCriteria.low })}</Text>
+                    <Text>{t("medium2", { medium: snapshot.method.likelihoodCriteria.medium })}</Text>
+                    <Text>{t("high2", { high: snapshot.method.likelihoodCriteria.high })}</Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label="Impact scale">
+                <MetadataListItem label={t("impactScale")}>
                   <TightStack>
-                    <Text>Low: {snapshot.method.impactCriteria.low}</Text>
-                    <Text>Medium: {snapshot.method.impactCriteria.medium}</Text>
-                    <Text>High: {snapshot.method.impactCriteria.high}</Text>
+                    <Text>{t("low2", { low: snapshot.method.impactCriteria.low })}</Text>
+                    <Text>{t("medium2", { medium: snapshot.method.impactCriteria.medium })}</Text>
+                    <Text>{t("high2", { high: snapshot.method.impactCriteria.high })}</Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label="Rating criteria">
+                <MetadataListItem label={t("ratingCriteria")}>
                   <WrittenText>{snapshot.method.ratingMatrixNote}</WrittenText>
                 </MetadataListItem>
-                <MetadataListItem label="Acceptance criteria">
+                <MetadataListItem label={t("acceptanceCriteria")}>
                   <WrittenText>{snapshot.method.acceptanceCriteria}</WrittenText>
                 </MetadataListItem>
-                <MetadataListItem label="Review cadence">
+                <MetadataListItem label={t("reviewCadence")}>
                   <WrittenText>{snapshot.method.reviewCadenceNote}</WrittenText>
                 </MetadataListItem>
               </Facts>
             ) : (
-              <Text color="secondary">No workspace risk assessment method was documented when this snapshot was frozen.</Text>
+              <Text color="secondary">{t("noWorkspaceRiskAssessmentMethodWasDocumented")}</Text>
             )}
           </PeekBlock>
 
-          <PeekBlock title={`Frozen risks (${snapshot.risks.length})`}>
+          <PeekBlock title={t("frozenRisks2", { length: formatCount(snapshot.risks.length) })}>
             {snapshot.risks.length === 0 ? (
-              <Text color="secondary">No risks were recorded when this snapshot was frozen.</Text>
+              <Text color="secondary">{t("noRisksWereRecordedWhenThisSnapshot")}</Text>
             ) : (
-              <DividerRows aria-label="Frozen risks in snapshot">
+              <DividerRows aria-label={t("frozenRisksInSnapshot")}>
                 {snapshot.risks.map((risk) => (
                   <ContentStack key={`${risk.riskId}:${risk.riskRevision}`}>
                     <ItemLines
                       lead={risk.title}
                       supporting={(
                         <InlineFacts>
-                          <InlineFact>Revision {risk.riskRevision}</InlineFact>
+                          <InlineFact>{t("revision7", { riskRevision: formatCount(risk.riskRevision) })}</InlineFact>
                           <InlineFact>
-                            <Person person={risk.owner} secondary="Owner" inline size="supporting" />
+                            <Person person={risk.owner} secondary={t("owner")} inline size="supporting" />
                           </InlineFact>
-                          <InlineFact>Treatment: {riskStrategyLabel(risk.treatment?.strategy)}</InlineFact>
+                          <InlineFact>{t("treatment", { value: riskStrategyLabel(risk.treatment?.strategy) })}</InlineFact>
                         </InlineFacts>
                       )}
                       body={risk.riskStatement}
                     />
                     <Facts placement="stack">
-                      <MetadataListItem label="Inherent rating">
-                        <Text>{formatLevelPair(risk.likelihood, risk.impact) ?? "Not assessed"}</Text>
+                      <MetadataListItem label={t("inherentRating")}>
+                        <Text>{formatLevelPair(risk.likelihood, risk.impact) ?? t("notAssessed")}</Text>
                       </MetadataListItem>
-                      <MetadataListItem label="Residual rating">
-                        <Text>{formatLevelPair(risk.residualLikelihood, risk.residualImpact) ?? "Not assessed"}</Text>
+                      <MetadataListItem label={t("residualRating")}>
+                        <Text>{formatLevelPair(risk.residualLikelihood, risk.residualImpact) ?? t("notAssessed")}</Text>
                       </MetadataListItem>
                       {risk.treatment && (
-                        <MetadataListItem label="Treatment rationale">
+                        <MetadataListItem label={t("treatmentRationale")}>
                           <WrittenText>{risk.treatment.rationale}</WrittenText>
                         </MetadataListItem>
                       )}
                       {risk.annexACodes.length > 0 && (
-                        <MetadataListItem label="Annex A codes">
+                        <MetadataListItem label={t("annexACodes")}>
                           <Text>
                             {risk.annexACodes.map((code, index) => (
                               <Fragment key={code}>{index > 0 && ", "}<RequirementCode>{code}</RequirementCode></Fragment>
@@ -185,11 +188,11 @@ export default function RiskSnapshotDrawer({
                         </MetadataListItem>
                       )}
                       {risk.linkedControls.length > 0 && (
-                        <MetadataListItem label="Linked controls">
+                        <MetadataListItem label={t("linkedControls")}>
                           <TightStack>
                             {risk.linkedControls.map((ctrl) => (
                               <Text key={ctrl.controlId}>
-                                {ctrl.controlTitle} (rev {ctrl.controlRevision}
+                                {ctrl.controlTitle} {t("rev")} {ctrl.controlRevision}
                                 {ctrl.annexACitations.length > 0 ? ` · ${ctrl.annexACitations.join(", ")}` : ""})
                               </Text>
                             ))}
@@ -197,7 +200,7 @@ export default function RiskSnapshotDrawer({
                         </MetadataListItem>
                       )}
                       {risk.treatmentItems.length > 0 && (
-                        <MetadataListItem label="Treatment plan items">
+                        <MetadataListItem label={t("treatmentPlanItems")}>
                           <TightStack>
                             {risk.treatmentItems.map((item) => (
                               <ItemLines
@@ -239,7 +242,7 @@ export default function RiskSnapshotDrawer({
                           />
                         );
                         return (
-                          <MetadataListItem label="Risk acceptance">
+                          <MetadataListItem label={t("riskAcceptance")}>
                             {singleOperator ? (
                               <TightStack>
                                 {statusMark}
@@ -250,7 +253,7 @@ export default function RiskSnapshotDrawer({
                         );
                       })()}
                       {risk.acceptance?.withdrawal && (
-                        <MetadataListItem label="Withdrawn by">
+                        <MetadataListItem label={t("withdrawnBy")}>
                           <InlineFacts
                             tone="body"
                             items={[
@@ -261,7 +264,7 @@ export default function RiskSnapshotDrawer({
                         </MetadataListItem>
                       )}
                       {risk.ownerAcceptance && (
-                        <MetadataListItem label="Risk owner acceptance">
+                        <MetadataListItem label={t("riskOwnerAcceptance")}>
                           <InlineFacts
                             tone="body"
                             items={[

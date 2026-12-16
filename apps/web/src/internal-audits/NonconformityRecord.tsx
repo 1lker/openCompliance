@@ -1,3 +1,6 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -80,6 +83,7 @@ function NonconformityHistory({
   pinned?: PinnedGovernanceRead;
   revisionCount: number;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [page, setPage] = useState(1);
   const pinnedRevision = pinned?.revision;
   const pinnedEngagementId = pinned?.engagementId;
@@ -108,25 +112,25 @@ function NonconformityHistory({
   });
 
   return (
-    <Region title="Revision history">
+    <Region title={t("revisionHistory")}>
       {revisions.status === "unavailable" ? (
-        <PageFailure kind="denied" title="Revision history is not available" />
+        <PageFailure kind="denied" title={t("revisionHistoryIsNotAvailable")} />
       ) : (
         <ContentStack>
           {revisions.status === "error" && (
             <PageFailure
               kind={revisions.loaded ? "refresh" : "load"}
               announcement="alert"
-              title="Could not load revision history"
-              description={revisions.loaded ? "Showing loaded revisions." : undefined}
+              title={t("couldNotLoadRevisionHistory")}
+              description={revisions.loaded ? t("showingLoadedRevisions") : undefined}
               onRetry={revisions.retry}
             />
           )}
           {(!revisions.loaded && revisions.busy) || (revisions.isDraining && revisions.revisions.length === 0) ? (
-            <RegionSkeleton label="Loading revision history" rows={2} />
+            <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <DividerRows kind="log" aria-label="Corrective action revisions">
+              <DividerRows kind="log" aria-label={t("correctiveActionRevisions")}>
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [nc];
                   const byRev = new Map<number, Nonconformity>();
@@ -144,7 +148,7 @@ function NonconformityHistory({
               </DividerRows>
               {revisions.totalPages > 1 && (
                 <Pager
-                  label="Corrective action revision pages"
+                  label={t("correctiveActionRevisionPages")}
                   page={page}
                   pageSize={revisions.pageSize}
                   itemCount={revisions.revisions.length}
@@ -159,9 +163,9 @@ function NonconformityHistory({
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No revisions on this page"
-              description="The revision history changed since this page was read."
-              actions={<Button label="Go to first page" variant="secondary" onClick={() => setPage(1)} />}
+              title={t("noRevisionsOnThisPage")}
+              description={t("theRevisionHistoryChangedSinceThisPage")}
+              actions={<Button label={t("goToFirstPage")} variant="secondary" onClick={() => setPage(1)} />}
             />
           ) : null}
         </ContentStack>
@@ -200,6 +204,7 @@ export default function NonconformityRecord({
   onReviewEffectiveness: (detail: NonconformityDetail) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const narrow = useIsNarrow();
   const tab = resolveTab(rawTab);
   const pinnedEngagementId = pinned?.engagementId;
@@ -219,8 +224,8 @@ export default function NonconformityRecord({
 
   const listHref = governanceHref({ section: "corrective-actions" });
   const crumbs = (
-    <Breadcrumbs label="Corrective action navigation">
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>Internal audits</BreadcrumbItem>
+    <Breadcrumbs label={t("correctiveActionNavigation")}>
+      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -228,16 +233,15 @@ export default function NonconformityRecord({
           onBack();
         }}
       >
-        Corrective actions
-      </BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{nc?.title ?? "Corrective action"}</BreadcrumbItem>
+        {t("correctiveActions")} </BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{nc?.title ?? t("correctiveAction")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" title="Corrective action" breadcrumbs={crumbs} overlays={overlays}>
-        <RecordNotFound title="Corrective action not found" back={{ href: listHref, label: "Back to corrective actions" }} />
+      <Page type="record" title={t("correctiveAction")} breadcrumbs={crumbs} overlays={overlays}>
+        <RecordNotFound title={t("correctiveActionNotFound")} back={{ href: listHref, label: t("backToCorrectiveActions") }} />
       </Page>
     );
   }
@@ -250,11 +254,11 @@ export default function NonconformityRecord({
           {detailQuery.isError ? (
             <PageFailure
               kind="load"
-              title="Could not load corrective action"
+              title={t("couldNotLoadCorrectiveAction")}
               onRetry={() => void detailQuery.refetch()}
             />
           ) : (
-            <PageSkeleton kind="record" label="Loading corrective action" />
+            <PageSkeleton kind="record" label={t("loadingCorrectiveAction")} />
           )}
         </ContentStack>
       </Page>
@@ -271,20 +275,17 @@ export default function NonconformityRecord({
   const noticeItems = [
     isPinned ? (
       <InlineRow key="pinned">
-        <Text color="secondary">
-          Viewing pinned revision {nc.revision} in read-only mode.
-        </Text>
+        <Text color="secondary">{t("viewingPinnedRevisionInReadOnlyMode", { revision: formatCount(nc.revision) })}</Text>
         <Link href={nonconformityHref(nc.id)}>
-          View latest revision
-        </Link>
+          {t("viewLatestRevision")} </Link>
       </InlineRow>
     ) : null,
     detailQuery.isError ? (
       <PageFailure
         key="refresh"
         kind="refresh"
-        title="Corrective action could not be refreshed"
-        description="Showing the last loaded revision."
+        title={t("correctiveActionCouldNotBeRefreshed")}
+        description={t("showingTheLastLoadedRevision")}
         onRetry={() => void detailQuery.refetch()}
       />
     ) : null,
@@ -295,23 +296,23 @@ export default function NonconformityRecord({
       role="tablist"
       value={tab}
       onChange={(value) => onTab(value as NonconformityRecordTab)}
-      aria-label="Corrective action sections"
+      aria-label={t("correctiveActionSections")}
     >
-      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label={t("details")} />
       <Tab
         id={tabId("effectiveness")}
         panelId={panelId("effectiveness")}
         value="effectiveness"
-        label={narrow ? "Reviews" : "Effectiveness reviews"}
+        label={narrow ? t("reviews") : t("effectivenessReviews")}
         endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
       />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
     </TabList>
   );
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Owner">
+      <MetadataListItem label={t("owner")}>
         <OwnerField
           access={access}
           owner={nc.owner}
@@ -321,18 +322,18 @@ export default function NonconformityRecord({
           onAuthFailure={onAccessChange}
         />
       </MetadataListItem>
-      <MetadataListItem label="Severity">
+      <MetadataListItem label={t("severity")}>
         <Text>{SEVERITY_LABELS[nc.severity]}</Text>
       </MetadataListItem>
-      <MetadataListItem label="Due date">
+      <MetadataListItem label={t("dueDate")}>
         {nc.status === "closed"
           ? <DateText value={nc.dueOn} />
           : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
       </MetadataListItem>
-      <MetadataListItem label="Source">
+      <MetadataListItem label={t("source")}>
         <Text>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</Text>
       </MetadataListItem>
-      <MetadataListItem label="Discovered on">
+      <MetadataListItem label={t("discoveredOn")}>
         <DateText value={nc.discoveredOn} />
       </MetadataListItem>
     </Facts>
@@ -346,29 +347,29 @@ export default function NonconformityRecord({
       title={nc.title}
       status={<NonconformityStatusText status={nc.status} />}
       summary={isPinned
-        ? `NC-${nc.id} · Pinned revision ${nc.revision}`
-        : `NC-${nc.id} · Revision ${nc.revision}`}
+        ? t("ncPinnedRevision", { id: nc.id, revision: formatCount(nc.revision) })
+        : t("ncRevision", { id: nc.id, revision: formatCount(nc.revision) })}
       headingRef={headingRef}
       primaryAction={promoteEffectiveness ? (
         <Button
-          label="Record effectiveness review"
+          label={t("recordEffectivenessReview")}
           variant="primary"
           onClick={() => onReviewEffectiveness(detail)}
         />
       ) : canEdit ? (
-        <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
+        <Button label={t("editDetails")} variant="primary" onClick={() => onEdit(detail)} />
       ) : canReviewEffectiveness ? (
         <Button
-          label="Record effectiveness review"
+          label={t("recordEffectivenessReview")}
           variant="primary"
           onClick={() => onReviewEffectiveness(detail)}
         />
       ) : undefined}
       secondaryActions={promoteEffectiveness && canEdit ? (
-        <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />
+        <Button label={t("editDetails")} variant="secondary" onClick={() => onEdit(detail)} />
       ) : !promoteEffectiveness && canEdit && canReviewEffectiveness ? (
         <Button
-          label="Record effectiveness review"
+          label={t("recordEffectivenessReview")}
           variant="secondary"
           onClick={() => onReviewEffectiveness(detail)}
         />
@@ -382,28 +383,28 @@ export default function NonconformityRecord({
     >
       {tab === "details" && (
         <>
-          <Region title="Corrective action details">
+          <Region title={t("correctiveActionDetails")}>
             <ContentStack>
-              <ProseBlock label="Description">
+              <ProseBlock label={t("description")}>
                 <WrittenText as="p">{nc.description}</WrittenText>
               </ProseBlock>
-              <ProseBlock label="Immediate correction">
+              <ProseBlock label={t("immediateCorrection")}>
                 {nc.correction
                   ? <WrittenText as="p">{nc.correction}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>}
+                  : <Text color="secondary">{t("notRecordedYet")}</Text>}
               </ProseBlock>
-              <ProseBlock label="Root cause">
+              <ProseBlock label={t("rootCause")}>
                 {nc.rootCause
                   ? <WrittenText as="p">{nc.rootCause}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>}
+                  : <Text color="secondary">{t("notRecordedYet")}</Text>}
               </ProseBlock>
-              <ProseBlock label="Corrective action">
+              <ProseBlock label={t("correctiveAction")}>
                 {nc.correctiveAction
                   ? <WrittenText as="p">{nc.correctiveAction}</WrittenText>
-                  : <Text color="secondary">Not recorded yet</Text>}
+                  : <Text color="secondary">{t("notRecordedYet")}</Text>}
               </ProseBlock>
               {nc.dueReason && (
-                <ProseBlock label="Due date note">
+                <ProseBlock label={t("dueDateNote")}>
                   <WrittenText as="p">{nc.dueReason}</WrittenText>
                 </ProseBlock>
               )}
@@ -411,21 +412,21 @@ export default function NonconformityRecord({
           </Region>
 
           {(nc.controlId || detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (
-            <Region title="Linked source">
+            <Region title={t("linkedSource")}>
               <Facts placement="page">
                 {nc.controlId && (
-                  <MetadataListItem label="Related control">
+                  <MetadataListItem label={t("relatedControl")}>
                     {canManageProgram ? (
                       <Link href={workspaceHref("controls", { control: nc.controlId })}>
-                        {nc.controlTitle ?? `Control ${nc.controlId}`}
+                        {nc.controlTitle ?? t("control4", { controlId: nc.controlId })}
                       </Link>
                     ) : (
-                      <Text>{nc.controlTitle ?? `Control ${nc.controlId}`}</Text>
+                      <Text>{nc.controlTitle ?? t("control4", { controlId: nc.controlId })}</Text>
                     )}
                   </MetadataListItem>
                 )}
                 {detail.internalAuditSource && (
-                  <MetadataListItem label="Internal audit">
+                  <MetadataListItem label={t("internalAudit")}>
                     <TightStack>
                       {canReadProgramRecords ? (
                         <Link
@@ -434,23 +435,21 @@ export default function NonconformityRecord({
                             pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
                           )}
                         >
-                          IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
+                          {t("ia2")}{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
                         </Link>
                       ) : (
                         <Text>
-                          IA-{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
+                          {t("ia2")}{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
                         </Text>
                       )}
                       {detail.internalAuditSource.findingTitle && (
-                        <Text type="supporting" color="secondary">
-                          Finding: {detail.internalAuditSource.findingTitle}
-                        </Text>
+                        <Text type="supporting" color="secondary">{t("finding2", { findingTitle: detail.internalAuditSource.findingTitle })}</Text>
                       )}
                     </TightStack>
                   </MetadataListItem>
                 )}
                 {detail.engagementSource && (
-                  <MetadataListItem label="Audit engagement exception">
+                  <MetadataListItem label={t("auditEngagementException")}>
                     <TightStack>
                       {canReadProgramRecords ? (
                         <Link
@@ -474,14 +473,14 @@ export default function NonconformityRecord({
                   </MetadataListItem>
                 )}
                 {detail.checkSource && (
-                  <MetadataListItem label="Failed check">
+                  <MetadataListItem label={t("failedCheck")}>
                     <Link href={evidenceHref(detail.checkSource.checkId)}>
                       {detail.checkSource.title ?? detail.checkSource.checkId}
                     </Link>
                   </MetadataListItem>
                 )}
                 {detail.managementReviewSource && (
-                  <MetadataListItem label="Management review">
+                  <MetadataListItem label={t("managementReview")}>
                     {canReadProgramRecords ? (
                       <Link
                         href={managementReviewHref(
@@ -489,11 +488,11 @@ export default function NonconformityRecord({
                           pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
                         )}
                       >
-                        MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
+                        {t("mr")}{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
                       </Link>
                     ) : (
                       <Text>
-                        MR-{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
+                        {t("mr")}{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
                       </Text>
                     )}
                   </MetadataListItem>
@@ -505,35 +504,33 @@ export default function NonconformityRecord({
       )}
 
       {tab === "effectiveness" && (
-        <Region title="Effectiveness reviews">
+        <Region title={t("effectivenessReviews")}>
           {detail.effectivenessReviews.length === 0 ? (
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No effectiveness review recorded"
+              title={t("noEffectivenessReviewRecorded")}
               description={canReviewEffectiveness
-                ? "A member other than the corrective action owner must verify effectiveness before closing this item."
-                : "No effectiveness review has been recorded on the shared revisions."}
+                ? t("aMemberOtherThanTheCorrectiveAction")
+                : t("noEffectivenessReviewHasBeenRecordedOn")}
             />
           ) : (
-            <Rows aria-label="Effectiveness reviews">
+            <Rows aria-label={t("effectivenessReviews")}>
               {detail.effectivenessReviews.map((review) => (
                 <ListItem
                   key={review.id}
                   label={(
                     <InlineRow>
                       <EffectivenessOutcomeText outcome={review.outcome} />
-                      <Text type="supporting" color="secondary">
-                        Reviewed <DateText value={review.reviewedOn} />
-                      </Text>
+                      <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="reviewed" components={{ date: <DateText value={review.reviewedOn} /> }} /></Text>
                     </InlineRow>
                   )}
                   description={(
                     <TightStack>
                       <InlineFacts>
-                        <InlineFact>Reviewer: {review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}</InlineFact>
+                        <InlineFact>{t("reviewer", { value: review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL })}</InlineFact>
                         <InlineFact><DateText value={review.recordedAt} withTime /></InlineFact>
-                        <InlineFact>Revision {review.nonconformityRevision}</InlineFact>
+                        <InlineFact>{t("revision2", { nonconformityRevision: review.nonconformityRevision })}</InlineFact>
                       </InlineFacts>
                       <WrittenText as="p">{review.notes}</WrittenText>
                     </TightStack>

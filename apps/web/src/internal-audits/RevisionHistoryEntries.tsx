@@ -1,3 +1,7 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
@@ -63,7 +67,6 @@ function formatIdList(
 function formatActionCounts(total: number, open: number): string {
   if (total === 0) return "None";
   const completed = Math.max(0, total - open);
-  const noun = total === 1 ? "action" : "actions";
   if (completed === 0) return `${total} ${noun} (${open} open)`;
   if (open === 0) return `${total} ${noun} (${completed} completed)`;
   return `${total} ${noun} (${open} open, ${completed} completed)`;
@@ -633,18 +636,18 @@ function diffNonconformityRevisions(
     if (rev.status !== previous.status) {
       changes.push({
         key: "status",
-        label: "Status",
+        label: translate("status"),
         before: <NonconformityStatusText status={previous.status} />,
         after: <NonconformityStatusText status={rev.status} />,
       });
     }
     if (rev.title !== previous.title) {
-      changes.push({ key: "title", label: "Title", before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
+      changes.push({ key: "title", label: translate("title"), before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
     }
     if (rev.severity !== previous.severity) {
       changes.push({
         key: "severity",
-        label: "Severity",
+        label: translate("severity"),
         before: <Text>{SEVERITY_LABELS[previous.severity]}</Text>,
         after: <Text>{SEVERITY_LABELS[rev.severity]}</Text>,
       });
@@ -652,7 +655,7 @@ function diffNonconformityRevisions(
     if (rev.ownerMemberId !== previous.ownerMemberId) {
       changes.push({
         key: "owner",
-        label: "Owner",
+        label: translate("owner"),
         before: <Person person={previous.owner} inline />,
         after: <Person person={rev.owner} inline />,
       });
@@ -660,7 +663,7 @@ function diffNonconformityRevisions(
     if (rev.dueOn !== previous.dueOn) {
       changes.push({
         key: "dueOn",
-        label: "Due date",
+        label: translate("dueDate"),
         before: <DateText value={previous.dueOn} />,
         after: <DateText value={rev.dueOn} />,
       });
@@ -668,7 +671,7 @@ function diffNonconformityRevisions(
     if (norm(rev.dueReason) !== norm(previous.dueReason)) {
       changes.push({
         key: "dueReason",
-        label: "Due date note",
+        label: translate("dueDateNote"),
         isProse: true,
         before: previous.dueReason ? <WrittenText>{previous.dueReason}</WrittenText> : <Absent />,
         after: rev.dueReason ? <WrittenText>{rev.dueReason}</WrittenText> : <Absent />,
@@ -677,15 +680,15 @@ function diffNonconformityRevisions(
     if ((rev.controlId ?? null) !== (previous.controlId ?? null)) {
       changes.push({
         key: "control",
-        label: "Related control",
-        before: previous.controlId ? <Text>{previous.controlTitle ?? `Control ${previous.controlId}`}</Text> : <Absent />,
-        after: rev.controlId ? <Text>{rev.controlTitle ?? `Control ${rev.controlId}`}</Text> : <Absent />,
+        label: translate("relatedControl"),
+        before: previous.controlId ? <Text>{previous.controlTitle ?? translate("control4", { controlId: previous.controlId })}</Text> : <Absent />,
+        after: rev.controlId ? <Text>{rev.controlTitle ?? translate("control4", { controlId: rev.controlId })}</Text> : <Absent />,
       });
     }
     if (norm(rev.description) !== norm(previous.description)) {
       changes.push({
         key: "description",
-        label: "Description",
+        label: translate("description"),
         isProse: true,
         before: <WrittenText>{previous.description}</WrittenText>,
         after: <WrittenText>{rev.description}</WrittenText>,
@@ -694,7 +697,7 @@ function diffNonconformityRevisions(
     if (norm(rev.correction) !== norm(previous.correction)) {
       changes.push({
         key: "correction",
-        label: "Immediate correction",
+        label: translate("immediateCorrection"),
         isProse: true,
         before: previous.correction ? <WrittenText>{previous.correction}</WrittenText> : <Absent />,
         after: rev.correction ? <WrittenText>{rev.correction}</WrittenText> : <Absent />,
@@ -703,7 +706,7 @@ function diffNonconformityRevisions(
     if (norm(rev.rootCause) !== norm(previous.rootCause)) {
       changes.push({
         key: "rootCause",
-        label: "Root cause",
+        label: translate("rootCause"),
         isProse: true,
         before: previous.rootCause ? <WrittenText>{previous.rootCause}</WrittenText> : <Absent />,
         after: rev.rootCause ? <WrittenText>{rev.rootCause}</WrittenText> : <Absent />,
@@ -712,7 +715,7 @@ function diffNonconformityRevisions(
     if (norm(rev.correctiveAction) !== norm(previous.correctiveAction)) {
       changes.push({
         key: "correctiveAction",
-        label: "Corrective action",
+        label: translate("correctiveAction"),
         isProse: true,
         before: previous.correctiveAction ? <WrittenText>{previous.correctiveAction}</WrittenText> : <Absent />,
         after: rev.correctiveAction ? <WrittenText>{rev.correctiveAction}</WrittenText> : <Absent />,
@@ -726,7 +729,7 @@ function diffNonconformityRevisions(
     ) {
       changes.push({
         key: "effectivenessReviewsCount",
-        label: "Effectiveness reviews",
+        label: translate("effectivenessReviews"),
         before: <Text hasTabularNumbers>{previous.effectivenessReviewsCount}</Text>,
         after: <Text hasTabularNumbers>{rev.effectivenessReviewsCount}</Text>,
       });
@@ -736,7 +739,7 @@ function diffNonconformityRevisions(
   for (const review of addedReviews) {
     changes.push({
       key: `effectiveness:${review.id}`,
-      label: "Effectiveness review",
+      label: translate("effectivenessReview"),
       after: (
         <TightStack>
           <EffectivenessOutcomeText outcome={review.outcome} />
@@ -758,33 +761,34 @@ export function NonconformityRevisionItem({
   previous: Nonconformity | undefined;
   effectivenessReviews: readonly EffectivenessReview[];
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const changes = diffNonconformityRevisions(rev, previous, effectivenessReviews);
   const snapshot: SnapshotFact[] = [
-    { key: "status", label: "Status", value: <NonconformityStatusText status={rev.status} /> },
-    { key: "title", label: "Title", value: <Text>{rev.title}</Text> },
-    { key: "severity", label: "Severity", value: <Text>{SEVERITY_LABELS[rev.severity]}</Text> },
-    { key: "owner", label: "Owner", value: <Person person={rev.owner} inline /> },
-    { key: "dueOn", label: "Due date", value: <DateText value={rev.dueOn} /> },
+    { key: "status", label: t("status"), value: <NonconformityStatusText status={rev.status} /> },
+    { key: "title", label: t("title"), value: <Text>{rev.title}</Text> },
+    { key: "severity", label: t("severity"), value: <Text>{SEVERITY_LABELS[rev.severity]}</Text> },
+    { key: "owner", label: t("owner"), value: <Person person={rev.owner} inline /> },
+    { key: "dueOn", label: t("dueDate"), value: <DateText value={rev.dueOn} /> },
     ...(rev.controlId
-      ? [{ key: "control", label: "Related control", value: <Text>{rev.controlTitle ?? `Control ${rev.controlId}`}</Text> }]
+      ? [{ key: "control", label: t("relatedControl"), value: <Text>{rev.controlTitle ?? t("control4", { controlId: rev.controlId })}</Text> }]
       : []),
-    { key: "description", label: "Description", value: <WrittenText>{rev.description}</WrittenText> },
-    ...(rev.correction ? [{ key: "correction", label: "Immediate correction", value: <WrittenText>{rev.correction}</WrittenText> }] : []),
-    ...(rev.rootCause ? [{ key: "rootCause", label: "Root cause", value: <WrittenText>{rev.rootCause}</WrittenText> }] : []),
-    ...(rev.correctiveAction ? [{ key: "correctiveAction", label: "Corrective action", value: <WrittenText>{rev.correctiveAction}</WrittenText> }] : []),
-    ...(rev.dueReason ? [{ key: "dueReason", label: "Due date note", value: <WrittenText>{rev.dueReason}</WrittenText> }] : []),
+    { key: "description", label: t("description"), value: <WrittenText>{rev.description}</WrittenText> },
+    ...(rev.correction ? [{ key: "correction", label: t("immediateCorrection"), value: <WrittenText>{rev.correction}</WrittenText> }] : []),
+    ...(rev.rootCause ? [{ key: "rootCause", label: t("rootCause"), value: <WrittenText>{rev.rootCause}</WrittenText> }] : []),
+    ...(rev.correctiveAction ? [{ key: "correctiveAction", label: t("correctiveAction"), value: <WrittenText>{rev.correctiveAction}</WrittenText> }] : []),
+    ...(rev.dueReason ? [{ key: "dueReason", label: t("dueDateNote"), value: <WrittenText>{rev.dueReason}</WrittenText> }] : []),
   ];
 
   return (
     <TimelineEntry
-      title={`Revision ${rev.revision}`}
+      title={t("revision3", { revision: formatCount(rev.revision) })}
       status={<NonconformityStatusText status={rev.status} />}
       meta={[
-        rev.revision === 1 && "Created",
-        rev.handover && "Handed over",
-        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        rev.revision === 1 && t("created"),
+        rev.handover && t("handedOver"),
+        rev.revisedBy ? personName(rev.revisedBy) : t("recorded"),
         <DateText key="at" value={rev.revisedAt} withTime />,
-        <Fragment key="due">Due <DateText value={rev.dueOn} /></Fragment>,
+        <Fragment key="due"><Trans ns="incidents-actions-registers" i18nKey="due2" components={{ date: <DateText value={rev.dueOn} /> }} /></Fragment>,
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, false) : undefined}

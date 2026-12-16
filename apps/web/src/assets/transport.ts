@@ -1,3 +1,5 @@
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -27,50 +29,50 @@ export const MAX_TAGS = 8;
 export const MAX_TAG_LENGTH = 40;
 
 export const kindLabels: Record<AssetKind, string> = {
-  repository: "Repository",
-  account: "Account",
-  device: "Device",
-  system: "System",
+  get repository() { return translate("repository"); },
+  get account() { return translate("account"); },
+  get device() { return translate("device"); },
+  get system() { return translate("system"); },
 };
 
 export const kindPluralLabels: Record<AssetKind, string> = {
-  repository: "Repositories",
-  account: "Accounts",
-  device: "Devices",
-  system: "Systems",
+  get repository() { return translate("repositories"); },
+  get account() { return translate("accounts"); },
+  get device() { return translate("devices"); },
+  get system() { return translate("systems"); },
 };
 
 export const stateLabels: Record<AssetState, string> = {
-  active: "Active",
-  not_seen: "Not seen",
-  removed: "Removed",
-  retired: "Retired",
+  get active() { return translate("active"); },
+  get not_seen() { return translate("notSeen"); },
+  get removed() { return translate("removed"); },
+  get retired() { return translate("retired2"); },
 };
 
 export const attentionLabels: Record<AssetAttention, string> = {
-  unowned: "No owner",
-  unscoped: "Not in scope or not decided",
-  review_due: "Review due",
+  get unowned() { return translate("noOwner"); },
+  get unscoped() { return translate("notInScopeOrNotDecided"); },
+  get review_due() { return translate("reviewDue"); },
 };
 
 const eventLabels: Record<string, string> = {
-  appeared: "First listed",
-  renamed: "Renamed",
-  changed: "Details changed",
-  not_seen: "Missing from the last listing",
-  removed: "Missing for 30 days",
-  returned: "Listed again",
-  recorded: "Recorded",
-  owner_assigned: "Owner changed",
-  scope_assigned: "Scope changed",
-  classified: "Classification changed",
-  described: "Description changed",
-  review_scheduled: "Review date changed",
-  retired: "Retired",
+  get appeared() { return translate("firstListed"); },
+  get renamed() { return translate("renamed"); },
+  get changed() { return translate("detailsChanged"); },
+  get not_seen() { return translate("missingFromTheLastListing"); },
+  get removed() { return translate("missingFor30Days"); },
+  get returned() { return translate("listedAgain"); },
+  get recorded() { return translate("recorded"); },
+  get owner_assigned() { return translate("ownerChanged"); },
+  get scope_assigned() { return translate("scopeChanged"); },
+  get classified() { return translate("classificationChanged"); },
+  get described() { return translate("descriptionChanged"); },
+  get review_scheduled() { return translate("reviewDateChanged"); },
+  get retired() { return translate("retired2"); },
 };
 
 export function eventLabel(event: string): string {
-  return eventLabels[event] ?? "Changed";
+  return eventLabels[event] ?? translate("changed");
 }
 
 /** The connector that lists an asset, by its display name, or null for a system recorded by hand. */
@@ -226,7 +228,7 @@ export function normalizeTags(tags: readonly string[]): string[] {
 
 /** Why a tag list cannot be saved, or null when it can. */
 export function tagProblem(tags: readonly string[]): string | null {
-  if (tags.length > MAX_TAGS) return `Use up to ${MAX_TAGS} tags.`;
-  if (tags.some((tag) => [...tag].length > MAX_TAG_LENGTH)) return `Keep each tag to ${MAX_TAG_LENGTH} characters.`;
+  if (tags.length > MAX_TAGS) return translate("useUpToTags", { limit: formatCount(MAX_TAGS) });
+  if (tags.some((tag) => [...tag].length > MAX_TAG_LENGTH)) return translate("keepEachTagToCharacters", { limit: formatCount(MAX_TAG_LENGTH) });
   return null;
 }

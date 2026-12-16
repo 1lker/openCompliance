@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
 import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type MouseEvent } from "react";
@@ -17,7 +19,7 @@ import Registers, { REGISTER_HEADING_ID } from "./Registers";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route, type Iso27001Section } from "./route";
 import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus } from "./transport";
 
-const TAB_LABEL = "Clauses 4–10";
+const TAB_LABEL = translate("clauses410");
 /** The `tab` value of the objectives' view, beside the six register kinds. */
 const OBJECTIVES_VIEW = "objectives";
 /** The clauses whose documented information each register holds; a register no clause names is listed after them. */
@@ -31,10 +33,10 @@ const OBJECTIVES_CLAUSE = "6";
 const otherRegisters = kinds.filter(kind => !Object.values(REGISTER_CLAUSES).some(list => list.includes(kind)));
 
 const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
-  role_operators: ["Operator", "Operators"],
-  role_reviewers: ["Reviewer", "Reviewers"],
-  role_testers: ["Tester", "Testers"],
-  role_participants: ["Participant", "Participants"],
+  role_operators: [translate("operator"), translate("operators")],
+  role_reviewers: [translate("reviewer2"), translate("reviewers")],
+  role_testers: [translate("tester"), translate("testers")],
+  role_participants: [translate("participant"), translate("participants")],
 };
 
 /** Counts of work that waits on someone: shown under the clause's title while they are not zero, never folded away. */
@@ -57,13 +59,13 @@ function clauseMetricFacts(metrics: readonly ClauseMetric[]): { label: string; v
     .filter((metric) => Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key) && metric.count > 0)
     .map((metric) => {
       const [singular, plural] = ROLE_METRIC_SINGULAR[metric.key]!;
-      return `${metric.count} ${metric.count === 1 ? singular : plural}`;
+      return translate("value2", { total: metric.count, value: metric.count === 1 ? singular : plural });
     });
   const facts: { label: string; value: string }[] = [];
   for (const metric of metrics) {
     if (Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key)) continue;
     if (metric.key === "risk_method_documented") {
-      facts.push({ label: "Risk assessment method", value: metric.count > 0 ? "Documented" : "Not documented" });
+      facts.push({ label: translate("riskAssessmentMethod"), value: metric.count > 0 ? translate("documented") : translate("notDocumented") });
     } else if (metric.key === "active_members_total" && roleParts.length > 0) {
       facts.push({ label: metric.label, value: `${metric.count} (${roleParts.join(", ")})` });
     } else {
@@ -121,6 +123,7 @@ export default function ClausesSection({
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const register = canManageObjectives && isOneOf(kinds, route.register) ? route.register : null;
   const view = register ?? (route.register === OBJECTIVES_VIEW ? OBJECTIVES_VIEW : null);
   const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
@@ -215,7 +218,7 @@ export default function ClausesSection({
   return (
     <>
       {clauses.map((clause) => {
-        const title = `Clause ${clause.clause} — ${clause.title}`;
+        const title = t("clause", { clause: clause.clause, title: clause.title });
         const rows = clauseRows(clause);
         const pending = clauseMetricFacts(clause.metrics.filter(needsAction));
         const facts = clauseMetricFacts(clause.metrics.filter(metric => !needsAction(metric)));
@@ -231,10 +234,9 @@ export default function ClausesSection({
                     href={packHref(ISO27001_PACK_KEY, clause.clause)}
                     type="inherit"
                     color="inherit"
-                    label={`View requirement of clause ${clause.clause}`}
+                    label={t("viewRequirementOfClause", { clause: clause.clause })}
                   >
-                    View requirement
-                  </Link>
+                    {t("viewRequirement")} </Link>
                 )}
               </InlineRow>
             ) : undefined}
@@ -243,17 +245,17 @@ export default function ClausesSection({
             ) : undefined}
           >
             {facts.length > 0 && (
-              <FoldedRows label="Live metrics">
-                <Facts placement="peek" aria-label={`Clause ${clause.clause} live metrics`} items={facts} />
+              <FoldedRows label={t("liveMetrics")}>
+                <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={facts} />
               </FoldedRows>
             )}
-            {rows.length > 0 && <Rows kind="links" aria-label={`Clause ${clause.clause} records`}>{rows}</Rows>}
+            {rows.length > 0 && <Rows kind="links" aria-label={t("clauseRecords", { clause: clause.clause })}>{rows}</Rows>}
           </Region>
         );
       })}
       {canManageObjectives && otherRegisters.length > 0 && (
-        <Region title="Annex A registers">
-          <Rows kind="links" aria-label="Annex A registers">{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
+        <Region title={t("annexARegisters")}>
+          <Rows kind="links" aria-label={t("annexARegisters")}>{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
         </Region>
       )}
     </>

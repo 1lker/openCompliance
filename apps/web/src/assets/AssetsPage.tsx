@@ -1,3 +1,6 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -85,9 +88,9 @@ export function AssetStateText({ state }: { state: AssetState }) {
 function RowDate({ asset }: { asset: Asset }) {
   if (!asset.provider && asset.reviewDueOn) {
     if (asset.reviewOverdue) return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
-    return <>Review <DateText value={asset.reviewDueOn} /></>;
+    return <><Trans ns="incidents-actions-registers" i18nKey="review" components={{ date: <DateText value={asset.reviewDueOn} /> }} /></>;
   }
-  return <>Seen <DateText value={asset.lastSeenAt} /></>;
+  return <><Trans ns="incidents-actions-registers" i18nKey="seen" components={{ date: <DateText value={asset.lastSeenAt} /> }} /></>;
 }
 
 /**
@@ -101,6 +104,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const narrow = useIsNarrow();
   const route = parseAssetsRoute(search);
   const list = useAssetList(access, route, onAccessChange);
@@ -122,22 +126,22 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   };
 
   const counts = page?.counts;
-  const countLabel = (count: number | undefined) => (count === undefined ? undefined : count.toLocaleString("en"));
+  const countLabel = (count: number | undefined) => (count === undefined ? undefined : formatCount(count));
   const countText = page
     ? filtered
-      ? `${page.matching.toLocaleString("en")} of ${page.counts.total.toLocaleString("en")} assets`
-      : `${page.matching.toLocaleString("en")} ${page.matching === 1 ? "asset" : "assets"}`
+      ? t("ofAssets", { matching: formatCount(page.matching), total: formatCount(page.counts.total) })
+      : t("asset2", { count: page.matching, matching: formatCount(page.matching) })
     : undefined;
 
   const filterBar = (
     <FilterBar
-      label="Filter assets"
+      label={t("filterAssets")}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
     >
       <TextInput
-        label="Search assets"
+        label={t("searchAssets")}
         isLabelHidden
-        placeholder="Search by name"
+        placeholder={t("searchByName")}
         type="search"
         enterKeyHint="search"
         value={searchBox.draft}
@@ -145,12 +149,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onKeyDown={searchBox.onKeyDown}
       />
       <FilterSelector
-        label="Kind"
+        label={t("kind")}
         isLabelHidden
         defaultValue={ALL}
         value={route.kind ?? ALL}
         options={[
-          { value: ALL, label: "All kinds" },
+          { value: ALL, label: t("allKinds") },
           ...ASSET_KINDS.map((kind) => ({
             value: kind,
             label: kindPluralLabels[kind],
@@ -160,12 +164,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onChange={(value) => updateFilters({ kind: (ASSET_KINDS as readonly string[]).includes(value) ? value as AssetKind : null })}
       />
       <FilterSelector
-        label="State"
+        label={t("state")}
         isLabelHidden
         defaultValue={ALL}
         value={route.state ?? ALL}
         options={[
-          { value: ALL, label: "All states" },
+          { value: ALL, label: t("allStates") },
           ...ASSET_STATES.map((state) => ({
             value: state,
             label: stateLabels[state],
@@ -175,12 +179,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onChange={(value) => updateFilters({ state: (ASSET_STATES as readonly string[]).includes(value) ? value as AssetState : null })}
       />
       <FilterSelector
-        label="Needs a decision"
+        label={t("needsADecision")}
         isLabelHidden
         defaultValue={ALL}
         value={route.attention ?? ALL}
         options={[
-          { value: ALL, label: "Any decision" },
+          { value: ALL, label: t("anyDecision") },
           ...ASSET_ATTENTIONS.map((attention) => ({
             value: attention,
             label: attentionLabels[attention],
@@ -198,7 +202,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
 
   const columns: TableColumn<Asset>[] = [{
     key: "asset",
-    header: "Asset",
+    header: t("asset"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (asset) => (
       <RowSummary
@@ -227,8 +231,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     <PageFailure
       kind={page ? "refresh" : "load"}
       announcement="alert"
-      title={page ? "Assets could not be refreshed." : "Assets could not be loaded."}
-      description={page ? "Showing the last loaded list." : undefined}
+      title={page ? t("assetsCouldNotBeRefreshed") : t("assetsCouldNotBeLoaded")}
+      description={page ? t("showingTheLastLoadedList") : undefined}
       onRetry={list.retry}
     />
   ) : undefined;
@@ -240,7 +244,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       <Page
         type="register"
         primaryAction={(
-          <Button label="Add system" variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
+          <Button label={t("addSystem")} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}
         notice={notice}
         overlays={(
@@ -259,11 +263,11 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       >
         <ContentStack>
           {!page && list.isLoading ? (
-            <RegionSkeleton label="Loading assets" rows={5} />
+            <RegionSkeleton label={t("loadingAssets")} rows={5} />
           ) : assets.length > 0 ? (
             <RegisterTable
               kind="records"
-              aria-label="Assets"
+              aria-label={t("assets")}
               aria-busy={list.isFetching}
               data={assets}
               idKey="id"
@@ -271,7 +275,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               isOneColumnList
               pagination={route.page > 1 || hasMore ? (
                 <CursorPagination
-                  label="Asset pages"
+                  label={t("assetPages")}
                   page={route.page}
                   hasMore={hasMore}
                   onChange={() => undefined}
@@ -283,18 +287,18 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No assets on this page"
-              description="The inventory changed since this page was read."
-              actions={<ActionLink href={assetsHref({ ...route, openRecord: false, ...FIRST_PAGE })} label="Go to the first page" />}
+              title={t("noAssetsOnThisPage")}
+              description={t("theInventoryChangedSinceThisPageWas")}
+              actions={<ActionLink href={assetsHref({ ...route, openRecord: false, ...FIRST_PAGE })} label={t("goToTheFirstPage")} />}
             />
           ) : page && filtered ? (
             <EmptyState
               headingLevel={2}
-              title="No assets match"
-              description="Change or clear the search or filters to see more."
+              title={t("noAssetsMatch")}
+              description={t("changeOrClearTheSearchOrFilters")}
               actions={(
                 <Button
-                  label="Clear filters"
+                  label={t("clearFilters")}
                   variant="secondary"
                   onClick={() => updateFilters({ q: "", kind: null, state: null, attention: null })}
                 />
@@ -303,8 +307,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           ) : page && (
             <EmptyState
               headingLevel={2}
-              title="No assets yet"
-              description="Repositories, accounts and devices appear here once a connector lists them. Add a system that no connector lists."
+              title={t("noAssetsYet")}
+              description={t("repositoriesAccountsAndDevicesAppearHereOnce")}
             />
           )}
         </ContentStack>

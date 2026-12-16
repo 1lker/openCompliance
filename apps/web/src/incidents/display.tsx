@@ -1,3 +1,6 @@
+import { Trans } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
@@ -95,23 +98,24 @@ export function BreachClockFact({
 }: {
   breach: Pick<IncidentBreachSummary, "clockState" | "notificationDeadlineAt" | "authorityNotifiedAt">;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { clockState, notificationDeadlineAt: deadlineAt, authorityNotifiedAt: notifiedAt } = breach;
   const urgent = (text: ReactNode) => <Text type="supporting" color="primary">{text}</Text>;
   switch (clockState) {
     case "past_deadline":
-      return urgent(deadlineAt ? <>Notification was due <DateText value={deadlineAt} withTime /></> : "Notification past deadline");
+      return urgent(deadlineAt ? <><Trans ns="incidents-actions-registers" i18nKey="notificationWasDue" components={{ date: <DateText value={deadlineAt} withTime /> }} /></> : t("notificationPastDeadline"));
     case "notified_late":
-      return urgent(notifiedAt ? <>Notified late on <DateText value={notifiedAt} withTime /></> : "Notified late");
+      return urgent(notifiedAt ? <><Trans ns="incidents-actions-registers" i18nKey="notifiedLateOn" components={{ date: <DateText value={notifiedAt} withTime /> }} /></> : t("notifiedLate"));
     case "due_soon":
-      return urgent(deadlineAt ? <>Notification due <DateText value={deadlineAt} withTime /></> : "Notification due soon");
+      return urgent(deadlineAt ? <><Trans ns="incidents-actions-registers" i18nKey="notificationDue" components={{ date: <DateText value={deadlineAt} withTime /> }} /></> : t("notificationDueSoon"));
     case "pending":
-      return deadlineAt ? <>Notification due <DateText value={deadlineAt} withTime /></> : <>Notification clock running</>;
+      return deadlineAt ? <><Trans ns="incidents-actions-registers" i18nKey="notificationDue" components={{ date: <DateText value={deadlineAt} withTime /> }} /></> : <>{t("notificationClockRunning")}</>;
     case "notified_on_time":
-      return notifiedAt ? <>Notified on <DateText value={notifiedAt} withTime /></> : <>Notified on time</>;
+      return notifiedAt ? <><Trans ns="incidents-actions-registers" i18nKey="notifiedOn" components={{ date: <DateText value={notifiedAt} withTime /> }} /></> : <>{t("notifiedOnTime")}</>;
     case "not_required":
-      return <>Notification not required</>;
+      return <>{t("notificationNotRequired")}</>;
     case "unstarted":
-      return <>Awareness time not set</>;
+      return <>{t("awarenessTimeNotSet")}</>;
   }
 }
 
@@ -121,7 +125,7 @@ export function BreachClockFact({
  */
 export function BreachClockText({
   breach,
-  fallbackText = "Not a breach",
+  fallbackText = translate("notABreach"),
 }: {
   breach: Pick<
     IncidentBreachSummary | BreachAssessment,
@@ -143,12 +147,13 @@ export function BreachClockStateMark({
   deadlineAt: string | null;
   notifiedAt: string | null;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   switch (state) {
     case "past_deadline":
       return (
         <StatusMark
           form="attention"
-          label="Past deadline"
+          label={t("pastDeadline")}
           detail={deadlineAt ? <DateText value={deadlineAt} withTime /> : undefined}
         />
       );
@@ -156,7 +161,7 @@ export function BreachClockStateMark({
       return (
         <StatusMark
           form="attention"
-          label="Notified late"
+          label={t("notifiedLate")}
           detail={notifiedAt ? <DateText value={notifiedAt} withTime /> : undefined}
         />
       );
@@ -164,7 +169,7 @@ export function BreachClockStateMark({
       return (
         <StatusMark
           form="done"
-          label="Notified on time"
+          label={t("notifiedOnTime")}
           detail={notifiedAt ? <DateText value={notifiedAt} withTime /> : undefined}
         />
       );
@@ -173,7 +178,7 @@ export function BreachClockStateMark({
         <StatusMark
           form="plain"
           icon="clock"
-          label="Due soon"
+          label={t("dueSoon")}
           detail={deadlineAt ? <DateText value={deadlineAt} withTime /> : undefined}
         />
       );
@@ -183,15 +188,15 @@ export function BreachClockStateMark({
           form="plain"
           appearance="plain"
           icon="clock"
-          label={<>Due <DateText value={deadlineAt} withTime /></>}
+          label={<><Trans ns="incidents-actions-registers" i18nKey="due2" components={{ date: <DateText value={deadlineAt} withTime /> }} /></>}
         />
       ) : (
-        <StatusMark form="progress" label="Clock running" />
+        <StatusMark form="progress" label={t("clockRunning")} />
       );
     case "not_required":
-      return <StatusMark form="plain" label="Not required" />;
+      return <StatusMark form="plain" label={t("notRequired")} />;
     case "unstarted":
-      return <StatusMark form="plain" appearance="plain" icon="clock" label="Awareness time not set" />;
+      return <StatusMark form="plain" appearance="plain" icon="clock" label={t("awarenessTimeNotSet")} />;
   }
 }
 

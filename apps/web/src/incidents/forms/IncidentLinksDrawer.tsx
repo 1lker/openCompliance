@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../../ui/format";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
@@ -84,6 +86,7 @@ function IncidentLinksDrawerBody({
   onSaved,
   onAccessChange,
 }: IncidentLinksDrawerProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const [opened, setOpened] = useState<LinksSnapshot>(() => snapshotFromIncident(incident));
   const [draft, setDraft] = useState<LinksSnapshot>(opened);
@@ -122,19 +125,19 @@ function IncidentLinksDrawerBody({
 
   function validate(): FieldProblem<LinksField> | null {
     if (!draft.ownerMemberId.trim()) {
-      return { field: "owner", message: "Choose an active incident owner before saving." };
+      return { field: "owner", message: t("chooseAnActiveIncidentOwnerBeforeSaving") };
     }
     if (draft.affectedSystems.length > MAX_LINKED_SELECTIONS) {
-      return { field: "affectedSystems", message: `Select at most ${MAX_LINKED_SELECTIONS} scope entries.` };
+      return { field: "affectedSystems", message: t("selectAtMostScopeEntries", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     if (draft.linkedControls.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedControls", message: `Select at most ${MAX_LINKED_SELECTIONS} controls.` };
+      return { field: "linkedControls", message: t("selectAtMostControls", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     if (draft.linkedRisks.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedRisks", message: `Select at most ${MAX_LINKED_SELECTIONS} risks.` };
+      return { field: "linkedRisks", message: t("selectAtMostRisks", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     if (draft.linkedDocuments.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedDocuments", message: `Select at most ${MAX_LINKED_SELECTIONS} evidence documents.` };
+      return { field: "linkedDocuments", message: t("selectAtMostEvidenceDocuments", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     return null;
   }
@@ -173,7 +176,7 @@ function IncidentLinksDrawerBody({
       ),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, "Linked records updated.");
+        onSaved(response.incident, t("linkedRecordsUpdated"));
       },
     );
   }
@@ -187,12 +190,12 @@ function IncidentLinksDrawerBody({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={hasExistingLinks ? "Edit linked records" : "Link records"}
+      title={hasExistingLinks ? t("editLinkedRecords") : t("linkRecords")}
       subtitle={`${incident.reference} · ${incident.title}`}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save links"
+      submitLabel={t("saveLinks")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
@@ -203,8 +206,8 @@ function IncidentLinksDrawerBody({
         <PersonPicker
           access={access}
           role="operator"
-          label="Owner"
-          description="The current owner left the workspace. Choose an active owner to save changes."
+          label={t("owner")}
+          description={t("theCurrentOwnerLeftTheWorkspaceChoose")}
           value={draft.ownerMemberId}
           onChange={(value) => { setDraft((current) => ({ ...current, ownerMemberId: value })); clearField("owner"); }}
           onAuthFailure={onAccessChange}

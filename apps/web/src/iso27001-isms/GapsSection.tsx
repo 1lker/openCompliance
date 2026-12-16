@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -38,10 +41,10 @@ import type { IsmsGap, IsmsGapKind } from "./transport";
 const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
 
 const GAP_KIND_OPTIONS = [
-  { value: "", label: "All gap kinds" },
+  { value: "", get label() { return translate("allGapKinds"); } },
   ...(Object.keys(GAP_KIND_LABELS) as IsmsGapKind[]).map((kind) => ({
     value: kind,
-    label: GAP_KIND_LABELS[kind],
+    get label() { return GAP_KIND_LABELS[kind]; },
   })),
 ];
 
@@ -84,6 +87,7 @@ export default function GapsSection({
   onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [linkingPolicyControlId, setLinkingPolicyControlId] = useState<string | undefined>();
@@ -114,7 +118,7 @@ export default function GapsSection({
   const columns: TableColumn<IsmsGap>[] = [
     {
       key: "title",
-      header: "Gap",
+      header: t("gap"),
       width: proportional(3.2, { minWidth: 0 }),
       renderCell: (gap) => (
         <ItemLines
@@ -129,7 +133,7 @@ export default function GapsSection({
     },
     {
       key: "reference",
-      header: "Reference",
+      header: t("reference"),
       width: pixel(120),
       renderCell: (gap) => (
         gap.referenceCode ? <Text><RequirementCode>{gap.referenceCode}</RequirementCode></Text> : <Text color="secondary">—</Text>
@@ -137,7 +141,7 @@ export default function GapsSection({
     },
     {
       key: "kind",
-      header: "Gap kind",
+      header: t("gapKind"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (gap) => (
         <Text weight={gap.kind === "annex_a_evidence_not_defined" ? "semibold" : undefined}>
@@ -147,17 +151,17 @@ export default function GapsSection({
     },
     ...(hasInlinePolicyAction ? [{
       key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      header: <VisuallyHidden>{t("actions")}</VisuallyHidden>,
       width: pixel(56),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
           <RowHoverActions>
             <MoreMenu
-              label={`Actions for ${gap.title}`}
+              label={t("actionsFor", { title: gap.title })}
               alignment="end"
               items={[{
-                label: "Link policy",
+                label: t("linkPolicy"),
                 onClick: () => setLinkingPolicyControlId(gap.targetId),
               }]}
             />
@@ -170,7 +174,7 @@ export default function GapsSection({
   const narrowColumns: TableColumn<IsmsGap>[] = [
     {
       key: "title",
-      header: "Gap",
+      header: t("gap"),
       renderCell: (gap) => (
         <ItemLines
           lead={(
@@ -190,17 +194,17 @@ export default function GapsSection({
     },
     ...(hasInlinePolicyAction ? [{
       key: "actions",
-      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      header: <VisuallyHidden>{t("actions")}</VisuallyHidden>,
       width: pixel(56),
       align: "end" as const,
       renderCell: (gap: IsmsGap) => (
         gap.kind === "required_policy_not_in_force" && gap.targetKind === "control" && gap.targetId ? (
           <RowHoverActions>
             <MoreMenu
-              label={`Actions for ${gap.title}`}
+              label={t("actionsFor", { title: gap.title })}
               alignment="end"
               items={[{
-                label: "Link policy",
+                label: t("linkPolicy"),
                 onClick: () => setLinkingPolicyControlId(gap.targetId),
               }]}
             />
@@ -212,40 +216,39 @@ export default function GapsSection({
 
   if (needsSoaSetup) {
     return (
-      <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
+      <ContentStack as="section" aria-label={t("iso27001ISMSGaps")}>
         <EmptyState
           headingLevel={2}
           variant="first-use"
           placement="region"
-          hint="Create a Statement of Applicability to evaluate Annex A controls and track ISMS gaps."
+          hint={t("createAStatementOfApplicabilityToEvaluate")}
           action={(
             <Button
-              label="Open Statement of Applicability"
+              label={t("openStatementOfApplicability")}
               variant="primary"
               onClick={() => onNavigate({ section: "soa" })}
             />
           )}
         >
-          Statement of Applicability needed
-        </EmptyState>
+          {t("statementOfApplicabilityNeeded")} </EmptyState>
       </ContentStack>
     );
   }
 
   return (
-    <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
+    <ContentStack as="section" aria-label={t("iso27001ISMSGaps")}>
       <FilterBar
-        label="Filter ISMS gaps"
+        label={t("filterISMSGaps")}
         count={
           hasFilters
-            ? `${filteredGaps.length} of ${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"}`
-            : `${gaps.length} ${gaps.length === 1 ? "gap" : "gaps"}`
+            ? t("ofGap", { count: gaps.length, length: formatCount(filteredGaps.length), length2: formatCount(gaps.length) })
+            : t("gap2", { count: gaps.length, length: formatCount(gaps.length) })
         }
       >
         <TextInput
-          label="Search gaps"
+          label={t("searchGaps")}
           isLabelHidden
-          placeholder="Search gaps"
+          placeholder={t("searchGaps")}
           type="search"
           startIcon="search"
           hasClear
@@ -254,7 +257,7 @@ export default function GapsSection({
           onKeyDown={searchField.onKeyDown}
         />
         <Selector
-          label="Gap kind"
+          label={t("gapKind")}
           isLabelHidden
           options={GAP_KIND_OPTIONS}
           value={route.gapKind ?? ""}
@@ -270,7 +273,7 @@ export default function GapsSection({
 
       <RegisterTable<IsmsGap>
         kind="records"
-        aria-label="ISO 27001 ISMS gaps"
+        aria-label={t("iso27001ISMSGaps")}
         data={filteredGaps}
         idKey="id"
         columns={columns}
@@ -282,7 +285,7 @@ export default function GapsSection({
             placement="region"
             action={(
               <Button
-                label="Clear filters"
+                label={t("clearFilters")}
                 variant="secondary"
                 onClick={() => {
                   searchField.reset("");
@@ -291,16 +294,14 @@ export default function GapsSection({
               />
             )}
           >
-            No gaps match the current filter
-          </EmptyState>
+            {t("noGapsMatchTheCurrentFilter")} </EmptyState>
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Applicable Annex A controls, risk treatments, acceptances, and treatment plan items have no open gaps right now."
+            hint={t("applicableAnnexAControlsRiskTreatmentsAcceptances")}
           >
-            No open ISMS gaps found
-          </EmptyState>
+            {t("noOpenISMSGapsFound")} </EmptyState>
         )}
       />
 
@@ -314,7 +315,7 @@ export default function GapsSection({
             onClose={() => setLinkingPolicyControlId(undefined)}
             onLinked={(links) => {
               setLinkingPolicyControlId(undefined);
-              toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
+              toast.done(links.length === 1 ? t("policyLinked") : t("policiesLinked", { length: formatCount(links.length) }));
               void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
             }}
             onScopeFailure={(failure) => {

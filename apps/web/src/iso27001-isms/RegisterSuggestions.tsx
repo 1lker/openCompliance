@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
@@ -20,6 +22,7 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   onAdd: (suggestion: Suggestion) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const query = useQuery(registerSuggestions(access, kind));
   const client = useQueryClient();
   const toast = useActionToast();
@@ -30,9 +33,9 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
       client.setQueryData<Suggestion[]>(suggestionsKey(access, kind), list =>
         list?.map(item => item.source === suggestion.source ? { ...item, dismissed } : item));
       if (dismissed) {
-        toast.done("Suggestion dismissed", { undo: () => mutation.mutate({ suggestion, dismissed: false }) });
+        toast.done(t("suggestionDismissed"), { undo: () => mutation.mutate({ suggestion, dismissed: false }) });
       } else {
-        toast.done("Suggestion restored");
+        toast.done(t("suggestionRestored"));
       }
     },
     onError: (error, change) => {
@@ -40,7 +43,7 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
         onAccessChange(error as ApiError);
         return;
       }
-      toast.failed(change.dismissed ? "Could not dismiss the suggestion" : "Could not restore the suggestion",
+      toast.failed(change.dismissed ? t("couldNotDismissTheSuggestion") : t("couldNotRestoreTheSuggestion"),
         { retry: () => mutation.mutate(change) });
     },
   });
@@ -54,20 +57,20 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   const labels = registers[kind];
   // One source per register is named once beside the heading; interested parties mix both, so each row names its own.
   const mixed = kind === "parties";
-  const source = (suggestion: Suggestion) => suggestion.vendor ? "From the vendor register" : "From the company profile";
+  const source = (suggestion: Suggestion) => suggestion.vendor ? t("fromTheVendorRegister") : t("fromTheCompanyProfile");
   const busy = (suggestion: Suggestion) => mutation.isPending && mutation.variables?.suggestion.source === suggestion.source;
-  const row = (suggestion: Suggestion, action: "Dismiss" | "Restore") => (
+  const row = (suggestion: Suggestion, action: "dismiss" | "restore") => (
     <ListRow
       key={suggestion.source}
       title={suggestion.title}
-      activateHint="add to the register"
+      activateHint={t("addToTheRegister")}
       onActivate={() => onAdd(suggestion)}
       meta={<InlineFacts items={[mixed ? source(suggestion) : null, suggestion.details]} />}
       metaTitle={suggestion.details}
       menu={(
-        <Button variant="ghost" label={action + " " + suggestion.title} isLoading={busy(suggestion)}
-          onClick={() => mutation.mutate({ suggestion, dismissed: action === "Dismiss" })}>
-          {action}
+        <Button variant="ghost" label={action === "dismiss" ? t("dismiss", { title: suggestion.title }) : t("restore", { title: suggestion.title })} isLoading={busy(suggestion)}
+          onClick={() => mutation.mutate({ suggestion, dismissed: action === "dismiss" })}>
+          {action === "dismiss" ? t("dismiss2") : t("restore2")}
         </Button>
       )}
     />
@@ -76,16 +79,16 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
   const more = open.slice(VISIBLE);
 
   return (
-    <Region level={3} title={"Suggested " + labels.plural} meta={mixed || !open[0] ? undefined : source(open[0])}>
-      {shown.length > 0 && <Rows aria-label={"Suggested " + labels.plural}>{shown.map(s => row(s, "Dismiss"))}</Rows>}
+    <Region level={3} title={t("suggested", { plural: labels.plural })} meta={mixed || !open[0] ? undefined : source(open[0])}>
+      {shown.length > 0 && <Rows aria-label={t("suggested", { plural: labels.plural })}>{shown.map(s => row(s, "dismiss"))}</Rows>}
       {more.length > 0 && (
-        <FoldedRows label={"Show " + more.length + " more"}>
-          <Rows aria-label={"More suggested " + labels.plural}>{more.map(s => row(s, "Dismiss"))}</Rows>
+        <FoldedRows label={t("showMore", { length: formatCount(more.length) })}>
+          <Rows aria-label={t("moreSuggested", { plural: labels.plural })}>{more.map(s => row(s, "dismiss"))}</Rows>
         </FoldedRows>
       )}
       {dismissed.length > 0 && (
-        <FoldedRows label={dismissed.length + " dismissed"}>
-          <Rows aria-label="Dismissed suggestions">{dismissed.map(s => row(s, "Restore"))}</Rows>
+        <FoldedRows label={t("dismissed", { length: formatCount(dismissed.length) })}>
+          <Rows aria-label={t("dismissedSuggestions")}>{dismissed.map(s => row(s, "restore"))}</Rows>
         </FoldedRows>
       )}
     </Region>
