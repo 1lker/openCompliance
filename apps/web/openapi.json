@@ -62518,6 +62518,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/ratings": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::ratings"
+        ],
+        "operationId": "listHistoricalRiskRatings",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "description": "Include revisions through this UTC day",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Risk ratings as of the requested day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ratings unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks/reassign-owner": {
       "post": {
         "tags": [
@@ -101203,6 +101285,13 @@
             "description": "Up to 2,000 characters after trimming.",
             "maxLength": 2000
           },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskScenario"
+            },
+            "maxItems": 10
+          },
           "scopeEntryIds": {
             "type": "array",
             "items": {
@@ -122863,6 +122952,62 @@
           }
         },
         "additionalProperties": false
+      },
+      "HistoricalRating": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "closed",
+          "likelihoodScore",
+          "impactScore",
+          "residualLikelihoodScore",
+          "residualImpactScore"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "HistoryEntry": {
         "type": "object",
@@ -151658,6 +151803,7 @@
       "ProgramRisk": {
         "type": "object",
         "required": [
+          "scenarios",
           "id",
           "title",
           "riskStatement",
@@ -151849,6 +151995,12 @@
           },
           "riskStatement": {
             "type": "string"
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskScenario"
+            }
           },
           "scopeEntries": {
             "type": "array",
@@ -154976,6 +155128,36 @@
           }
         },
         "additionalProperties": false
+      },
+      "RatingsPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "ratings",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoricalRating"
+            }
+          }
+        }
       },
       "Reach": {
         "type": "string",
@@ -163233,6 +163415,17 @@
             "description": "Up to 2,000 characters after trimming.",
             "maxLength": 2000
           },
+          "scenarios": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RiskScenario"
+            },
+            "description": "Omit to preserve the previous scenarios, send [] to remove them.",
+            "maxItems": 10
+          },
           "scopeEntryIds": {
             "type": "array",
             "items": {
@@ -164462,6 +164655,29 @@
           },
           "medium": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RiskScenario": {
+        "type": "object",
+        "required": [
+          "threat",
+          "vulnerability",
+          "asset"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "threat": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "vulnerability": {
+            "type": "string",
+            "maxLength": 160
           }
         },
         "additionalProperties": false
