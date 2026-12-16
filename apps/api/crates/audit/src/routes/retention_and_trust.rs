@@ -146,7 +146,7 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(MANAGE_PROGRAM),
                 trust_center::custom_domain::check_domain,
             )
-            .layer(DefaultBodyLimit::max(trust_center::SETTINGS_BODY_LIMIT)),
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(
             "/trust-center/access-requests",

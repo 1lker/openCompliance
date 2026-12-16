@@ -109,8 +109,8 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
 }
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
-  if (error instanceof ApiError && error.code === "conflict") {
-    return { message: "Another workspace already uses this domain. Choose another one." };
+  if (error instanceof ApiError && error.code === "payload_too_large") {
+    return { message: "These settings are too large to save. Shorten the longest answers or the agreement and try again." };
   }
   if (error instanceof ApiError && error.code === "invalid_request") {
     return { message: "The Trust Center settings could not be validated. Review your entries and try again." };
@@ -297,6 +297,9 @@ export function useTrustCenter(access: WorkspaceAccess) {
       if (error instanceof ApiError && error.code === "not_found") {
         void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
         return { message: "No custom domain is set any more." };
+      }
+      if (error instanceof ApiError && error.code === "conflict") {
+        return { message: "Another workspace has already verified this domain." };
       }
       return { message: "Could not check the domain. Try again." };
     }

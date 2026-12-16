@@ -1326,7 +1326,8 @@ pub async fn accept_terms(
         .bind(&grant.id)
         .bind(accepted_at)
         .bind(&name)
-        .bind(&record)
+        // A record past the column's limit is not kept; the download renders it again.
+        .bind((record.len() <= nda_pdf::RECORD_MAX_BYTES).then_some(&record))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;

@@ -21,7 +21,7 @@ use crate::{
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents,
-    limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, TEXT_MAX, TITLE_MAX},
+    limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
     route_guard, valid_id,
@@ -41,8 +41,17 @@ use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCente
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
 pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
-/// Maximum JSON request body size of a settings update, which may carry the confidentiality terms.
-pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K;
+/// The most bytes one character takes in the JSON a browser sends (`\uXXXX`).
+const JSON_BYTES_PER_CHAR: usize = 6;
+/// Maximum JSON request body size of a settings update. A settings update carries the whole
+/// list of questions, the confidentiality terms, the skip list and the favicon, so the limit is
+/// what the longest of each takes, plus the room the other fields had before them.
+pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
+    + JSON_BYTES_PER_CHAR
+        * (branding::FAQ_MAX * (branding::FAQ_QUESTION_MAX + branding::FAQ_ANSWER_MAX)
+            + NDA_TEXT_MAX
+            + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
+    + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
 /// Longest confidentiality terms (NDA) text, in Unicode scalar values.
 pub const NDA_TEXT_MAX: usize = 10_000;
 /// Default and bounds of how many days an approved access request stays open.
@@ -785,6 +794,15 @@ pub async fn overview(
     }))
 }
 
+/// A settings update too large for the limit says so; any other unreadable body is invalid.
+fn settings_rejection(rejection: JsonRejection) -> AppError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        AppError::payload_too_large(ErrorCode::PayloadTooLarge)
+    } else {
+        invalid()
+    }
+}
+
 #[utoipa::path(
     put, path = "/api/trust-center/settings", operation_id = "updateTrustCenterSettings",
     request_body = UpdateTrustCenterSettings,
@@ -792,6 +810,8 @@ pub async fn overview(
         (status = 200, description = "Trust Center settings updated and recorded in Activity", body = TrustCenterSettingsResponse),
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
+        (status = 413, description = "The settings update is larger than its limit", body = ApiError),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
     )
 )]
@@ -801,7 +821,7 @@ pub async fn update_settings(
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
 ) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(settings_rejection)?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
 
     #[derive(FromRow)]

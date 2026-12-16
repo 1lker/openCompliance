@@ -50,6 +50,7 @@ ALTER TABLE trust_center_settings
         custom_domain_checked_at, custom_domain_alias) = 0),
     ADD CHECK (custom_domain_verified_at IS NULL OR custom_domain_checked_at IS NOT NULL);
 
--- One workspace per domain.
+-- One workspace per verified domain. Naming a domain proves nothing, so it holds nothing: a
+-- workspace that names someone else's domain cannot keep its owner from verifying it.
 CREATE UNIQUE INDEX trust_center_settings_custom_domain
-    ON trust_center_settings (lower(custom_domain)) WHERE custom_domain IS NOT NULL;
+    ON trust_center_settings (lower(custom_domain)) WHERE custom_domain_verified_at IS NOT NULL;

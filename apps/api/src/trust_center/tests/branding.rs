@@ -408,7 +408,7 @@ async fn a_custom_domain_is_proved_by_its_txt_record_and_belongs_to_one_workspac
     let resolver: std::sync::Arc<
         dyn open_compliance_email_domain::email_domain::resolver::DnsResolver,
     > = dns.clone();
-    fx.app = fx.app.clone().layer(axum::Extension(resolver));
+    fx.app = fx.app.clone().layer(axum::Extension(resolver.clone()));
     let domain = format!("trust-{}.example.test", &fx.workspace[..12]);
     let (status, body) = check(&fx).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
@@ -471,9 +471,26 @@ async fn a_custom_domain_is_proved_by_its_txt_record_and_belongs_to_one_workspac
         proof.as_str()
     );
 
-    // Another workspace cannot claim a domain this one holds.
-    let other = fixture().await;
+    // Another workspace may name the domain, but cannot verify it while this one holds it, even
+    // when its own proof is published too.
+    let mut other = fixture().await;
+    other.app = other.app.clone().layer(axum::Extension(resolver.clone()));
     let (status, body) = settings(&other, json!({ "customDomain": domain })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let other_proof = body["settings"]["customDomain"]["verificationValue"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(other_proof, proof);
+    dns.0
+        .lock()
+        .unwrap()
+        .iter_mut()
+        .find(|(name, _, _)| name.starts_with("_open-compliance-challenge."))
+        .unwrap()
+        .1
+        .push(other_proof);
+    let (status, body) = check(&other).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 
     let other_domain = format!("docs-{}.example.test", &fx.workspace[..12]);

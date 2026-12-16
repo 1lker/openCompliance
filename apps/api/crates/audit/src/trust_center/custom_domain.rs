@@ -162,6 +162,7 @@ pub struct CheckCustomDomain {
         (status = 200, description = "The domain's proof and alias were read; the settings show what was found", body = TrustCenterSettingsResponse),
         (status = 400, description = "Invalid request", body = crate::ApiError),
         (status = 404, description = "No custom domain is set", body = crate::ApiError),
+        (status = 409, description = "Another workspace has already verified this domain", body = crate::ApiError),
         (status = 503, description = "DNS could not be read; nothing changed", body = crate::ApiError)
     )
 )]

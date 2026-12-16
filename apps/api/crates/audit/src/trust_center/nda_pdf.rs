@@ -8,6 +8,9 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use sha2::{Digest, Sha256};
 
+/// Largest record a grant keeps, in bytes; the `nda_pdf` column of migration 0323 checks the same.
+pub(crate) const RECORD_MAX_BYTES: usize = 256 * 1024;
+
 /// A4 in points.
 const PAGE_WIDTH: f32 = 595.0;
 const PAGE_HEIGHT: f32 = 842.0;
@@ -411,6 +414,39 @@ mod tests {
             .collect();
         assert!(text.contains(&format!("(Terms SHA-256: {digest}) Tj")));
         assert!(text.contains("(Section \\(a\\) applies.) Tj"));
+    }
+
+    #[test]
+    fn the_longest_terms_and_names_fit_the_stored_record() {
+        use crate::limits::{EMAIL_MAX, TITLE_MAX};
+        let long = "ü".repeat(TITLE_MAX);
+        let email = format!("{}@example.com", "a".repeat(EMAIL_MAX - "@example.com".len()));
+        let max = crate::trust_center::NDA_TEXT_MAX;
+        for text in [
+            "ü".repeat(max),
+            "\n".repeat(max),
+            "ü\n".repeat(max / 2),
+            "(".repeat(max),
+            "ü ".repeat(max / 2),
+        ] {
+            let pdf = render(&NdaRecord {
+                trust_center_title: &long,
+                request_id: "0123456789abcdef0123456789abcdef",
+                requester_name: &long,
+                requester_email: &email,
+                organisation: &long,
+                accepted_name: &long,
+                accepted_at: Utc.with_ymd_and_hms(2026, 12, 16, 9, 30, 0).unwrap(),
+                nda_version: i32::MAX,
+                nda_text: &text,
+            });
+            assert!(
+                pdf.len() <= RECORD_MAX_BYTES,
+                "{} bytes for {:?}",
+                pdf.len(),
+                text.chars().take(4).collect::<String>()
+            );
+        }
     }
 
     #[test]
