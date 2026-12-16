@@ -1,4 +1,5 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
+import { Button } from "@astryxdesign/core/Button";
 import {
   DropdownMenu,
   DropdownMenuDivider,
@@ -8,7 +9,9 @@ import {
   DropdownMenuRadioItem,
   type DropdownMenuButtonProps,
   type DropdownMenuSubMenuPresentation,
+  type DropdownMenuTriggerProps,
 } from "@astryxdesign/core/DropdownMenu";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Bell, Contrast, LogOut } from "lucide-react";
 import { useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
@@ -137,15 +140,18 @@ export function AccountMenu({
   const collapsedLabel = [primaryName, supporting.join(" · "), exampleTag].filter(Boolean).join(" · ");
 
   const { placement, alignment } = menuPlacements[layout];
-  const button: DropdownMenuButtonProps = layout === "collapsed"
-    ? {
-        label: collapsedLabel,
-        tooltip: collapsedLabel,
-        variant: "ghost",
-        size: "md",
-        className: "oc-account-trigger-collapsed",
-        children: <Avatar name={trimmedName || undefined} size="sm" tooltip={false} aria-hidden />,
-      }
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The avatar alone in the icon rail: its name and facts are a tooltip beside the rail, like every rail icon's, so it
+  // never covers the Settings icon above it.
+  const renderCollapsedTrigger = (triggerProps: DropdownMenuTriggerProps) => (
+    <Tooltip content={collapsedLabel} placement="end" isEnabled={!menuOpen}>
+      <Button label={collapsedLabel} variant="ghost" size="md" className="oc-account-trigger-collapsed" {...triggerProps}>
+        <Avatar name={trimmedName || undefined} size="sm" tooltip={false} aria-hidden />
+      </Button>
+    </Tooltip>
+  );
+  const button: DropdownMenuButtonProps | undefined = layout === "collapsed"
+    ? undefined
     : layout === "topbar"
       ? {
           label: triggerLabel,
@@ -166,12 +172,13 @@ export function AccountMenu({
 
   const menu = (
     <DropdownMenu
-      button={button}
+      {...(button ? { button } : { renderTrigger: renderCollapsedTrigger })}
       hasChevron={layout !== "collapsed"}
       alignment={alignment}
       placement={placement}
       menuMaxHeight={appearanceOpen ? APPEARANCE_MENU_MAX_HEIGHT : undefined}
       onOpenChange={(open) => {
+        setMenuOpen(open);
         if (!open) setAppearanceOpen(false);
       }}
       onFocus={scrollFocusedMenuItemIntoView}
