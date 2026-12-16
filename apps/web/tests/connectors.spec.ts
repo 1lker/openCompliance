@@ -540,7 +540,7 @@ test("focus stays on the row when a disconnect moves it into an open group", asy
 
 test("focus stays on the page when a disconnect takes its row out of a filtered list", async ({ page }) => {
   await openInventory(page, [github, google], {}, { keepFolded: true });
-  await chooseStatus(page, "Connected");
+  await page.goto("/connectors?status=connected");
   await expect(connectorRow(page, "GitHub")).toBeVisible();
   await disconnectGitHub(page);
   await expect(connectorRow(page, "GitHub")).toHaveCount(0);
