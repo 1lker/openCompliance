@@ -14,11 +14,12 @@ import SetupChecklist from "./SetupChecklist";
 
 /**
  * The operator's Home (DESIGN pattern 4): from 1024 px two columns, what needs the member at the start, most urgent
- * first, with the administrator's guided first run under it while a new workspace's setup is still open, and the
- * program's facts beside it (the next audit and its phases, the checks, each active framework's readiness, the people
- * figures); on a narrower screen the next audit first, then the work, then the other facts. Then the setup checklist
- * while a step of a first audit is still to do, and the recent record. The parts that read on their own share one
- * banner under the page header, which names the ones that could not be read.
+ * first, and the program's facts beside it (the next audit and its phases, the checks, each active framework's
+ * readiness, the people figures); on a narrower screen the next audit first, then the work, then the other facts.
+ * Then, at full width, the administrator's guided first run while a new workspace's setup is still open (its steps
+ * side by side need the width), the setup checklist while a step of a first audit is still to do, and the recent
+ * record. The parts that read on their own share one banner under the page header, which names the ones that could
+ * not be read.
  */
 export default function OperatorHome({
   access,
@@ -52,16 +53,12 @@ export default function OperatorHome({
           lead={!isDemoWorkspace && overview?.nextAuditMilestone ? <HomeNextAudit access={access} overview={overview} /> : undefined}
           main={isDemoWorkspace
             ? overview && overview.total > 0 && <RecentChecks overview={overview} />
-            : (
-              <>
-                <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-                {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} />}
-              </>
-            )}
+            : <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />}
           aside={<HomeCounts access={access} overview={overview} onAccessChange={onAccessChange} />}
           asideTitle="Coverage"
           asideHeadingId="home-counts-heading"
         />
+        {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} />}
         {!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
           <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
