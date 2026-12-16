@@ -205,23 +205,142 @@
 .oc-record-properties .oc-facts > dl > :is(dt:last-of-type, dd:last-of-type) {
   padding-block-end: 0;
 }
+/* ── A split view's reading pane (`DetailPane`): the record page's parts in one column ── */
+.oc-detail-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+/* Header: the title wraps in its column, the actions stay top right; under 30rem they take the last line. */
+.oc-pane-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "wayfinding" "title" "status" "summary" "actions";
+  row-gap: var(--spacing-2);
+  column-gap: var(--spacing-4);
+}
+.oc-pane-header-wayfinding { grid-area: wayfinding; }
+.oc-pane-header-title { grid-area: title; min-inline-size: 0; }
+.oc-pane-header-status { grid-area: status; display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
+.oc-pane-header-summary { grid-area: summary; }
+.oc-pane-header-actions { grid-area: actions; padding-block-start: var(--spacing-1); }
+@container (width >= 30rem) {
+  .oc-pane-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "wayfinding wayfinding" "title actions" "status actions" "summary summary";
+  }
+  .oc-pane-header-actions {
+    padding-block-start: 0;
+    align-self: start;
+  }
+}
+
+/* Properties: compact rows, one unbroken hairline between facts. */
+.oc-detail-pane > .oc-record-properties {
+  grid-area: auto;
+  /* The record page pins its Properties column from 50rem; in the pane the card scrolls with the record. */
+  position: static;
+  padding-block: var(--spacing-2);
+}
+.oc-detail-pane > .oc-record-properties .oc-facts > dl,
+.oc-detail-pane > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+  grid-template-columns: calc(var(--spacing-12) * 2) minmax(0, 1fr);
+  column-gap: 0;
+}
+.oc-detail-pane > .oc-record-properties .oc-facts > dl > :is(dt, dd) {
+  padding-block: var(--spacing-2);
+}
+.oc-detail-pane > .oc-record-properties .oc-facts > dl > dt {
+  padding-block-start: var(--spacing-2);
+  padding-inline-end: var(--spacing-3);
+}
+.oc-detail-pane > .oc-record-properties .oc-facts > dl > :is(dt:first-of-type, dd:first-of-type) {
+  padding-block-start: var(--spacing-2);
+}
+.oc-detail-pane > .oc-record-properties .oc-facts > dl > :is(dt:last-of-type, dd:last-of-type) {
+  padding-block-end: var(--spacing-2);
+}
+
+/* A pane card's title is an `h3` under the pane's own title; it reads at the card title step all the same. */
+.oc-detail-pane > .oc-region > .oc-region-header .oc-region-title h3 {
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-leading);
+  color: var(--color-text-primary);
+}
+/* The pane is narrower than a page: its title bars are a step lower. */
+.oc-detail-pane > .oc-region:not([data-title-hidden="true"]) > .oc-region-header {
+  padding-block: var(--spacing-2);
+}
+
+/* A timeline that opens a pane card starts at the card's own inset, and ends on it; its entries sit closer. */
+.oc-detail-pane > .oc-region .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
+  padding-block: var(--spacing-3);
+}
+.oc-detail-pane > .oc-region .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child {
+  padding-block-start: 0;
+}
+.oc-detail-pane > .oc-region .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
+  inset-block-start: calc(var(--text-body-size) * var(--text-body-leading) / 2);
+}
+.oc-detail-pane > .oc-region .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child {
+  padding-block-end: 0;
+}
+.oc-detail-pane > .oc-region .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):not(:first-child):last-child::before {
+  inset-block-end: calc(100% - var(--spacing-3) - var(--text-body-size) * var(--text-body-leading) / 2);
+}
+
+/*
+ * A section of the pane that draws its own heading (a workflow, a review) is the same card: the row that holds its
+ * heading is the tinted title bar. The closed Details is a plain card.
+ */
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties),
+.oc-detail-pane > .astryx-collapsible {
+  padding: var(--spacing-4) var(--spacing-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+  overflow: hidden;
+}
+.oc-detail-pane > .astryx-collapsible {
+  padding-block: var(--spacing-2);
+}
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > .astryx-divider:first-child {
+  display: none;
+}
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) > :not(section):is(:has(> .astryx-heading), :has(> * > .astryx-heading)) {
+  margin: calc(var(--spacing-4) * -1) calc(var(--spacing-5) * -1) 0;
+  padding: var(--spacing-2) var(--spacing-5);
+  min-block-size: calc(var(--spacing-8) + var(--spacing-3));
+  align-items: center;
+  background: var(--color-background-muted);
+  border-block-end: 1px solid var(--color-border);
+}
+.oc-detail-pane > section:not(.oc-region):not(.oc-record-properties) .astryx-heading:is(h3) {
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-leading);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
 /* ── Section cards ── */
-.oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
   gap: 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
 }
-.oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
   padding: var(--spacing-3) var(--spacing-5);
   background: var(--color-background-muted);
   border-block-end: 1px solid var(--color-border);
 }
-.oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
   padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
 }
-.oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title h2 {
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title :is(h2, h3) {
   font-weight: var(--font-weight-semibold, 600);
 }
 /* Row lists straight in a tab (reviews, history) are a column of cards. */

@@ -4,7 +4,6 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -34,11 +33,14 @@ import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDateTime, formatTime, parseInstant } from "../ui/format";
+import { formatCount, formatDateTime, formatTime, parseInstant } from "../ui/format";
 import { formatDate, i18n } from "../i18n";
 import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import {
+  Actions, ContentStack, DetailPane, DividerRows, Facts, InlineFacts, ListRow, MachineText, Notice, PageFailure,
+  PaneHeader, PaneProperties, RecordPages, Region, Rows, TimelineEntry,
+} from "../ui/layout";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -456,56 +458,62 @@ export function CheckDetail({
 
   return (
     <>
-      <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
-        <TightStack as="header">
-          {showBack && (
+      <DetailPane id="check-detail" aria-labelledby="selected-check">
+        <PaneHeader
+          wayfinding={showBack ? (
             <Breadcrumbs label={t("evidence.checkNavigation")}>
               <BreadcrumbItem href={checksHref} onClick={(event) => {
                 if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
               }}>{t("evidence.checks")}</BreadcrumbItem>
             </Breadcrumbs>
-          )}
-          {canExport || checkMenuItems.length > 0 ? (
-            <InlineRow justify="between" vAlign="start">
-              <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
-                {check.title}
-              </Heading>
-              <Actions align="end" stretchBelow="narrow">
-                {canExport && (
-                  <Button
-                    label={t("evidence.downloadEvidence")}
-                    variant="secondary"
-                    isLoading={exporting === "export"}
-                    isDisabled={exporting !== undefined}
-                    onClick={() => void downloadEvidence("export")}
-                  />
-                )}
-                {checkMenuItems.length > 0 && (
-                  <MoreMenu
-                    ref={holdMenuRef}
-                    label={t("evidence.moreCheckActions")}
-                    alignment="end"
-                    isDisabled={exporting !== undefined}
-                    items={checkMenuItems}
-                  />
-                )}
-              </Actions>
-            </InlineRow>
-          ) : (
+          ) : undefined}
+          title={(
             <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
               {check.title}
             </Heading>
           )}
-          <InlineRow>
-            <CheckResultBadge result={check.status} />
-            {hasLegalHold && <LifecycleText kind="retention" state="active_hold" />}
-          </InlineRow>
-          <WrittenText as="p" color={needsAttention ? "primary" : "secondary"}>
-            {check.description}
-          </WrittenText>
-        </TightStack>
+          status={(
+            <>
+              <CheckResultBadge result={check.status} />
+              {hasLegalHold && <LifecycleText kind="retention" state="active_hold" />}
+            </>
+          )}
+          actions={canExport || checkMenuItems.length > 0 ? (
+            <Actions align="end">
+              {canExport && (
+                <Button
+                  label={t("evidence.downloadEvidence")}
+                  variant="secondary"
+                  isLoading={exporting === "export"}
+                  isDisabled={exporting !== undefined}
+                  onClick={() => void downloadEvidence("export")}
+                />
+              )}
+              {checkMenuItems.length > 0 && (
+                <MoreMenu
+                  ref={holdMenuRef}
+                  label={t("evidence.moreCheckActions")}
+                  alignment="end"
+                  isDisabled={exporting !== undefined}
+                  items={checkMenuItems}
+                />
+              )}
+            </Actions>
+          ) : undefined}
+        >
+          {!needsAttention && <WrittenText as="p" color="secondary">{check.description}</WrittenText>}
+        </PaneHeader>
 
-        <Facts placement="strip">
+        {needsAttention && (
+          <Notice
+            status={check.status === "failed" ? "error" : "warning"}
+            title={check.description}
+            announcement="none"
+          />
+        )}
+
+        <PaneProperties>
+          <Facts>
           <CheckSourceFacts check={check} access={access} />
           <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && (
@@ -517,7 +525,8 @@ export function CheckDetail({
               )}
             </MetadataListItem>
           )}
-        </Facts>
+          </Facts>
+        </PaneProperties>
 
         {showConnectorRemediation && access && onAccessChange && (
           <ConnectorRemediation
@@ -540,6 +549,36 @@ export function CheckDetail({
           />
         )}
 
+        <Region title={t("evidence.rule")} level={3} headingId="rule-heading">
+          <Text as="p">{check.rule}</Text>
+        </Region>
+
+        <Region
+          title={t("evidence.observations")}
+          level={3}
+          headingId="observation-heading"
+          meta={check.observations.length > 1 ? formatCount(check.observations.length) : undefined}
+        >
+          {check.observations.length ? (
+            <DividerRows as="ol" aria-labelledby="observation-heading">
+              {check.observations.map((observation) => (
+                <TimelineEntry
+                  key={observation.id}
+                  title={observation.label}
+                  meta={[
+                    <DateText key="recorded" value={observation.recordedAt} withTime />,
+                    <bdi key="source">{observation.source}</bdi>,
+                  ]}
+                >
+                  <ObservationDetailText detail={observation.detail} />
+                </TimelineEntry>
+              ))}
+            </DividerRows>
+          ) : (
+            <Text as="p" color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
+          )}
+        </Region>
+
         {showPromotedException && access && onAccessChange && review.state.kind === "ready" && (
           <ExceptionGovernance
             key={`exception:${JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}`}
@@ -554,34 +593,6 @@ export function CheckDetail({
             reloadEvidence={() => review.reloadReview(false)}
           />
         )}
-
-        <Region title={t("evidence.rule")} level={3} headingId="rule-heading">
-          <Text as="p">{check.rule}</Text>
-        </Region>
-
-        <Region title={t("evidence.observations")} level={3} headingId="observation-heading">
-          {check.observations.length ? (
-            <Rows listStyle="decimal">
-              {check.observations.map((observation) => (
-                <ListItem
-                  key={observation.id}
-                  label={<Text type="label" weight="semibold">{observation.label}</Text>}
-                  description={(
-                    <TightStack as="span">
-                      <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
-                      <Text type="supporting" color="secondary" hasTabularNumbers>
-                        <DateText value={observation.recordedAt} withTime />
-                      </Text>
-                      <ObservationDetailText detail={observation.detail} />
-                    </TightStack>
-                  )}
-                />
-              ))}
-            </Rows>
-          ) : (
-            <Text as="p" color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
-          )}
-        </Region>
 
         {access && revisionDigest !== undefined && <LinkedControlsRegion query={linkedControls} />}
 
@@ -652,7 +663,7 @@ export function CheckDetail({
             onAccessChange={onAccessChange}
           />
         )}
-      </ContentStack>
+      </DetailPane>
 
       <InfoDialog
         isOpen={recordDigest !== null}
