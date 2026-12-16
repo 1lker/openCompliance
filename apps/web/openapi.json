@@ -33056,6 +33056,164 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/cookie-banner": {
+      "get": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "cookieDashboard",
+        "responses": {
+          "200": {
+            "description": "Published notice, last 100 choices and current cookie names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "publishCookieBanner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishBanner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated cookie dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A newer notice exists"
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/cookie-banner/{site}": {
+      "get": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "publishedCookieNotice",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "description": "Public site key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current notice for the configured origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieNotice"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "reportCookies",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "description": "Public site key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/custom-rules": {
       "get": {
         "tags": [
@@ -91025,6 +91183,52 @@
           }
         }
       },
+      "BannerSettings": {
+        "type": "object",
+        "required": [
+          "origin",
+          "categories",
+          "texts"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origin": {
+            "type": "string"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BannerText"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BannerText": {
+        "type": "object",
+        "required": [
+          "language",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Binding": {
         "type": "object",
         "required": [
@@ -99064,6 +99268,109 @@
           }
         },
         "additionalProperties": false
+      },
+      "CookieDashboard": {
+        "type": "object",
+        "required": [
+          "access",
+          "decisions",
+          "observations"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieDecision"
+            }
+          },
+          "notice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CookieNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieObservation"
+            }
+          }
+        }
+      },
+      "CookieDecision": {
+        "type": "object",
+        "required": [
+          "visitor",
+          "version",
+          "language",
+          "accepted",
+          "recorded_at"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "visitor": {
+            "type": "string"
+          }
+        }
+      },
+      "CookieNotice": {
+        "type": "object",
+        "required": [
+          "site_key",
+          "version",
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/BannerSettings"
+          },
+          "site_key": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CookieObservation": {
+        "type": "object",
+        "required": [
+          "name",
+          "seen_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "CorrectScopeFirstDay": {
         "type": "object",
@@ -154071,6 +154378,30 @@
           }
         }
       },
+      "PublishBanner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "version",
+          "settings"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BannerSettings"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "PublishPolicy": {
         "type": "object",
         "required": [
@@ -180829,6 +181160,70 @@
             "format": "int32"
           }
         }
+      },
+      "VisitorReport": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "names",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scan"
+                ]
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "visitor",
+              "language",
+              "accepted",
+              "kind"
+            ],
+            "properties": {
+              "accepted": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              "language": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "visitor": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "Vulnerability": {
         "type": "object",

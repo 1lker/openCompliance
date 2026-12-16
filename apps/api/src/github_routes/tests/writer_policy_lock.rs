@@ -54,8 +54,23 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 216] {
+fn writers() -> [Writer; 217] {
     [
+        Writer {
+            name: "publish a cookie banner",
+            method: Method::PUT,
+            path: "/api/cookie-banner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "version": 0,
+                    "settings": {
+                        "origin": "https://shop.example", "categories": ["analytics"],
+                        "texts": [{"language": "en", "title": "Cookies", "message": "Choose cookies"}]
+                    }
+                })
+            },
+            event: Some("cookie_banner_published"),
+        },
         Writer {
             name: "record a vendor transfer assessment",
             method: Method::POST,
