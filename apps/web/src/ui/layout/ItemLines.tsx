@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
 
 export type ItemLinesProps = {
-  /** Primary line of the entry: plain strings render as semibold body Text; pass a Link or heading node directly. */
+  /** Primary line of the entry: plain strings render as medium-weight body Text (the row-title weight); pass a Link or heading node directly. */
   lead?: ReactNode;
   /** Single supporting metadata line (timestamps, counts, people, states). */
   supporting?: ReactNode;
@@ -25,7 +25,7 @@ export function ItemLines({ lead, supporting, body, children }: ItemLinesProps) 
     <VStack gap={1}>
       {lead !== undefined && lead !== null && lead !== false && (
         typeof lead === "string" || typeof lead === "number"
-          ? <Text weight="semibold">{format(String(lead))}</Text>
+          ? <Text weight="medium">{format(String(lead))}</Text>
           : <div>{format(lead)}</div>
       )}
       {supporting !== undefined && supporting !== null && supporting !== false && (

@@ -537,7 +537,7 @@ export default function ManagementReviewRecord({
       breadcrumbs={crumbs}
       title={review.title}
       status={<ReviewStatusText status={review.status} />}
-      description={isPinned
+      summary={isPinned
         ? `MR-${review.id} · Pinned revision ${review.revision}`
         : `MR-${review.id} · Revision ${review.revision}`}
       headingRef={headingRef}

@@ -304,7 +304,6 @@ export default function MigrationRehearsal({
       <Page
         type="settings"
         title="New import"
-        description="Upload a CISO Assistant backup or Drata snapshot to preview what carries over. Previewing makes no changes."
         breadcrumbs={breadcrumbs}
         headingRef={headingRef}
         notice={notice}
@@ -560,7 +559,6 @@ export default function MigrationRehearsal({
     <Page
       type="settings"
       title="Preview import"
-      description="Review preserved records, missing links, unsupported items, and period boundaries before confirming."
       breadcrumbs={breadcrumbs}
       headingRef={headingRef}
       notice={previewNotice}

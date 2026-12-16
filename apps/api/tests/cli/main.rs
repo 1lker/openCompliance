@@ -9,3 +9,4 @@ mod ops_pins;
 mod prowler_offline;
 mod proxy_entrypoint;
 mod recovery_script_fixes;
+mod stamp_pdf;

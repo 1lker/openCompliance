@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
@@ -747,7 +748,7 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
 </NarrowFilters>
       ) : secondaryFilterControls}
       {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
-        <Button label="Clear filters" variant="ghost" onClick={handleClearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
       )}
     </FilterBar>
   ) : undefined;

@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -849,6 +850,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
                 <Button
                   label="Clear filters"
                   variant="ghost"
+                  icon={<Icon icon="close" />}
                   onClick={() => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true })}
                 />
               </InlineRow>

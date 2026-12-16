@@ -10,6 +10,7 @@ import App from "./App";
 import { observeReadOnlyRefusals } from "./example-roles/readOnlyRefusals";
 import "./ui/ui.css";
 import "./ui/motion.css";
+import "./ui/states/states.css";
 
 const root = document.getElementById("root");
 

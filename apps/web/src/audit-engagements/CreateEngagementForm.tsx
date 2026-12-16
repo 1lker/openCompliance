@@ -216,6 +216,7 @@ function CreateEngagementIso27001Choices({
         />
       )}
       <MultiSelector
+        triggerDisplay="labels"
         label="Frozen risk assessment snapshots"
         placeholder={snapLoading ? "Loading frozen snapshots…" : snapshotOptions.length > 0 ? "Choose frozen snapshots" : "No frozen snapshots yet"}
         options={snapshotOptions}

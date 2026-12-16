@@ -359,7 +359,7 @@ export function DataSubjectRequestDetailPage({
       type="record"
       breadcrumbs={crumbs(request.requesterRef)}
       title={dsrFullTitle(request)}
-      description={description}
+      summary={description}
       headingRef={headingRef}
       primaryAction={primary ? (
         <Button

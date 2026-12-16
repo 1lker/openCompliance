@@ -45,9 +45,10 @@ export function InlineFacts({
   if (raw.length === 0) return null;
 
   if (separator === "space") {
+    // Each fact is its own box: two plain strings side by side would otherwise join into one flex item with no gap.
     return (
       <HStack gap={2} wrap="wrap" vAlign="center" aria-label={ariaLabel}>
-        {raw}
+        {raw.map((item, index) => (isValidElement(item) ? item : <span key={index}>{item}</span>))}
       </HStack>
     );
   }

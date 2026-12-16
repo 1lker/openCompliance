@@ -139,7 +139,7 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
 
         {request.extensionApplied && (
           <TightStack>
-            <Heading level={3} weight="semibold">Extension record</Heading>
+            <Heading level={3}>Extension record</Heading>
             <Facts placement="page">
               <MetadataListItem label="Additional period">
                 {request.extensionMonths === 1 ? "1 calendar month" : `${request.extensionMonths} calendar months`}
@@ -165,7 +165,7 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
 
         {request.pauses.length > 0 && (
           <TightStack>
-            <Heading level={3} weight="semibold">Identity-verification pause log</Heading>
+            <Heading level={3}>Identity-verification pause log</Heading>
             <Rows kind="log" aria-label="Identity-verification pauses">
               {request.pauses.map((pause) => (
                 <PauseEntry key={pause.id} pause={pause} />

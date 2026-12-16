@@ -260,7 +260,7 @@ export default function RiskRecordPage({
       type="record"
       breadcrumbs={crumbs(risk.title)}
       title={risk.title}
-      description={risk.riskStatement}
+      summary={risk.riskStatement}
       headingRef={heading}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
