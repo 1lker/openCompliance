@@ -11,18 +11,19 @@ use crate::{
 use std::collections::BTreeSet;
 
 fn text(value: &Value, max: usize) -> Result<String, Failure> {
-    validation::single_line_text(value.as_str().ok_or_else(invalid)?, max).ok_or_else(invalid)
+    validation::single_line_text(value.as_str().ok_or_else(invalid_value)?, max)
+        .ok_or_else(invalid_value)
 }
 fn ids(value: &Value) -> Result<BTreeSet<i64>, Failure> {
     value
         .as_array()
-        .ok_or_else(invalid)?
+        .ok_or_else(invalid_value)?
         .iter()
         .map(|v| {
             v["value"]
                 .as_str()
                 .and_then(validation::parse_positive_id)
-                .ok_or_else(invalid)
+                .ok_or_else(invalid_value)
         })
         .collect()
 }
@@ -33,12 +34,12 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
         .or_else(|| body.get("operations"))
         .and_then(Value::as_array)
         .filter(|a| !a.is_empty())
-        .ok_or_else(invalid)?;
+        .ok_or_else(invalid_value)?;
     for op in operations {
         let method = text(&op["op"], 16)?.to_ascii_lowercase();
         let remove = method == "remove";
         if !remove && method != "add" && method != "replace" {
-            return Err(invalid());
+            return Err(invalid_value());
         }
         let path = op.get("path").map(|v| text(v, 256)).transpose()?;
         let changes = if let Some(path) = path {
@@ -46,7 +47,7 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
         } else {
             op["value"].clone()
         };
-        for (key, val) in changes.as_object().ok_or_else(invalid)? {
+        for (key, val) in changes.as_object().ok_or_else(invalid_value)? {
             let key = key
                 .strip_prefix(&format!("{}:", kind.schema()))
                 .unwrap_or(key);
@@ -57,12 +58,12 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                     let raw = filter
                         .strip_suffix(']')
                         .and_then(|s| s.trim().strip_prefix("value eq "))
-                        .ok_or_else(invalid)?;
-                    let id: String = serde_json::from_str(raw).map_err(|_| invalid())?;
+                        .ok_or_else(invalid_value)?;
+                    let id: String = serde_json::from_str(raw).map_err(|_| invalid_value())?;
                     if !remove {
-                        return Err(invalid());
+                        return Err(invalid_value());
                     }
-                    members.remove(&validation::parse_positive_id(&id).ok_or_else(invalid)?);
+                    members.remove(&validation::parse_positive_id(&id).ok_or_else(invalid_value)?);
                 } else if remove && val.is_null() {
                     members.clear();
                 } else {
@@ -112,16 +113,18 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                     data["emails"] = json!([{"value":val}]);
                     continue;
                 }
-                _ => return Err(Failure(StatusCode::BAD_REQUEST, "invalidPath")),
+                _ => return Err(Failure(errors::invalid(), "invalidPath")),
             };
             if remove {
                 if field != "externalId" && field != "displayName" {
-                    return Err(invalid());
+                    return Err(invalid_value());
                 }
-                data.as_object_mut().ok_or_else(invalid)?.remove(field);
+                data.as_object_mut()
+                    .ok_or_else(invalid_value)?
+                    .remove(field);
             } else {
                 if val.is_null() {
-                    return Err(invalid());
+                    return Err(invalid_value());
                 }
                 data[field] = val.clone();
             }
@@ -159,7 +162,7 @@ pub(super) async fn write(
         Action::Create(v) | Action::Replace(v) => v,
         Action::Patch(v) => patch(kind, old.clone(), v)?,
         Action::Delete => old.clone(),
-        _ => return Err(invalid()),
+        _ => return Err(invalid_value()),
     };
     let source = Source::from(token);
     let external = data.get("externalId").map(|v| text(v, 256)).transpose()?;
@@ -187,7 +190,7 @@ pub(super) async fn write(
         Some(Value::Bool(v)) => *v,
         Some(Value::String(s)) if s.eq_ignore_ascii_case("false") => false,
         Some(Value::String(s)) if s.eq_ignore_ascii_case("true") => true,
-        _ => return Err(invalid()),
+        _ => return Err(invalid_value()),
     } && !deleting;
     let previous = old["active"].as_bool().unwrap_or(false);
     let name = if let Some(v) = data
@@ -202,21 +205,21 @@ pub(super) async fn write(
             data["name"]["familyName"].as_str().unwrap_or("")
         );
         validation::single_line_text(if full.trim().is_empty() { &key } else { &full }, 160)
-            .ok_or_else(invalid)?
+            .ok_or_else(invalid_value)?
     };
     let emails = data["emails"].take();
     let email = if emails.is_null() {
         key.clone()
     } else {
-        let list = emails.as_array().ok_or_else(invalid)?;
+        let list = emails.as_array().ok_or_else(invalid_value)?;
         let item = list
             .iter()
             .find(|x| x["primary"] == true)
             .or_else(|| list.first())
-            .ok_or_else(invalid)?;
+            .ok_or_else(invalid_value)?;
         text(&item["value"], 254)?
     };
-    let email = validation::valid_email(&email).ok_or_else(invalid)?;
+    let email = validation::valid_email(&email).ok_or_else(invalid_value)?;
     let member = if let Some(id) = id {
         sqlx::query_scalar::<_, String>(
             "SELECT member_id FROM scim_users WHERE workspace_id=$1 AND id=$2",
@@ -229,7 +232,10 @@ pub(super) async fn write(
         store::allocate_member_id(db, w, Some(&email), &name).await?
     };
     if member == *actor {
-        return Err(Failure(StatusCode::FORBIDDEN, "Cannot change token owner"));
+        return Err(Failure(
+            errors::forbidden(ErrorCode::RoleNotAllowed),
+            "Cannot change token owner",
+        ));
     }
     if active {
         let taken: bool = sqlx::query_scalar(
@@ -246,7 +252,7 @@ pub(super) async fn write(
         .fetch_one(&mut *db)
         .await?;
         if taken {
-            return Err(Failure(StatusCode::CONFLICT, "uniqueness"));
+            return Err(Failure(errors::conflict(ErrorCode::Conflict), "uniqueness"));
         }
     }
     if !previous && (active || id.is_none()) {
@@ -373,7 +379,7 @@ async fn group(
         .execute(&mut *db)
         .await?;
         if inserted.rows_affected() != added.len() as u64 {
-            return Err(invalid());
+            return Err(invalid_value());
         }
     }
     if deleting {

@@ -15,7 +15,7 @@ pub async fn list_users(
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(state, headers, path, query, Kind::Users, Action::List).await
 }
 
@@ -36,7 +36,7 @@ pub async fn create_user(
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(
         state,
         headers,
@@ -64,7 +64,7 @@ pub async fn read_user(
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(state, headers, path, query, Kind::Users, Action::Read).await
 }
 
@@ -85,7 +85,7 @@ pub async fn replace_user(
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(
         state,
         headers,
@@ -114,7 +114,7 @@ pub async fn patch_user(
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(
         state,
         headers,
@@ -142,7 +142,7 @@ pub async fn delete_user(
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(state, headers, path, query, Kind::Users, Action::Delete).await
 }
 
@@ -162,7 +162,7 @@ pub async fn list_groups(
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(state, headers, path, query, Kind::Groups, Action::List).await
 }
 
@@ -183,7 +183,7 @@ pub async fn create_group(
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(
         state,
         headers,
@@ -211,7 +211,7 @@ pub async fn read_group(
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(state, headers, path, query, Kind::Groups, Action::Read).await
 }
 
@@ -232,7 +232,7 @@ pub async fn replace_group(
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(
         state,
         headers,
@@ -261,7 +261,7 @@ pub async fn patch_group(
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(
         state,
         headers,
@@ -289,6 +289,6 @@ pub async fn delete_group(
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
-) -> Result<Response, Failure> {
+) -> Result<Response, AppError> {
     serve(state, headers, path, query, Kind::Groups, Action::Delete).await
 }

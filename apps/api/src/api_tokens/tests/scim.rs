@@ -193,13 +193,13 @@ async fn only_administrators_can_map_a_group_and_changes_keep_their_actor() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn foreign_resources_and_other_token_scopes_cannot_read_or_write_the_directory() {
+async fn directory_access_requires_the_right_workspace_scope_and_active_administrator() {
     let pool = database().await;
     let app = app(&pool, None);
     let a = Directory::new(&pool, &app).await;
     let b = Directory::new(&pool, &app).await;
     let (user, group) = a.seed(&app).await;
-    let (_, own_group) = b.seed(&app).await;
+    let (own_user, own_group) = b.seed(&app).await;
     let (_, other) = create(&app, &a.admin, "Status").await;
     for (kind, id) in [("Users", &user), ("Groups", &group)] {
         for method in [Method::GET, Method::PUT, Method::PATCH, Method::DELETE] {
@@ -272,7 +272,55 @@ async fn foreign_resources_and_other_token_scopes_cannot_read_or_write_the_direc
         )
         .await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad.headers[header::CONTENT_TYPE], "application/scim+json");
+    assert_eq!(bad.body["status"], "400");
+    assert_eq!(bad.body["scimType"], "invalidValue");
     assert_eq!(b.call(&app, Method::GET, &path, None).await.body, before);
+
+    // Reuse the second workspace to exercise token lifetime and creator permissions.
+    let dir = b;
+    let user = own_user;
+    let w = &dir.workspace;
+    let mixed = sqlx::query(
+        "UPDATE api_tokens SET scopes=ARRAY['scim','read_status'] WHERE workspace_id=$1",
+    )
+    .bind(w)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        mixed.as_database_error().unwrap().constraint(),
+        Some("api_tokens_scim_only")
+    );
+    let (expired_id, expired) = directory_token(&app, &dir.admin, "expired").await;
+    let (revoked_id, revoked) = directory_token(&app, &dir.admin, "revoked").await;
+    assert_eq!(
+        revoke(&app, &dir.admin, &revoked_id).await.status,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE api_tokens SET created_at=now()-interval '2 days',expires_at=now()-interval '1 day' WHERE workspace_id=$1 AND id::text=$2")
+        .bind(w).bind(expired_id).execute(&pool).await.unwrap();
+    let path = format!("/api/v1/scim/v2/{w}/Users/{user}");
+    for token in [&expired, &revoked] {
+        assert_eq!(
+            send(&app, Method::DELETE, &path, Credentials::Token(token), None)
+                .await
+                .status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let member = dir.membership(&pool).await.0;
+    sqlx::query("UPDATE workspace_members SET role='operator',presets=ARRAY['administrator']::member_preset[] WHERE workspace_id=$1 AND member_id=$2")
+        .bind(w).bind(&member).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE workspace_members SET presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='admin'")
+        .bind(w).execute(&pool).await.unwrap();
+    assert_eq!(
+        dir.call(&app, Method::DELETE, &format!("Users/{user}"), None)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(dir.membership(&pool).await.2, vec![Preset::Administrator]);
 }
 
 #[tokio::test]
@@ -370,54 +418,4 @@ async fn manual_roles_survive_mapped_membership_changes_and_the_token_owner_is_p
             StatusCode::UNAUTHORIZED
         );
     }
-}
-
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_scim_token_requires_an_active_administrator_and_cannot_mix_scopes() {
-    let pool = database().await;
-    let app = app(&pool, None);
-    let dir = Directory::new(&pool, &app).await;
-    let (user, _) = dir.seed(&app).await;
-    let w = &dir.workspace;
-    let mixed = sqlx::query(
-        "UPDATE api_tokens SET scopes=ARRAY['scim','read_status'] WHERE workspace_id=$1",
-    )
-    .bind(w)
-    .execute(&pool)
-    .await
-    .unwrap_err();
-    assert_eq!(
-        mixed.as_database_error().unwrap().constraint(),
-        Some("api_tokens_scim_only")
-    );
-    let (expired_id, expired) = directory_token(&app, &dir.admin, "expired").await;
-    let (revoked_id, revoked) = directory_token(&app, &dir.admin, "revoked").await;
-    assert_eq!(
-        revoke(&app, &dir.admin, &revoked_id).await.status,
-        StatusCode::OK
-    );
-    sqlx::query("UPDATE api_tokens SET created_at=now()-interval '2 days',expires_at=now()-interval '1 day' WHERE workspace_id=$1 AND id::text=$2")
-        .bind(w).bind(expired_id).execute(&pool).await.unwrap();
-    let path = format!("/api/v1/scim/v2/{w}/Users/{user}");
-    for token in [&expired, &revoked] {
-        assert_eq!(
-            send(&app, Method::DELETE, &path, Credentials::Token(token), None)
-                .await
-                .status,
-            StatusCode::UNAUTHORIZED
-        );
-    }
-    let member = dir.membership(&pool).await.0;
-    sqlx::query("UPDATE workspace_members SET role='operator',presets=ARRAY['administrator']::member_preset[] WHERE workspace_id=$1 AND member_id=$2")
-        .bind(w).bind(&member).execute(&pool).await.unwrap();
-    sqlx::query("UPDATE workspace_members SET presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='admin'")
-        .bind(w).execute(&pool).await.unwrap();
-    assert_eq!(
-        dir.call(&app, Method::DELETE, &format!("Users/{user}"), None)
-            .await
-            .status,
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(dir.membership(&pool).await.2, vec![Preset::Administrator]);
 }

@@ -6,7 +6,7 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use open_compliance_core::api_tokens::{self, ApiToken, Settings};
@@ -19,14 +19,17 @@ mod routes;
 pub use routes::*;
 
 mod settings;
-use crate::capabilities::Preset;
+use crate::{ErrorCode, capabilities::Preset};
 pub use settings::*;
 
 fn payload_error(error: JsonRejection) -> Failure {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        Failure(StatusCode::PAYLOAD_TOO_LARGE, "Payload too large")
+        Failure(
+            AppError::payload_too_large(ErrorCode::PayloadTooLarge),
+            "Payload too large",
+        )
     } else {
-        invalid()
+        invalid_value()
     }
 }
 
@@ -65,39 +68,54 @@ fn response(status: StatusCode, body: Value) -> Response {
         .into_response()
 }
 
-pub struct Failure(StatusCode, &'static str);
-fn invalid() -> Failure {
-    Failure(StatusCode::BAD_REQUEST, "invalidValue")
+// Keep protocol details until the handler boundary. AppError owns the HTTP response.
+struct Failure(AppError, &'static str);
+
+fn invalid_value() -> Failure {
+    Failure(errors::invalid(), "invalidValue")
 }
+
 fn missing() -> Failure {
-    Failure(StatusCode::NOT_FOUND, "Resource not found")
+    Failure(errors::not_found(), "Resource not found")
 }
+
 impl From<sqlx::Error> for Failure {
-    fn from(e: sqlx::Error) -> Self {
-        if e.as_database_error()
+    fn from(error: sqlx::Error) -> Self {
+        if error
+            .as_database_error()
             .is_some_and(|e| e.is_unique_violation())
         {
-            Self(StatusCode::CONFLICT, "uniqueness")
+            Self(errors::conflict(ErrorCode::Conflict), "uniqueness")
         } else {
-            Self(StatusCode::INTERNAL_SERVER_ERROR, "Directory unavailable")
+            Self(errors::database_unavailable(error), "Directory unavailable")
         }
     }
 }
+
 impl From<MemberError> for Failure {
-    fn from(e: MemberError) -> Self {
-        Self(AppError::from(e).status(), "Membership change refused")
+    fn from(error: MemberError) -> Self {
+        Self(error.into(), "Membership change refused")
     }
 }
-impl IntoResponse for Failure {
-    fn into_response(self) -> Response {
-        let mut body = json!({"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":self.0.as_str(),"detail":self.1});
+
+impl From<Failure> for AppError {
+    fn from(Failure(error, detail): Failure) -> Self {
+        let mut body = json!({
+            "schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"],
+            "status": error.status().as_str(),
+            "detail": detail,
+            "error": error.code().as_str(),
+        });
         if matches!(
-            self.1,
+            detail,
             "invalidValue" | "invalidFilter" | "invalidPath" | "uniqueness"
         ) {
-            body["scimType"] = json!(self.1);
+            body["scimType"] = json!(detail);
         }
-        response(self.0, body)
+        AppError::with_payload(error.status(), error.code(), body).with_header(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/scim+json"),
+        )
     }
 }
 
@@ -126,18 +144,16 @@ async fn serve(
     query: Result<Query<Page>, QueryRejection>,
     kind: Kind,
     action: Action,
-) -> Result<Response, Failure> {
-    let (mut tx, token) = api_tokens::guard(&state, &headers)
-        .await
-        .map_err(|e| Failure(e.status(), "Token refused"))?;
+) -> Result<Response, AppError> {
+    let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     if token.workspace_id != path.workspace {
-        return Err(missing());
+        return Err(missing().into());
     }
     let id = path
         .id
         .map(|s| s.parse::<i64>().map_err(|_| missing()))
         .transpose()?;
-    let page = query.map_err(|_| invalid())?.0;
+    let page = query.map_err(|_| invalid_value())?.0;
     let w = &token.workspace_id;
     if matches!(action, Action::List | Action::Read) {
         return Ok(response(
@@ -149,10 +165,13 @@ async fn serve(
     sqlx::query("SELECT set_config('app.scim_token', $1, true)")
         .bind(token.id.to_string())
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(Failure::from)?;
     let (id, action) = directory::write(&mut tx, &token, kind, id, action).await?;
-    api_tokens::event(&mut tx, &token, "scim_sync").await?;
-    prune(&mut tx, w).await?;
+    api_tokens::event(&mut tx, &token, "scim_sync")
+        .await
+        .map_err(Failure::from)?;
+    prune(&mut tx, w).await.map_err(Failure::from)?;
     let result = if action == "deleted" {
         StatusCode::NO_CONTENT.into_response()
     } else {
@@ -160,15 +179,16 @@ async fn serve(
         if action == "created" {
             let mut result = response(StatusCode::CREATED, resource);
             let location = format!("/api/v1/scim/v2/{w}/{}s/{id}", kind.name());
-            result
-                .headers_mut()
-                .insert(header::LOCATION, location.parse().map_err(|_| invalid())?);
+            result.headers_mut().insert(
+                header::LOCATION,
+                location.parse().map_err(|_| invalid_value())?,
+            );
             result
         } else {
             response(StatusCode::OK, resource)
         }
     };
-    tx.commit().await?;
+    tx.commit().await.map_err(Failure::from)?;
     Ok(result)
 }
 
@@ -194,7 +214,7 @@ async fn read(
     let mut field = "";
     let mut value = String::new();
     if let Some(filter) = page.filter.as_deref().filter(|_| id.is_none()) {
-        let bad = || Failure(StatusCode::BAD_REQUEST, "invalidFilter");
+        let bad = || Failure(errors::invalid(), "invalidFilter");
         let (key, rest) = filter.trim().split_once(' ').ok_or_else(bad)?;
         let (op, raw) = rest.trim_start().split_once(' ').ok_or_else(bad)?;
         if !op.eq_ignore_ascii_case("eq") {
