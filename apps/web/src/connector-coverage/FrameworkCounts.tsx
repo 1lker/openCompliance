@@ -41,6 +41,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
         />
         <SegmentedBar
           total={framework.requirementCount}
+          tone="solid"
           segments={[
             { label: COMPLETE_RUN_COUNT_LABEL, count: framework.covered, variant: "accent" },
             { label: INCOMPLETE_RUN_COUNT_LABEL, count: Math.max(framework.withTest - framework.covered, 0), variant: "warning" },

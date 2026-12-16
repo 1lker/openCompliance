@@ -2131,9 +2131,22 @@ a:has(.oc-break-at-separators) {
   column-gap: var(--spacing-2);
 }
 
+/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
+.oc-segment-key {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A solid bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
+  min-inline-size: 0;
+}
+
 /*
- * SegmentedBar (ui/SegmentedBar.tsx): the bar is its parts side by side, rounded at its two ends, and each part is a
- * plain fill. A state's part takes the muted fill of that state's badge, so a bar and the badges beside it match.
+ * A muted segmented bar: the parts side by side, rounded at the two ends of the bar, each a plain fill. A state's part
+ * takes the muted fill of that state's badge, so the bar and the badges beside it match.
  */
 .oc-segment-bar {
   overflow: hidden;
@@ -2143,6 +2156,10 @@ a:has(.oc-break-at-separators) {
 .oc-segment {
   display: block;
   block-size: var(--spacing-2);
+}
+
+.oc-segment-key > .oc-segment {
+  border-radius: var(--radius-full);
 }
 
 .oc-segment[data-variant="accent"] {
@@ -2163,15 +2180,6 @@ a:has(.oc-break-at-separators) {
 
 .oc-segment[data-variant="neutral"] {
   background-color: var(--color-background-gray);
-}
-
-/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
-.oc-segment-key {
-  display: inline-block;
-  flex: none;
-  inline-size: var(--spacing-4);
-  overflow: hidden;
-  border-radius: var(--radius-full);
 }
 
 /* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */

@@ -241,6 +241,7 @@ function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: 
       <SegmentedBar
         total={results.reduce((sum, [, count]) => sum + count, 0)}
         segments={results.map(([result, count]) => ({ label: CHECK_RESULT_FORMS[result].label, count, variant: RESULT_VARIANTS[result] }))}
+        tone="muted"
         hasLegend={false}
       />
       <TightStack>
