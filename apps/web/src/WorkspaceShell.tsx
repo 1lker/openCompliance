@@ -21,10 +21,12 @@ import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { viewPaths, workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
+import { logoSource, workspaceBrandQuery } from "./settings/workspaceBrand";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu } from "./ui/AccountMenu";
 import { followRailHref } from "./ui/CommandMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
+import { WorkspaceLogoMark } from "./ui/layout/BrandMark";
 import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
 import { PublicRailDockSlot, SignedRailDockSlot, WorkspaceShellFrame } from "./ui/layout/WorkspaceShellFrame";
@@ -197,6 +199,12 @@ function WorkspaceRailDock({
 function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
   const { workspaceName } = useSessionNames(access);
   return <>{workspaceName ?? "Open Compliance"}</>;
+}
+
+/** The mark beside that name: the workspace's logo once an administrator uploaded one, else the product mark. */
+function WorkspacePanelMark({ access }: { access: WorkspaceAccess }) {
+  const brand = useQuery({ ...workspaceBrandQuery(access), enabled: access.workspaceId !== "demo" });
+  return <WorkspaceLogoMark src={brand.data ? logoSource(brand.data) : undefined} />;
 }
 
 /** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
@@ -454,6 +462,7 @@ export default function WorkspaceShell({
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       workspaceName={access ? <WorkspacePanelName access={access} /> : undefined}
+      workspaceMark={access ? <WorkspacePanelMark access={access} /> : undefined}
       workspaceNote={access && (identity.settled ? identity.isExampleWorkspace : rememberedRail.account?.isExampleWorkspace)
         ? <ExampleWorkspaceTag />
         : undefined}

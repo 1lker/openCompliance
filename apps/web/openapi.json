@@ -69061,6 +69061,53 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/logo": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "getTrustCenterLogo",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's logo, a PNG, JPEG or WebP image, while its Trust Center page is public",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No logo is uploaded, or the Trust Center is not public",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/questionnaire-answers": {
       "get": {
         "tags": [
@@ -155233,6 +155280,7 @@
           "links",
           "brandAccent",
           "faviconUrl",
+          "logoUrl",
           "faqs"
         ],
         "properties": {
@@ -155285,6 +155333,13 @@
             "items": {
               "$ref": "#/components/schemas/TrustCenterLink"
             }
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the workspace's logo is served; null when none is uploaded."
           },
           "ndaRequired": {
             "type": "boolean",

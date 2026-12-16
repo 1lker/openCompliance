@@ -1459,6 +1459,9 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page.
     ("GET", "/public/trust-center/{slug}/favicon"),
+    // Serves the workspace's logo for the header of its public Trust Center page, only while that
+    // page is public; a workspace that switched its Trust Center off serves no logo.
+    ("GET", "/public/trust-center/{slug}/logo"),
     // A visitor asks for documents published on request; the request opens nothing until an
     // operator approves it, and the per-workspace hourly and waiting limits bound it.
     ("POST", "/public/trust-center/{slug}/access-requests"),
