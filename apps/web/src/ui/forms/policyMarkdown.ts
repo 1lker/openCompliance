@@ -1,0 +1,76 @@
+import { getSchema, type JSONContent } from "@tiptap/core";
+import { TableKit } from "@tiptap/extension-table";
+import { MarkdownManager } from "@tiptap/markdown";
+import type { Node } from "@tiptap/pm/model";
+import StarterKit from "@tiptap/starter-kit";
+import { markdownSections } from "./markdownSource";
+
+export function safeLink(href: string) {
+  return /^(https?:\/\/|mailto:)\S+$/i.test(href);
+}
+
+export const extensions = [
+  StarterKit.configure({
+    underline: false,
+    link: { openOnClick: false, autolink: false, isAllowedUri: safeLink },
+    trailingNode: false,
+  }),
+  TableKit.configure({ table: { renderWrapper: true } }),
+];
+
+const markdown = new MarkdownManager({ extensions, markedOptions: { breaks: true } });
+const schema = getSchema(extensions);
+
+// Use the same numbered sections as the policy reader. An isolated "2. Scope"
+// otherwise opens as a one-item list and renumbers itself when edited.
+function sections(source: string) {
+  const lines = source.split("\n");
+  for (const { line, level, label } of markdownSections(source)) {
+    if (!lines[line - 1]?.trimStart().startsWith("#")) lines[line - 1] = `${"#".repeat(level)} ${label}`;
+  }
+  return lines.join("\n");
+}
+
+function parse(source: string) {
+  // Never hand embedded HTML to a DOM parser. Images, reference definitions
+  // and task checkboxes also have no lossless counterpart in this schema.
+  if (/<\/?[a-z!][^>]*>|!\[|^\s*\[.+?\]:|^\s*[-+*] \[[ xX]\]/im.test(source)) return null;
+  const doc = schema.nodeFromJSON(markdown.parse(source));
+  doc.check();
+  let unsafe = false;
+  doc.descendants(node => {
+    if (node.marks.some(mark => mark.type.name === "link" && !safeLink(mark.attrs.href))) unsafe = true;
+  });
+  return unsafe ? null : doc;
+}
+
+export function openMarkdown(value: string): JSONContent | null {
+  if (!value) return { type: "doc", content: [{ type: "paragraph" }] };
+  try {
+    const source = sections(value);
+    const doc = parse(source);
+    if (!doc) return null;
+    // Detect dropped tokens (including excess columns in a ragged table).
+    const words = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/[^\p{L}\p{N}]/gu, "");
+    if (words(source) !== words(markdown.serialize(doc.toJSON()))) return null;
+    return doc.toJSON();
+  } catch {
+    return null;
+  }
+}
+
+// Keep the original source on open and undo. For edits, require equivalent
+// ProseMirror trees before allowing a save, including marks and table cells.
+export function writeMarkdown(doc: Node, original: JSONContent, value: string) {
+  try {
+    if (doc.eq(doc.type.schema.nodeFromJSON(original))) return value;
+    if (doc.childCount === 1 && doc.firstChild?.type.name === "paragraph" && !doc.firstChild.content.size) return "";
+    const source = markdown.serialize(doc.toJSON())
+      .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
+    const parsed = parse(source);
+    return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
+  } catch {
+    return null;
+  }
+}

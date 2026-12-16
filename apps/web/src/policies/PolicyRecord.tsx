@@ -11,7 +11,7 @@ import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirector
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import PolicyAssignDrawer from "../policy-acknowledgements/PolicyAssignDrawer";
 import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyDistributionSettingsDialog";
-import { ContentStack, DetailRegion, Facts, InlineFacts, Page, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
+import { ContentStack, ProseMeasure, Region, Facts, InlineFacts, Page, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
@@ -25,6 +25,8 @@ import PolicyComparison from "./PolicyComparison";
 import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
+import { RevisionSelector } from "./RevisionSelector";
+import { WrittenText } from "../ui/WrittenText";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
   ChangeEffectiveDateDialog,
@@ -105,6 +107,9 @@ export default function PolicyRecord({
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
   const [tab, setTab] = useState<PolicyRecordTab>(initialTab);
+  const [earlier, setEarlier] = useState<PolicyDetail["currentRevision"]>();
+  const historical = tab === "revision" ? earlier : undefined;
+  const shown = historical ?? currentRevision;
   const { tabId, panelId } = useTabPanelIds<PolicyRecordTab>();
   const [statusFilter, setStatusFilter] = useState<PolicyRecipientState | undefined>(initialStatus);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -236,6 +241,7 @@ export default function PolicyRecord({
   }, [action]);
 
   function selectTab(next: PolicyRecordTab, nextStatus?: PolicyRecipientState) {
+    setEarlier(undefined);
     setTab(next);
     const resolvedStatus = next === "acknowledgements" ? nextStatus : undefined;
     setStatusFilter(resolvedStatus);
@@ -556,7 +562,7 @@ export default function PolicyRecord({
       title={policy.title}
       headingRef={heading}
       primaryAction={
-        main ? (
+        main && !historical ? (
           <Button
             label={main.label}
             variant="primary"
@@ -565,33 +571,41 @@ export default function PolicyRecord({
           />
         ) : undefined
       }
-      secondaryActions={secondaryHeaderActions}
+      secondaryActions={historical ? <Button variant="secondary" label="Back to latest" onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}
-      notice={pageNotice}
+      notice={historical ? undefined : pageNotice}
       overlays={overlays}
     >
       {tab === "revision" && (
-        <ContentStack as="section" aria-label="Current revision">
-          <DetailRegion title={`Revision ${currentRevision.revision}`}>
-            {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
-            {policy.template && (
-              <InlineFacts
-                items={[
-                  `Started from ${policy.template.title ?? "a template this release no longer ships"}`,
-                  `version ${policy.template.version}`,
-                  hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
-                ]}
-              />
-            )}
-            <MarkdownText text={currentRevision.content} placeholders={placeholders} />
-          </DetailRegion>
-          <PolicySignOff revision={currentRevision} policy={policy} />
-          {hasNewerTemplate(policy.template) && (
+        <ContentStack as="section" aria-label={historical ? "Earlier revision" : "Current revision"}>
+          <Region title={`Revision ${shown.revision}${historical ? " · Read only" : ""}`}
+            actions={currentRevision.revision > 1 && (
+              <RevisionSelector access={access} latest={currentRevision} onSelect={setEarlier} onAccessError={vm.rejectScope} />
+            )}>
+            <ProseMeasure>
+              <ContentStack>
+                {historical && <WrittenText as="p">{shown.title}</WrittenText>}
+                {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
+                {policy.template && (
+                  <InlineFacts
+                    items={[
+                      `Started from ${policy.template.title ?? "a template this release no longer ships"}`,
+                      `version ${policy.template.version}`,
+                      hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
+                    ]}
+                  />
+                )}
+                <MarkdownText text={shown.content} placeholders={placeholders} />
+              </ContentStack>
+            </ProseMeasure>
+          </Region>
+          <PolicySignOff revision={shown} policy={policy} />
+          {!historical && hasNewerTemplate(policy.template) && (
             <TemplateComparison access={access} policyId={policy.id} template={policy.template} onScopeError={vm.rejectScope} />
           )}
-          {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
+          {!historical && inForceRevision && inForceRevision.revision !== currentRevision.revision && (
             <PolicyComparison
               access={access}
               policyId={policy.id}
@@ -669,6 +683,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         if (activeAction === "edit_draft") {
           return (
             <PolicyDraftForm
+              access={access}
               initial={currentRevision}
               mode="edit"
               requiresChangeClass={hasPublished && currentRevision.revision > 1}
@@ -683,6 +698,7 @@ function PolicyFormDrawers({ access, detail, vm, placeholders }: {
         if (activeAction === "revise") {
           return (
             <PolicyDraftForm
+              access={access}
               initial={currentRevision}
               mode="revise"
               requiresChangeClass={hasPublished}
