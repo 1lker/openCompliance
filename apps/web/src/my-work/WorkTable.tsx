@@ -2,6 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
+import { i18n } from "../i18n";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
@@ -39,6 +40,7 @@ export const kindLabels: Record<WorkKind, string> = {
   engagement: "Audit engagement",
   vendor_review: "Vendor review",
   vendor_certificate: "Vendor certificate",
+  get vendor_agreement_renewal() { return i18n.t("myWork.vendorAgreementRenewal"); },
   failed_check: "Check",
   insufficient_evidence: "Check",
   policy_approval: "Policy approval",

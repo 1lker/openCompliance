@@ -34,30 +34,26 @@ pub(crate) struct SwitchRole {
     member_id: String,
 }
 
-/// Example-only routes. A deployment outside the example mode gets no routes, so
-/// every path falls through to the API's not-found response.
+/// Roster discovery is public. Only the example registers the session switch.
 pub(crate) fn routes(access: &AccessPolicy) -> ApiRoutes {
+    let routes = ApiRoutes::new().route(
+        "/example/roster",
+        route_guard::get(
+            Requirement::Public("the sign-in page checks for synthetic members before sign-in"),
+            roster_list,
+        ),
+    );
     if !available(access) {
-        return ApiRoutes::new();
+        return routes;
     }
-    ApiRoutes::new()
-        .route(
-            "/example/roster",
-            route_guard::get(
-                Requirement::Public(
-                    "the approval example lists its synthetic members before sign-in",
-                ),
-                roster_list,
-            ),
+    routes.route(
+        "/example/session",
+        route_guard::post(
+            Requirement::Public("the approval example switches between its synthetic members"),
+            switch,
         )
-        .route(
-            "/example/session",
-            route_guard::post(
-                Requirement::Public("the approval example switches between its synthetic members"),
-                switch,
-            )
-            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
-        )
+        .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+    )
 }
 
 fn available(access: &AccessPolicy) -> bool {
@@ -76,13 +72,15 @@ fn require_available(access: &AccessPolicy) -> Result<(), AppError> {
     get, path = "/api/example/roster", operation_id = "getExampleRoster",
     responses(
         (status = 200, description = "Synthetic members of the example workspace, one per role", body = ExampleRoster),
-        (status = 404, description = "Only the approval example offers a role switch", body = ApiError)
+        (status = 204, description = "No example role switch is available")
     )
 )]
 pub(crate) async fn roster_list(
     State(state): State<AppState>,
-) -> Result<Json<ExampleRoster>, AppError> {
-    require_available(&state.access)?;
+) -> Result<Json<ExampleRoster>, StatusCode> {
+    if !available(&state.access) {
+        return Err(StatusCode::NO_CONTENT);
+    }
     Ok(Json(ExampleRoster {
         workspace_id: WORKSPACE,
         members: ROSTER.to_vec(),

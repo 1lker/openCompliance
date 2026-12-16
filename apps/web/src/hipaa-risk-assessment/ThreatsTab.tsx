@@ -1,17 +1,17 @@
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import { ContentStack, FoldedRows, InlineFacts, Region, RegisterTable, RowSummary } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import {
-  countText,
   HighRiskText,
   isHighRisk,
   matchCountText,
   matchesRating,
-  nounCount,
-  sourceLabels,
   threatFacts,
+  threatText,
 } from "./labels";
 import type { RatingFilter } from "./route";
 import { THREAT_SOURCES, type Threat, type ThreatRating } from "./transport";
@@ -36,6 +36,7 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
   /** Shown in place of the sources when the filter matches no threat. */
   empty: ReactNode;
 }) {
+  const { t } = useTranslation("privacy");
   const ratingOf = new Map(ratings.map((rating) => [rating.threatKey, rating]));
   const [foldable] = useState(() => new Set(THREAT_SOURCES.filter((source) => {
     const rows = threats.filter((threat) => threat.source === source);
@@ -53,14 +54,14 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
           onOpen(threat.key);
         }}
       >
-        {threat.title}
+        {threatText(threat, "title")}
       </Link>
     );
   }
 
   const columns: TableColumn<ThreatRow>[] = [{
     key: "threat",
-    header: "Threat",
+    header: t("hipaa.threat"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: ({ threat, rating }) => (
       <RowSummary
@@ -88,7 +89,7 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
         const table = (
           <RegisterTable
             kind="records"
-            aria-label={`${sourceLabels[source]} threats`}
+            aria-label={t("hipaa.sourceThreats", { source: t(`hipaa.source.${source}`) })}
             data={matches}
             idKey={({ threat }) => threat.key}
             columns={columns}
@@ -99,14 +100,14 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
         return (
           <Region
             key={source}
-            title={sourceLabels[source]}
+            title={t(`hipaa.source.${source}`)}
             meta={filter === "all"
-              ? `${countText(rated, rows.length)} rated`
-              : matchCountText(matches.length, rows.length, true, "threat", "threats")}
+              ? t("hipaa.ratedProgress", { done: formatInlineCount(rated), total: formatInlineCount(rows.length) })
+              : matchCountText(matches.length, rows.length, true, "threat")}
           >
             {isFolded ? (
               <FoldedRows
-                label={nounCount(rows.length, "threat", "threats")}
+                label={t("hipaa.threats", { count: rows.length, total: formatInlineCount(rows.length) })}
                 defaultIsOpen={rows.some(({ threat }) => threat.key === openKey)}
               >
                 {table}

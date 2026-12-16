@@ -1,3 +1,5 @@
+import { formatInlineCount } from "../i18n/securityOperations";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -52,8 +54,6 @@ import { ActionLink } from "../ui/layout/ActionLink";
 /** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
 const RECENT_RUNS_LIMIT = 5;
 
-const PEOPLE_JOINS_SETUP_FALLBACK = "Connect an HR system on Connectors, upload screening or training records, and run the people-joins checks.";
-
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
   const { href } = providerDisplay[entry.provider].setup;
   if (href === null) return false;
@@ -72,8 +72,9 @@ export function testMappingsCount(detail: TestRuleDetail, reviewer: boolean): nu
 }
 
 function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleId?: string }) {
+  const { t } = useTranslation("security-operations");
   const text = run.pullRequest != null
-    ? `Pull request #${run.pullRequest}`
+    ? t("tests.pullRequest", { number: run.pullRequest })
     : <DateText value={run.checkedAt} withTime />;
   const label = href ? <TextLink href={href}>{text}</TextLink> : <Text>{text}</Text>;
   const detail = runInsufficientReason(run, ruleId);
@@ -85,7 +86,7 @@ function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleI
           <InlineFacts>
             <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
             {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
-            <InlineFact>{run.versionKnown ? versionLabel(run.ruleVersion) : "Unknown version"}</InlineFact>
+            <InlineFact>{run.versionKnown ? versionLabel(run.ruleVersion) : t("tests.unknownVersion")}</InlineFact>
           </InlineFacts>
           <InlineRow>
             <CheckResultBadge result={run.result} />
@@ -137,6 +138,7 @@ export default function TestPeek({
   hasNavigation?: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const read = useCallback(
     (signal: AbortSignal) => readRule(access, entry.ruleId, null, signal),
     [access, entry.ruleId],
@@ -181,17 +183,17 @@ export default function TestPeek({
       >
         {detail.notFound ? (
           <EmptyState
-            title="Test not found"
-            description="It may not exist in this workspace, or it may not be shared with you."
+            title={t("tests.notFound")}
+            description={t("tests.missing")}
             headingLevel={3}
             isCompact
           />
         ) : (
           <PageFailure
             kind="denied"
-            title="Test unavailable"
-            description="Your access to this workspace changed while this page was open."
-            action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+            title={t("tests.testUnavailable")}
+            description={t("tests.accessChanged")}
+            action={<Button label={t("tests.recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
           />
         )}
       </PeekPanel>
@@ -199,20 +201,20 @@ export default function TestPeek({
   }
 
   const runsCount = loaded
-    ? (loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length))
+    ? (loaded.nextAfter ? t("tests.moreRuns", { number: formatInlineCount(loaded.runs.length) }) : formatInlineCount(loaded.runs.length))
     : undefined;
   const mappingsCount = loaded
-    ? String(testMappingsCount(loaded, reviewer))
-    : String(entry.requirements.length);
+    ? formatInlineCount(testMappingsCount(loaded, reviewer))
+    : formatInlineCount(entry.requirements.length);
 
   const tabs: { tab: TestTab; label: string; count?: string }[] = [
-    { tab: "runs", label: "Runs", count: runsCount },
-    { tab: "details", label: "Details" },
+    { tab: "runs", label: t("tests.runs"), count: runsCount },
+    { tab: "details", label: t("tests.details") },
     ...(loaded && loaded.settings.length > 0
-      ? [{ tab: "settings" as const, label: "Settings", count: String(loaded.settings.length) }]
+      ? [{ tab: "settings" as const, label: t("tests.settings"), count: formatInlineCount(loaded.settings.length) }]
       : []),
-    { tab: "mappings", label: "Mappings", count: mappingsCount },
-    { tab: "versions", label: "Versions", count: String(entry.versions.length) },
+    { tab: "mappings", label: t("tests.mappings"), count: mappingsCount },
+    { tab: "versions", label: t("tests.versions"), count: formatInlineCount(entry.versions.length) },
   ];
 
   const settingsHref = changesSettings(access) && loaded && loaded.settings.length > 0
@@ -223,7 +225,7 @@ export default function TestPeek({
     <PeekPanel
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
-      subtitle={`${provider.label} · ${versionLabel(entry.version)}`}
+      subtitle={t("tests.providerVersion", { provider: provider.label, version: versionLabel(entry.version) })}
       size="wide"
       isOpen
       onClose={onClose}
@@ -231,13 +233,13 @@ export default function TestPeek({
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={entry.ruleId}
-      footer={<Button label="Open full record" variant="secondary" href={fullRecordHref} />}
+      footer={<Button label={t("tests.fullRecord")} variant="secondary" href={fullRecordHref} />}
     >
       <ContentStack>
         {!reviewer && <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
         <Facts placement="peek">
           {!reviewer && entry.state === "disabled" ? (
-            <MetadataListItem label="Connection">
+            <MetadataListItem label={t("tests.connection")}>
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
@@ -246,28 +248,28 @@ export default function TestPeek({
               </TightStack>
             </MetadataListItem>
           ) : (
-            <MetadataListItem label="Latest result">
+            <MetadataListItem label={t("tests.latestResult")}>
               <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
             </MetadataListItem>
           )}
-          <MetadataListItem label="Last complete run">
-            {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
+          <MetadataListItem label={t("tests.lastCompleteRun")}>
+            {lastComplete ? <DateText value={lastComplete} withTime /> : t("tests.noCompleteRun")}
           </MetadataListItem>
-          <MetadataListItem label="Runs">{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
+          <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
           {hasRequirements && (
-            <MetadataListItem label="Supports">
+            <MetadataListItem label={t("tests.supports")}>
               <TightStack>
                 {shownRequirements.map((group) => (
                   <PeekRequirementGroup key={group.key} group={group} />
                 ))}
                 {shownRequirements.length === 0 && (
-                  <Text type="supporting" color="secondary">No active framework</Text>
+                  <Text type="supporting" color="secondary">{t("tests.noActiveFramework")}</Text>
                 )}
                 {inactiveRequirements.length > 0 && (
                   <FoldedRows
-                    label={shownRequirements.length > 0
-                      ? `Show ${inactiveRequirements.length} other ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`
-                      : `Show ${inactiveRequirements.length} inactive ${inactiveRequirements.length === 1 ? "framework" : "frameworks"}`}
+                    label={t(shownRequirements.length > 0 ? "tests.showOther" : "tests.showInactive", {
+                      count: inactiveRequirements.length, number: formatInlineCount(inactiveRequirements.length),
+                    })}
                   >
                     <TightStack>
                       {inactiveRequirements.map((group) => (
@@ -282,14 +284,14 @@ export default function TestPeek({
         </Facts>
         {summary && <Text color="secondary">{summary}</Text>}
       </ContentStack>
-      <PeekBlock title="Latest runs">
+      <PeekBlock title={t("tests.latestRuns")}>
         {!loaded && detail.status === "loading" && (
-          <RegionSkeleton label="Loading latest runs" rows={2} />
+          <RegionSkeleton label={t("tests.loadingRuns")} rows={2} />
         )}
         {!loaded && detail.status === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load latest runs."
+            title={t("tests.loadRunsError")}
             onRetry={() => void detail.load()}
           />
         )}
@@ -297,40 +299,40 @@ export default function TestPeek({
           entry.provider === "people_joins" ? (
             <TightStack>
               <Text color="secondary">
-                {peopleJoinsStatus.data?.setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
+                {peopleJoinsStatus.data?.setupNote || t("tests.rosterSetup")}
               </Text>
               {/* A disabled test's Connection fact already links the screen. */}
               {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
                 <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
               ) : (
-                <ActionLink isFlush href={setupGuideHref("people_joins")} label="Open setup guide" isExternal />
+                <ActionLink isFlush href={setupGuideHref("people_joins")} label={t("tests.setupGuide")} isExternal />
               )}
             </TightStack>
           ) : (
             <Text color="secondary">
               {reviewer
-                ? "No runs of this test are included in your audit engagement."
+                ? t("tests.noSharedRuns")
                 : entry.state === "disabled"
-                  ? `Runs appear here once ${provider.label} is connected and collects its first result.`
-                  : "No runs yet."}
+                  ? t("tests.waitingForProvider", { provider: provider.label })
+                  : t("tests.noRunsYet")}
             </Text>
           )
         )}
         {loaded && recentRuns.length > 0 && (
-          <Rows kind="log" aria-label="Latest runs">
+          <Rows kind="log" aria-label={t("tests.latestRuns")}>
             {recentRuns.map((run) => (
               <PeekRunItem key={run.checkId} run={run} href={runHref(run.checkId)} ruleId={entry.ruleId} />
             ))}
           </Rows>
         )}
       </PeekBlock>
-      <PeekBlock title="Record sections">
-        <Rows aria-label="Test record sections">
+      <PeekBlock title={t("tests.recordSections")}>
+        <Rows aria-label={t("tests.testSections")}>
           {tabs.map((item) => (
             <ListItem
               key={item.tab}
               href={testRecordHref(entry.ruleId, item.tab, filters)}
-              label={item.count !== undefined ? `${item.label} · ${item.count}` : item.label}
+              label={item.count !== undefined ? t("tests.sectionCount", { label: item.label, number: item.count }) : item.label}
             />
           ))}
         </Rows>

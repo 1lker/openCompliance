@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
@@ -49,6 +51,7 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
   onRecorded: (detail: AssetDetail) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [opened, setOpened] = useState(() => blank(access.memberId));
   const [fields, setFields] = useState(opened);
   const write = useAssetWrite(onAccessChange, { kind: "record" });
@@ -71,10 +74,10 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
 
   const name = fields.name.trim();
   const description = fields.description.trim();
-  const missing = !name ? "Enter the system's name."
-    : [...name].length > NAME_MAX ? `Keep the name to ${NAME_MAX} characters.`
-      : [...description].length > ASSET_DESCRIPTION_MAX ? `Keep the description to ${ASSET_DESCRIPTION_MAX.toLocaleString("en")} characters.`
-        : !fields.reviewDueOn ? "Choose when it is reviewed next."
+  const missing = !name ? t("enterTheSystemSName")
+    : [...name].length > NAME_MAX ? t("keepTheNameToCharacters", { limit: formatCount(NAME_MAX) })
+      : [...description].length > ASSET_DESCRIPTION_MAX ? t("keepTheDescriptionToCharacters", { limit: formatCount(ASSET_DESCRIPTION_MAX) })
+        : !fields.reviewDueOn ? t("chooseWhenItIsReviewedNext")
           : tagProblem(fields.classification);
   const isDirty = (Object.keys(fields) as (keyof Fields)[])
     .some((key) => JSON.stringify(fields[key]) !== JSON.stringify(opened[key]));
@@ -93,7 +96,7 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
       }, requestId, signal),
       (detail) => {
         sync(detail);
-        toast.done(`${detail.asset.name} added`);
+        toast.done(t("added", { name: detail.asset.name }));
         onRecorded(detail);
       },
     );
@@ -101,28 +104,29 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
 
   return (
     <FormDrawer
-      title="Add system"
+      cancelLabel={t("cancel")}
+      title={t("addSystem")}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Add system"
+      submitLabel={t("addSystem")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
       disabledReason={missing ?? undefined}
       isSubmitDisabled={Boolean(missing)}
     >
-      <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} isRequired />
-      <TextArea label="Description" isOptional rows={3} value={fields.description} onChange={set("description")}
+      <TextInput label={t("name")} value={fields.name} onChange={set("name")} isDisabled={write.busy} isRequired />
+      <TextArea label={t("description")} isOptional rows={3} value={fields.description} onChange={set("description")}
         isDisabled={write.busy} />
-      <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId ?? ""}
+      <PersonPicker access={access} role="operator" label={t("owner")} value={fields.ownerMemberId ?? ""}
         onChange={(value: string) => set("ownerMemberId")(value || null)} onAuthFailure={onAccessChange}
         isDisabled={write.busy} />
       <ScopeEntryField access={access} value={fields.scopeEntryId} onChange={set("scopeEntryId")} isDisabled={write.busy}
         onAccessChange={onAccessChange} />
       <ClassificationField value={fields.classification} onChange={set("classification")} isDisabled={write.busy} />
-      <DateField label="Next review" value={toDateValue(fields.reviewDueOn ?? "")}
+      <DateField label={t("nextReview")} value={toDateValue(fields.reviewDueOn ?? "")}
         onChange={(value) => set("reviewDueOn")(value ?? null)} isDisabled={write.busy} isRequired />
     </FormDrawer>
   );

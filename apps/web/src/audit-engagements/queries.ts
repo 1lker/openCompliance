@@ -14,6 +14,8 @@ import {
 /** Query keys of audit engagements, all scoped to the signed-in session. */
 export const auditEngagementKeys = {
   all: (access: WorkspaceAccess) => ["audit-engagements", ...sessionScopeKey(access)] as const,
+  switcher: (access: WorkspaceAccess, search: string) =>
+    [...auditEngagementKeys.all(access), "record-switcher", search] as const,
   continuity: (access: WorkspaceAccess, engagementId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "continuity"] as const,
   populations: (access: WorkspaceAccess, engagementId: string) =>
