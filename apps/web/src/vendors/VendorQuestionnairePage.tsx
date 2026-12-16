@@ -1,3 +1,5 @@
+import { WebsiteSuggestions } from "./WebsiteSuggestions";
+import { reachesSection } from "../workspace-session/capabilities";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -889,6 +891,18 @@ function LoadedQuestionnairePage({
         />
       ) : (
         <>
+          {!readOnly && vm.data && reachesSection(access, "manageVendors") && (
+            <WebsiteSuggestions
+              key={vendor.id}
+              access={access}
+              vendor={vendor}
+              questions={vm.data.questions}
+              answers={vm.answers}
+              onConfirm={vm.setAnswer}
+              disabled={actionsBlocked || vm.isClearingDraft || continuing}
+              onAccessChange={onAccessChange}
+            />
+          )}
           {!readOnly && (
             <Region
               title="Completed questionnaire"

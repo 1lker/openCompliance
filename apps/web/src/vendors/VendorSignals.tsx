@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { WebsiteSource } from "./WebsiteSuggestions";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -21,6 +23,7 @@ import { isHttpsLink } from "./catalog";
 import {
   addVendorSignalDomain,
   domainFromInput,
+  websiteDomain,
   MAX_SIGNAL_DOMAINS,
   publicSignalsKey,
   readVendorSignalsAgain,
@@ -33,16 +36,6 @@ import {
 import type { Vendor } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
-
-/** The domain a vendor's website names, offered when no domain is listed yet. */
-function websiteDomain(vendor: Vendor): string {
-  if (!vendor.website) return "";
-  try {
-    return domainFromInput(new URL(vendor.website).hostname) ?? "";
-  } catch {
-    return "";
-  }
-}
 
 const failureMessages: Record<string, string> = {
   vendor_domain_limit: `A vendor lists at most ${MAX_SIGNAL_DOMAINS} domains. Remove one first.`,
@@ -176,6 +169,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
   onAdded: (signals: VendorPublicSignals, domain: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendor-vetting");
   const [value, setValue] = useState(initial);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string>();
@@ -209,7 +203,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
     >
       <TextInput
         label="Domain"
-        description="Only public DNS and the domain's own website are read: its SPF and DMARC records, the TLS it serves and /.well-known/security.txt. Reading takes a few seconds."
+        description={t("domainHelp")}
         value={value}
         placeholder="vendor.example"
         isDisabled={add.isPending}
@@ -255,6 +249,7 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
 }
 
 function SignalFacts({ signals }: { signals: DomainSignals }) {
+  const { t } = useTranslation("vendor-vetting");
   // Passed tests are named on one line; a test that failed or could not be read keeps its own
   // line with the Email domains wording, which says what is wrong.
   const passedChecks = signals.email.checks.filter((check) => check.outcome === "passed");
@@ -306,6 +301,16 @@ function SignalFacts({ signals }: { signals: DomainSignals }) {
       ),
     },
   ];
+  if (signals.website) {
+    items.push({
+      label: t("references"),
+      value: signals.website.length ? (
+        <TightStack>
+          {signals.website.map((item) => <WebsiteSource key={item.kind} item={item} />)}
+        </TightStack>
+      ) : <Text color="secondary">{t("none")}</Text>,
+    });
+  }
   return <Facts placement="stack" items={items} />;
 }
 

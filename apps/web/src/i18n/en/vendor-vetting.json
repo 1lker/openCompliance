@@ -1,0 +1,31 @@
+{
+  "title": "Website suggestions",
+  "check": "Check website",
+  "refresh": "Check again",
+  "start": "Check {{domain}} for security information. Confirm each answer before it enters the draft.",
+  "list": "Checking {{domain}} adds it to Public signals. Confirm each answer before it enters the draft.",
+  "limit": "Remove a domain from Public signals before adding {{domain}}.",
+  "failed": "Couldn’t check the website. Try again later.",
+  "load": "Couldn’t load website suggestions.",
+  "none": "No matching links or certification mentions found.",
+  "unavailable": "No website results available.",
+  "review": "Verify the source, service scope and validity before confirming. Existing answers are kept.",
+  "confirm": "Confirm",
+  "confirmAnswer": "Confirm {{answer}}",
+  "used": "In draft",
+  "answered": "Already answered",
+  "source": "Source",
+  "references": "Website references",
+  "domainHelp": "We check public DNS, TLS, security.txt and links on the vendor’s website. This can take a few seconds.",
+  "kinds": {
+    "security": "Security overview",
+    "dpa": "Data processing agreement",
+    "subprocessors": "Subprocessor list",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Type I",
+    "soc2_type2": "SOC 2 Type II",
+    "pci_dss": "PCI DSS"
+  }
+}
