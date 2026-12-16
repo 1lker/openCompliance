@@ -1358,7 +1358,7 @@ pub async fn accept_terms(
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the digest (document_unavailable), or the PDF cannot carry the requester's line and is not served: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = crate::ApiError),
-        (status = 503, description = "Document storage is not configured", body = crate::ApiError)
+        (status = 503, description = "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)", body = crate::ApiError)
     )
 )]
 pub async fn download(
@@ -1400,6 +1400,7 @@ pub async fn download(
     .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
+    let slot = watermark::reserve(&content_type).await;
     let store = evidence_documents::storage(&state)?;
     let bytes = store.read(&digest).await.map_err(|_| {
         tracing::error!("Granted Trust Center document bytes are missing or changed");
@@ -1407,19 +1408,23 @@ pub async fn download(
     })?;
     // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so it
     // is not a download.
-    let bytes = watermark::served(
-        &content_type,
-        bytes,
-        watermark::line(&grant.requester_email, &grant.title, Utc::now()),
-    )
-    .await
-    .map_err(|reason| {
-        tracing::warn!(
-            reason = reason.code().as_str(),
-            "A granted Trust Center PDF could not be watermarked and was not served"
-        );
-        AppError::internal(reason.code())
-    })?;
+    let bytes = slot
+        .served(
+            bytes,
+            watermark::line(&grant.requester_email, &grant.title, Utc::now()),
+        )
+        .await
+        .map_err(|reason| {
+            tracing::warn!(
+                reason = reason.code().as_str(),
+                "A granted Trust Center PDF could not be watermarked and was not served"
+            );
+            if reason == watermark::Unstampable::InsufficientMemory {
+                AppError::service_unavailable(reason.code())
+            } else {
+                AppError::internal(reason.code())
+            }
+        })?;
     if method != Method::HEAD {
         record_download(&state, &slug, &id, version, Some(&grant.id)).await;
     }

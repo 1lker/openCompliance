@@ -68022,7 +68022,7 @@
             }
           },
           "503": {
-            "description": "Document storage is not configured",
+            "description": "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73967,6 +73967,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -74072,6 +74082,16 @@
           },
           "500": {
             "description": "Document could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -112695,6 +112715,7 @@
           "pause_interval_overlaps",
           "payload_too_large",
           "pdf_encrypted",
+          "pdf_insufficient_memory",
           "pdf_too_large",
           "pdf_unreadable",
           "people_joins_import_invalid",
