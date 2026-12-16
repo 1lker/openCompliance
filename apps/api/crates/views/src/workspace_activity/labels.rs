@@ -996,7 +996,7 @@ mod tests {
         include_str!("../../../../migrations/0350_governance_registers.sql"),
         include_str!("../../../../migrations/0412_task_sync.sql"),
         include_str!("../../../../migrations/0413_trust_updates.sql"),
-        include_str!("../../../../migrations/0414_language_settings.sql"),
+        include_str!("../../../../migrations/0421_language_settings.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
