@@ -93,47 +93,92 @@ function MenuLink({
       onClick={onNavigate}
     >
       <Glyph icon={icon} />
-      <span className="oc-sb-label">{item.label}</span>
-      <MenuBadge count={item.count} />
+      <span className="oc-sb-body">
+        <span className="oc-sb-label">{item.label}</span>
+        <MenuBadge count={item.count} />
+      </span>
       {hasCount && <span className="oc-sb-dot" aria-hidden="true" />}
     </a>
   );
+  // The same elements in both states, so the row can move between them: the tooltip is only switched on as icons.
   return (
     <li className="oc-sb-item">
-      {collapsed ? <Tooltip content={label ?? item.label} placement="end">{link}</Tooltip> : link}
+      <Tooltip content={label ?? item.label} placement="end" isEnabled={collapsed}>{link}</Tooltip>
     </li>
   );
 }
 
-/** A section as a `Collapsible`: icon, name and a chevron that turns when its pages show in the `SidebarMenuSub` below. */
-function SectionCollapsible({
+/**
+ * A section. Open, it is a `Collapsible`: icon, name and a chevron that turns when its pages show in the
+ * `SidebarMenuSub` below. As icons, the same button opens the section's pages as a menu beside it. One element serves
+ * both, so collapsing the sidebar moves the row instead of replacing it.
+ */
+function Section({
   group,
+  collapsed,
   isOpen,
   onToggle,
   onNavigate,
 }: {
   group: ShellNavGroup;
+  collapsed: boolean;
   isOpen: boolean;
   onToggle: () => void;
   onNavigate?: (event: MouseEvent) => void;
 }) {
   const subId = useId();
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The menu belongs to the icon column: a sidebar opened under it closes it for good.
+  if (!collapsed && menuOpen) setMenuOpen(false);
   const holdsCurrent = group.items.some((item) => item.isSelected);
+  const showsSub = isOpen && !collapsed;
   return (
-    <li className="oc-sb-item" data-open={isOpen ? "true" : undefined}>
-      <button
-        type="button"
-        className="oc-sb-btn"
-        aria-expanded={isOpen}
-        aria-controls={subId}
-        // Closed over the current page, the section itself carries the mark so the member still sees where they are.
-        data-active={holdsCurrent && !isOpen ? "true" : undefined}
-        onClick={onToggle}
+    <li className="oc-sb-item" data-open={showsSub ? "true" : undefined}>
+      <DropdownMenu
+        placement="end"
+        alignment="start"
+        menuWidth={208}
+        menuMaxHeight={520}
+        isMenuOpen={collapsed && menuOpen}
+        onOpenChange={(open) => setMenuOpen(collapsed && open)}
+        aria-label={group.title}
+        data-oc-nav="rail"
+        className="oc-section-flyout"
+        renderTrigger={(triggerProps) => (
+          <Tooltip content={group.title} placement="end" isEnabled={collapsed && !menuOpen}>
+            <button
+              type="button"
+              className="oc-sb-btn"
+              // Closed over the current page, the section itself carries the mark so the member still sees where they are.
+              data-active={holdsCurrent && !showsSub ? "true" : undefined}
+              {...(collapsed
+                ? { ...triggerProps, "aria-label": group.title }
+                : { ref: triggerProps.ref, id: triggerProps.id, "aria-expanded": isOpen, "aria-controls": subId, onClick: onToggle })}
+            >
+              <Glyph icon={SECTION_ICONS[group.id] ?? FileSearch} />
+              <span className="oc-sb-body">
+                <span className="oc-sb-label">{group.title}</span>
+                <ChevronRight className="oc-sb-chevron" size={16} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+            </button>
+          </Tooltip>
+        )}
       >
-        <Glyph icon={SECTION_ICONS[group.id] ?? FileSearch} />
-        <span className="oc-sb-label">{group.title}</span>
-        <ChevronRight className="oc-sb-chevron" size={16} strokeWidth={1.75} aria-hidden="true" />
-      </button>
+        {collapsed && (
+          <DropdownMenuGroup title={group.title}>
+            {group.items.map((item) => (
+              <DropdownMenuItem
+                key={item.key}
+                href={item.href}
+                label={item.label}
+                aria-current={item.isSelected ? "page" : undefined}
+                className="oc-flyout-item"
+                onClick={onNavigate}
+              />
+            ))}
+          </DropdownMenuGroup>
+        )}
+      </DropdownMenu>
       <div className="oc-sb-collapse" id={subId}>
         <div className="oc-sb-collapse-inner">
           <ul className="oc-sb-sub" aria-label={group.title}>
@@ -152,53 +197,6 @@ function SectionCollapsible({
           </ul>
         </div>
       </div>
-    </li>
-  );
-}
-
-/** A section in the icon column: its icon opens the section's pages as a menu beside it. */
-function SectionFlyout({ group, onNavigate }: { group: ShellNavGroup; onNavigate?: (event: MouseEvent) => void }) {
-  const [isOpen, setOpen] = useState(false);
-  const holdsCurrent = group.items.some((item) => item.isSelected);
-  return (
-    <li className="oc-sb-item">
-      <DropdownMenu
-        placement="end"
-        alignment="start"
-        menuWidth={208}
-        menuMaxHeight={520}
-        isMenuOpen={isOpen}
-        onOpenChange={setOpen}
-        aria-label={group.title}
-        data-oc-nav="rail"
-        className="oc-section-flyout"
-        renderTrigger={(triggerProps) => (
-          <Tooltip content={group.title} placement="end" isEnabled={!isOpen}>
-            <button
-              type="button"
-              className="oc-sb-btn"
-              aria-label={group.title}
-              data-active={holdsCurrent ? "true" : undefined}
-              {...triggerProps}
-            >
-              <Glyph icon={SECTION_ICONS[group.id] ?? FileSearch} />
-            </button>
-          </Tooltip>
-        )}
-      >
-        <DropdownMenuGroup title={group.title}>
-          {group.items.map((item) => (
-            <DropdownMenuItem
-              key={item.key}
-              href={item.href}
-              label={item.label}
-              aria-current={item.isSelected ? "page" : undefined}
-              className="oc-flyout-item"
-              onClick={onNavigate}
-            />
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenu>
     </li>
   );
 }
@@ -235,11 +233,13 @@ function TeamSwitcher({
       renderTrigger={(triggerProps) => (
         <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label="Workspace" {...triggerProps}>
           <WorkspaceBrandMark />
-          <span className="oc-sb-lg-text">
-            <span className="oc-sb-lg-name">{workspaceName}</span>
-            <span className="oc-sb-lg-note">{workspaceNote ?? "Workspace"}</span>
+          <span className="oc-sb-body">
+            <span className="oc-sb-lg-text">
+              <span className="oc-sb-lg-name">{workspaceName}</span>
+              <span className="oc-sb-lg-note">{workspaceNote ?? "Workspace"}</span>
+            </span>
+            <ChevronsUpDown className="oc-sb-updown" size={16} strokeWidth={1.75} aria-hidden="true" />
           </span>
-          <ChevronsUpDown className="oc-sb-updown" size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
     >
@@ -363,19 +363,17 @@ export function AppSidebar({
             </button>
           )}
         </div>
-        {openSearch && (collapsed ? (
-          <Tooltip content={`Search (${shortcutText()})`} placement="end">
-            <button type="button" className="oc-sb-btn" aria-label="Search" aria-keyshortcuts={shortcutAria()} onClick={openSearch}>
+        {openSearch && (
+          <Tooltip content={`Search (${shortcutText()})`} placement="end" isEnabled={collapsed}>
+            <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcutAria()}>
               <Glyph icon={Search} />
+              <span className="oc-sb-body">
+                <span className="oc-sb-search-label">Search</span>
+                <kbd className="oc-command-shortcut oc-sb-kbd" aria-hidden="true">{shortcutText()}</kbd>
+              </span>
             </button>
           </Tooltip>
-        ) : (
-          <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcutAria()}>
-            <Glyph icon={Search} />
-            <span className="oc-sb-search-label">Search</span>
-            <kbd className="oc-command-shortcut oc-sb-kbd" aria-hidden="true">{shortcutText()}</kbd>
-          </button>
-        ))}
+        )}
       </div>
 
       <div className="oc-sb-content">
@@ -404,12 +402,11 @@ export function AppSidebar({
               <div className="oc-sb-group" role="group" aria-labelledby="oc-sb-group-workspace">
                 <div className="oc-sb-group-label" id="oc-sb-group-workspace">Workspace</div>
                 <ul className="oc-sb-menu">
-                  {sections.map((group) => collapsed ? (
-                    <SectionFlyout key={group.id} group={group} onNavigate={follow} />
-                  ) : (
-                    <SectionCollapsible
+                  {sections.map((group) => (
+                    <Section
                       key={group.id}
                       group={group}
+                      collapsed={collapsed}
                       isOpen={isSectionOpen(group.id)}
                       onToggle={() => setToggled((current) => ({ ...current, [group.id]: !isSectionOpen(group.id) }))}
                       onNavigate={follow}
