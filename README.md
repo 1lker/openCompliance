@@ -31,6 +31,9 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/1lker/openCompliance">
     <img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/1lker/openCompliance/badge">
   </a>
+  <a href="https://www.bestpractices.dev/projects/18247">
+    <img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18247/badge">
+  </a>
   <a href="https://github.com/1lker/openCompliance/releases/latest">
     <img alt="Latest release" src="https://img.shields.io/github/v/release/1lker/openCompliance?display_name=tag">
   </a>
