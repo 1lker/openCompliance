@@ -600,7 +600,8 @@ function CatalogList({
       return (
         <ContentStack>
           {sections.map(({ section, rows, isOpen }) => (
-            <RowSection key={section} label={sectionLabel(section)} count={rows.length} defaultIsOpen={isOpen}>
+            // A group remounts when whether it starts open changes, so a filter that leaves it the only group opens it.
+            <RowSection key={`${section}:${isOpen}`} label={sectionLabel(section)} count={rows.length} defaultIsOpen={isOpen}>
               <RegisterTable
                 kind="records"
                 aria-label={section === "disabled" ? "Disabled" : CHECK_RESULT_FORMS[section].label}

@@ -405,7 +405,9 @@ test("a disabled or never-run test never reads as passed", async ({ page }) => {
   await expect(resultGroup(page, "Not run").getByText("Not run", { exact: true })).toBeVisible();
   await openGroup(page, "Disabled", 1);
   await expect(resultGroup(page, "Disabled").getByText("Disabled", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByText("Passed", { exact: true })).toHaveCount(0);
+  await expect(groupToggle(page, "Passed", 1)).toHaveCount(0);
+  await expect(resultGroup(page, "Not run").getByText("Passed", { exact: true })).toHaveCount(0);
+  await expect(resultGroup(page, "Disabled").getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
 test("a disabled test's record sends the operator to connect its source", async ({ page }) => {
@@ -694,6 +696,37 @@ test("a failure recorded before its source was disconnected stays under Failed, 
   await expect(googleRow.getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
+test("without a result filter the tests are grouped by result, worst first, and only the groups that need action start open", { tag: "@narrow" }, async ({ page }) => {
+  await mockCatalog(page, operator, [awsRootMfa, neverRunAws, insufficientAzure, disconnectedFailedGithub]);
+  await page.goto("/tests");
+  const toggles = page.getByRole("main").getByRole("button", { name: /^(Failed|Insufficient evidence|Passed|Not run) \d+$/ });
+  await expect(toggles).toHaveText([/^Failed\s*1$/, /^Insufficient evidence\s*1$/, /^Passed\s*1$/, /^Not run\s*1$/]);
+  await expect(groupToggle(page, "Failed", 1)).toHaveAttribute("aria-expanded", "true");
+  await expect(groupToggle(page, "Insufficient evidence", 1)).toHaveAttribute("aria-expanded", "true");
+  await expect(groupToggle(page, "Passed", 1)).toHaveAttribute("aria-expanded", "false");
+  await expect(groupToggle(page, "Not run", 1)).toHaveAttribute("aria-expanded", "false");
+
+  // Every row keeps its own result.
+  const azureRow = resultGroup(page, "Insufficient evidence").getByRole("row")
+    .filter({ has: page.getByRole("link", { name: "Administrators use MFA" }) });
+  await expect(azureRow.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(resultGroup(page, "Passed")).toBeHidden();
+
+  // A folded group opens and folds again.
+  await openGroup(page, "Passed", 1);
+  await expect(resultGroup(page, "Passed").getByRole("link", { name: "Root user MFA" })).toBeVisible();
+  await groupToggle(page, "Passed", 1).click();
+  await expect(resultGroup(page, "Passed")).toBeHidden();
+  await groupToggle(page, "Failed", 1).click();
+  await expect(resultGroup(page, "Failed")).toBeHidden();
+
+  // With nothing that needs action, the first group opens.
+  await page.goto("/tests?provider=aws");
+  await expect(groupToggle(page, "Passed", 1)).toHaveAttribute("aria-expanded", "true");
+  await expect(groupToggle(page, "Not run", 1)).toHaveAttribute("aria-expanded", "false");
+  await expect(resultGroup(page, "Passed").getByRole("link", { name: "Root user MFA" })).toBeVisible();
+});
+
 test("the result groups and counts follow the other filters, and a count opens the list filtered to its result and comes back with the URL", async ({ page }) => {
   await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
   await page.goto("/tests?provider=aws");
@@ -729,7 +762,7 @@ test("with no source connected the list leads to Connectors, and every test is o
   await page.goto("/tests");
   const main = page.getByRole("main");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
-  const anyTable = main.getByRole("table");
+  const anyTable = main.getByRole("table", { name: /^(Tests|Failed|Insufficient evidence|Passed|Not run|Disabled)$/ });
   const disabled = resultGroup(page, "Disabled");
   const counts = page.getByRole("list", { name: "Test results" });
   await expect(main.locator('a[href="/connectors"]')).toBeVisible();
@@ -890,6 +923,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await page.goto("/tests?show=all");
   const changeApprovalLink = resultGroup(page, "Failed").getByRole("link", { name: "Change approval" });
   const googleLink = resultGroup(page, "Disabled").getByRole("link", { name: "Super admin 2-Step Verification" });
+  await openGroup(page, "Disabled", 1);
 
   // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5).
   await changeApprovalLink.focus();
@@ -923,8 +957,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(defineDrawer).toHaveCount(0);
   await expect(githubPeek).toBeVisible();
 
-  // No scrim blocks the list behind the peek: opening another group and clicking its row switches the peek directly.
-  await openGroup(page, "Disabled", 1);
+  // No scrim blocks the list behind the peek: clicking a row of another group switches the peek directly.
   await googleLink.click();
   expect(new URL(page.url()).searchParams.get("peek")).toBe("test:google-workspace.selected-super-admin-2sv");
   const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
