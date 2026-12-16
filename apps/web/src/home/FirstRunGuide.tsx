@@ -4,15 +4,16 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { listMembers } from "../members/transport";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import WorkspaceLogoDialog from "../settings/WorkspaceLogoDialog";
 import WorkspaceWebsiteDialog from "../settings/WorkspaceWebsiteDialog";
 import { workspaceBrandQuery } from "../settings/workspaceBrand";
 import { useIsCompact } from "../ui/breakpoints";
 import { ActionLink, Actions, ContentStack, Region, RowWithAction } from "../ui/layout";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 
 const HEADING_ID = "home-first-run-heading";
@@ -38,6 +39,31 @@ function rememberHidden(access: WorkspaceAccess) {
   }
 }
 
+/** Whether this member hid the guide on this device; Settings, Workspace offers it back. */
+export function firstRunHidden(access: WorkspaceAccess): boolean {
+  return rememberedHidden(access);
+}
+
+/** Brings the hidden guide back to Home on this device. */
+export function showFirstRunAgain(access: WorkspaceAccess) {
+  try {
+    window.localStorage.removeItem(hiddenKey(access));
+  } catch {
+    // Without storage the guide was never remembered as hidden.
+  }
+}
+
+/** The first page of the member directory, read apart from the Members screen's own pages: more than one member means someone was invited. */
+function invitedQuery(access: WorkspaceAccess) {
+  return {
+    queryKey: ["first-run-invited", ...sessionScopeKey(access)] as const,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const directory = await listMembers(access, null, withRequestTimeout(signal));
+      return directory.members.length > 1 || directory.nextAfter !== null;
+    },
+  };
+}
+
 /** Whether this member sets the workspace up: the guide's steps are the administrator's to do. */
 export function guidesFirstRun(access: WorkspaceAccess): boolean {
   return access.workspaceId !== "demo"
@@ -46,16 +72,14 @@ export function guidesFirstRun(access: WorkspaceAccess): boolean {
     && !lacksViewCapability(access, "members");
 }
 
-/** Whether Home may show the guide to this member: it already opens the company profile, so the checklist does not. */
-export function firstRunGuideShown(access: WorkspaceAccess): boolean {
-  return guidesFirstRun(access) && !rememberedHidden(access);
-}
 
 /**
  * The guided first run (DESIGN.md pattern 3, multi-step setup and first run): what a new workspace's administrator
  * does first, in order. The company profile asks about the company and activates the frameworks it suggests; then
  * the website and logo; then the first invitations. Each step is done when the record says so, not when it was
- * clicked; inviting is the last step and stays open, and the guide leaves Home when the administrator hides it.
+ * clicked: a profile with no open step, a website, and a directory with someone besides the administrator. Home shows
+ * the guide under Needs attention only while a step is open, and not while its reads are still on the way, so a
+ * workspace that is set up never sees it. Hiding it is remembered on this device; Settings, Workspace offers it back.
  */
 export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   const isWide = !useIsCompact();
@@ -64,32 +88,28 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   const enabled = !hidden;
   const profile = useQuery({ ...programProfileQuery(access), enabled });
   const brand = useQuery({ ...workspaceBrandQuery(access), enabled });
+  const invited = useQuery({ ...invitedQuery(access), enabled });
   if (hidden) return null;
   // A failed read leaves the guide out: the setup checklist below still names every step.
-  if (profile.isError || brand.isError) return null;
+  if (!profile.isSuccess || !brand.isSuccess || !invited.isSuccess) return null;
 
   const hide = () => {
     rememberHidden(access);
     setHidden(true);
   };
-  const region = (children: ReactNode, busy = false) => (
+  const region = (children: ReactNode) => (
     <Region
       title="Get started"
       headingId={HEADING_ID}
-      aria-busy={busy || undefined}
       actions={<Button label="Hide" variant="ghost" onClick={hide} />}
     >
       {children}
     </Region>
   );
-  if (!profile.isSuccess || !brand.isSuccess) {
-    return region(<RegionSkeleton label="Loading the first steps" rows={3} />, true);
-  }
-
   const openProfileStep = firstOpenStep(profile.data);
-  // Inviting has no end the records can show, so the last step stays open until the administrator hides the guide.
-  const done = [openProfileStep === undefined, brand.data.website !== null, false];
+  const done = [openProfileStep === undefined, brand.data.website !== null, invited.data];
   const active = done.findIndex((step) => !step);
+  if (active < 0) return null;
   const steps: { label: string; body: string; action: ReactNode }[] = [
     {
       label: "Company profile and frameworks",
@@ -124,7 +144,7 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
         <ContentStack>
           <Stepper activeStep={active} label="First steps" orientation={isWide ? "horizontal" : "vertical"}>
             {steps.map((step, index) => (
-              <Step key={step.label} step={index} label={step.label} status={done[index] ? "success" : undefined}>
+              <Step key={step.label} step={index} label={step.label}>
                 {index === active && !isWide && (
                   <ContentStack>
                     <Text as="p" color="secondary">{step.body}</Text>

@@ -9,20 +9,15 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { setupChecklistQuery } from "./setupChecklist";
 
-/** A share as a whole percent that reaches 100 only when every one is done. */
-function percent(done: number, total: number) {
-  return done >= total ? 100 : Math.floor((done / total) * 100);
-}
-
+/** A count of the assigned ones done, with a bar: never a percentage, which only a framework's readiness shows. */
 function ShareTile({ label, done, total, href }: { label: string; done: number; total: number; href?: string }) {
-  const share = `${percent(done, total)}%`;
   const count = `${done} of ${total}`;
   const figure = {
     label: <Text>{label}</Text>,
     progress: { label, value: done, max: total, isLabelHidden: true },
-    facts: [share, count] as const,
+    facts: [count] as const,
   };
-  return href ? <StatTile {...figure} href={href} linkLabel={`${label}: ${share}, ${count}`} /> : <StatTile {...figure} />;
+  return href ? <StatTile {...figure} href={href} linkLabel={`${label}: ${count}`} /> : <StatTile {...figure} />;
 }
 
 /** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
@@ -50,7 +45,7 @@ function useTrainingCompletion(access: WorkspaceAccess) {
 
 /**
  * Home's people figures beside readiness: how many policy acknowledgements are recorded and how many assigned trainings
- * are complete, each as a share with its count. A figure with nothing assigned, or whose read failed, is left out:
+ * are complete, each as a count of the assigned ones. A figure with nothing assigned, or whose read failed, is left out:
  * the setup checklist names the step that assigns it.
  */
 export function usePeopleShareTiles(access: WorkspaceAccess) {

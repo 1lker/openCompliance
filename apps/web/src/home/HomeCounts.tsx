@@ -254,9 +254,9 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 }
 
 /**
- * Coverage as counts with their totals: check results, each active framework's readiness, then the share of policy
- * acknowledgements recorded and of assigned training completed, and the next audit with its phases. A percentage
- * always appears with its count. No stage cards.
+ * Coverage as counts with their totals: check results, each active framework's readiness, then how many policy
+ * acknowledgements are recorded and how many assigned trainings are complete, and the next audit with its phase. A
+ * percentage appears only as a framework's readiness, and always with its count. No stage cards.
  */
 export default function HomeCounts({ access, overview, onAccessChange }: {
   access: WorkspaceAccess;
@@ -281,7 +281,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       <ContentStack>
         {!hasChecks && <NoChecks access={access} />}
         {(hasChecks || frameworks.length > 0 || shares.length > 0 || milestone) && (
-          <TileGrid maxColumns={hasChecks ? 2 : 3} aria-label={frameworks.length || shares.length || milestone ? "Readiness" : "Checks"}>
+          <TileGrid maxColumns={hasChecks ? 2 : 3} aria-label={frameworks.length || milestone ? "Readiness" : "Checks"}>
             {overview && hasChecks && <ChecksTile access={access} overview={overview} />}
             {frameworks.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
             {shares}

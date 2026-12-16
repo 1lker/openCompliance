@@ -25,7 +25,7 @@ const waiting = (key: SetupStep["key"]): SetupStep => ({ key, state: "to_do", co
 const notAvailable = (key: SetupStep["key"]): SetupStep => ({ key, state: "not_available", counts: [] });
 
 /** The setup checklist of a workspace with nothing set up: every stage to do, none of the three shipped packs active. */
-const freshChecklist = {
+export const freshChecklist = {
   access: operator, asOf: "2026-12-03T09:00:00Z", complete: false, stages: [
     { key: "frameworks_and_scope", steps: [toDo("frameworks_active", 3), toDo("scope_recorded", 3), toDo("applicability_recorded")] },
     { key: "controls_and_owners", steps: [waiting("requirements_mapped"), toDo("owners_assigned"), toDo("reviews_scheduled")] },
