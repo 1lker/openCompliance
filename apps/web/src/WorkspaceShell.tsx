@@ -37,7 +37,6 @@ import {
   resolvePinnedSettingsItem,
   resolveWorkflowNavGroups,
   roleLabels,
-  startHref,
   viewIcons,
   viewLabel,
   views,
@@ -405,7 +404,6 @@ export default function WorkspaceShell({
       ? presetLabels(access.presets, access.customRoleName)
       : roleLabels[access.role])
     : undefined;
-  const headingHref = access ? startHref(access) : "/";
 
   const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
@@ -450,7 +448,6 @@ export default function WorkspaceShell({
     <WorkspaceShellFrame
       commands={appearanceCommands}
       searchRecords={access ? searchRecords : undefined}
-      headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
       inbox={inbox}

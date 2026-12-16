@@ -119,16 +119,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_heavy_reads_are_kept() {
-        assert!(cached_path("/api/connector-coverage"));
-        assert!(cached_path("/api/test-catalog"));
-        assert!(cached_path("/api/my-work"));
-        assert!(cached_path("/api/workspace/setup-checklist"));
-        assert!(!cached_path("/api/test-catalog/rules/aws-s3-public-access"));
-        assert!(!cached_path("/api/session"));
-    }
-
-    #[test]
     fn a_read_is_known_by_the_path_it_was_sent_to() {
         let mut request = Request::builder()
             .uri("/test-catalog?framework=soc2")

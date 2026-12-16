@@ -15,7 +15,6 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
-  ContentStack,
   Facts,
   InlineFacts,
   Page,
@@ -24,8 +23,6 @@ import {
   RequirementCode,
   useTabPanelIds,
 } from "../ui/layout";
-import { usePageHostContext } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
@@ -99,7 +96,6 @@ export default function RiskRecordPage({
 }) {
   useOwnPageHeader(true);
   useRecordTitle(risk?.title);
-  const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
   const { tabId, panelId } = useTabPanelIds<RiskTab>();
   const loadedId = risk?.id;
@@ -137,15 +133,7 @@ export default function RiskRecordPage({
       );
     }
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          <WayfindingBreadcrumbs
-            areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs("Loading")}
-          />
-          <PageSkeleton kind="record" label="Loading risk" />
-        </ContentStack>
-      </Page>
+      <PageSkeleton kind="record" label="Loading risk" hasSummary breadcrumbs={crumbs("Loading")} overlays={overlays} />
     );
   }
 

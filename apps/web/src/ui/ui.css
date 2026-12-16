@@ -913,20 +913,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --color-text-secondary: var(--color-text-gray);
 }
 
-.oc-skeleton-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-4);
-  padding-block: var(--spacing-3);
-}
-
-/* The text bars are sized in % of this column, which had no width of its own and drew nothing. */
-.oc-skeleton-row > :first-child {
-  flex: 1;
-  min-inline-size: 0;
-}
-
 /*
  * Placeholders read as examples, not as saved values: lighter than entered text (Astryx draws them in
  * --color-text-secondary, #474747 on white, close to a filled value) and still 4.5:1 on the field.

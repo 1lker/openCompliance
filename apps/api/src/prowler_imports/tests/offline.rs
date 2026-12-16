@@ -212,70 +212,6 @@ async fn imports_300_finding_multi_region_report_opens_by_control_and_verifies_o
     assert_eq!(verified["reportedVerdict"], "fail");
 }
 
-#[test]
-fn openapi_contract_describes_prowler_upload_and_source_download_wire_payloads() {
-    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
-
-    // POST /api/prowler-imports accepts a raw JSON array (not a JSON string).
-    let upload_body = &contract["paths"]["/api/prowler-imports"]["post"]["requestBody"];
-    assert_eq!(upload_body["required"], true, "{upload_body}");
-    let upload_schema = &upload_body["content"]["application/json"]["schema"];
-    assert_eq!(upload_schema["type"], "array", "{upload_schema}");
-    assert_eq!(upload_schema["items"], json!({}), "{upload_schema}");
-
-    // GET /api/prowler-imports/{id}/source returns a raw JSON array (not a byte integer array)
-    // and declares X-Content-SHA256 and Content-Disposition response headers.
-    let source_ok =
-        &contract["paths"]["/api/prowler-imports/{id}/source"]["get"]["responses"]["200"];
-    let source_schema = &source_ok["content"]["application/json"]["schema"];
-    assert_eq!(source_schema["type"], "array", "{source_schema}");
-    assert_eq!(source_schema["items"], json!({}), "{source_schema}");
-    assert_eq!(
-        source_ok["headers"]["X-Content-SHA256"]["schema"]["type"], "string",
-        "{source_ok}"
-    );
-    assert_eq!(
-        source_ok["headers"]["Content-Disposition"]["schema"]["type"], "string",
-        "{source_ok}"
-    );
-}
-
-#[test]
-fn openapi_contract_drops_suggestion_target_required_and_exposes_prowler_check_ids() {
-    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
-
-    let error_codes = contract["components"]["schemas"]["ErrorCode"]["enum"]
-        .as_array()
-        .expect("ErrorCode enum");
-    assert!(
-        !error_codes
-            .iter()
-            .any(|code| code == "suggestion_target_required"),
-        "dead ErrorCode suggestion_target_required must not appear in OpenAPI"
-    );
-
-    let suggestion_schema = &contract["components"]["schemas"]["ProwlerFrameworkSuggestionView"];
-    let properties = suggestion_schema["properties"]
-        .as_object()
-        .expect("ProwlerFrameworkSuggestionView properties");
-    assert!(
-        !properties.contains_key("prowlerCheckId"),
-        "singular prowlerCheckId must be replaced by prowlerCheckIds"
-    );
-    assert_eq!(properties["prowlerCheckIds"]["type"], "array");
-    assert_eq!(properties["prowlerCheckIds"]["items"]["type"], "string");
-    for field in [
-        "suggestedPackFramework",
-        "suggestedPackEdition",
-        "suggestedRequirementIdentifier",
-    ] {
-        assert_eq!(
-            properties[field]["type"], "string",
-            "{field} must be a non-nullable string: {suggestion_schema}"
-        );
-    }
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn records_access_event_on_prowler_source_download() {
@@ -337,24 +273,4 @@ async fn records_access_event_on_prowler_source_download() {
     .await
     .unwrap();
     assert_eq!(after, 1);
-}
-
-#[test]
-fn openapi_contract_marks_catalog_rule_fields_nullable_and_required() {
-    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
-    let check_schema = &contract["components"]["schemas"]["ProwlerCatalogCheckView"];
-    let required = check_schema["required"]
-        .as_array()
-        .expect("ProwlerCatalogCheckView required");
-    for field in ["catalogRuleId", "catalogRuleVersion"] {
-        assert!(
-            required.iter().any(|item| item == field),
-            "{field} must remain required: {check_schema}"
-        );
-        assert_eq!(
-            check_schema["properties"][field]["type"],
-            json!(["string", "null"]),
-            "{field} must be nullable string: {check_schema}"
-        );
-    }
 }

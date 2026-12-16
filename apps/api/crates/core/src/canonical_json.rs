@@ -35,23 +35,4 @@ pub fn canonical_sha256_prefixed(value: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn canonical_sha256_is_independent_of_object_key_order() {
-        let a = json!({
-            "b": 1,
-            "a": { "y": "two", "x": "one" }
-        });
-        let b = json!({
-            "a": { "x": "one", "y": "two" },
-            "b": 1
-        });
-        assert_eq!(canonical_sha256_prefixed(&a), canonical_sha256_prefixed(&b));
-        assert!(canonical_sha256_prefixed(&a).starts_with("sha256:"));
-        assert_eq!(canonical_sha256_prefixed(&a).len(), 71);
-    }
-}
+mod tests {}

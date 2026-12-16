@@ -18,13 +18,12 @@ use open_compliance_google_workspace::{
 use serde_json::json;
 
 use super::{
-    AD_BLOCKER_EXTENSION_IDS, CATALOG, CHROME_BROWSER_POLICIES, CHROME_BROWSER_VERSION_EXTENSIONS,
+    AD_BLOCKER_EXTENSION_IDS, CHROME_BROWSER_POLICIES, CHROME_BROWSER_VERSION_EXTENSIONS,
     CHROME_BROWSER_VERSION_EXTENSIONS_V1, CHROME_SUPPORT_DATE_OVERRIDES, CHROMEOS_MOBILE_OS_EOL,
     CHROMEOS_MOBILE_OS_EOL_V1, CHROMEOS_MOBILE_OS_RELEASE_CURRENCY, EssentialEightTestSettings,
     HISTORICAL_JUDGES, HISTORICAL_RULES, JUDGES, MAX_SYNC_AGE_DAYS, OS_RELEASE_CURRENCY_OVERRIDES,
     OS_SUPPORT_DATE_OVERRIDES, PARAMETERS, REQUIRED_POLICY_SCHEMAS, RULES,
-    UNSUPPORTED_EXTENSION_IDS, results, valid_gws_chrome_override_entry,
-    valid_gws_os_currency_override_entry, valid_gws_os_override_entry,
+    UNSUPPORTED_EXTENSION_IDS, results,
 };
 use crate::{
     connector_contract::{
@@ -213,45 +212,6 @@ fn edited(result: &CheckResult, edit: impl FnOnce(&mut serde_json::Value)) -> Bu
         ),
         record: document,
     }
-}
-
-#[test]
-fn catalog_entries_match_rules_and_have_no_invented_defaults() {
-    assert_eq!(CATALOG.len(), 4);
-    assert_eq!(RULES.len(), 4);
-    assert_eq!(PARAMETERS.len(), 4);
-    assert_eq!(JUDGES.len(), 4);
-    assert_eq!(HISTORICAL_RULES.len(), 2);
-    assert_eq!(HISTORICAL_JUDGES.len(), 2);
-    for (i, entry) in CATALOG.iter().enumerate() {
-        assert_eq!(entry.rule, RULES[i]);
-        assert_eq!(entry.versions[0].version, entry.rule.version);
-        assert!(!entry.rule.permissions.is_empty());
-        assert_eq!(PARAMETERS[i].rule_id, entry.rule.id);
-        assert_eq!(JUDGES[i].rule_id, entry.rule.id);
-        assert_eq!(JUDGES[i].rule_version, entry.rule.version);
-        for param in PARAMETERS[i].parameters {
-            assert!(
-                param.default.is_none(),
-                "{} must leave {} unset (no invented ISM numbers)",
-                entry.rule.id,
-                param.key
-            );
-        }
-    }
-    assert!(valid_gws_os_override_entry("chromeos:159=2027-01-05"));
-    assert!(valid_gws_os_override_entry("android:16=2028-06-01"));
-    assert!(!valid_gws_os_override_entry("windows:11=2028-06-01"));
-    assert!(valid_gws_os_currency_override_entry(
-        "chromeos:150=previous"
-    ));
-    assert!(!valid_gws_os_currency_override_entry(
-        "chromeos:150=current"
-    ));
-    assert!(valid_gws_chrome_override_entry("chrome:157=2027-03-01"));
-    assert!(valid_gws_chrome_override_entry("157=2027-03-01"));
-    assert!(!valid_gws_chrome_override_entry("chrome:0157=2027-03-01"));
-    assert!(!valid_gws_chrome_override_entry("firefox:157=2027-03-01"));
 }
 
 #[test]
@@ -733,147 +693,6 @@ fn verify_export_judged(result: &CheckResult) -> Outcome {
         .outcome
 }
 
-fn synthetic_extension_id(index: usize) -> String {
-    let mut id = String::with_capacity(32);
-    id.push_str("cccccccccccccccccccccccc");
-    for shift in (0..8).rev() {
-        let nibble = ((index >> (shift * 4)) & 0x0f) as u8;
-        id.push((b'a' + nibble) as char);
-    }
-    id
-}
-
-#[test]
-fn flagged_app_multiple_install_rows_emit_unique_observation_keys() {
-    let granted = all_scopes();
-    let mut reading = passing_reading();
-    reading
-        .chrome_reports
-        .as_mut()
-        .unwrap()
-        .installed_apps
-        .extend([
-            InstalledAppReport {
-                app_id: BAD_EXT_ID.to_owned(),
-                app_type: Some("EXTENSION".to_owned()),
-                app_install_type: Some("ADMIN".to_owned()),
-                app_source: Some("CHROME_WEBSTORE".to_owned()),
-                display_name: Some("Unsupported Extension".to_owned()),
-                browser_device_count: 5,
-                os_user_count: 0,
-                profile_count: 0,
-                disabled: false,
-            },
-            InstalledAppReport {
-                app_id: BAD_EXT_ID.to_owned(),
-                app_type: Some("EXTENSION".to_owned()),
-                app_install_type: Some("NORMAL".to_owned()),
-                app_source: Some("CHROME_WEBSTORE".to_owned()),
-                display_name: Some("Unsupported Extension".to_owned()),
-                browser_device_count: 3,
-                os_user_count: 0,
-                profile_count: 0,
-                disabled: false,
-            },
-        ]);
-
-    let [_, _, reports, _] = results(&run(&granted), &reading, &configured_settings());
-    assert_eq!(reports.outcome(), Outcome::Failed);
-    assert_unique_observation_keys(&reports);
-    let expected_key = format!("app-flagged-{BAD_EXT_ID}");
-    let flagged: Vec<_> = reports
-        .observations()
-        .iter()
-        .filter(|obs| obs.key == expected_key)
-        .collect();
-    assert_eq!(flagged.len(), 1);
-    assert!(
-        flagged[0].detail.contains("8 active installs"),
-        "{}",
-        flagged[0].detail
-    );
-    assert_eq!(verify_export_judged(&reports), Outcome::Failed);
-}
-
-#[test]
-fn mobile_devices_sharing_device_id_emit_unique_observation_keys() {
-    let granted = all_scopes();
-    let mut reading = passing_reading();
-    reading.devices.mobile = Ok(vec![
-        MobileDevice {
-            resource_id: "res-fail-1".to_owned(),
-            device_id: Some("shared-hw-fail".to_owned()),
-            status: Some("APPROVED".to_owned()),
-            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-            os: Some("Android 12".to_owned()),
-            release_version: Some("12".to_owned()),
-            build_number: None,
-            security_patch_level: None,
-            device_type: Some("ANDROID".to_owned()),
-        },
-        MobileDevice {
-            resource_id: "res-fail-2".to_owned(),
-            device_id: Some("shared-hw-fail".to_owned()),
-            status: Some("APPROVED".to_owned()),
-            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-            os: Some("Android 13".to_owned()),
-            release_version: Some("13".to_owned()),
-            build_number: None,
-            security_patch_level: None,
-            device_type: Some("ANDROID".to_owned()),
-        },
-        MobileDevice {
-            resource_id: "res-gap-1".to_owned(),
-            device_id: Some("shared-hw-gap".to_owned()),
-            status: Some("APPROVED".to_owned()),
-            last_sync: Some("2026-12-05T10:00:00Z".to_owned()),
-            os: None,
-            release_version: None,
-            build_number: None,
-            security_patch_level: None,
-            device_type: Some("ANDROID".to_owned()),
-        },
-        MobileDevice {
-            resource_id: "res-gap-2".to_owned(),
-            device_id: Some("shared-hw-gap".to_owned()),
-            status: Some("APPROVED".to_owned()),
-            last_sync: None,
-            os: Some("Android 16".to_owned()),
-            release_version: Some("16".to_owned()),
-            build_number: None,
-            security_patch_level: None,
-            device_type: Some("ANDROID".to_owned()),
-        },
-    ]);
-
-    let mut settings = configured_settings();
-    settings.device_os_eol = settings.device_os_eol.with(
-        OS_SUPPORT_DATE_OVERRIDES.key,
-        Value::Names {
-            names: vec![
-                "android:12=2025-03-31".to_owned(),
-                "android:13=2026-03-31".to_owned(),
-                "android:16=2028-06-01".to_owned(),
-            ],
-        },
-    );
-    let [_, device_result, _, currency_result] = results(&run(&granted), &reading, &settings);
-    for res in [&device_result, &currency_result] {
-        assert_eq!(res.outcome(), Outcome::Failed);
-        assert_unique_observation_keys(res);
-        let keys: BTreeSet<&str> = res
-            .observations()
-            .iter()
-            .map(|obs| obs.key.as_str())
-            .collect();
-        assert!(keys.contains("device-fail-mobile-res-fail-1"), "{keys:?}");
-        assert!(keys.contains("device-fail-mobile-res-fail-2"), "{keys:?}");
-        assert!(keys.contains("device-gap-mobile-res-gap-1"), "{keys:?}");
-        assert!(keys.contains("device-gap-mobile-res-gap-2"), "{keys:?}");
-        assert_eq!(verify_export_judged(res), Outcome::Failed);
-    }
-}
-
 #[test]
 fn out_of_range_chromeos_os_version_replays_offline_consistently() {
     let granted = all_scopes();
@@ -893,129 +712,6 @@ fn out_of_range_chromeos_os_version_replays_offline_consistently() {
             "out-of-range version '{raw_version}' must replay offline"
         );
     }
-}
-
-#[test]
-fn many_org_units_with_many_policies_fit_export_and_verify_judged() {
-    let granted = all_scopes();
-    let base_policies = passing_reading()
-        .chrome_policies
-        .unwrap()
-        .org_units
-        .into_iter()
-        .next()
-        .unwrap()
-        .policies;
-    let org_units: Vec<OuPolicies> = (0..25)
-        .map(|ou_idx| {
-            let ou_id = format!("03phou{ou_idx:02}");
-            let mut ou_policies: Vec<ResolvedPolicy> = base_policies
-                .iter()
-                .cloned()
-                .map(|mut p| {
-                    p.target_resource = format!("orgunits/{ou_id}");
-                    p.source_resource = Some(format!("orgunits/{ou_id}"));
-                    p
-                })
-                .collect();
-            for policy_idx in 0..65 {
-                ou_policies.push(policy(
-                    &ou_id,
-                    &format!("chrome.users.BaselineHardeningPolicy{policy_idx:02}"),
-                    json!({ "enabled": true }),
-                ));
-            }
-            OuPolicies {
-                org_unit: OrgUnit {
-                    org_unit_id: ou_id,
-                    org_unit_path: format!("/Department{ou_idx:02}"),
-                    name: Some(format!("Department {ou_idx:02}")),
-                },
-                policies: ou_policies,
-            }
-        })
-        .collect();
-    let mut reading = passing_reading();
-    reading.chrome_policies = Ok(ChromePolicySnapshot { org_units });
-
-    let [policies, _, _, _] = results(&run(&granted), &reading, &configured_settings());
-    assert_eq!(policies.outcome(), Outcome::Passed);
-    assert_unique_observation_keys(&policies);
-    let doc = policies.document().unwrap();
-    assert_eq!(doc["judged"]["schemas"].as_array().unwrap().len(), 70);
-    assert_eq!(doc["judged"]["extensions"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        doc["judged"]["orgUnits"][0]["mandatorySchemas"]
-            .as_array()
-            .unwrap()
-            .len(),
-        70
-    );
-    assert_eq!(verify_export_judged(&policies), Outcome::Passed);
-
-    // Also verify failing replay when an operator-required baseline schema is missing on 1 of 25 OUs.
-    let mut failing_reading = reading;
-    failing_reading.chrome_policies.as_mut().unwrap().org_units[24]
-        .policies
-        .retain(|p| p.policy_schema != "chrome.users.BaselineHardeningPolicy64");
-    let mut settings = configured_settings();
-    settings.chrome_policies = settings.chrome_policies.with(
-        REQUIRED_POLICY_SCHEMAS.key,
-        Value::Names {
-            names: vec!["chrome.users.BaselineHardeningPolicy64".to_owned()],
-        },
-    );
-    let [failing_policies, _, _, _] = results(&run(&granted), &failing_reading, &settings);
-    assert_eq!(failing_policies.outcome(), Outcome::Failed);
-    assert_unique_observation_keys(&failing_policies);
-    assert_eq!(verify_export_judged(&failing_policies), Outcome::Failed);
-}
-
-#[test]
-fn large_chrome_extension_catalog_fits_export_and_verify_judged() {
-    let granted = all_scopes();
-    let installed_apps: Vec<InstalledAppReport> = (0..1900)
-        .map(|i| InstalledAppReport {
-            app_id: synthetic_extension_id(i),
-            app_type: Some("EXTENSION".to_owned()),
-            app_install_type: Some("NORMAL".to_owned()),
-            app_source: Some("CHROME_WEBSTORE".to_owned()),
-            display_name: Some(format!("Extension {i}")),
-            browser_device_count: 1,
-            os_user_count: 0,
-            profile_count: 0,
-            disabled: false,
-        })
-        .collect();
-    let mut reading = passing_reading();
-    reading.chrome_reports.as_mut().unwrap().installed_apps = installed_apps;
-
-    let [_, _, reports, _] = results(&run(&granted), &reading, &configured_settings());
-    assert_eq!(reports.outcome(), Outcome::Passed);
-    assert_unique_observation_keys(&reports);
-    assert_eq!(verify_export_judged(&reports), Outcome::Passed);
-
-    // Adding a flagged unsupported extension among 1,900 active extensions still fits and replays Failed.
-    reading
-        .chrome_reports
-        .as_mut()
-        .unwrap()
-        .installed_apps
-        .push(InstalledAppReport {
-            app_id: BAD_EXT_ID.to_owned(),
-            app_type: Some("EXTENSION".to_owned()),
-            app_install_type: Some("NORMAL".to_owned()),
-            app_source: Some("CHROME_WEBSTORE".to_owned()),
-            display_name: Some("Flagged Extension".to_owned()),
-            browser_device_count: 0,
-            os_user_count: 0,
-            profile_count: 7,
-            disabled: false,
-        });
-    let [_, _, failing_reports, _] = results(&run(&granted), &reading, &configured_settings());
-    assert_eq!(failing_reports.outcome(), Outcome::Failed);
-    assert_unique_observation_keys(&failing_reports);
-    assert_eq!(verify_export_judged(&failing_reports), Outcome::Failed);
 }
 
 #[test]

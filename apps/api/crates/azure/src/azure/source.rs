@@ -206,19 +206,6 @@ pub(crate) fn classify(status: StatusCode, body: &Value) -> SourceError {
     }
 }
 
-/// Classifies a Microsoft Graph v1.0 error response via the shared Graph classifier under Azure's
-/// strict permission-only policy (`402`, `400`, Entra/M365 licence codes, and unknown `403`/`404`
-/// codes stay `Unavailable` rather than masquerading as missing `User.Read.All` consent).
-#[cfg(test)]
-pub(crate) fn classify_graph(status: StatusCode, body: &Value) -> SourceError {
-    let body = (!body.is_null()).then_some(body);
-    SourceError::from_graph(microsoft_graph::classify_response_with(
-        status,
-        body,
-        RefusalPolicy::PermissionOnly,
-    ))
-}
-
 /// Validates that `url` targets `prod_origin` (enforcing exact host isolation in production),
 /// or rewrites `{prod_origin}/` to `{override_origin}/` (and accepts loopback `{override_origin}/`
 /// pagination links) when a test origin override is configured.

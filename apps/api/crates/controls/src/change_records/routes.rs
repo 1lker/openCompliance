@@ -234,27 +234,6 @@ pub async fn systems(
 }
 
 #[utoipa::path(
-    get, path = "/api/changes/settings", operation_id = "getChangeSettings",
-    responses(
-        (status = 200, description = "Workspace emergency post-implementation approval window setting", body = ChangeSettingsResponse),
-        (status = 404, description = "Unavailable in the public demo", body = ApiError),
-        (status = 500, description = "Settings could not be read", body = ApiError)
-    )
-)]
-pub async fn read_settings(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<ChangeSettingsResponse>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    let settings = read_workspace_settings(&mut tx, &member.workspace_id, member.role).await?;
-    tx.commit().await.map_err(database_unavailable)?;
-    Ok(Json(ChangeSettingsResponse {
-        access: member,
-        settings,
-    }))
-}
-
-#[utoipa::path(
     put, path = "/api/changes/settings", operation_id = "updateChangeSettings",
     request_body = UpdateChangeSettings,
     responses(

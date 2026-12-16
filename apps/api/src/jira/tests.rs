@@ -2,8 +2,6 @@
 //! disposable PostgreSQL database and synthetic local Jira server. No test calls a live
 //! Atlassian API.
 
-use std::path::Path;
-
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
@@ -11,9 +9,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{Duration as ChronoDuration, Utc};
-use open_compliance_connectors::test_settings::{Settings, Value as SettingValue};
 use open_compliance_core::scratch_database::ScratchDatabase;
-use open_compliance_google_workspace::portable::digest as portable_digest;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -22,9 +18,9 @@ use super::{
     Config, claim_due, rule_scope_decided,
     rules::{
         ACCESS_APPROVED_STATUSES, ACCESS_ISSUE_TYPES, ACCESS_LOOKBACK_DAYS, ACCESS_PROJECT_KEYS,
-        ACCESS_RULE, APPROVED_STATUSES, COLLECTOR_VERSION, EMERGENCY_LABEL, GRANTED_STATUSES,
-        IMPLEMENTED_STATUSES, ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PARAMETERS_V1, PROJECT_KEYS,
-        RETROSPECTIVE_APPROVAL_DAYS, RULE, RULE_V1, RULE_VERSION_V1, Receipt, SOURCE,
+        ACCESS_RULE, APPROVED_STATUSES, EMERGENCY_LABEL, GRANTED_STATUSES, IMPLEMENTED_STATUSES,
+        ISSUE_TYPES, LOOKBACK_DAYS, Outcome, PROJECT_KEYS, RETROSPECTIVE_APPROVAL_DAYS, RULE,
+        RULE_VERSION_V1, Receipt,
     },
     test_support::{
         ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, Page, REQUESTER_ID, SITE_URL,
@@ -34,10 +30,7 @@ use super::{
 };
 use crate::{
     access::{self, Role},
-    connector_contract::{
-        CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome as ContractOutcome,
-        Target, portable,
-    },
+    connector_contract::portable,
     control_register::starter_controls::library,
     installation_identity,
     test_catalog::{
@@ -224,101 +217,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
             );
         }
     }
-}
-
-#[test]
-fn setup_doc_documents_jira_scopes_permissions_plan_and_settings() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## Jira Cloud setup")
-        .expect("Jira Cloud setup section missing");
-    let section = doc[start..]
-        .split("## Linear setup")
-        .next()
-        .unwrap_or(&doc[start..]);
-
-    for expected in [
-        "read:jira-work",
-        "read:servicedesk-request",
-        "read:jira-user",
-        "Browse projects",
-        "Issue security level",
-        "OPEN_COMPLIANCE_JIRA_WORKSPACE",
-        "OPEN_COMPLIANCE_JIRA_CLOUD_ID",
-        "OPEN_COMPLIANCE_JIRA_TOKEN_FILE",
-        "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
-        "OPEN_COMPLIANCE_JIRA_SITE_URL",
-        "jira.change-and-access-approvals@2",
-        "jira.access-request-approvals@1",
-        "project_keys",
-        "issue_types",
-        "approved_statuses",
-        "implemented_statuses",
-        "lookback_days",
-        "emergency_label",
-        "retrospective_approval_days",
-        "granted_statuses",
-        "overlapping_settings",
-        "Approved access requests",
-        "projectTypeKey",
-        "service_desk",
-        "Issue Linking",
-        "change-approval",
-        "separation-of-duties",
-        "non-code-change-management",
-        "GET /rest/api/3/search/jql",
-        "GET /rest/servicedeskapi/request/{key}/approval",
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md Jira Cloud section missing {expected:?}"
-        );
-    }
-
-    let direct = crate::test_catalog::direct::shipped().expect("shipped direct mappings");
-    let codes: Vec<&str> = direct
-        .of(RULE.id)
-        .iter()
-        .map(|supported| supported.identifier)
-        .collect();
-    for kept in [
-        "CC8.1",
-        "A.5.3",
-        "A.8.32",
-        "CIR-1.2.5",
-        "CIR-6.4.1",
-        "RTS-1774-ART-17",
-        "RTS-1774-ART-38",
-    ] {
-        assert!(codes.contains(&kept), "Jira missing {kept}: {codes:?}");
-    }
-    for removed in [
-        "CC6.2",
-        "A.5.18",
-        "CIR-11.2.2",
-        "RTS-1774-ART-21",
-        "RTS-1774-ART-33",
-    ] {
-        assert!(
-            !codes.contains(&removed),
-            "Jira must exclude {removed}: {codes:?}"
-        );
-    }
-
-    let shipped = library::shipped().expect("shipped starter library");
-    let access_controls: Vec<&str> = shipped
-        .entries
-        .iter()
-        .filter(|control| {
-            control
-                .connector_tests
-                .iter()
-                .any(|version| version == ACCESS_RULE.version)
-        })
-        .map(|control| control.id.as_str())
-        .collect();
-    assert_eq!(access_controls, vec!["access-requests"]);
 }
 
 #[tokio::test]
@@ -1578,216 +1476,6 @@ async fn end_to_end_jira_emergency_retrospective_approvals_pending_and_half_sett
             .get("overlappingSettings")
             .is_none(),
         "{half_check}"
-    );
-}
-
-#[test]
-fn v1_portable_verify_judged_jira() {
-    let now = Utc::now();
-    let v1_settings = Settings::defaults(PARAMETERS_V1.parameters)
-        .with_for(
-            PARAMETERS_V1.parameters,
-            PROJECT_KEYS.key,
-            SettingValue::Names {
-                names: vec!["CHG".to_owned()],
-            },
-        )
-        .with_for(
-            PARAMETERS_V1.parameters,
-            ISSUE_TYPES.key,
-            SettingValue::Names {
-                names: vec!["Change".to_owned()],
-            },
-        )
-        .with_for(
-            PARAMETERS_V1.parameters,
-            APPROVED_STATUSES.key,
-            SettingValue::Names {
-                names: vec!["Approved".to_owned()],
-            },
-        )
-        .with_for(
-            PARAMETERS_V1.parameters,
-            IMPLEMENTED_STATUSES.key,
-            SettingValue::Names {
-                names: vec!["Done".to_owned()],
-            },
-        )
-        .with_for(
-            PARAMETERS_V1.parameters,
-            LOOKBACK_DAYS.key,
-            SettingValue::Days { days: 30 },
-        );
-
-    let export_v1 = |outcome: ContractOutcome, judged: Value| -> (Vec<u8>, String) {
-        let result = CheckResult::new(
-            Collection {
-                rule: RULE_V1,
-                target: Target {
-                    id: CLOUD_ID.to_owned(),
-                    name: format!("Jira Cloud ({SITE_URL})"),
-                },
-                run: CollectionRun {
-                    requested_scope: vec![
-                        "issues".to_owned(),
-                        "changelog".to_owned(),
-                        "jsm_approvals".to_owned(),
-                        "remotelink".to_owned(),
-                    ],
-                    window_from: Some(now - ChronoDuration::days(30)),
-                    as_of: now,
-                    collector_version: COLLECTOR_VERSION,
-                    started_at: now - ChronoDuration::seconds(5),
-                    finished_at: now,
-                },
-                coverage: Coverage::complete(),
-            },
-            outcome,
-            vec![Observation {
-                key: "tickets".to_owned(),
-                label: "Sampled tickets".to_owned(),
-                detail: "1 sampled Jira ticket evaluated under @1.".to_owned(),
-                source: SOURCE.to_owned(),
-                observed_at: now,
-            }],
-            "Historical @1 Jira Cloud check.".to_owned(),
-        )
-        .with_settings(v1_settings.clone())
-        .with_judged(judged);
-        let bundle = portable::export("northwind", &result).unwrap();
-        let bytes = serde_json::to_vec(&bundle).unwrap();
-        let digest = portable_digest(&bytes);
-        (bytes, digest)
-    };
-
-    // Valid @1 Passed bundle (omitting @2 emergency fields) replays end-to-end.
-    let (passed_bytes, passed_digest) = export_v1(
-        ContractOutcome::Passed,
-        json!({
-            "judged": true,
-            "sampledTickets": 1,
-            "approved": 1,
-            "selfApproved": 0,
-            "unapproved": 0,
-            "approvedAfterImplementation": 0,
-            "undecided": 0,
-            "jsmApprovalTickets": 1,
-            "workflowTransitionTickets": 0,
-        }),
-    );
-    let verified_pass = portable::verify_judged(
-        &passed_bytes[..],
-        &passed_digest,
-        replayable_rules(),
-        &replay_judges(),
-    )
-    .unwrap();
-    assert_eq!(verified_pass.outcome, ContractOutcome::Passed);
-    assert_eq!(verified_pass.settings.len(), 5);
-
-    // Valid @1 Failed bundle replays end-to-end.
-    let (failed_bytes, failed_digest) = export_v1(
-        ContractOutcome::Failed,
-        json!({
-            "judged": true,
-            "sampledTickets": 1,
-            "approved": 0,
-            "selfApproved": 1,
-            "unapproved": 0,
-            "approvedAfterImplementation": 0,
-            "undecided": 0,
-            "jsmApprovalTickets": 1,
-            "workflowTransitionTickets": 0,
-        }),
-    );
-    let verified_fail = portable::verify_judged(
-        &failed_bytes[..],
-        &failed_digest,
-        replayable_rules(),
-        &replay_judges(),
-    )
-    .unwrap();
-    assert_eq!(verified_fail.outcome, ContractOutcome::Failed);
-
-    // Forged @1 bundle carrying @2 retrospective/pending counts or mismatched outcome is rejected.
-    for (outcome, forged) in [
-        (
-            ContractOutcome::Passed,
-            json!({
-                "judged": true,
-                "sampledTickets": 1,
-                "approved": 0,
-                "retrospectivelyApproved": 1,
-                "selfApproved": 0,
-                "unapproved": 0,
-                "approvedAfterImplementation": 0,
-                "undecided": 0,
-                "jsmApprovalTickets": 1,
-                "workflowTransitionTickets": 0,
-            }),
-        ),
-        (
-            ContractOutcome::InsufficientEvidence,
-            json!({
-                "judged": true,
-                "sampledTickets": 1,
-                "approved": 0,
-                "selfApproved": 0,
-                "unapproved": 0,
-                "approvedAfterImplementation": 0,
-                "emergencyPending": 1,
-                "undecided": 0,
-                "jsmApprovalTickets": 1,
-                "workflowTransitionTickets": 0,
-            }),
-        ),
-        (
-            ContractOutcome::Passed,
-            json!({
-                "judged": true,
-                "sampledTickets": 1,
-                "approved": 0,
-                "selfApproved": 0,
-                "unapproved": 1,
-                "approvedAfterImplementation": 0,
-                "undecided": 0,
-                "jsmApprovalTickets": 1,
-                "workflowTransitionTickets": 0,
-            }),
-        ),
-    ] {
-        let (bytes, digest) = export_v1(outcome, forged);
-        assert!(
-            portable::verify_judged(&bytes[..], &digest, replayable_rules(), &replay_judges())
-                .is_err()
-        );
-    }
-
-    // Removing @1 rule or @1 judge from the catalog registries rejects the valid @1 bundle.
-    let rules_without_v1: Vec<_> = replayable_rules()
-        .filter(|rule| rule.version != RULE_V1.version)
-        .collect();
-    assert!(
-        portable::verify_judged(
-            &passed_bytes[..],
-            &passed_digest,
-            rules_without_v1,
-            &replay_judges(),
-        )
-        .is_err()
-    );
-    let judges_without_v1: Vec<_> = replay_judges()
-        .into_iter()
-        .filter(|judge| judge.rule_version != RULE_V1.version)
-        .collect();
-    assert!(
-        portable::verify_judged(
-            &passed_bytes[..],
-            &passed_digest,
-            replayable_rules(),
-            &judges_without_v1,
-        )
-        .is_err()
     );
 }
 

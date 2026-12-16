@@ -84,6 +84,11 @@ export const views = {
   jira: { label: "Jira Cloud", href: workspaceHref("jira") },
   linear: { label: "Linear", href: workspaceHref("linear") },
   snyk: { label: "Snyk", href: workspaceHref("snyk") },
+  fleet: { label: "Fleet", href: workspaceHref("fleet") },
+  "sophos-central": { label: "Sophos Central", href: workspaceHref("sophos-central") },
+  snowflake: { label: "Snowflake", href: workspaceHref("snowflake") },
+  "tenable-vm": { label: "Tenable VM", href: workspaceHref("tenable-vm") },
+  "qualys-vmdr": { label: "Qualys VMDR", href: workspaceHref("qualys-vmdr") },
   "people-joins": { label: "People joins", href: workspaceHref("people-joins") },
   audits: { label: "Audits", href: workspaceHref("audits") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
@@ -190,6 +195,11 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "jira",
     "linear",
     "snyk",
+    "fleet",
+    "sophos-central",
+    "snowflake",
+    "tenable-vm",
+    "qualys-vmdr",
     "people-joins",
     "audits",
     "engagements",
@@ -307,12 +317,12 @@ export const workflowNavGroups = [
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
 export type RailView = (typeof workflowNavGroups)[number]["items"][number];
-/** The member's inbox: its own tile in the icon rail under Home, with the unread count as a pill; no section holds it. */
+/** The member's inbox: its own row in the sidebar's Overview group, with the unread count at the row's end; no section holds it. */
 export const inboxItem = "inbox" as const satisfies ViewKey;
 
 export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 
-/** One icon per page in the section panels, plus the foot-pinned Settings and the inbox tile in the icon rail. */
+/** One icon per page (the command menu lists them), plus the foot-pinned Settings and the inbox. */
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
@@ -384,6 +394,11 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   jira: "connectors",
   linear: "connectors",
   snyk: "connectors",
+  fleet: "connectors",
+  "sophos-central": "connectors",
+  snowflake: "connectors",
+  "tenable-vm": "connectors",
+  "qualys-vmdr": "connectors",
   "people-joins": "connectors",
   vulnerabilities: "vulnerabilities",
   controls: "controls",

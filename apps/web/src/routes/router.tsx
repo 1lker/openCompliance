@@ -15,6 +15,7 @@ import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
+import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { HIPAA_PACK_ID, RISK_ASSESSMENT_TAB } from "../hipaa-risk-assessment/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
@@ -56,9 +57,10 @@ function guardView(view: WorkspaceView) {
     const { access } = context.session;
     const requests = view === "evidence" && isEvidenceRequestsRoute(search);
     const documents = view === "evidence" && isEvidenceDocumentsRoute(search);
+    const exceptions = view === "evidence" && isEvidenceExceptionsRoute(search);
     const evidenceSessionRoute = view === "evidence"
-      && (isFocusedExceptionRoute(search) || documents || requests);
-    if (isRouteRestricted(access, view, evidenceSessionRoute, requests, documents)) {
+      && (isFocusedExceptionRoute(search) || documents || requests || exceptions);
+    if (isRouteRestricted(access, view, evidenceSessionRoute, requests, documents, exceptions)) {
       throw new ViewRestrictedError(view);
     }
   };
@@ -88,6 +90,12 @@ function LazyRoutePending({ children }: { children: ReactNode }) {
   return routeId !== undefined && loadedScreenRouteIds.has(routeId) ? null : children;
 }
 
+/** A record's route (`/controls/$controlId`) loads as a record page, not as the list it belongs to. */
+function ScreenPending({ view }: { view: WorkspaceView }) {
+  const routeId = useMatch({ strict: false, shouldThrow: false, select: (match) => match.routeId });
+  return <WorkspacePending view={view} record={routeId !== undefined && /\/\$[^/]+$/.test(routeId)} />;
+}
+
 function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return {
     beforeLoad: guardView(view),
@@ -96,7 +104,7 @@ function screenOptions(view: WorkspaceView, load: () => Promise<{ default: Route
     pendingMinMs: 0,
     pendingComponent: () => (
       <LazyRoutePending>
-        <WorkspacePending view={view} />
+        <ScreenPending view={view} />
       </LazyRoutePending>
     ),
     errorComponent: WorkspaceRouteError,
@@ -221,7 +229,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification"),
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
+      "scope"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -681,6 +690,36 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("snyk", () => import("./screens/SnykScreen")),
   });
+  const fleetRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.fleet,
+    validateSearch: searchParams(),
+    ...screenOptions("fleet", () => import("./screens/FleetScreen")),
+  });
+  const sophosCentralRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["sophos-central"],
+    validateSearch: searchParams(),
+    ...screenOptions("sophos-central", () => import("./screens/SophosCentralScreen")),
+  });
+  const snowflakeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.snowflake,
+    validateSearch: searchParams(),
+    ...screenOptions("snowflake", () => import("./screens/SnowflakeScreen")),
+  });
+  const tenableVmRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["tenable-vm"],
+    validateSearch: searchParams(),
+    ...screenOptions("tenable-vm", () => import("./screens/TenableVmScreen")),
+  });
+  const qualysVmdrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["qualys-vmdr"],
+    validateSearch: searchParams(),
+    ...screenOptions("qualys-vmdr", () => import("./screens/QualysVmdrScreen")),
+  });
   const peopleJoinsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["people-joins"],
@@ -1022,6 +1061,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       jiraRoute,
       linearRoute,
       snykRoute,
+      fleetRoute,
+      sophosCentralRoute,
+      snowflakeRoute,
+      tenableVmRoute,
+      qualysVmdrRoute,
       peopleJoinsRoute,
       setupCheckRoute,
       migrationsRoute,

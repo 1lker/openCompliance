@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -25,6 +26,9 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   /** The placeholders the server listed when it refused to approve the revision. */
   refusal?: string[];
 }) {
+  const signers = revision.participants?.some((p) => p.duty === "signatory");
+  const others = revision.participants?.some((p) => p.duty === "approver" && p.person.id !== memberId && !p.decision);
+  const deferPublication = signers || others;
   const authoredByMember = revision.createdByMemberId === memberId;
   const editedByMember = revision.editedByMemberIds?.includes(memberId) ?? false;
   const own = authoredByMember || editedByMember;
@@ -78,7 +82,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
     if (!decision) found.decision = "Choose approve or request changes.";
     if (!normalized) found.reason = `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
     let serverEffective: ISODateString | undefined;
-    if (approving) {
+    if (approving && !deferPublication) {
       const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
       if (checked.effectiveFromError) found.effectiveFrom = checked.effectiveFromError;
       if (checked.nextReviewOnError) found.nextReviewOn = checked.nextReviewOnError;
@@ -135,7 +139,12 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           onChange={(value) => { setReason(value); setErrors((current) => ({ ...current, reason: undefined })); }}
           onBlur={() => { if (!normalized) setErrors((current) => ({ ...current, reason: `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` })); }}
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
-        {decision === "approved" && (
+        {decision === "approved" && deferPublication && (
+          <Text as="p" color="secondary">{signers
+            ? "After all approvals, each signatory will receive a request. Publication waits for every signature."
+            : "The last approver sets the effective date."}</Text>
+        )}
+        {decision === "approved" && !deferPublication && (
           <>
             <DateField label="Effective from" utcSuffix={false} description="Today or later. Any earlier revision stays in force until then."
               value={effectiveFrom} isDisabled={busy}
@@ -165,6 +174,10 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
         isBusy={busy}
         onConfirm={() => {
           if (!normalized || busy) return;
+          if (deferPublication) {
+            onSave({ decision: "approved", reason: normalized, singleOperator: true });
+            return;
+          }
           const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
           if (checked.effectiveFromError || checked.nextReviewOnError || !checked.serverEffective) {
             setConfirming(false);
