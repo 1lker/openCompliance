@@ -1131,7 +1131,7 @@
   "completeThisField": "Bu alanı doldurun.",
   "reviewRecord": "Gözden geçir: {{noun}}",
   "edit": "Düzenle: {{noun}}",
-  "add": "@ ekle",
+  "add": "{{noun}} ekle",
   "prefilledFromTheVendorRegister": "Tedarikçi listesinden dolduruldu",
   "prefilledFromTheCompanyProfile": "Şirket profilinden dolduruldu",
   "thisRecordChangedReopenItToReview": "Bu kayıt değişti. Son revizyonu incelemek için yeniden açın.",
