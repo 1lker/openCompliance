@@ -1120,7 +1120,8 @@
     "csvOwner": "Owner '{{value}}' is not an active operator in this workspace.",
     "csvReferences": "References must contain at most {{itemsMax}} items of up to {{textMax}} characters each.",
     "csvExternalKey": "External key must be at most {{titleMax}} characters.",
-    "csvDuplicate": "Duplicate external key '{{value}}' in CSV file."
+    "csvDuplicate": "Duplicate external key '{{value}}' in CSV file.",
+    "searchNarrow": "Search title or CVE"
   },
   "changes": {
     "hoursRule": "Enter a positive whole number of hours (1 or more).",
@@ -1572,7 +1573,8 @@
     "checklistStep3": "3. Record pre-change testing or validation results and a rollback plan.",
     "checklistStep4": "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
     "checklistStep5": "5. Record implementation, post-change verification and supporting evidence.",
-    "checklistStep6": "6. Close the change record once review and verification are complete."
+    "checklistStep6": "6. Close the change record once review and verification are complete.",
+    "searchNarrow": "Title, ticket or system"
   },
   "prowler": {
     "scans": "Prowler scans",

@@ -368,7 +368,7 @@ export default function ChangeRegisterView({
     <TextInput
       label={t("changes.search")}
       isLabelHidden
-      placeholder={t("changes.searchPlaceholder")}
+      placeholder={t(narrow ? "changes.searchNarrow" : "changes.searchPlaceholder")}
       type="search"
       enterKeyHint="search"
       startIcon="search"

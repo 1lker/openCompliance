@@ -470,7 +470,7 @@ export default function VulnerabilitiesView({
       type="search"
       startIcon="search"
       hasClear
-      placeholder={t("vulnerabilities.searchPlaceholder")}
+      placeholder={t(stacked ? "vulnerabilities.searchNarrow" : "vulnerabilities.searchPlaceholder")}
       value={searchDraft}
       onChange={(value) => {
         setSearchDraft(value);

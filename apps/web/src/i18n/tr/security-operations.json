@@ -438,9 +438,9 @@
     "noDefault": "Varsayılan değer yok. Yayımlanan kaynak bu ayar için bir değer belirtmiyor",
     "byOperatorOrigin": "Yönetici tarafından ayarlandı",
     "defaultValue": "Varsayılan ({{source}}, {{version}})",
-    "ran": "Çalıştırılma zamanı <date/>",
-    "inactive_one": "{{number}} etkin olmayan çerçeve",
-    "inactive_other": "{{number}} etkin olmayan çerçeve",
+    "ran": "Son çalıştırma <date/>",
+    "inactive_one": "{{number}} pasif çerçeve",
+    "inactive_other": "{{number}} pasif çerçeve",
     "showOther_one": "Diğer {{number}} çerçeveyi göster",
     "showOther_other": "Diğer {{number}} çerçeveyi göster",
     "showInactive_one": "Etkin olmayan {{number}} çerçeveyi göster",
@@ -1120,7 +1120,8 @@
     "csvOwner": "Sorumlu olarak belirtilen “{{value}}” bu çalışma alanında etkin bir operatör değil.",
     "csvReferences": "Her biri en fazla {{textMax}} karakterden oluşan en fazla {{itemsMax}} referans girin.",
     "csvExternalKey": "Harici anahtar en fazla {{titleMax}} karakter olmalıdır.",
-    "csvDuplicate": "“{{value}}” harici anahtarı CSV dosyasında birden fazla kez kullanılmış."
+    "csvDuplicate": "“{{value}}” harici anahtarı CSV dosyasında birden fazla kez kullanılmış.",
+    "searchNarrow": "Başlık / CVE"
   },
   "changes": {
     "hoursRule": "Saat sayısını pozitif bir tam sayı olarak girin (en az 1).",
@@ -1572,7 +1573,8 @@
     "checklistStep3": "3. Değişiklik öncesi test ya da doğrulama sonuçlarını ve geri alma planını kaydedin.",
     "checklistStep4": "4. Başka bir operatörden bağımsız onay alın (standart değişiklikler için ön onay alın).",
     "checklistStep5": "5. Uygulamayı, değişiklik sonrası doğrulamayı ve destekleyici kanıtları kaydedin.",
-    "checklistStep6": "6. İnceleme ve doğrulama tamamlandığında değişiklik kaydını kapatın."
+    "checklistStep6": "6. İnceleme ve doğrulama tamamlandığında değişiklik kaydını kapatın.",
+    "searchNarrow": "Değişiklik ara"
   },
   "prowler": {
     "scans": "Prowler taramaları",
