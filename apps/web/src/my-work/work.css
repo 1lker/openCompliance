@@ -66,6 +66,16 @@
   font-size: var(--text-body-size);
 }
 
+.work-title .oc-mark {
+  flex-wrap: nowrap;
+}
+
+.work-title .oc-mark-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .work-list .oc-list-row-trigger,
 .work-title,
 .work-kind,
@@ -113,7 +123,7 @@
   }
 
   .work-list .oc-list-row-head {
-    grid-template-columns: minmax(0, 1fr) auto var(--size-element-md);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30%) var(--size-element-md);
     grid-template-areas: "title date date" "kind owner menu";
     gap: var(--spacing-1) var(--spacing-2);
   }
@@ -134,6 +144,12 @@
 
   .work-owner {
     grid-area: owner;
+    justify-self: end;
+    max-inline-size: 6rem;
+  }
+
+  .work-owner > span:last-child {
+    display: block;
   }
 
   .work-list .oc-row-hover-actions {

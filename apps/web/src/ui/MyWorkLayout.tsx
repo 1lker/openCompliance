@@ -4,6 +4,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import type { ReactNode } from "react";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "./DateText";
 import { formatCount } from "./format";
 import { ListRow, RowHoverActions, Rows, UrgencyText } from "./layout";
@@ -57,6 +58,7 @@ export function WorkListRow({
   titleId, title, detail, mark, href, isCurrent, onActivate, kind, due, since, late,
   owner, ownerLabel, onComplete, onSelect, selected = false, bulk,
 }: WorkListRowProps) {
+  // Reuse the title trigger so the menu follows the same link, peek or drawer and focus path.
   const open = () => document.getElementById(titleId)?.click();
   const label = detail ? `${title} · ${detail}` : title;
   return (
@@ -70,10 +72,15 @@ export function WorkListRow({
       href={href}
       onActivate={onActivate}
       isCurrent={isCurrent}
-      selection={bulk ? (
-        onSelect && <CheckboxInput label={`Select ${title}`} isLabelHidden value={selected} onChange={onSelect} />
+      selection={bulk && onSelect ? (
+        <CheckboxInput label={`Select ${title}`} isLabelHidden value={selected} onChange={onSelect} />
       ) : onComplete ? (
-        <IconButton variant="ghost" label={`Complete ${title}`} icon={<Icon icon="oc:notRun" />} onClick={onComplete} />
+        <IconButton
+          variant="ghost"
+          label={`Complete ${title}`}
+          icon={<Icon icon="oc:notRun" />}
+          onClick={onComplete}
+        />
       ) : null}
       status={(
         <>
@@ -81,7 +88,7 @@ export function WorkListRow({
           <span className="work-date" title={late ? "Overdue" : due ? "Due" : since ? "Waiting since" : undefined}>
             {due ? (
               <UrgencyText tone={late ? "danger" : "neutral"}>
-                {late && <Icon icon="oc:periodOpen" size="sm" />}
+                {late && <><Icon icon="oc:periodOpen" size="sm" /><VisuallyHidden>Overdue </VisuallyHidden></>}
                 <DateText value={due} />
               </UrgencyText>
             ) : since ? <>Since <DateText value={since} /></> : null}

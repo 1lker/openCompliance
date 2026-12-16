@@ -360,9 +360,9 @@ export function WorkRows({
             <WorkListRow
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
-              title={`${connector} · ${account.checks.length} failed checks`}
+              title={`${connector} · ${accountLabel(account)}`}
               mark={account.provider}
-              kind={accountLabel(account)}
+              kind={`${account.checks.length} failed checks`}
               ownerLabel="Workspace"
               isCurrent={account === opened || account.checks.some((row) => row.rowKey === activePeekKey)}
               onActivate={() => {
@@ -381,7 +381,6 @@ export function WorkRows({
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
           ? account : undefined;
-        const kindLabel = source ? providerDisplay[source.provider].label : kindLabels[item.kind];
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
           : null;
@@ -396,6 +395,7 @@ export function WorkRows({
           const selected = selection?.selectedKeys.has(item.rowKey) ?? false;
           const kind = item.kind === "failed_check" ? "Failed check"
             : item.kind === "insufficient_evidence" ? "Insufficient evidence"
+            : item.kind === "connector_attention" ? "Connection issue"
             : step ?? kindLabels[item.kind];
           return (
             <WorkListRow
@@ -409,7 +409,7 @@ export function WorkRows({
               isCurrent={isCurrent}
               kind={kind}
               due={item.dueOn}
-              since={item.waitingSince}
+              since={item.group === "waiting" ? item.waitingSince : null}
               late={item.group === "overdue"}
               ownerLabel={isGroupedRow(item) ? "Multiple records" : ownerFact(item)}
               owner={isGroupedRow(item) ? null : item.owner}
@@ -421,6 +421,7 @@ export function WorkRows({
           );
         }
         const { status, date } = homeRowEnd(item, asOf, showOwner);
+        const kindLabel = source ? providerDisplay[source.provider].label : kindLabels[item.kind];
         const metaFacts: ReactNode[] = [kindLabel];
         const metaText: string[] = [kindLabel];
         if (showOwner) {
