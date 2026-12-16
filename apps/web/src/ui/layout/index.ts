@@ -23,7 +23,8 @@ export {
 export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDetails";
 export { CursorPagination, RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, SELECTION_COLUMN_KEY, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
-export { useBulkSelection, type BulkSelection, type BulkSelectionOptions } from "./useBulkSelection";
+export { SelectAllRow } from "./SelectAllRow";
+export { useBulkSelection, type BulkSelection, type BulkSelectionOptions, type SelectAllState } from "./useBulkSelection";
 export {
   DividerRow,
   DividerRows,
@@ -33,6 +34,7 @@ export {
   RowGroups,
   RowHoverActions,
   RowSection,
+  RowSections,
   RowSummary,
   Rows,
   type ListRowProps,
