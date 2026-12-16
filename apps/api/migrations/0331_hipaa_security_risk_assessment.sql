@@ -71,16 +71,20 @@ CREATE TABLE hipaa_sra_threat_ratings (
 CREATE INDEX hipaa_sra_threat_ratings_risk
     ON hipaa_sra_threat_ratings (workspace_id, risk_id) WHERE risk_id IS NOT NULL;
 
--- Extend the installed constraint without dropping event kinds added by intervening migrations.
+-- Preserve all previously admitted event kinds, including concurrent feature migrations, and admit the
+-- assessment writes.
 DO $$
 DECLARE
-    existing text;
+    previous_check text;
 BEGIN
-    SELECT pg_get_expr(conbin, conrelid) INTO STRICT existing
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check
     FROM pg_constraint
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check
-        CHECK ((%s) OR kind IN (''hipaa_sra_assessment_created'', ''hipaa_sra_version_completed'',
-            ''hipaa_sra_version_started'', ''hipaa_sra_risk_linked'', ''hipaa_sra_exported''))', existing);
-END $$;
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L, %L, %L, %L))',
+        previous_check, 'hipaa_sra_assessment_created', 'hipaa_sra_version_completed', 'hipaa_sra_version_started',
+        'hipaa_sra_risk_linked', 'hipaa_sra_exported'
+    );
+END;
+$$;
