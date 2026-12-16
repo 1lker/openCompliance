@@ -547,11 +547,13 @@ export function policyPdfPath(revision: PolicyRevision) {
 export const policiesInForcePdfPath = `${policiesPath}/in-force/pdf`;
 
 /** What a batch does to the current revision of each selected policy: approve it, or put it in force today. */
-export type PolicyBatchDecision = { kind: "approve"; reason: string } | { kind: "publish" };
+export type PolicyBatchDecision =
+  | { kind: "approve"; reason: string; effectiveFrom: string; singleOperator: boolean }
+  | { kind: "publish" };
 
 /**
  * Approves or puts in force the current revision of one policy, with the same request and the same checks as the
- * policy record does one at a time. An approval never stands in for an independent approver.
+ * policy record does one at a time. A single-operator approval is sent only for a revision the member wrote or edited.
  */
 export async function decidePolicyRevision(
   access: WorkspaceAccess,
@@ -564,7 +566,14 @@ export async function decidePolicyRevision(
   const actor = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
   const path = `${policiesPath}/${encodeURIComponent(policyId)}/revisions/${revision}/${decision.kind === "approve" ? "review" : "publish"}`;
   const body: Review | Publish = decision.kind === "approve"
-    ? { ...actor, decision: "approved", reason: decision.reason, singleOperator: false }
+    ? {
+      ...actor,
+      decision: "approved",
+      reason: decision.reason,
+      effectiveFrom: decision.effectiveFrom,
+      nextReviewOn: null,
+      singleOperator: decision.singleOperator,
+    }
     : actor;
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,

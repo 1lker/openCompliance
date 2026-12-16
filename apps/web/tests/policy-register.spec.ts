@@ -464,6 +464,50 @@ test("a member who may approve but not manage policies selects policies to appro
   await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
 });
 
+test("bulk approve asks the record's own-revision confirmation and approves each revision as the record does", async ({ page }) => {
+  const mine: Policy = { ...draftPolicy, id: "61", title: "Clean desk policy", currentState: "in_review", createdByMemberId: actor.memberId, createdBy: marcus };
+  const theirs: Policy = { ...draftPolicy, id: "60", title: "Remote work policy", currentState: "in_review" };
+  const inReview = (policy: Policy, author: typeof priya): Revision => ({
+    ...draftRevision, policyId: policy.id, title: policy.title, state: "in_review", createdByMemberId: author.id, createdBy: author,
+    submission: { submittedAt: "2026-12-10T09:00:00Z", submittedByMemberId: author.id, submittedBy: author },
+  });
+  const revisions = new Map([[mine.id, inReview(mine, marcus)], [theirs.id, inReview(theirs, priya)]]);
+  for (const policy of [mine, theirs]) {
+    await page.route(`**/api/program/policies/${policy.id}`, (route) => route.fulfill({
+      json: { access: actor, policy, currentRevision: revisions.get(policy.id), lastPublishedRevision: null, inForceRevision: null },
+    }));
+  }
+  const reviews: { policyId: string; body: Record<string, unknown> }[] = [];
+  await page.route(/\/api\/program\/policies\/(60|61)\/revisions\/1\/review$/, (route) => {
+    const policyId = new URL(route.request().url()).pathname.split("/")[4]!;
+    reviews.push({ policyId, body: route.request().postDataJSON() });
+    return route.fulfill({ status: 201, json: { access: actor, revision: revisions.get(policyId) } });
+  });
+  await fixture(page, [mine, theirs, inForcePolicy]);
+
+  const table = policiesTable(page);
+  await table.getByRole("checkbox", { name: mine.title }).check();
+  await table.getByRole("checkbox", { name: theirs.title }).check();
+  await table.getByRole("checkbox", { name: inForcePolicy.title }).check();
+  await page.getByRole("region", { name: "Bulk policy actions", exact: true }).getByRole("button", { name: "Approve", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Approve 2 policies?", exact: true });
+  await expect(dialog.getByText(`You wrote ${mine.title}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`, { exact: true })).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Review reason" }).fill("Quarterly policy review.");
+  await dialog.getByRole("button", { name: "Approve 2 policies", exact: true }).click();
+
+  await expect(notifications(page).getByText("Approved 2 policies, skipped 1", { exact: true })).toBeVisible();
+  const today = new Date().toISOString().slice(0, 10);
+  const sent = (policyId: string) => reviews.find((review) => review.policyId === policyId)?.body;
+  expect(reviews).toHaveLength(2);
+  expect(sent(mine.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: true });
+  expect(sent(theirs.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: false });
+  await notifications(page).getByRole("button", { name: "Show skipped", exact: true }).click();
+  const skipped = page.getByRole("dialog", { name: "Skipped policies", exact: true });
+  await expect(skipped.getByText(inForcePolicy.title, { exact: true })).toBeVisible();
+  await expect(skipped.getByText("Not in review", { exact: true })).toBeVisible();
+});
+
 test("register filters show selected labels and keep workspace-wide owner options across empty search", async ({ page }) => {
   const dana = person("dana-okafor", "Dana Okafor");
   const requestedUrls: string[] = [];

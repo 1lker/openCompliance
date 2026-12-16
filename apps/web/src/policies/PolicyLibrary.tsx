@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { ApiError, type WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
+import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { peopleSearch } from "../people-register/route";
@@ -28,7 +29,14 @@ import { lacksViewCapability, reachesSection } from "../workspace-session/capabi
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
-import PolicyBatchDecisionDialog, { batchSummary, inBatchScope, type PolicyBatchKind, type PolicyBatchOutcome } from "./PolicyBatchDecisionDialog";
+import PolicyBatchDecisionDialog, {
+  batchSummary,
+  inBatchScope,
+  readOwnRevisions,
+  type OwnRevisions,
+  type PolicyBatchKind,
+  type PolicyBatchOutcome,
+} from "./PolicyBatchDecisionDialog";
 import PolicyImportDialog, { importSummary, type PolicyImportOutcome } from "./PolicyImportDialog";
 import SkippedItemsDialog, { type SkippedItems } from "./SkippedItemsDialog";
 import { listRequiredPolicies } from "./linksTransport";
@@ -166,7 +174,8 @@ export default function PolicyLibrary({
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
   /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
-  const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[] } | null>(null);
+  const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[]; own: OwnRevisions } | null>(null);
+  const [readingOwn, setReadingOwn] = useState(false);
   const [importing, setImporting] = useState(false);
   /** What a batch skipped, while its toast's "Show skipped" list is open. */
   const [skippedShown, setSkippedShown] = useState<SkippedItems | null>(null);
@@ -377,10 +386,24 @@ export default function PolicyLibrary({
     vm.refreshAfterBulk();
   }
 
-  function openBatch(kind: PolicyBatchKind) {
+  async function openBatch(kind: PolicyBatchKind) {
     const targets = policies.filter((policy) => selectedKeys.has(policy.id));
-    if (targets.length === 0) return;
-    setBatch({ kind, targets });
+    if (targets.length === 0 || readingOwn) return;
+    toast.clearFailures();
+    if (kind === "publish") {
+      setBatch({ kind, targets, own: new Map() });
+      return;
+    }
+    setReadingOwn(true);
+    try {
+      setBatch({ kind, targets, own: await readOwnRevisions(access, targets, withRequestTimeout()) });
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else if (failure instanceof ControlScopeError) onAccessChange();
+      else toast.failed("Could not read the selected policies. Try again.", { retry: () => void openBatch(kind) });
+    } finally {
+      setReadingOwn(false);
+    }
   }
 
   function handleBatchDone(outcome: PolicyBatchOutcome) {
@@ -541,8 +564,8 @@ export default function PolicyLibrary({
         renderSelectionLabel={(count) => `${count} selected`}
         startContent={(
           <>
-            {offersApprove && <Button label="Approve" variant="secondary" onClick={() => openBatch("approve")} />}
-            {offersPutInForce && <Button label="Put in force" variant="secondary" onClick={() => openBatch("publish")} />}
+            {offersApprove && <Button label="Approve" variant="secondary" isLoading={readingOwn} onClick={() => void openBatch("approve")} />}
+            {offersPutInForce && <Button label="Put in force" variant="secondary" onClick={() => void openBatch("publish")} />}
             {canBulkReassign && <Button label="Reassign owner" variant="secondary" onClick={openBulkReassign} />}
           </>
         )}
@@ -648,6 +671,7 @@ export default function PolicyLibrary({
             kind={activeBatch.kind}
             access={access}
             targets={activeBatch.targets}
+            own={activeBatch.own}
             onClose={() => setBatch(null)}
             onDone={handleBatchDone}
             onAccessChange={onAccessChange}

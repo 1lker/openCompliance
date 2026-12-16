@@ -1,18 +1,24 @@
+import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { NAMED_SKIPPED_LIMIT } from "../controls/ownerBatch";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
+import { localTodayIso, validatePolicyDecisionDates } from "./dateHelpers";
 import { batchMessage, policyCount, type SkippedItems } from "./SkippedItemsDialog";
 import {
   decidePolicyRevision,
   normalizePolicyReason,
+  readPolicy,
   type Policy,
   type PolicyBatchDecision,
 } from "./transport";
 
 export type PolicyBatchKind = PolicyBatchDecision["kind"];
+/** The selected revisions in review that the member wrote or edited, by policy ID, as the policy record tells them. */
+export type OwnRevisions = ReadonlyMap<string, "wrote" | "edited">;
 export type PolicyBatchTarget = Pick<Policy, "id" | "title" | "currentState" | "currentRevision" | "latestPublishedRevision">;
 /** Why a selected policy was left as it was. */
 export type PolicyBatchSkipReason =
@@ -32,7 +38,7 @@ export type PolicyBatchOutcome = {
 const SKIP_LABELS: Record<PolicyBatchSkipReason, string> = {
   not_in_review: "Not in review",
   not_approved: "Not waiting to be put in force",
-  independent_approver: "Needs another approver, because you wrote or edited the revision",
+  independent_approver: "You wrote or edited it; approve it from its record",
   placeholders: "Template placeholders still to fill in",
   changed: "Changed since the list loaded",
   unavailable: "No longer available",
@@ -58,6 +64,43 @@ export function inBatchScope(kind: PolicyBatchKind, policy: PolicyBatchTarget): 
     : policy.currentState === "approved" && policy.latestPublishedRevision !== policy.currentRevision;
 }
 
+/**
+ * Reads who wrote and edited the revision in review of each selected policy, so the approval asks the same
+ * confirmation the policy record asks before a member approves their own revision. A policy that is gone is left
+ * to the approval, which reports it.
+ */
+export async function readOwnRevisions(
+  access: WorkspaceAccess,
+  targets: readonly PolicyBatchTarget[],
+  signal: AbortSignal,
+): Promise<OwnRevisions> {
+  const own = new Map<string, "wrote" | "edited">();
+  await Promise.all(targets.filter((target) => inBatchScope("approve", target)).map(async (target) => {
+    try {
+      const { currentRevision } = await readPolicy(access, target.id, signal);
+      if (currentRevision.revision !== target.currentRevision) return;
+      if (currentRevision.createdByMemberId === access.memberId) own.set(target.id, "wrote");
+      else if (currentRevision.editedByMemberIds?.includes(access.memberId)) own.set(target.id, "edited");
+    } catch (failure: unknown) {
+      if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+    }
+  }));
+  return own;
+}
+
+/** The record's own-revision confirmation, said of every selected revision the member wrote or edited. */
+function ownConfirmation(targets: readonly PolicyBatchTarget[], own: OwnRevisions): string {
+  const mine = targets.filter((target) => own.has(target.id));
+  const verbs = new Set(mine.map((target) => own.get(target.id)));
+  const verb = verbs.size > 1 ? "wrote or edited" : verbs.has("edited") ? "edited" : "wrote";
+  const named = mine.slice(0, NAMED_SKIPPED_LIMIT).map((target) => target.title);
+  const more = mine.length - named.length;
+  const which = mine.length === 1 && targets.length === 1
+    ? `revision ${mine[0]!.currentRevision}`
+    : `${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+  return `You ${verb} ${which}. Approving without an independent approver marks ${mine.length === 1 ? "it" : "each"} as a single-operator approval in every view and export, and cannot be undone.`;
+}
+
 function skipReason(failure: unknown): PolicyBatchSkipReason {
   if (!(failure instanceof ApiError)) return "failed";
   if (failure.code === "independent_approver_required") return "independent_approver";
@@ -69,12 +112,15 @@ function skipReason(failure: unknown): PolicyBatchSkipReason {
 
 /**
  * Approves, or puts in force today, the current revision of each selected policy, one request per policy with the
- * same checks as the policy record. A policy out of scope or refused is skipped and reported, never dropped.
+ * same request and checks as the policy record: an approval takes effect today, and a revision the member wrote or
+ * edited is approved as a single-operator approval after the record's own confirmation. A policy out of scope or
+ * refused is skipped and reported, never dropped.
  */
 export default function PolicyBatchDecisionDialog({
   kind,
   access,
   targets,
+  own,
   onClose,
   onDone,
   onAccessChange,
@@ -83,6 +129,8 @@ export default function PolicyBatchDecisionDialog({
   kind: PolicyBatchKind;
   access: WorkspaceAccess;
   targets: readonly PolicyBatchTarget[];
+  /** For an approval, the selected revisions the member wrote or edited. */
+  own: OwnRevisions;
   onClose: () => void;
   onDone: (outcome: PolicyBatchOutcome) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -100,7 +148,7 @@ export default function PolicyBatchDecisionDialog({
     ? ` ${policyCount(outOfScope)} not in review ${outOfScope === 1 ? "is" : "are"} skipped.`
     : ` ${policyCount(outOfScope)} not waiting to be put in force ${outOfScope === 1 ? "is" : "are"} skipped.`;
 
-  async function run(decision: PolicyBatchDecision) {
+  async function run(decisionFor: (target: PolicyBatchTarget) => PolicyBatchDecision) {
     if (inflight.current) return;
     const controller = new AbortController();
     inflight.current = controller;
@@ -115,7 +163,7 @@ export default function PolicyBatchDecisionDialog({
           access,
           target.id,
           target.currentRevision,
-          decision,
+          decisionFor(target),
           createRequestId(kind === "approve" ? "policy-approve" : "policy-publish"),
           withRequestTimeout(controller.signal),
         );
@@ -148,19 +196,29 @@ export default function PolicyBatchDecisionDialog({
         isBusy={busy}
         returnFocusFallbackRef={returnFocusFallbackRef}
         onClose={onClose}
-        onConfirm={() => { if (inScope.length > 0) void run({ kind: "publish" }); }}
+        onConfirm={() => { if (inScope.length > 0) void run(() => ({ kind: "publish" })); }}
       />
     );
   }
+  const ownInScope = inScope.some((target) => own.has(target.id));
+  const ownOnly = ownInScope && inScope.length === 1;
+  const takesEffect = `Approves the revision in review of each. Each takes effect today, and any earlier revision stops being in force.${leftOut}`;
   return (
     <ReasonDialog
-      title={`Approve ${policyCount(inScope.length)}?`}
-      consequence={`Approves the revision in review of each. A revision you wrote or edited needs another approver and is skipped.${leftOut}`}
+      title={ownOnly
+        ? `Approve your own revision of ${inScope[0]!.title}?`
+        : `Approve ${policyCount(inScope.length)}?`}
+      consequence={ownInScope ? (
+        <>
+          <Text color="secondary">{takesEffect}</Text>
+          <Text color="secondary">{ownConfirmation(inScope, own)}</Text>
+        </>
+      ) : takesEffect}
       reasonLabel="Review reason"
       reasonValue={reason}
       onReasonChange={(value) => { setReason(value); setReasonError(undefined); }}
       reasonError={reasonError}
-      actionLabel={inScope.length === 1 ? "Approve 1 policy" : `Approve ${inScope.length} policies`}
+      actionLabel={ownOnly ? "Approve revision" : inScope.length === 1 ? "Approve 1 policy" : `Approve ${inScope.length} policies`}
       actionVariant="primary"
       isSubmitting={busy}
       isSubmitDisabled={inScope.length === 0}
@@ -172,7 +230,9 @@ export default function PolicyBatchDecisionDialog({
           setReasonError("Give the reason for this approval.");
           return;
         }
-        void run({ kind: "approve", reason: given });
+        const { serverEffective } = validatePolicyDecisionDates(localTodayIso(), undefined);
+        if (!serverEffective) return;
+        void run((target) => ({ kind: "approve", reason: given, effectiveFrom: serverEffective, singleOperator: own.has(target.id) }));
       }}
     />
   );
