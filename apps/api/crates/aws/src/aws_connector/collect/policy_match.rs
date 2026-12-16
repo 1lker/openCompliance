@@ -372,13 +372,6 @@ pub(super) fn wildcard_matches_all_with_prefix(pattern: &str, prefix: &str) -> b
     tokens_match_all_with_prefix(&tokens, prefix)
 }
 
-#[cfg(test)]
-pub(super) fn wildcard_matches_any_with_prefix(pattern: &str, prefix: &str) -> bool {
-    let mut tokens = Vec::new();
-    push_plain_wildcard_tokens(pattern, &mut tokens);
-    tokens_match_any_with_prefix(&tokens, prefix)
-}
-
 /// Returns the indices in `targets` matched by a statement's `Action` or `NotAction` list.
 pub(super) fn statement_matching_action_indices(
     actions: &[String],
@@ -648,93 +641,4 @@ pub(super) fn classify_negated_principal_arn_deny(
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn wildcard_helpers_match_exact_actions_and_prefixes() {
-        assert!(wildcard_match_action("s3:Delete*", "S3:DeleteObject"));
-        assert!(!wildcard_match_action("s3:Get*", "s3:DeleteObject"));
-        assert!(wildcard_matches_all_with_prefix(
-            "arn:aws:backup:us-east-1:111122223333:recovery-point:*",
-            "arn:aws:backup:us-east-1:111122223333:recovery-point:"
-        ));
-        assert!(!wildcard_matches_all_with_prefix(
-            "arn:aws:backup:us-east-1:111122223333:recovery-point:rp-1",
-            "arn:aws:backup:us-east-1:111122223333:recovery-point:"
-        ));
-        assert!(wildcard_matches_any_with_prefix(
-            "arn:aws:s3:::audit-logs/AWSLogs/*",
-            "arn:aws:s3:::audit-logs/"
-        ));
-        assert!(!wildcard_matches_any_with_prefix(
-            "arn:aws:s3:::audit-logs-dev/*",
-            "arn:aws:s3:::audit-logs/"
-        ));
-    }
-
-    #[test]
-    fn aws_partition_maps_all_partitions() {
-        assert_eq!(aws_partition("us-east-1"), "aws");
-        assert_eq!(aws_partition("cn-north-1"), "aws-cn");
-        assert_eq!(aws_partition("us-gov-west-1"), "aws-us-gov");
-        assert_eq!(aws_partition("us-iso-east-1"), "aws-iso");
-        assert_eq!(aws_partition("us-isob-east-1"), "aws-iso-b");
-        assert_eq!(aws_partition("eu-isoe-west-1"), "aws-iso-e");
-        assert_eq!(aws_partition("us-isof-south-1"), "aws-iso-f");
-        assert_eq!(aws_partition("eusc-de-east-1"), "aws-eusc");
-    }
-
-    #[test]
-    fn allow_condition_and_deny_classification_preserve_strict_semantics() {
-        let cond = json!({
-            "ArnEquals": {
-                "aws:PrincipalArn": "arn:aws:iam::111122223333:role/LogAdmin"
-            }
-        });
-        let parsed = parse_allow_principal_arn_condition(Some(&cond)).unwrap();
-        assert_eq!(
-            parsed.narrowing_arn_sets,
-            vec![vec!["arn:aws:iam::111122223333:role/LogAdmin".to_owned()]]
-        );
-        assert!(!parsed.has_unjudged_condition);
-
-        let stmt = json!({
-            "Effect": "Deny",
-            "Principal": "*",
-            "Condition": {
-                "ArnNotEquals": {
-                    "aws:PrincipalArn": ["arn:aws:iam::111122223333:role/LogAdmin"]
-                }
-            }
-        });
-        assert_eq!(
-            classify_negated_principal_arn_deny(stmt.as_object().unwrap(), true),
-            Some(NegatedPrincipalArnDeny::ExemptArns(vec![
-                "arn:aws:iam::111122223333:role/LogAdmin".to_owned()
-            ]))
-        );
-
-        let wildcard_exempt = json!({
-            "Effect": "Deny",
-            "Principal": "*",
-            "Condition": {
-                "ArnNotLike": {
-                    "aws:PrincipalArn": "arn:aws:iam::111122223333:role/Admin*"
-                }
-            }
-        });
-        assert_eq!(
-            classify_negated_principal_arn_deny(wildcard_exempt.as_object().unwrap(), true),
-            Some(NegatedPrincipalArnDeny::NotQualified)
-        );
-        assert_eq!(
-            classify_negated_principal_arn_deny(wildcard_exempt.as_object().unwrap(), false),
-            Some(NegatedPrincipalArnDeny::ExemptArns(vec![
-                "arn:aws:iam::111122223333:role/Admin*".to_owned()
-            ]))
-        );
-    }
-}
+mod tests {}

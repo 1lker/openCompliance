@@ -21,9 +21,6 @@ use tokio::time::Instant;
 use url::Url;
 use utoipa::ToSchema;
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// Official PagerDuty REST API v2 US service region origin.
 pub(crate) const US_API_ORIGIN: &str = "https://api.pagerduty.com";
 /// Official PagerDuty REST API v2 EU service region origin.

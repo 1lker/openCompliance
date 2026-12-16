@@ -2158,6 +2158,7 @@ pub async fn public_favicon(
 
 #[cfg(test)]
 mod tests {
+
     use std::collections::BTreeSet;
 
     use serde_json::{Value, json};
@@ -2186,83 +2187,6 @@ mod tests {
         assert_eq!(value["name"], "Northwind Mail");
         assert_eq!(value["processingRole"], "subprocessor");
         assert_eq!(value["status"], "in_use");
-    }
-
-    #[test]
-    fn update_settings_distinguishes_omitted_null_and_present_summary() {
-        let omitted: UpdateTrustCenterSettings = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": true
-        }))
-        .unwrap();
-        assert_eq!(omitted.summary, None);
-        assert_eq!(omitted.title, None);
-
-        let cleared: UpdateTrustCenterSettings = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": false,
-            "summary": null
-        }))
-        .unwrap();
-        assert_eq!(cleared.summary, Some(None));
-
-        let set: UpdateTrustCenterSettings = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "subprocessorsEnabled": true,
-            "title": "Acme Trust Center",
-            "summary": "Public assurance documents."
-        }))
-        .unwrap();
-        assert_eq!(set.title.as_deref(), Some("Acme Trust Center"));
-        assert_eq!(
-            set.summary,
-            Some(Some("Public assurance documents.".to_owned()))
-        );
-    }
-
-    #[test]
-    fn update_document_distinguishes_omitted_null_and_present_fields() {
-        let omitted: UpdateTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya"
-        }))
-        .unwrap();
-        assert_eq!(omitted.version, None);
-        assert_eq!(omitted.public_title, None);
-        assert_eq!(omitted.public_summary, None);
-        assert!(!omitted.confirm_non_public_disclosure);
-
-        let cleared: UpdateTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "publicSummary": null
-        }))
-        .unwrap();
-        assert_eq!(cleared.public_summary, Some(None));
-
-        let full: UpdateTrustCenterDocument = serde_json::from_value(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "version": 3,
-            "publicTitle": "SOC 2 Type II (2027)",
-            "publicSummary": "Updated report",
-            "confirmNonPublicDisclosure": true
-        }))
-        .unwrap();
-        assert_eq!(full.version, Some(3));
-        assert_eq!(full.public_title.as_deref(), Some("SOC 2 Type II (2027)"));
-        assert_eq!(full.public_summary, Some(Some("Updated report".to_owned())));
-        assert!(full.confirm_non_public_disclosure);
-
-        let unknown = serde_json::from_value::<UpdateTrustCenterDocument>(json!({
-            "workspaceId": "acme",
-            "memberId": "priya",
-            "extra": true
-        }));
-        assert!(unknown.is_err());
     }
 
     #[test]

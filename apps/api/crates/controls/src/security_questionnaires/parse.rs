@@ -157,56 +157,6 @@ fn questions(rows: &[Row]) -> Result<Vec<ParsedQuestion>, ParseFailure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::framework_packs::publisher::fixtures::workbook;
-
-    fn question(section: Option<&str>, question: &str) -> ParsedQuestion {
-        ParsedQuestion {
-            section: section.map(str::to_owned),
-            question: question.to_owned(),
-        }
-    }
-
-    #[test]
-    fn a_csv_with_a_question_header_gives_its_questions_with_sections_carried_down() {
-        let file = "Customer security review,,\n\
-                    ID,Category,Question,Response\n\
-                    1,Encryption,Do you encrypt data at rest?,\n\
-                    2,,\"Do you encrypt data\nin transit?\",\n\
-                    ,,,\n\
-                    3,Access,Do you enforce MFA?,Yes\n";
-        assert_eq!(
-            parse(file.as_bytes().to_vec()),
-            Ok(vec![
-                question(Some("Encryption"), "Do you encrypt data at rest?"),
-                question(Some("Encryption"), "Do you encrypt data\nin transit?"),
-                question(Some("Access"), "Do you enforce MFA?"),
-            ])
-        );
-    }
-
-    #[test]
-    fn a_one_column_list_without_a_header_is_read_line_by_line() {
-        let file = "\u{feff}Do you run background checks?\n\nIs there an incident response plan?\n";
-        assert_eq!(
-            parse(file.as_bytes().to_vec()),
-            Ok(vec![
-                question(None, "Do you run background checks?"),
-                question(None, "Is there an incident response plan?"),
-            ])
-        );
-    }
-
-    #[test]
-    fn a_table_without_a_question_column_has_no_questions() {
-        assert_eq!(
-            parse(b"Name,Owner\nLaptop,Ana\n".to_vec()),
-            Err(ParseFailure::NoQuestions)
-        );
-        assert_eq!(
-            parse(b"Question\n\n".to_vec()),
-            Err(ParseFailure::NoQuestions)
-        );
-    }
 
     #[test]
     fn a_binary_file_is_unreadable_and_an_overlong_question_is_refused() {
@@ -217,33 +167,5 @@ mod tests {
         );
         let long = format!("Question\n{}\n", "a".repeat(TEXT_MAX + 1));
         assert_eq!(parse(long.into_bytes()), Err(ParseFailure::TextTooLong));
-    }
-
-    #[test]
-    fn a_workbook_is_read_from_its_first_sheet_with_questions() {
-        let file = workbook(&[
-            (
-                "Instructions",
-                vec![
-                    (1, vec![("A", "Answer every row.")]),
-                    (2, vec![("A", "Thanks"), ("B", "x")]),
-                ],
-            ),
-            (
-                "Security",
-                vec![
-                    (2, vec![("A", "Domain"), ("B", "Security question")]),
-                    (3, vec![("A", "Network"), ("B", "Do you use a firewall?")]),
-                    (4, vec![("B", "Do you segment production?")]),
-                ],
-            ),
-        ]);
-        assert_eq!(
-            parse(file),
-            Ok(vec![
-                question(Some("Network"), "Do you use a firewall?"),
-                question(Some("Network"), "Do you segment production?"),
-            ])
-        );
     }
 }

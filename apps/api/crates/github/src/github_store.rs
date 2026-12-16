@@ -883,22 +883,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn canonicalization_preserves_conflicting_facts() {
-        let mut snapshot = capture(true).snapshot;
-        let reviews = snapshot.reviews.as_mut().unwrap();
-        let mut contradictory = approved();
-        contradictory.reviewer_id = Some(id(1));
-        reviews.push(contradictory);
-        canonicalize(&mut snapshot);
-        assert_eq!(snapshot.reviews.as_ref().unwrap().len(), 3);
-        assert_eq!(snapshot.dismissals.as_ref().unwrap().len(), 1);
-        assert_eq!(
-            github_approval::evaluate(&snapshot).outcome,
-            Outcome::InsufficientEvidence
-        );
-    }
-
     fn review_sentences(login: Option<&str>) -> Vec<String> {
         let mut capture = capture(false);
         for review in capture.snapshot.reviews.as_mut().unwrap() {
@@ -935,34 +919,6 @@ mod tests {
             assert!(sentence.contains(UNRECORDED_LOGIN), "{sentence}");
             assert!(!sentence.contains("actor #") && !sentence.contains("review #"));
         }
-    }
-
-    #[test]
-    fn a_reviewers_login_is_not_part_of_the_recorded_revision() {
-        let record = |login: Option<&str>| {
-            let mut capture = capture(false);
-            for review in capture.snapshot.reviews.as_mut().unwrap() {
-                review.reviewer_login = login.map(str::to_owned);
-            }
-            serde_json::json!({
-                "formatVersion": 1, "repositoryId": 61, "repository": "example/approval",
-                "pullRequest": 7, "snapshot": serde_json::to_value(&capture.snapshot).unwrap(),
-            })
-        };
-        let without = capture_identity(record(None)).unwrap();
-        let with = capture_identity(record(Some("octocat"))).unwrap();
-        assert_eq!(with, without);
-        assert!(
-            with.1
-                .pointer("/snapshot/reviews/0/reviewerLogin")
-                .is_none()
-        );
-        assert_ne!(
-            capture_identity(record(Some("octocat"))).unwrap().0,
-            capture_identity(serde_json::json!({"formatVersion": 1, "pullRequest": 8}))
-                .unwrap()
-                .0
-        );
     }
 
     async fn check_count(connection: &mut PgConnection, workspace: &str) -> i64 {

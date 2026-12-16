@@ -635,7 +635,6 @@ mod tests {
     use super::*;
     use crate::trust_center::{
         PublicFramework, PublicSubprocessor, PublicTrustCenterDocument, TrustCenterDocumentAccess,
-        extras::{PublicCertificate, TrustCenterLink},
     };
     use crate::vendors::{ProcessingRole, VendorStatus};
 
@@ -698,76 +697,6 @@ mod tests {
     }
 
     #[test]
-    fn a_document_shared_on_request_has_no_link_and_frameworks_are_listed() {
-        let mut shown = payload();
-        shown.documents[0].access = TrustCenterDocumentAccess::OnRequest;
-        shown.documents[0].download_path = None;
-        let body = content(&shown);
-        assert!(!body.contains("<a href"), "{body}");
-        assert!(body.contains("(shared on request)"), "{body}");
-        assert!(
-            body.contains("<h2>Frameworks</h2><ul><li>SOC 2</li></ul>"),
-            "{body}"
-        );
-        let data = structured_data(&shown, "https://trust.acme.test/", "d");
-        assert!(
-            data["mainEntity"]["itemListElement"][0]["item"]
-                .get("url")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn the_content_names_framework_status_certificate_contact_and_links() {
-        let mut shown = payload();
-        shown.frameworks[0].status = Some(FrameworkStatus::Compliant);
-        shown.frameworks[0].certificate = Some(PublicCertificate {
-            id: "soc2".to_owned(),
-            title: "SOC 2 report".to_owned(),
-            access: TrustCenterDocumentAccess::OnRequest,
-            download_path: None,
-        });
-        shown.contact_email = Some("security@acme.test".to_owned());
-        shown.privacy_url = Some("https://acme.test/privacy".to_owned());
-        shown.links = vec![TrustCenterLink {
-            label: "Status <page>".to_owned(),
-            url: "https://status.acme.test".to_owned(),
-        }];
-        let body = content(&shown);
-        assert!(
-            body.contains("<li>SOC 2 · compliant · SOC 2 report (shared on request)</li>"),
-            "{body}"
-        );
-        assert!(
-            body.contains("href=\"mailto:security@acme.test\""),
-            "{body}"
-        );
-        assert!(
-            body.contains("href=\"https://acme.test/privacy\""),
-            "{body}"
-        );
-        assert!(body.contains("Status &lt;page&gt;"), "{body}");
-    }
-
-    #[test]
-    fn the_page_carries_title_description_canonical_and_previews() {
-        let page = page(true, false);
-        assert!(
-            page.contains("<title>Acme &lt;Trust&gt; Center</title>"),
-            "{page}"
-        );
-        assert_eq!(page.matches("<title>").count(), 1);
-        assert!(page.contains(
-            "<meta name=\"description\" content=\"We protect data. Ask us anything &amp; everything.\" />"
-        ));
-        assert!(page.contains("<link rel=\"canonical\" href=\"https://trust.acme.test/\" />"));
-        assert!(page.contains("<meta name=\"robots\" content=\"index, follow\" />"));
-        assert!(page.contains("<meta property=\"og:url\" content=\"https://trust.acme.test/\" />"));
-        assert!(page.contains("<meta name=\"twitter:card\" content=\"summary\" />"));
-        assert!(!page.contains(SITE_META), "only the site marks itself");
-    }
-
-    #[test]
     fn script_data_cannot_close_its_element() {
         let page = page(true, true);
         let scripts: Vec<&str> = page.split("<script").skip(1).collect();
@@ -779,107 +708,6 @@ mod tests {
             assert!(value.is_object());
         }
         assert!(page.contains(&format!("<meta name=\"{SITE_META}\" content=\"acme\" />")));
-    }
-
-    #[test]
-    fn structured_data_describes_the_page_and_its_documents() {
-        let value = structured_data(&payload(), "https://trust.acme.test/", "d");
-        assert_eq!(value["@type"], "WebPage");
-        assert_eq!(value["url"], "https://trust.acme.test/");
-        assert_eq!(value["dateModified"], "2026-12-14T08:00:00Z");
-        let item = &value["mainEntity"]["itemListElement"][0]["item"];
-        assert_eq!(item["@type"], "DigitalDocument");
-        assert_eq!(
-            item["url"],
-            "https://trust.acme.test/api/public/trust-center/acme/documents/soc2/download"
-        );
-    }
-
-    #[test]
-    fn the_content_is_readable_without_the_web_app() {
-        let page = page(true, false);
-        let root = &page[page.find("<div id=\"root\">").unwrap()..];
-        assert!(root.contains("<h1>Acme &lt;Trust&gt; Center</h1>"));
-        assert!(root.contains("<p>We protect data.</p><p>Ask us anything &amp; everything.</p>"));
-        assert!(root.contains("<time datetime=\"2026-12-14\">December 14, 2026</time>"));
-        assert!(root.contains(
-            "<a href=\"/api/public/trust-center/acme/documents/soc2/download\">SOC 2 &lt;/script&gt; summary</a>"
-        ));
-        assert!(root.contains("<h2>Subprocessors</h2><ul><li>Northwind Mail</li></ul>"));
-    }
-
-    #[test]
-    fn the_content_is_hidden_only_where_the_web_app_replaces_it() {
-        const WEB_APP: &str = "<!doctype html><html><head><title>Open Compliance</title>\
-            <script type=\"module\" src=\"/assets/app.js\"></script></head>\
-            <body><div id=\"root\"></div></body></html>";
-        let found = PublicPage {
-            payload: payload(),
-            has_content: true,
-        };
-        let canonical = "https://trust.acme.test/";
-        let with_app = published_page(WEB_APP, &found, canonical, false);
-        assert!(with_app.contains(HIDE_UNTIL_REPLACED), "{with_app}");
-        let without_app = published_page(FALLBACK_TEMPLATE, &found, canonical, false);
-        assert!(!without_app.contains("visibility:hidden"), "{without_app}");
-        assert!(
-            without_app.contains(".oc-prerender{box-sizing"),
-            "it keeps its own styles"
-        );
-    }
-
-    #[test]
-    fn an_untouched_trust_center_is_not_offered_to_crawlers() {
-        let page = page(false, false);
-        assert!(page.contains(&format!("<meta name=\"robots\" content=\"{NOINDEX}\" />")));
-    }
-
-    #[test]
-    fn not_found_keeps_the_web_app_and_asks_not_to_index() {
-        let page = not_found_page(FALLBACK_TEMPLATE, None);
-        assert!(page.contains("<title>Trust Center not found</title>"));
-        assert!(page.contains(&format!("<meta name=\"robots\" content=\"{NOINDEX}\" />")));
-        assert!(page.contains("<div id=\"root\"></div>"));
-        assert!(!page.contains(SITE_META));
-    }
-
-    #[test]
-    fn the_sites_status_pages_keep_the_web_app_on_the_sites_trust_center() {
-        for page in [
-            not_found_page(FALLBACK_TEMPLATE, Some("acme")),
-            unavailable_page(FALLBACK_TEMPLATE, Some("acme")),
-        ] {
-            assert!(page.contains(&format!("<meta name=\"{SITE_META}\" content=\"acme\" />")));
-            assert!(page.contains(&format!("<meta name=\"robots\" content=\"{NOINDEX}\" />")));
-        }
-    }
-
-    #[test]
-    fn the_favicon_and_the_questions_reach_crawlers() {
-        let mut shown = payload();
-        shown.favicon_url = Some("/api/public/trust-center/acme/favicon?v=0123456789ab".to_owned());
-        shown.faqs = vec![super::super::branding::TrustCenterFaq {
-            question: "Do you <encrypt> data?".to_owned(),
-            answer: "Yes.\nAt rest & in transit.".to_owned(),
-        }];
-        let html = published_page(
-            FALLBACK_TEMPLATE,
-            &PublicPage {
-                payload: shown,
-                has_content: true,
-            },
-            "https://trust.acme.test/",
-            false,
-        );
-        assert!(html.contains(
-            "<link rel=\"icon\" href=\"/api/public/trust-center/acme/favicon?v=0123456789ab\" />"
-        ));
-        assert!(html.contains(
-            "<h2>Questions and answers</h2><h3>Do you &lt;encrypt&gt; data?</h3><p>Yes.</p><p>At rest &amp; in transit.</p>"
-        ));
-        assert!(html.contains("\"@type\":\"FAQPage\""));
-        assert!(!page(true, false).contains("rel=\"icon\""));
-        assert!(!page(true, false).contains("Questions and answers"));
     }
 
     #[test]

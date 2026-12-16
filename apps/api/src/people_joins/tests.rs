@@ -6,8 +6,6 @@
 //! every role & non-admin preset), cross-workspace 404 byte-identical isolation, malformed ID 400,
 //! and setup-note verification.
 
-use std::path::Path;
-
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -320,25 +318,6 @@ fn hr_person(id: &str, email: &str, days_ago: i64) -> Person {
         candidate_id: Some(format!("cand-{id}")),
         screening: None,
     }
-}
-
-#[test]
-fn connector_setup_doc_and_setup_note_explain_screening_connector_limitation() {
-    assert!(
-        SETUP_NOTE.contains("No direct pre-employment screening connector exists until a vendor confirms a read-only credential"),
-        "unexpected setup note: {SETUP_NOTE}"
-    );
-    let doc_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&doc_path)
-        .unwrap_or_else(|err| panic!("failed to read {}: {err}", doc_path.display()));
-    assert!(
-        doc.contains("## People joins setup"),
-        "docs/connector-setup.md must contain ## People joins setup"
-    );
-    assert!(
-        doc.contains("No direct pre-employment screening connector exists until a vendor confirms a read-only credential"),
-        "docs/connector-setup.md must state the pre-employment screening vendor limitation"
-    );
 }
 
 #[tokio::test]

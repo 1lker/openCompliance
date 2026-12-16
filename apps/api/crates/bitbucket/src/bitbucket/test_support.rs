@@ -41,8 +41,8 @@ use super::{
         BRANCH_RESTRICTED_PARAMETERS, EMERGENCY_TITLE_MARKER, MANUAL_EVIDENCE_PERIOD_DAYS,
         MERGED_PR_PARAMETERS, ManualEvidenceRecord, PRODUCTION_BRANCH_RESTRICTED,
         REPOSITORY_VISIBILITY_PARAMETERS, RETROSPECTIVE_WINDOW_DAYS, RepositoryDecision,
-        RetrospectiveApprovalRecord, RuleSettings, StoredRepositoryDecision,
-        WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED, WORKSPACE_ADMINS_PARAMETERS,
+        RuleSettings, StoredRepositoryDecision, WORKSPACE_2FA_PARAMETERS, WORKSPACE_2FA_REQUIRED,
+        WORKSPACE_ADMINS_PARAMETERS,
     },
 };
 #[cfg(test)]
@@ -233,11 +233,6 @@ impl FakeBitbucket {
 
     pub fn set_email_query_override(&self, page: Option<Page>) {
         self.inner.lock().unwrap().email_query_override = page;
-    }
-
-    #[cfg(test)]
-    pub(crate) fn bypass_pr_q_filter(&self, enabled: bool) {
-        self.inner.lock().unwrap().bypass_pr_q_filter = enabled;
     }
 
     /// Holds the next request whose path equals `path` until the returned `release` notify fires.
@@ -1346,25 +1341,6 @@ pub(crate) fn northwind_manual_evidence(
             recorded_at: now,
         },
     ]
-}
-
-/// Helper to construct a synthetic retrospective approval record.
-#[cfg(test)]
-pub(crate) fn retro_approval(
-    repository_uuid: &str,
-    pull_request_id: u64,
-    approver_member_id: &str,
-    approver_bitbucket_uuid: Option<&str>,
-    approved_at: DateTime<Utc>,
-) -> RetrospectiveApprovalRecord {
-    RetrospectiveApprovalRecord {
-        repository_uuid: repository_uuid.to_owned(),
-        pull_request_id,
-        approver_member_id: approver_member_id.to_owned(),
-        approver_bitbucket_uuid: approver_bitbucket_uuid.map(str::to_owned),
-        approved_at,
-        reason: "Reviewed emergency hotfix post-incident".to_owned(),
-    }
 }
 
 /// Test helper exposing `store::sync_workspace_identities` to integration tests in

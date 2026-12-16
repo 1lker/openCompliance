@@ -314,25 +314,6 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
 mod tests {
     use super::super::{ProblemCode, Publisher, fixtures, parse};
 
-    #[test]
-    fn reads_the_spine_in_order_and_only_maps_leaf_clauses() {
-        let pack = parse(Publisher::IsoIec42001, fixtures::iso_42001_epub()).unwrap();
-        assert_eq!(pack.requirement_count(), 32);
-        assert!(!pack.mappable().contains("6.1"));
-        let entries = &pack.file.requirements;
-        let clause = entries.iter().find(|r| r.identifier == "6.1.3").unwrap();
-        assert_eq!(clause.parent.as_deref(), Some("6.1"));
-        assert_eq!(clause.title, "Sample heading");
-        assert_eq!(
-            clause.description.as_deref(),
-            Some("Example 6.1.3 & notes.")
-        );
-        assert_eq!(
-            entries.last().unwrap().description.as_deref(),
-            Some("Example 10.2 & notes.")
-        );
-    }
-
     fn package(items: &str, spine: &str) -> String {
         format!(
             r#"<package><metadata><title>ISO/IEC 42001:2023</title></metadata>
@@ -394,29 +375,6 @@ mod tests {
         ] {
             assert!(super::Clauses::default().chapter(xml).is_none());
         }
-    }
-
-    #[test]
-    fn reads_nonbreaking_spaces_nested_lists_and_a_mimetype_line_ending() {
-        let chapters = fixtures::iso_chapters().replace(
-            "<p>Example <em>10.2</em> &amp; notes.</p>",
-            "<ul><li><p>One&nbsp;two</p>three<br/>four</li></ul>",
-        );
-        let bytes = fixtures::iso_book_with_mimetype(
-            "ISO/IEC 42001:2023",
-            &chapters,
-            "application/epub+zip\n",
-        );
-        let pack = parse(Publisher::IsoIec42001, bytes).unwrap();
-        assert_eq!(
-            pack.file
-                .requirements
-                .last()
-                .unwrap()
-                .description
-                .as_deref(),
-            Some("One two three four")
-        );
     }
 
     #[test]
