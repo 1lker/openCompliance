@@ -178,13 +178,12 @@ const REGISTERS: &[&str] = &[
      VALUES ($1, 'sam-former', 'Sam Former', 'sam@example.com', 'owner', statement_timestamp())",
 ];
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn the_record_filter_offers_only_what_the_members_own_registers_show() {
-    let pool = crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-    )
-    .await;
+/// The Record filter offers only what the member's own registers show. It runs as the last part
+/// of `activity_names_the_records_an_event_is_about_by_title_in_the_same_workspace_only`, in
+/// workspaces of its own.
+pub(super) async fn the_record_filter_offers_only_what_the_members_own_registers_show(
+    pool: PgPool,
+) {
     let workspace = access::random_token().unwrap();
     let app = app_for(&pool);
     let other_workspace = access::random_token().unwrap();
