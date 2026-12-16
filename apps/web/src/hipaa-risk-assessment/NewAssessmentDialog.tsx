@@ -5,13 +5,13 @@ import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { FormDialog } from "../ui/overlay/Dialogs";
 import { useAssessmentCacheSync } from "./queries";
 import { createAssessment, type Assessment } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
 
-/** New assessment (DESIGN.md pattern 2, a create form in a `FormDrawer`): one title, and version 1 opens. */
-export function NewAssessmentDrawer({ access, isOpen, onClose, onCreated, onAccessChange }: {
+/** New assessment (DESIGN.md pattern 2: a form of one field opens in a `FormDialog`): one title, and version 1 opens. */
+export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAccessChange }: {
   access: WorkspaceAccess;
   isOpen: boolean;
   onClose: () => void;
@@ -49,7 +49,7 @@ export function NewAssessmentDrawer({ access, isOpen, onClose, onCreated, onAcce
   }
 
   return (
-    <FormDrawer
+    <FormDialog
       title="New assessment"
       isOpen={isOpen}
       onClose={onClose}
@@ -68,6 +68,6 @@ export function NewAssessmentDrawer({ access, isOpen, onClose, onCreated, onAcce
         isDisabled={write.busy}
         isRequired
       />
-    </FormDrawer>
+    </FormDialog>
   );
 }

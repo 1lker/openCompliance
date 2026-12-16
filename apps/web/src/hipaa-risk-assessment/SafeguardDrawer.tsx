@@ -8,15 +8,14 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Facts } from "../ui/layout";
+import { Facts, InlineFacts, RequirementCode } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { safeguardName, safeguardStatusLabels, SafeguardStatusText } from "./labels";
+import { requirementText, safeguardName, safeguardStatusLabels, SafeguardStatusText } from "./labels";
 import { useAssessmentCacheSync } from "./queries";
-import { requirementText } from "./SafeguardsTab";
 import {
   answerSafeguard,
   SAFEGUARD_STATUSES,
@@ -27,8 +26,9 @@ import {
 } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
 
-function subtitle(safeguard: Safeguard): string {
-  return `${safeguard.id} · ${requirementText(safeguard)}`;
+/** Whether the rule requires the safeguard and its reference, the line under the drawer's title. */
+function RequirementLine({ safeguard }: { safeguard: Safeguard }) {
+  return <InlineFacts items={[requirementText(safeguard), <RequirementCode>{safeguard.id}</RequirementCode>]} />;
 }
 
 function LastAnswer({ answer }: { answer: SafeguardAnswer }) {
@@ -42,8 +42,9 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
   onClose: () => void;
 }) {
   return (
-    <InfoDrawer title={safeguardName(safeguard)} subtitle={subtitle(safeguard)} size="default" isOpen onClose={onClose}>
+    <InfoDrawer title={safeguardName(safeguard)} size="default" isOpen onClose={onClose}>
       <PeekBlock>
+        <RequirementLine safeguard={safeguard} />
         <Facts
           placement="stack"
           items={[
@@ -99,7 +100,6 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
   return (
     <FormDrawer
       title={safeguardName(safeguard)}
-      subtitle={subtitle(safeguard)}
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save answer"
@@ -109,6 +109,7 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
       disabledReason={missing}
       isSubmitDisabled={Boolean(missing)}
     >
+      <RequirementLine safeguard={safeguard} />
       <Text color="secondary">{safeguard.summary}</Text>
       <RadioList
         label="Answer"

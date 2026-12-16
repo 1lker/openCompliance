@@ -1,14 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
-import { DateText } from "../ui/DateText";
 import {
   ContentStack,
   EmptyState,
+  InlineFacts,
   Page,
   PageFailure,
   RegisterTable,
@@ -16,23 +15,16 @@ import {
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { countText, VersionStateText, versionText } from "./labels";
-import { NewAssessmentDrawer } from "./NewAssessmentDrawer";
+import { versionFacts, VersionStateText, versionText } from "./labels";
+import { NewAssessmentDialog } from "./NewAssessmentDialog";
 import { useAssessmentList } from "./queries";
 import { buildRecordSearch, recordHref } from "./route";
 import type { AssessmentSummary } from "./transport";
 
-function Count({ done, total }: { done: number; total: number }) {
-  return (
-    <Text hasTabularNumbers color={done === 0 ? "secondary" : undefined}>
-      {countText(done, total)}
-    </Text>
-  );
-}
-
 /**
- * The HIPAA risk assessments (DESIGN.md pattern 1's register, layouts.md template 1): one row per assessment with its
- * newest version, how far it got, and New assessment as the page's one primary action.
+ * The HIPAA risk assessments, the Risk assessment tab of the HIPAA Security Rule page (DESIGN.md pattern 1's register):
+ * one two-line row per assessment, its title and newest version's state over that version's number and progress and
+ * when it was opened or completed, and New assessment as the page's one primary action.
  */
 export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -43,43 +35,17 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   const [creating, setCreating] = useState(false);
   const assessments = list.data ?? [];
 
-  function summary(assessment: AssessmentSummary) {
-    const version = assessment.currentVersion;
-    return (
-      <RowSummary
-        title={<Link href={recordHref(assessment.id)}>{assessment.title}</Link>}
-        status={<VersionStateText state={version.state} />}
-        meta={versionText(version.version)}
-        date={<DateText value={version.completedAt ?? version.openedAt} />}
-      />
-    );
-  }
-
-  const columns: TableColumn<AssessmentSummary>[] = [
-    {
-      key: "title",
-      header: "Assessment",
-      width: proportional(2.6, { minWidth: 0 }),
-      renderCell: summary,
-    },
-    {
-      key: "safeguards",
-      header: "Safeguards answered",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: ({ currentVersion }) => <Count done={currentVersion.safeguardsAnswered} total={currentVersion.safeguardsTotal} />,
-    },
-    {
-      key: "threats",
-      header: "Threats rated",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: ({ currentVersion }) => <Count done={currentVersion.threatsRated} total={currentVersion.threatsTotal} />,
-    },
-  ];
-
-  const narrowColumns: TableColumn<AssessmentSummary>[] = [{
+  const columns: TableColumn<AssessmentSummary>[] = [{
     key: "title",
     header: "Assessment",
-    renderCell: summary,
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (assessment) => (
+      <RowSummary
+        title={<Link href={recordHref(assessment.id)}>{assessment.title}</Link>}
+        status={<VersionStateText state={assessment.currentVersion.state} />}
+        meta={<InlineFacts items={[versionText(assessment.currentVersion.version), ...versionFacts(assessment.currentVersion)]} />}
+      />
+    ),
   }];
 
   const notice = list.isError ? (
@@ -98,7 +64,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
       primaryAction={<Button label="New assessment" variant="primary" onClick={() => setCreating(true)} />}
       notice={notice}
       overlays={(
-        <NewAssessmentDrawer
+        <NewAssessmentDialog
           access={access}
           isOpen={creating}
           onClose={() => setCreating(false)}
@@ -121,7 +87,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
             data={assessments}
             idKey="id"
             columns={columns}
-            narrowColumns={narrowColumns}
+            isOneColumnList
           />
         ) : list.data && (
           <EmptyState variant="first-use" headingLevel={2}>No assessments yet</EmptyState>

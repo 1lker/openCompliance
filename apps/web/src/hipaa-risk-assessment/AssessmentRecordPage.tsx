@@ -1,5 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,7 +8,18 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, Page, PageFailure, useTabPanelIds } from "../ui/layout";
+import {
+  ActionLink,
+  ContentStack,
+  EmptyState,
+  Facts,
+  FilterBar,
+  FilterSelector,
+  Notice,
+  Page,
+  PageFailure,
+  useTabPanelIds,
+} from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -16,14 +28,33 @@ import { Person } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { countText, VersionStateText, versionText } from "./labels";
+import {
+  answerFilterOptions,
+  countText,
+  matchesAnswer,
+  matchesRating,
+  nounCount,
+  ratingFilterOptions,
+  VersionStateText,
+  versionText,
+} from "./labels";
 import { useAssessment, useAssessmentCacheSync, useCatalogue } from "./queries";
-import { buildRecordSearch, parseRecordRoute, recordHref, registerHref, type RecordPeek, type RecordRoute, type RecordTab } from "./route";
+import {
+  buildRecordSearch,
+  isAnswerFilter,
+  isRatingFilter,
+  parseRecordRoute,
+  recordHref,
+  registerHref,
+  type RecordPeek,
+  type RecordRoute,
+  type RecordTab,
+} from "./route";
 import { SafeguardDrawer } from "./SafeguardDrawer";
 import { SafeguardsTab } from "./SafeguardsTab";
 import { ThreatDrawer } from "./ThreatDrawer";
 import { ThreatsTab } from "./ThreatsTab";
-import { completeVersion, startVersion, versionExportHref, type Assessment, type Catalogue } from "./transport";
+import { completeVersion, startVersion, versionExportHref, type Assessment, type Catalogue, type VersionSummary } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
 import { VersionsTab } from "./VersionsTab";
 
@@ -35,6 +66,23 @@ const TAB_LABELS: Record<RecordTab, string> = {
 
 function isRecordTab(value: string): value is RecordTab {
   return value in TAB_LABELS;
+}
+
+/** What completing a version leaves behind: the safeguards nobody answered and the threats nobody rated in it. */
+function completeDescription(version: VersionSummary): string {
+  const unanswered = version.safeguardsTotal - version.safeguardsAnswered;
+  const unrated = version.threatsTotal - version.threatsRated;
+  const open = [
+    unanswered > 0 && `${nounCount(unanswered, "safeguard is", "safeguards are")} not answered`,
+    unrated > 0 && `${nounCount(unrated, "threat is", "threats are")} not rated`,
+  ].filter((part): part is string => Boolean(part));
+  const lead = open.length > 0 ? `${open.join(" and ")} in this version. ` : "";
+  return `${lead}Its answers and ratings can no longer change.`;
+}
+
+/** `65 safeguards` with no filter, `12 of 65 safeguards` under one. */
+function matchCountText(matches: number, total: number, isFiltered: boolean, one: string, many: string): string {
+  return isFiltered ? `${countText(matches, total)} ${total === 1 ? one : many}` : nounCount(total, one, many);
 }
 
 /**
@@ -61,7 +109,7 @@ export function AssessmentRecordPage({ access, assessmentId, search, onNavigateS
 
   const crumbs = (
     <Breadcrumbs label="Assessment navigation">
-      <BreadcrumbItem href={registerHref()}>HIPAA risk assessment</BreadcrumbItem>
+      <BreadcrumbItem href={registerHref()}>Risk assessment</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{assessment?.title ?? "Assessment"}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -182,15 +230,35 @@ function LoadedAssessment({
     <Button label="Start new version" variant="primary" isLoading={start.busy} onClick={startNewVersion} />
   );
 
+  /** The page at this version with one tab's filter set, so a header figure opens the rows it counts. */
+  const filterHref = (next: Partial<RecordRoute>) => recordHref(assessment.id, { version: route.version, ...next });
+  const answeredText = countText(shown.safeguardsAnswered, shown.safeguardsTotal);
+  const ratedText = countText(shown.threatsRated, shown.threatsTotal);
+
   const facts = (
     <Facts
       placement="page"
       aria-label="Assessment summary"
       items={[
         { label: "Version", value: isNewest ? String(shown.version) : countText(shown.version, newest.version) },
-        { label: "Safeguards answered", value: countText(shown.safeguardsAnswered, shown.safeguardsTotal) },
-        { label: "Threats rated", value: countText(shown.threatsRated, shown.threatsTotal) },
-        { label: "High risks", value: String(shown.highRisks) },
+        {
+          label: "Safeguards answered",
+          value: shown.safeguardsAnswered < shown.safeguardsTotal
+            ? <Link href={filterHref({ tab: "safeguards", answer: "unanswered" })}>{answeredText}</Link>
+            : answeredText,
+        },
+        {
+          label: "Threats rated",
+          value: shown.threatsRated < shown.threatsTotal
+            ? <Link href={filterHref({ tab: "threats", rating: "unrated" })}>{ratedText}</Link>
+            : ratedText,
+        },
+        {
+          label: "High risks",
+          value: shown.highRisks > 0
+            ? <Link href={filterHref({ tab: "threats", rating: "high" })}>{shown.highRisks}</Link>
+            : String(shown.highRisks),
+        },
         shown.completedAt && shown.completedBy
           ? { label: "Completed", value: <Person person={shown.completedBy} secondary={<DateText value={shown.completedAt} />} inline /> }
           : { label: "Opened", value: <Person person={shown.openedBy} secondary={<DateText value={shown.openedAt} />} inline /> },
@@ -219,6 +287,52 @@ function LoadedAssessment({
       description="Showing the last loaded version."
       onRetry={onRetry}
     />
+  ) : shown.state === "completed" ? (
+    <Notice
+      status="info"
+      title={`${versionText(shown.version)} of ${newest.version}, completed`}
+      action={isNewest ? undefined : (
+        <ActionLink
+          href={recordHref(assessment.id, { tab: route.tab, answer: route.answer, rating: route.rating })}
+          label={`Open ${versionText(newest.version).toLowerCase()}`}
+        />
+      )}
+    />
+  ) : undefined;
+
+  const answerOf = new Map(assessment.safeguards.map((answer) => [answer.safeguardId, answer]));
+  const ratingOf = new Map(assessment.threats.map((rating) => [rating.threatKey, rating]));
+  const safeguardMatches = catalogue.safeguards.filter(({ id }) => matchesAnswer(answerOf.get(id), route.answer)).length;
+  const threatMatches = catalogue.threats.filter(({ key }) => matchesRating(ratingOf.get(key), route.rating)).length;
+
+  const toolbar = route.tab === "safeguards" ? (
+    <FilterBar
+      label="Filter safeguards"
+      count={matchCountText(safeguardMatches, catalogue.safeguards.length, route.answer !== "all", "safeguard", "safeguards")}
+    >
+      <FilterSelector
+        label="Answer"
+        isLabelHidden
+        value={route.answer}
+        defaultValue="all"
+        options={answerFilterOptions}
+        onChange={(value) => go({ answer: isAnswerFilter(value) ? value : "all", peek: null }, { replace: true })}
+      />
+    </FilterBar>
+  ) : route.tab === "threats" ? (
+    <FilterBar
+      label="Filter threats"
+      count={matchCountText(threatMatches, catalogue.threats.length, route.rating !== "all", "threat", "threats")}
+    >
+      <FilterSelector
+        label="Rating"
+        isLabelHidden
+        value={route.rating}
+        defaultValue="all"
+        options={ratingFilterOptions}
+        onChange={(value) => go({ rating: isRatingFilter(value) ? value : "all", peek: null }, { replace: true })}
+      />
+    </FilterBar>
   ) : undefined;
 
   const peekSafeguard = route.peek?.kind === "safeguard"
@@ -263,8 +377,9 @@ function LoadedAssessment({
       <OverlayPresence value={confirming}>
         <ConfirmDialog
           title={`Complete ${versionText(shown.version).toLowerCase()}?`}
-          description="Its answers and ratings can no longer change."
+          description={completeDescription(shown)}
           actionLabel="Complete version"
+          actionVariant="primary"
           isBusy={complete.busy}
           error={complete.error || undefined}
           onClose={() => setConfirming(false)}
@@ -285,6 +400,7 @@ function LoadedAssessment({
       secondaryActions={<Button label="Export CSV" variant="secondary" href={versionExportHref(assessment.id, shown.version)} />}
       tabs={tabs}
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
+      toolbar={toolbar}
       facts={facts}
       notice={notice}
       isBusy={isFetching}
@@ -294,17 +410,37 @@ function LoadedAssessment({
         <SafeguardsTab
           safeguards={catalogue.safeguards}
           answers={assessment.safeguards}
+          filter={route.answer}
           openId={route.peek?.kind === "safeguard" ? route.peek.id : null}
           hrefFor={(id) => recordHref(assessment.id, { ...route, peek: { kind: "safeguard", id } })}
           onOpen={(id) => openPeek({ kind: "safeguard", id })}
+          empty={(
+            <EmptyState
+              variant="no-results"
+              headingLevel={2}
+              action={<Button label="Clear filter" variant="ghost" onClick={() => go({ answer: "all" }, { replace: true })} />}
+            >
+              No safeguards match.
+            </EmptyState>
+          )}
         />
       ) : route.tab === "threats" ? (
         <ThreatsTab
           threats={catalogue.threats}
           ratings={assessment.threats}
+          filter={route.rating}
           openKey={route.peek?.kind === "threat" ? route.peek.key : null}
           hrefFor={(key) => recordHref(assessment.id, { ...route, peek: { kind: "threat", key } })}
           onOpen={(key) => openPeek({ kind: "threat", key })}
+          empty={(
+            <EmptyState
+              variant="no-results"
+              headingLevel={2}
+              action={<Button label="Clear filter" variant="ghost" onClick={() => go({ rating: "all" }, { replace: true })} />}
+            >
+              No threats match.
+            </EmptyState>
+          )}
         />
       ) : (
         <VersionsTab

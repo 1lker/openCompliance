@@ -8,6 +8,8 @@ import { connectorCoverageKeys } from "../connector-coverage/queries";
 import GdprOverview from "../gdpr/GdprOverview";
 import { gdprKeys } from "../gdpr/queries";
 import { isGdprFramework } from "../gdpr/transport";
+import AssessmentsPage from "../hipaa-risk-assessment/AssessmentsPage";
+import { isHipaaPack, RISK_ASSESSMENT_TAB, riskAssessmentTabHref } from "../hipaa-risk-assessment/route";
 import Iso27001IsmsWorkspace from "../iso27001-isms/Iso27001IsmsWorkspace";
 import { iso27001IsmsKeys, iso27001ReadinessQuery } from "../iso27001-isms/queries";
 import { ISO27001_PACK_KEY, parseIso27001Route, type Iso27001Section } from "../iso27001-isms/route";
@@ -506,7 +508,10 @@ export default function FrameworkPageShell({
 
   // Case C — Any other ACTIVE framework: Requirements and Applicability tabs in place, and a GDPR pack's Overview
   // before them.
-  const activeTab = resolveFrameworkTab(pack, params);
+  const hasRiskAssessment = isHipaaPack(pack) && !isRoleRestricted(access, "hipaa-risk-assessment");
+  const activeTab = hasRiskAssessment && params.get("tab") === RISK_ASSESSMENT_TAB
+    ? RISK_ASSESSMENT_TAB
+    : resolveFrameworkTab(pack, params);
   const viewingStatement = activeTab === "applicability" && params.has("statement");
   const isGdpr = isGdprPack(pack) && isGdprFramework(pack.framework);
   const requirementsHref = isGdpr
@@ -516,9 +521,9 @@ export default function FrameworkPageShell({
     ...(isGdpr ? [{ id: "overview", label: "Overview", href: packHref(pack) }] : []),
     { id: "requirements", label: "Requirements", href: requirementsHref },
     { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
-    // The Security Rule's risk analysis (164.308(a)(1)(ii)(A)) has its own screen.
-    ...(pack.framework === "hipaa-security-rule" && !isRoleRestricted(access, "hipaa-risk-assessment")
-      ? [{ id: "risk-assessment", label: "Risk assessment", href: workspaceHref("hipaa-risk-assessment") }]
+    // The Security Rule's risk analysis (164.308(a)(1)(ii)(A)): its assessments, each opening on its own page.
+    ...(hasRiskAssessment
+      ? [{ id: RISK_ASSESSMENT_TAB, label: "Risk assessment", href: riskAssessmentTabHref(targetKey) }]
       : []),
   ];
   const frameworkTabs = (
@@ -546,6 +551,8 @@ export default function FrameworkPageShell({
             onNavigateSearch={onNavigateSearch}
             onAccessChange={onAccessChange}
           />
+        ) : activeTab === RISK_ASSESSMENT_TAB ? (
+          <AssessmentsPage access={access} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
         ) : activeTab === "overview" && isGdprFramework(pack.framework) ? (
           <GdprOverview access={access} framework={pack.framework} requirementsHref={requirementsHref} />
         ) : (

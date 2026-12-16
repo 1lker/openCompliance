@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
 import type { Assessment, Catalogue, ThreatRating, VersionSummary } from "../src/hipaa-risk-assessment/transport";
 import { person } from "./support/people";
 
@@ -104,22 +105,21 @@ test("an operator rates a threat into the risk register, completes the version a
     ratingWrites.push(body);
     return route.fulfill({ json: server.rate(body) });
   });
+  let risk: Record<string, unknown> | undefined;
   await page.route(/\/api\/program\/risks$/, (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown> & { title: string; riskStatement: string };
     riskWrites.push(body);
-    return route.fulfill({
-      status: 201,
-      json: {
-        access: operator,
-        risk: {
-          id: "77", title: body.title, riskStatement: body.riskStatement, ownerMemberId: "priya", ownerActive: true,
-          scopeEntries: [], likelihood: body.likelihood, impact: body.impact, treatment: body.treatment,
-          createdAt: openedAt, createdByMemberId: "priya", revision: 1, revisedAt: openedAt, revisedByMemberId: "priya",
-          owner: priya, createdBy: priya, revisedBy: priya,
-        },
-      },
-    });
+    risk = {
+      id: "77", title: body.title, riskStatement: body.riskStatement, ownerMemberId: "priya", ownerActive: true,
+      scopeEntries: [], likelihood: body.likelihood, impact: body.impact, treatment: body.treatment,
+      createdAt: openedAt, createdByMemberId: "priya", revision: 1, revisedAt: openedAt, revisedByMemberId: "priya",
+      owner: priya, createdBy: priya, revisedBy: priya,
+    };
+    return route.fulfill({ status: 201, json: { access: operator, risk } });
   });
+  await page.route(/\/api\/program\/risks\/77$/, (route) => risk
+    ? route.fulfill({ json: { access: operator, risk } })
+    : route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route(/\/api\/hipaa-sra\/assessments\/7\/threats\/lost-or-stolen-laptop\/risk$/, (route) => {
     const body = route.request().postDataJSON() as { riskId: string };
     linkWrites.push(body);
@@ -139,7 +139,8 @@ test("an operator rates a threat into the risk register, completes the version a
   const threatRow = page.getByRole("link", { name: "Lost or stolen laptop", exact: true });
   const drawer = page.getByRole("dialog", { name: "Lost or stolen laptop" });
   await threatRow.click();
-  await drawer.getByRole("radio", { name: "Applies", exact: true }).check();
+  // A threat applies until the reader says it does not, at the catalogue's suggested likelihood and impact.
+  await expect(drawer.getByRole("checkbox", { name: "Does not apply" })).not.toBeChecked();
   await drawer.getByRole("button", { name: "Add to risk register" }).click();
   await expect(drawer).toBeHidden();
 
@@ -155,7 +156,7 @@ test("an operator rates a threat into the risk register, completes the version a
   });
   expect(linkWrites).toEqual([{ riskId: "77" }]);
   await threatRow.click();
-  await expect(drawer.getByRole("link", { name: "Open the linked risk" })).toHaveAttribute("href", /77/);
+  await expect(drawer.getByRole("link", { name: "Lost or stolen device exposes ePHI" })).toHaveAttribute("href", /77/);
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(drawer).toBeHidden();
 
@@ -174,8 +175,97 @@ test("an operator rates a threat into the risk register, completes the version a
   await startNext.click();
   await expect(page.getByRole("button", { name: "Complete version" })).toBeVisible();
   expect(startWrites).toEqual([{ requestId: expect.stringMatching(/^[a-z0-9_-]{1,64}$/) }]);
-  // The new version keeps the rating and its risk, and can be rated again.
+  // The new version keeps the rating and its risk, and can be rated again. Its fully rated source opens folded.
+  await page.getByRole("button", { name: "1 threat", exact: true }).click();
   await threatRow.click();
-  await expect(drawer.getByRole("link", { name: "Open the linked risk" })).toBeVisible();
+  await expect(drawer.getByRole("link", { name: "Lost or stolen device exposes ePHI" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Save rating" })).toBeVisible();
+});
+
+type PackSummary = components["schemas"]["PackSummary"];
+
+const hipaaPack: PackSummary = {
+  origin: "shipped", framework: "hipaa-security-rule", edition: "45cfr164c-2020", name: "HIPAA Security Rule",
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 1, mappedRequirementCount: 0,
+  active: true, activation: { active: true, recordedByMemberId: operator.memberId, recordedAt: openedAt }, recorded: null,
+};
+
+function openVersion(changes: Partial<VersionSummary> = {}): VersionSummary {
+  return {
+    version: 1, state: "open", openedAt, openedBy: priya, completedAt: null, completedBy: null,
+    safeguardsAnswered: 0, safeguardsTotal: 1, threatsTotal: 1, threatsRated: 0, threatsApplicable: 0, highRisks: 0, linkedRisks: 0,
+    ...changes,
+  };
+}
+
+test("the assessments are a tab of the HIPAA Security Rule page, which their old address opens", async ({ page }) => {
+  await routeWorkspace(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [hipaaPack], nextBefore: null },
+  }));
+  const version = openVersion();
+  await page.route(/\/api\/hipaa-sra\/assessments$/, (route) => route.fulfill({
+    json: { assessments: [{ id: "7", title: "2026 risk analysis", createdAt: openedAt, createdBy: priya, currentVersion: version }] },
+  }));
+  await page.route(/\/api\/hipaa-sra\/assessments\/7$/, (route) => route.fulfill({
+    json: {
+      id: "7", title: "2026 risk analysis", createdAt: openedAt, createdBy: priya,
+      versions: [version], version, safeguards: [], threats: [],
+    } satisfies Assessment,
+  }));
+
+  await page.goto("/frameworks/hipaa/risk-assessment");
+  await expect(page).toHaveURL(/\/frameworks\?/);
+  const url = new URL(page.url());
+  expect(url.searchParams.get("pack")).toBe("shipped/hipaa-security-rule/45cfr164c-2020");
+  expect(url.searchParams.get("tab")).toBe("risk-assessment");
+
+  const assessment = page.getByRole("link", { name: "2026 risk analysis", exact: true });
+  await expect(assessment).toHaveAttribute("href", "/frameworks/hipaa/risk-assessment/7");
+  await assessment.click();
+  await expect(page.getByRole("heading", { level: 1, name: "2026 risk analysis" })).toBeVisible();
+
+  // The way back is the tab the assessment came from.
+  await page.getByRole("navigation", { name: "Assessment navigation" }).getByRole("link", { name: "Risk assessment" }).click();
+  await expect(page).toHaveURL(/[?&]tab=risk-assessment/);
+  await expect(assessment).toBeVisible();
+});
+
+test("the header figures open the rows they count, and the filters keep only the matching rows", async ({ page }) => {
+  await routeWorkspace(page);
+  const ransomware = { ...catalogue.threats[0]!, key: "ransomware", title: "Ransomware encrypts the EHR", source: "technical" as const };
+  await page.route(/\/api\/hipaa-sra\/catalogue$/, (route) => route.fulfill({
+    json: { ...catalogue, threats: [...catalogue.threats, ransomware] } satisfies Catalogue,
+  }));
+  const version = openVersion({ threatsTotal: 2, threatsRated: 1, threatsApplicable: 1, highRisks: 1 });
+  const laptopRating: ThreatRating = {
+    threatKey: "lost-or-stolen-laptop", applicable: true, likelihood: 4, impact: 4, note: "", riskId: null, ratedAt: openedAt, ratedBy: priya,
+  };
+  await page.route(/\/api\/hipaa-sra\/assessments\/7$/, (route) => route.fulfill({
+    json: {
+      id: "7", title: "2026 risk analysis", createdAt: openedAt, createdBy: priya,
+      versions: [version], version, safeguards: [], threats: [laptopRating],
+    } satisfies Assessment,
+  }));
+
+  await page.goto("/frameworks/hipaa/risk-assessment/7");
+  const laptop = page.getByRole("link", { name: "Lost or stolen laptop", exact: true });
+  const ransomwareRow = page.getByRole("link", { name: "Ransomware encrypts the EHR", exact: true });
+
+  // High risks opens the threats rated as a high risk.
+  await page.getByRole("link", { name: "1", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]rating=high/);
+  await expect(laptop).toBeVisible();
+  await expect(ransomwareRow).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Rating" }).click();
+  await page.getByRole("option", { name: "Not rated" }).click();
+  await expect(page).toHaveURL(/[?&]rating=unrated/);
+  await expect(ransomwareRow).toBeVisible();
+  await expect(laptop).toHaveCount(0);
+
+  // Safeguards answered opens the safeguards nobody answered yet.
+  await page.getByRole("link", { name: "0 of 1", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]answer=unanswered/);
+  await expect(page.getByRole("link", { name: "Risk analysis", exact: true })).toBeVisible();
 });

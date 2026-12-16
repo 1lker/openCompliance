@@ -3,6 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
 import { resolveActiveSectionId, visibleAuditsSections } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
+import { HIPAA_PACK_NAME, hipaaPackHref, registerHref } from "./hipaa-risk-assessment/route";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import {
   AuditsIcon,
@@ -689,10 +690,12 @@ export function areaBreadcrumbsForView(
     ];
   }
   if (view === "hipaa-risk-assessment") {
+    // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
     return [
       { label: "Program" },
       { label: "Frameworks", href: workspaceHref("frameworks") },
-      { label: viewLabel(view, access), href: workspaceHref(view) },
+      { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
+      { label: "Risk assessment", href: registerHref() },
     ];
   }
   if (view === "applicability-statements") {
