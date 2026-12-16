@@ -14,7 +14,7 @@ test.skip(!project, "Run scripts/test-evidence-access.sh for the isolated Docker
 const repoRoot = new URL("../../../", import.meta.url);
 
 function composeArgs(service: string, command: string[]): string[] {
-  if (!project || !/^open-compliance-access-test-\d+$/.test(project)) {
+  if (!project || !/^(open-compliance-access-test-\d+|oc-access)$/.test(project)) {
     throw new Error("An isolated access test project is required");
   }
   return ["compose", "-p", project, "exec", "-T", service, ...command];
