@@ -84,6 +84,8 @@ const labels = new Map<string, string>([
   ["custom_role_removed", "Custom role removed"],
   ["member_role_changed", "Member role changed"],
   ["workspace_name_changed", "Workspace name changed"],
+  ["workspace_website_changed", "Workspace website changed"],
+  ["workspace_logo_changed", "Workspace logo changed"],
   ["policy_audience_group_updated", "Policy audience group updated"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],

@@ -21,7 +21,7 @@ use crate::{
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents,
-    limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, TEXT_MAX, TITLE_MAX},
+    limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
     route_guard, valid_id,
@@ -30,15 +30,28 @@ use crate::{
 };
 
 pub mod access_requests;
+pub mod branding;
+pub mod custom_domain;
 pub mod extras;
+pub mod nda_pdf;
 pub mod pages;
 
+use branding::{BrandAccent, TrustCenterFaq};
 use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
 pub const BODY_LIMIT: usize = BODY_LIMIT_16K;
-/// Maximum JSON request body size of a settings update, which may carry the confidentiality terms.
-pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K;
+/// The most bytes one character takes in the JSON a browser sends (`\uXXXX`).
+const JSON_BYTES_PER_CHAR: usize = 6;
+/// Maximum JSON request body size of a settings update. A settings update carries the whole
+/// list of questions, the confidentiality terms, the skip list and the favicon, so the limit is
+/// what the longest of each takes, plus the room the other fields had before them.
+pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
+    + JSON_BYTES_PER_CHAR
+        * (branding::FAQ_MAX * (branding::FAQ_QUESTION_MAX + branding::FAQ_ANSWER_MAX)
+            + NDA_TEXT_MAX
+            + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
+    + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
 /// Longest confidentiality terms (NDA) text, in Unicode scalar values.
 pub const NDA_TEXT_MAX: usize = 10_000;
 /// Default and bounds of how many days an approved access request stays open.
@@ -118,6 +131,20 @@ pub(crate) struct TrustCenterSettings {
     /// Work domains whose access requests are approved on arrival and their link emailed. Used
     /// only while the server can send email.
     auto_approve_domains: Vec<String>,
+    /// Addresses and work domains whose grants open without the confidentiality terms.
+    nda_exempt: Vec<String>,
+    /// Accent of the public page; null keeps it neutral.
+    #[schema(required = true)]
+    brand_accent: Option<BrandAccent>,
+    /// Where the favicon is served; null when none is set.
+    #[schema(required = true)]
+    favicon_url: Option<String>,
+    /// Questions and answers the public page lists, in order.
+    faqs: Vec<TrustCenterFaq>,
+    /// The organisation's own domain for the page and what DNS showed about it; null when none
+    /// is set.
+    #[schema(required = true)]
+    custom_domain: Option<custom_domain::CustomDomain>,
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -240,6 +267,34 @@ pub struct UpdateTrustCenterSettings {
     /// is listed by name only.
     #[serde(default)]
     frameworks: Option<Vec<FrameworkSetting>>,
+    /// The full list of addresses and work domains whose grants skip the terms; omitted preserves it.
+    #[serde(default)]
+    nda_exempt: Option<Vec<String>>,
+    /// Accent of the public page; null removes it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_accent")]
+    #[schema(value_type = Option<BrandAccent>)]
+    brand_accent: Option<Option<BrandAccent>>,
+    /// A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    favicon: Option<Option<String>>,
+    /// The full list of questions and answers, in order; omitted preserves it.
+    #[serde(default)]
+    faqs: Option<Vec<TrustCenterFaq>>,
+    /// The organisation's own domain for the page; null removes it, omitted preserves it. A new
+    /// domain gets a new proof to publish and starts unverified.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<String>)]
+    custom_domain: Option<Option<String>>,
+}
+
+fn deserialize_optional_accent<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<BrandAccent>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
 }
 
 /// Response after updating Trust Center settings.
@@ -361,6 +416,13 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     privacy_url: Option<String>,
     links: Vec<TrustCenterLink>,
+    /// Accent of the page; null keeps it neutral.
+    #[schema(required = true)]
+    brand_accent: Option<BrandAccent>,
+    /// Where the organisation's favicon is served; null when none is set.
+    #[schema(required = true)]
+    favicon_url: Option<String>,
+    faqs: Vec<TrustCenterFaq>,
 }
 
 #[derive(FromRow)]
@@ -375,6 +437,14 @@ struct StoredSettings {
     contact_email: Option<String>,
     privacy_url: Option<String>,
     auto_approve_domains: Vec<String>,
+    nda_exempt: Vec<String>,
+    brand_accent: Option<BrandAccent>,
+    favicon: Option<Vec<u8>>,
+    custom_domain: Option<String>,
+    custom_domain_token: Option<String>,
+    custom_domain_verified_at: Option<DateTime<Utc>>,
+    custom_domain_checked_at: Option<DateTime<Utc>>,
+    custom_domain_alias: Option<String>,
     updated_at: DateTime<Utc>,
     #[sqlx(json)]
     updated_by: PersonRef,
@@ -512,7 +582,9 @@ async fn load_settings(
     let statement = format!(
         "SELECT s.title, s.summary, s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
-                s.privacy_url, s.auto_approve_domains, s.updated_at,
+                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
+                s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
+                s.custom_domain_checked_at, s.custom_domain_alias, s.updated_at,
                 {updated_by} AS updated_by
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
@@ -526,6 +598,7 @@ async fn load_settings(
         .await
         .map_err(errors::database_unavailable)?;
     let links = extras::load_links(connection, workspace_id).await?;
+    let faqs = branding::load_faqs(connection, workspace_id).await?;
     Ok(match stored {
         Some(row) => TrustCenterSettings {
             slug: workspace_id.to_owned(),
@@ -541,6 +614,28 @@ async fn load_settings(
             privacy_url: row.privacy_url,
             links,
             auto_approve_domains: row.auto_approve_domains,
+            nda_exempt: row.nda_exempt,
+            brand_accent: row.brand_accent,
+            favicon_url: row
+                .favicon
+                .map(|bytes| branding::favicon_path(workspace_id, &bytes)),
+            faqs,
+            custom_domain: row
+                .custom_domain
+                .zip(row.custom_domain_token)
+                .map(|(domain, token)| {
+                    custom_domain::view(
+                        access,
+                        workspace_id,
+                        custom_domain::StoredDomain {
+                            domain,
+                            token,
+                            verified_at: row.custom_domain_verified_at,
+                            checked_at: row.custom_domain_checked_at,
+                            alias: row.custom_domain_alias,
+                        },
+                    )
+                }),
             updated_at: Some(row.updated_at),
             updated_by: Some(row.updated_by),
         },
@@ -558,6 +653,11 @@ async fn load_settings(
             privacy_url: None,
             links,
             auto_approve_domains: Vec::new(),
+            nda_exempt: Vec::new(),
+            brand_accent: None,
+            favicon_url: None,
+            faqs,
+            custom_domain: None,
             updated_at: None,
             updated_by: None,
         },
@@ -694,6 +794,15 @@ pub async fn overview(
     }))
 }
 
+/// A settings update too large for the limit says so; any other unreadable body is invalid.
+fn settings_rejection(rejection: JsonRejection) -> AppError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        AppError::payload_too_large(ErrorCode::PayloadTooLarge)
+    } else {
+        invalid()
+    }
+}
+
 #[utoipa::path(
     put, path = "/api/trust-center/settings", operation_id = "updateTrustCenterSettings",
     request_body = UpdateTrustCenterSettings,
@@ -701,6 +810,8 @@ pub async fn overview(
         (status = 200, description = "Trust Center settings updated and recorded in Activity", body = TrustCenterSettingsResponse),
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
+        (status = 413, description = "The settings update is larger than its limit", body = ApiError),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
     )
 )]
@@ -710,7 +821,7 @@ pub async fn update_settings(
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
 ) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(settings_rejection)?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
 
     #[derive(FromRow)]
@@ -724,6 +835,10 @@ pub async fn update_settings(
         contact_email: Option<String>,
         privacy_url: Option<String>,
         auto_approve_domains: Vec<String>,
+        nda_exempt: Vec<String>,
+        brand_accent: Option<BrandAccent>,
+        favicon: Option<Vec<u8>>,
+        favicon_content_type: Option<String>,
     }
     // Serialize settings writes per workspace: the first save has no row to lock, and the NDA
     // version number below must not be chosen twice.
@@ -736,7 +851,8 @@ pub async fn update_settings(
     .map_err(errors::database_unavailable)?;
     let existing: Option<Existing> = sqlx::query_as(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
-                s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains
+                s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
+                s.nda_exempt, s.brand_accent, s.favicon, s.favicon_content_type
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
            ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
@@ -758,6 +874,10 @@ pub async fn update_settings(
         contact_email: None,
         privacy_url: None,
         auto_approve_domains: Vec::new(),
+        nda_exempt: Vec::new(),
+        brand_accent: None,
+        favicon: None,
+        favicon_content_type: None,
     });
     let title = match input.title.as_deref() {
         Some(raw) => text(raw, TITLE_MAX)?,
@@ -788,7 +908,21 @@ pub async fn update_settings(
         None => existing.auto_approve_domains,
         Some(raw) => extras::domains(raw)?,
     };
+    let nda_exempt = match input.nda_exempt {
+        None => existing.nda_exempt,
+        Some(raw) => branding::nda_exempt(raw)?,
+    };
+    let brand_accent = input.brand_accent.unwrap_or(existing.brand_accent);
+    let (favicon, favicon_content_type) = match input.favicon {
+        None => (existing.favicon, existing.favicon_content_type),
+        Some(None) => (None, None),
+        Some(Some(raw)) => {
+            let accepted = branding::favicon(&raw)?;
+            (Some(accepted.bytes), Some(accepted.content_type.to_owned()))
+        }
+    };
     let links = input.links.map(extras::links).transpose()?;
+    let faqs = input.faqs.map(branding::faqs).transpose()?;
     let nda_text = match input.nda_text {
         None => existing.nda_text.clone(),
         Some(None) => None,
@@ -823,8 +957,10 @@ pub async fn update_settings(
         "INSERT INTO trust_center_settings
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
-              auto_approve_domains, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, statement_timestamp())
+              auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
+              updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+                 statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
@@ -835,6 +971,10 @@ pub async fn update_settings(
                  contact_email = EXCLUDED.contact_email,
                  privacy_url = EXCLUDED.privacy_url,
                  auto_approve_domains = EXCLUDED.auto_approve_domains,
+                 nda_exempt = EXCLUDED.nda_exempt,
+                 brand_accent = EXCLUDED.brand_accent,
+                 favicon = EXCLUDED.favicon,
+                 favicon_content_type = EXCLUDED.favicon_content_type,
                  updated_by_member_id = EXCLUDED.updated_by_member_id,
                  updated_at = statement_timestamp()",
     )
@@ -849,11 +989,45 @@ pub async fn update_settings(
     .bind(&contact_email)
     .bind(&privacy_url)
     .bind(&auto_approve_domains)
+    .bind(&nda_exempt)
+    .bind(brand_accent)
+    .bind(&favicon)
+    .bind(&favicon_content_type)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
     if let Some(links) = &links {
         extras::store_links(&mut tx, &member.workspace_id, links).await?;
+    }
+    if let Some(faqs) = &faqs {
+        branding::store_faqs(&mut tx, &member.workspace_id, faqs).await?;
+    }
+    if let Some(raw) = input.custom_domain {
+        let domain = raw
+            .as_deref()
+            .filter(|raw| !raw.trim().is_empty())
+            .map(custom_domain::domain)
+            .transpose()?;
+        let token = domain
+            .as_ref()
+            .map(|_| custom_domain::new_token())
+            .transpose()?;
+        // The same domain keeps its proof and what the last check found; another one starts over.
+        sqlx::query(
+            "UPDATE trust_center_settings
+             SET custom_domain = $2,
+                 custom_domain_token = $3,
+                 custom_domain_verified_at = NULL,
+                 custom_domain_checked_at = NULL,
+                 custom_domain_alias = NULL
+             WHERE workspace_id = $1 AND custom_domain IS DISTINCT FROM $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(&domain)
+        .bind(&token)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
     }
     if let Some(frameworks) = input.frameworks {
         extras::store_frameworks(&mut tx, &member.workspace_id, frameworks).await?;
@@ -1566,11 +1740,14 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         nda_required: bool,
         contact_email: Option<String>,
         privacy_url: Option<String>,
+        brand_accent: Option<BrandAccent>,
+        favicon: Option<Vec<u8>>,
         updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled,
-                nda_version IS NOT NULL AS nda_required, contact_email, privacy_url, updated_at
+                nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
+                brand_accent, favicon, updated_at
          FROM trust_center_settings
          WHERE workspace_id = $1",
     )
@@ -1587,6 +1764,8 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         nda_required,
         contact_email,
         privacy_url,
+        brand_accent,
+        favicon_url,
         settings_updated_at,
     ) = match settings_row {
         Some(row) => (
@@ -1597,6 +1776,9 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
             row.nda_required,
             row.contact_email,
             row.privacy_url,
+            row.brand_accent,
+            row.favicon
+                .map(|bytes| branding::favicon_path(&slug, &bytes)),
             Some(row.updated_at),
         ),
         None => (
@@ -1605,6 +1787,8 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
             false,
             false,
             false,
+            None,
+            None,
             None,
             None,
             None,
@@ -1662,6 +1846,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
         Vec::new()
     };
     let links = extras::load_links(&mut tx, &slug).await?;
+    let faqs = branding::load_faqs(&mut tx, &slug).await?;
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(!documents.is_empty(), !subprocessors.is_empty());
@@ -1679,6 +1864,9 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
             contact_email,
             privacy_url,
             links,
+            brand_accent,
+            favicon_url,
+            faqs,
         },
         has_content,
     }))
@@ -1770,6 +1958,48 @@ pub(crate) async fn record_download(
     if let Err(error) = recorded {
         tracing::warn!(?error, "a Trust Center download could not be counted");
     }
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/favicon",
+    operation_id = "getTrustCenterFavicon",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    responses(
+        (status = 200, description = "The Trust Center's favicon, a PNG or ICO file", content_type = "image/png", body = Vec<u8>),
+        (status = 404, description = "No favicon is set", body = ApiError)
+    )
+)]
+pub async fn public_favicon(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
+        "SELECT favicon, favicon_content_type FROM trust_center_settings
+         WHERE workspace_id = $1 AND favicon IS NOT NULL",
+    )
+    .bind(&slug)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let mut response = Response::new(axum::body::Body::from(bytes));
+    let headers = response.headers_mut();
+    let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
+    headers.insert(axum::http::header::CONTENT_TYPE, content_type);
+    // The address names the file's content, so a browser may keep it.
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("public, max-age=86400"),
+    );
+    headers.insert(
+        route_guard::X_ROBOTS_TAG,
+        axum::http::HeaderValue::from_static(route_guard::NOINDEX),
+    );
+    Ok(response)
 }
 
 #[cfg(test)]

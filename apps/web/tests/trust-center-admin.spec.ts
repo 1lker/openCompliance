@@ -117,6 +117,11 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       privacyUrl: null,
       links: [],
       autoApproveDomains: [],
+      ndaExempt: [],
+      brandAccent: null,
+      faviconUrl: null,
+      faqs: [],
+      customDomain: null,
     },
     documents,
     publishedCount,
@@ -906,6 +911,11 @@ test("toggles the read-only subprocessor list on and off with confirm dialog", a
     privacyUrl: null,
     links: [],
     autoApproveDomains: [],
+    ndaExempt: [],
+    brandAccent: null,
+    faviconUrl: null,
+    faqs: [],
+    customDomain: null,
   };
   const updates: unknown[] = [];
 
@@ -975,6 +985,11 @@ test("edits Trust Center heading and summary from its section dialog with valida
     privacyUrl: null,
     links: [],
     autoApproveDomains: [],
+    ndaExempt: [],
+    brandAccent: null,
+    faviconUrl: null,
+    faqs: [],
+    customDomain: null,
   };
   let failFirstServerUpdate = true;
   const updates: UpdateTrustCenterSettingsBody[] = [];
@@ -1014,6 +1029,9 @@ test("edits Trust Center heading and summary from its section dialog with valida
         subprocessors: [],
         frameworks: [],
         ndaRequired: false,
+        brandAccent: null,
+        faviconUrl: null,
+        faqs: [],
         contactEmail: null,
         privacyUrl: null,
         links: [],
@@ -1022,13 +1040,13 @@ test("edits Trust Center heading and summary from its section dialog with valida
   );
 
   await page.goto("/trust-center");
-  const publicDetails = page.getByRole("region", { name: "Public heading and summary", exact: true });
+  const publicDetails = page.getByRole("region", { name: "Public page", exact: true });
   const editButton = publicDetails.getByRole("button", { name: "Edit", exact: true });
   await expect(publicDetails).toContainText("Trust Center");
 
   // Open from the section action, confirm pre-populated defaults, and dismiss with Escape without writing.
   await editButton.click();
-  const dialog = page.getByRole("dialog", { name: "Edit heading and summary" });
+  const dialog = page.getByRole("dialog", { name: "Edit public page" });
   await expect(dialog).toBeVisible();
   const headingInput = dialog.getByRole("textbox", { name: /^Public heading/ });
   const summaryInput = dialog.getByRole("textbox", { name: /^Public summary/ });
@@ -1090,6 +1108,7 @@ test("edits Trust Center heading and summary from its section dialog with valida
     subprocessorsEnabled: true,
     title: nextHeading,
     summary: nextSummary,
+    brandAccent: null,
   });
 
   await expect(page.getByRole("heading", { name: "Trust Center", exact: true, level: 1 })).toBeVisible();
@@ -1126,6 +1145,7 @@ test("edits Trust Center heading and summary from its section dialog with valida
     subprocessorsEnabled: true,
     title: nextHeading,
     summary: null,
+    brandAccent: null,
   });
   await expect(publicDetails).toContainText(nextHeading);
   await expect(publicDetails).not.toContainText("Independent assurance reports.");
@@ -1559,6 +1579,11 @@ test("shows error with Retry instead of an empty match message when publish draw
           privacyUrl: null,
           links: [],
           autoApproveDomains: [],
+          ndaExempt: [],
+          brandAccent: null,
+          faviconUrl: null,
+          faqs: [],
+          customDomain: null,
         },
       }),
     }),
