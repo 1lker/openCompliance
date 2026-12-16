@@ -137,6 +137,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `SegmentedControl` (A) | `@astryxdesign/core/SegmentedControl` | Two or three views of one list; never a form value, never steps. | 13 · 10 | `RadioList` in a form. |
 | `Heading` (A) | `@astryxdesign/core/Heading` | Level 1 from `PageHeader` only; levels 2–3 outside `Region`; never `weight`, `size`, `type` in a screen (lint); never level 4+ (lint). | 108 · 35 | `Region`, `PeekBlock`. |
 | `SplitView` | `ui/layout/SplitView.tsx` | Evidence inspector, audit evidence review, requirement tree only. | 3 · evidence, framework-packs | No `ResizeHandle` / `useResizable` in a screen (lint). |
+| `DetailPane`, `PaneHeader`, `PaneProperties` | `ui/layout/DetailPane.tsx` | The record a `SplitView` reading pane shows: header (title wraps, actions top right, status under the title), a failing record's reason as one `Notice`, the facts in a compact Properties card, every section a card with the tinted title bar, history as `TimelineEntry` rows. | 1 · evidence | No `Facts placement="strip"` under a pane title; no unframed `Heading` section in a pane. |
 | `OriginScope` | `ui/layout/OriginScope.tsx` | Records the origin for `ArrivalBackLink`. | 22 · 9 | — |
 | `ContentStack`, `TightStack`, `InlineRow`, `ProseMeasure` | `ui/layout/TextHelpers.tsx`, `ui/layout/InlineFacts.tsx` | The only stacks a screen uses; no spacing props. | 511 / 777 / 287 / 26 | No `VStack` / `HStack` in screens (layout lint). |
 
