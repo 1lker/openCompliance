@@ -901,6 +901,7 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
             "description": "Test",
             "necessityAndProportionality": "Test",
             "measures": "Test",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "omar"
         })),
@@ -942,6 +943,7 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
             "necessityAndProportionality": "Minimized attributes with 90-day pseudonymized retention.",
             "riskIds": [risk_id],
             "measures": "Pseudonymization, strict RBAC, automated deletion.",
+            "residualRisk": "Limited risk of re-identification.",
             "dpoAdvice": "Approved subject to quarterly re-identification audit.",
             "decision": "approved_with_measures",
             "approverMemberId": "omar"
@@ -963,6 +965,10 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     assert_eq!(st, StatusCode::OK, "{detail}");
     assert_eq!(detail["latestScreening"]["outcome"], "required");
     assert_eq!(detail["latestDpia"]["decision"], "approved_with_measures");
+    assert_eq!(
+        detail["latestDpia"]["residualRisk"],
+        "Limited risk of re-identification."
+    );
 
     let (st, scrs) = call(
         &f.app,
@@ -1418,6 +1424,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "necessityAndProportionality": "Restricted to high-security zones",
             "riskIds": [],
             "measures": "Local encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "priya"
         })),
@@ -1438,6 +1445,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
             "necessityAndProportionality": "Restricted to high-security zones",
             "riskIds": [],
             "measures": "Local encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "daniel"
         })),
@@ -1609,6 +1617,7 @@ async fn solo_operator_can_complete_dpia_screening_override_and_record_with_sing
             "necessityAndProportionality": "Minimized diagnostic attributes",
             "riskIds": [],
             "measures": "Encryption at rest and 90-day retention",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved_with_measures",
             "approverMemberId": "priya"
         })),
@@ -1626,6 +1635,7 @@ async fn solo_operator_can_complete_dpia_screening_override_and_record_with_sing
         "necessityAndProportionality": "Minimized diagnostic attributes",
         "riskIds": [],
         "measures": "Encryption at rest and 90-day retention",
+        "residualRisk": "Limited risk of re-identification.",
         "decision": "approved_with_measures",
         "approverMemberId": "priya",
         "singleOperator": true
@@ -1666,6 +1676,7 @@ async fn solo_operator_can_complete_dpia_screening_override_and_record_with_sing
             "necessityAndProportionality": "Minimized diagnostic attributes",
             "riskIds": [],
             "measures": "Encryption at rest and 90-day retention",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved_with_measures",
             "approverMemberId": "priya",
             "singleOperator": false
@@ -1798,6 +1809,7 @@ async fn two_operators_still_refuse_dpia_self_approval_even_with_single_operator
             "necessityAndProportionality": "Restricted to facility entry",
             "riskIds": [],
             "measures": "Encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "priya",
             "singleOperator": true
@@ -1820,6 +1832,7 @@ async fn two_operators_still_refuse_dpia_self_approval_even_with_single_operator
             "necessityAndProportionality": "Restricted to facility entry",
             "riskIds": [],
             "measures": "Encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "daniel",
             "singleOperator": true
@@ -1841,6 +1854,7 @@ async fn two_operators_still_refuse_dpia_self_approval_even_with_single_operator
             "necessityAndProportionality": "Restricted to facility entry",
             "riskIds": [],
             "measures": "Encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "daniel"
         })),
@@ -2099,6 +2113,7 @@ async fn limits_follow_main_constants_and_utf8_body_limits() {
             "necessityAndProportionality": dpia_text,
             "riskIds": [],
             "measures": dpia_text,
+            "residualRisk": "Limited risk of re-identification.",
             "dpoAdvice": dpia_text,
             "decision": "approved",
             "approverMemberId": "daniel"
@@ -2160,6 +2175,7 @@ async fn rescreening_as_required_clears_latest_dpia_while_preserving_history() {
             "necessityAndProportionality": "Aggregated telemetry only",
             "riskIds": [],
             "measures": "Short retention and pseudonymization",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "daniel"
         })),
@@ -2433,6 +2449,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
                 "necessityAndProportionality": "Restricted doors only",
                 "riskIds": [],
                 "measures": "Encrypted templates",
+                "residualRisk": "Limited risk of re-identification.",
                 "decision": "approved",
                 "approverMemberId": member_id,
                 "singleOperator": true
@@ -2483,6 +2500,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
                 "necessityAndProportionality": "Restricted doors only",
                 "riskIds": [],
                 "measures": "Encrypted templates",
+                "residualRisk": "Limited risk of re-identification.",
                 "decision": "approved",
                 "approverMemberId": member_id
             })),
@@ -2538,6 +2556,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
             "necessityAndProportionality": "Restricted doors only",
             "riskIds": [],
             "measures": "Encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "priya",
             "singleOperator": true
@@ -2594,6 +2613,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
             "necessityAndProportionality": "Restricted doors only",
             "riskIds": [],
             "measures": "Encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "priya",
             "singleOperator": true
@@ -2634,6 +2654,7 @@ async fn dpia_approval_enforces_capability_matrix_across_routes_approvers_and_so
             "necessityAndProportionality": "Restricted doors only",
             "riskIds": [],
             "measures": "Encrypted templates",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": "approved",
             "approverMemberId": "cm2"
         })),
@@ -2689,6 +2710,7 @@ async fn dpia_status_only_clears_when_latest_decision_is_approved() {
             "necessityAndProportionality": "Restricted to high-security server rooms.",
             "riskIds": [],
             "measures": "On-device templates and hardware-backed keys.",
+            "residualRisk": "Limited risk of re-identification.",
             "decision": decision,
             "approverMemberId": "omar"
         })

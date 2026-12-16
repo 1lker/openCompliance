@@ -99,6 +99,12 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/vendors/{id}/transfer-assessments",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::transfers::list)
+                .post(Members(MANAGE_PROGRAM), vendors::transfers::record)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/vendors/{id}/reviews",
             route_guard::post(Members(MANAGE_PROGRAM), vendors::reviews::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
